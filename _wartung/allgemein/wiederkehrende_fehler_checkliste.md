@@ -382,6 +382,9 @@ Diese Punkte standen offen und sind inzwischen als Regel in
   durchspielen. Seitdem regelt TEIL 0 Nr. 26 zwei Stufen: **erst die Dateien im Chat zeigen
   und auf das OK warten, dann** Branch und Pull Request. Kein Push vor dem OK.
 
+- **Story-Engine v16 – Vorschläge ohne Wegkarte** (29.11.2026, Escape Room Lindenhof): Bei `kurs` mit `gruppe`/`wesen`
+  stand eine Weggabelung über den Vorschlägen, obwohl niemand eine Richtung wählt. Wege nur mit Fahrzeug und
+  Steuerrad; Personen und Wesen machen ihre Vorschläge jetzt ohne Karte.
 - **Story-Engine v15 – Suchbild** (28.11.2026, Escape Room MCG-Funken): Das Suchbild auf dem Schulhof war nur ein
   stilles Bild mit Auflösung im Text. Seit v15 gibt es `suchbild`: Stellen im Bild antippen, gefundene leuchten grün mit
   Nummer. Trefferzonen in Prozent am echten Bild abmessen und mit eingezeichneten Kreisen prüfen; `pruefe.py` meldet
