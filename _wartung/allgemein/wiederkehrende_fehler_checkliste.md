@@ -50,7 +50,8 @@ bevorzugt zu einer Kernkompetenz? Braucht mindestens eine normale Aufgabe eine K
 als Rechenschritt? Haben `_rb`/`_kavb` die Karte „Wiederholung · Kernkompetenzen" (mindestens
 drei Kürzel) und `_rbka` die Karte „🧠 Fit bleiben" (`KA.kern`)? Hat eine `_story` je Karte
 Haupträtsel, genau zwei Umwege und ein eindeutiges Codewort, einen Freischaltcode für die
-Lehrkraft, und tragen mindestens ein Drittel der Haupträtsel eine Kernkompetenz (`kk`) – ohne
+Lehrkraft, und tragen – bei „Ja“ zur Kernkompetenz-Abfrage (TEIL 2.9) – mindestens ein Drittel
+der Haupträtsel eine Kernkompetenz (`kk`) – ohne
 dass sie den SuS angezeigt wird? Hat jede
 Oberstufen-Aufgabenkarte unter dem Titel die `.op-tags`-Zeile mit Hilfsmittel- und
 Lösungsart-Kennzeichnung? Beginnt jede Aufgabe mit einem Operator der NRW-Liste, und passt
@@ -321,6 +322,9 @@ Diese Punkte standen offen und sind inzwischen als Regel in
   Du-Texte – jede EF/Q-Seite scheiterte an `ANREDE`. Seit v5 schaltet `<body data-anrede="sie">`
   alle Engine-Texte um. Parallelkurse mit derselben Arbeit, aber anderen Zahlen bekommen **eine**
   Seite mit Kurswahl (`KA.kurse`, `jeKurs`, TEIL 2.8) statt zwei fast gleicher Dateien.
+- **Kernkompetenzen werden vorher abgefragt** (29.11.2026). In jedem Fach, auch in Mathematik:
+  Ja / Nein / Ja, aber nur wo sie gut passen. In anderen Fächern nie auf Kosten des
+  Fachinhalts. Meta-Tag `keine` bzw. `passend: …`; `pruefe.py` verlangt Mindestanzahlen nur bei „Ja“.
 - **Kernkompetenzen werden laufend mitgeübt** (12.11.2026). Die Fachschaft hat je Jahrgang
   Kernkompetenzen festgelegt (`kernkompetenzen.md`, Kürzel `K6-3`). Neue Mathe-Seiten nutzen
   sie in den normalen Aufgaben, bevorzugt in der Wiederholungskarte und in einer eigenen Karte
