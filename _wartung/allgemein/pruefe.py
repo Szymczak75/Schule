@@ -27,6 +27,7 @@ Stand: 28.11.2026 (Planung: Zeitbudget ≤ 70 % bis zur Präsentation (ZEIT, dat
        data-rest), drei Wege Umweg/Abkürzung/Profi auf Lernseiten (DIFF), eigener EA-/PA-Ersatz
        bei Sozialform-Wahl (SOZIAL), TEIL 2.10/2.12/3.8; Gruppen-Baustein v3 (Namen, Rollen,
        Phasen-Uhr gc-uhr), Prüfung GCUHR: Uhr-Zeit passt nicht zum Ablaufplan;
+       Story-Engine v19: Fangspiel mit Vollbild-Knopf;
        Story-Engine v18: Fangspiel mit Formen (form), Legende vor dem Start, Mülleimer (muell); Prüfung STORY: Form, Form+Farbe eindeutig;
        Story-Engine v15: Suchbild 'suchbild' (Stellen im Bild antippen); Prüfung STORY: Bild, Punkte, x/y;
        Story-Engine v14: Fangspiel 'fang' (Teilchen antippen); Prüfung STORY: Sorten, ok-Teilchen, Farbe, Ziel, Zeit;
@@ -102,7 +103,7 @@ RBKA_MARKE = 'BAUSTEIN: Rückblick-KA-Engine'
 
 # Story-Engine (baustein_story.html, TEIL 2.11)
 STORY_TYP = 'Story'
-STORY_VERSION = 'v18'
+STORY_VERSION = 'v19'
 STORY_MARKE = 'BAUSTEIN: Story-Engine'
 STORY_ARTEN = ('zahl', 'bruch', 'term', 'text', 'wahl',                 # v1/v2
                'uhr', 'schloss', 'steck', 'felder', 'schalter',      # v3: Rätselgeräte
