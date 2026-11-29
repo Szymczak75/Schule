@@ -382,6 +382,8 @@ Diese Punkte standen offen und sind inzwischen als Regel in
   durchspielen. Seitdem regelt TEIL 0 Nr. 26 zwei Stufen: **erst die Dateien im Chat zeigen
   und auf das OK warten, dann** Branch und Pull Request. Kein Push vor dem OK.
 
+- **Story-Engine v17 – Codewort nur mit Lösung** (29.11.2026, Escape Room Lindenhof): Bisher gab es auch nach dem
+  Lösungsweg Codewort und Buchstaben. Mit `codeNurMitLoesung: true` nur noch nach eigener Lösung; sonst noch einmal versuchen.
 - **Story-Engine v16 – Vorschläge ohne Wegkarte** (29.11.2026, Escape Room Lindenhof): Bei `kurs` mit `gruppe`/`wesen`
   stand eine Weggabelung über den Vorschlägen, obwohl niemand eine Richtung wählt. Wege nur mit Fahrzeug und
   Steuerrad; Personen und Wesen machen ihre Vorschläge jetzt ohne Karte.
