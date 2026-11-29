@@ -358,12 +358,18 @@ def pruefe(pfad):
                     'Wiederholungskarte ist nicht die vorletzte Karte (vorletzte: %s)'
                     % tabs[-2].strip())
     # Kernkompetenzen (TEIL 2.9): Meta-Tag mit Kürzeln, keine aus späteren Jahrgängen
-    kern_meta = []
+    kern_meta, kern_modus = [], 'ja'      # Abfrage TEIL 2.9: ja | passend | nein
     kl = meta.get('klasse', '')
     kl_zahl = int(kl) if kl.isdigit() else None
     if 'kernkompetenzen' in meta:
         roh = meta['kernkompetenzen'].strip()
-        if not roh or 'ANPASSEN' in roh:
+        if roh.lower() == 'keine':
+            kern_modus, roh = 'nein', ''
+        elif roh.lower().startswith('passend:'):
+            kern_modus, roh = 'passend', roh.split(':', 1)[1].strip()
+        if kern_modus == 'nein':
+            pass
+        elif not roh or 'ANPASSEN' in roh:
             fehler('KERN', 'Meta-Tag kernkompetenzen ist leer bzw. noch nicht ausgefüllt')
         else:
             for k in [x.strip() for x in roh.split(',') if x.strip()]:
@@ -381,7 +387,7 @@ def pruefe(pfad):
             meta.get('oberthema') != 'GeoGebra Suite':
         hinweis('KERN', 'Meta-Tag kernkompetenzen fehlt – welche Kernkompetenzen nutzt die Seite? '
                         '(TEIL 2.9, beim Debuggen nachtragen)')
-    if meta.get('fach') == 'mathe' and typ in ('Rückblick', 'KA-Vorbereitung') and \
+    if meta.get('fach') == 'mathe' and typ in ('Rückblick', 'KA-Vorbereitung') and kern_modus == 'ja' and \
             meta.get('oberthema') != 'GeoGebra Suite':
         if not any('Kernkompetenz' in t for t in tabs) and \
                 not re.search(r'Wiederholung\s*(?:·|&middot;)\s*Kernkompetenzen', h):
@@ -719,7 +725,7 @@ def pruefe(pfad):
                     n_kk += 1
             for c in sorted(set(x for x in codes if codes.count(x) > 1)):
                 fehler('STORY', 'Codewort %s mehrfach vergeben' % c)
-            if meta.get('fach') == 'mathe' and karten:
+            if meta.get('fach') == 'mathe' and karten and kern_modus == 'ja':
                 soll_kk = max(2, -(-len(karten) // 3))
                 if n_kk < min(soll_kk, len(karten)):
                     hinweis('KERN', 'Story: %d von %d Haupträtseln mit Kernkompetenz (kk) – vorgesehen ist '
