@@ -387,6 +387,10 @@ Diese Punkte standen offen und sind inzwischen als Regel in
 - **Story-Engine v16 – Vorschläge ohne Wegkarte** (29.11.2026, Escape Room Lindenhof): Bei `kurs` mit `gruppe`/`wesen`
   stand eine Weggabelung über den Vorschlägen, obwohl niemand eine Richtung wählt. Wege nur mit Fahrzeug und
   Steuerrad; Personen und Wesen machen ihre Vorschläge jetzt ohne Karte.
+- **Story-Engine v18 – Fangspiel mit Formen** (29.11.2026, Rückmeldung zum Escape Room Neurobiologie): Beschriftete
+  Teilchen verraten die Lösung beim Lesen. Seit v18 tragen die Teilchen nur Form und Farbe (`form`), die Namen stehen in
+  der Legende vor dem Start; mit `muell: true` werden sie in einen Mülleimer gezogen. `pruefe.py` meldet unbekannte
+  Formen, fehlende Formen und doppelte Form-Farb-Paare als `STORY`.
 - **Story-Engine v15 – Suchbild** (28.11.2026, Escape Room MCG-Funken): Das Suchbild auf dem Schulhof war nur ein
   stilles Bild mit Auflösung im Text. Seit v15 gibt es `suchbild`: Stellen im Bild antippen, gefundene leuchten grün mit
   Nummer. Trefferzonen in Prozent am echten Bild abmessen und mit eingezeichneten Kreisen prüfen; `pruefe.py` meldet

@@ -27,6 +27,7 @@ Stand: 28.11.2026 (Planung: Zeitbudget ≤ 70 % bis zur Präsentation (ZEIT, dat
        data-rest), drei Wege Umweg/Abkürzung/Profi auf Lernseiten (DIFF), eigener EA-/PA-Ersatz
        bei Sozialform-Wahl (SOZIAL), TEIL 2.10/2.12/3.8; Gruppen-Baustein v3 (Namen, Rollen,
        Phasen-Uhr gc-uhr), Prüfung GCUHR: Uhr-Zeit passt nicht zum Ablaufplan;
+       Story-Engine v18: Fangspiel mit Formen (form), Legende vor dem Start, Mülleimer (muell); Prüfung STORY: Form, Form+Farbe eindeutig;
        Story-Engine v15: Suchbild 'suchbild' (Stellen im Bild antippen); Prüfung STORY: Bild, Punkte, x/y;
        Story-Engine v14: Fangspiel 'fang' (Teilchen antippen); Prüfung STORY: Sorten, ok-Teilchen, Farbe, Ziel, Zeit;
        27.11.2026: Story-Engine v13: Antwort am Wegende bei 'kurs'/'fahrzeug'; v12: Steinweg 'reihe' und Lückenfelder 'luecken'; Prüfung STORY: Teile/Lösungen, Zeilen;
@@ -101,7 +102,7 @@ RBKA_MARKE = 'BAUSTEIN: Rückblick-KA-Engine'
 
 # Story-Engine (baustein_story.html, TEIL 2.11)
 STORY_TYP = 'Story'
-STORY_VERSION = 'v17'
+STORY_VERSION = 'v18'
 STORY_MARKE = 'BAUSTEIN: Story-Engine'
 STORY_ARTEN = ('zahl', 'bruch', 'term', 'text', 'wahl',                 # v1/v2
                'uhr', 'schloss', 'steck', 'felder', 'schalter',      # v3: Rätselgeräte
@@ -681,6 +682,17 @@ def pruefe(pfad):
                         fehler('STORY', "Karte %s: 'fang' mit %d Teilchen-Sorten – vorgesehen sind 2 bis 6" % (kid, len(sorten)))
                     if not any(re.search(r'\bok:\s*true', x) for x in sorten):
                         fehler('STORY', "Karte %s: 'fang' ohne Teilchen mit ok: true" % kid)
+                    formen = [re.search(r"\bform:\s*'([^']*)'", x) for x in sorten]
+                    for fo in formen:
+                        if fo and fo.group(1) not in ('stern', 'kreis', 'dreieck', 'quadrat', 'raute', 'sechseck', 'ypsilon'):
+                            fehler('STORY', "Karte %s: 'fang' – unbekannte form '%s'" % (kid, fo.group(1)))
+                    if any(formen):                                    # v18: Formen – jede Sorte braucht Form und Farbe, keine doppelt
+                        paare = [(re.search(r"\bform:\s*'([^']*)'", x) or [None, ''])[1] + '/' +
+                                 (re.search(r"\bfarbe:\s*'([^']*)'", x) or [None, ''])[1] for x in sorten]
+                        if not all(formen):
+                            fehler('STORY', "Karte %s: 'fang' – bei Formen braucht jede Teilchen-Sorte eine form" % kid)
+                        elif len(set(paare)) < len(paare):
+                            fehler('STORY', "Karte %s: 'fang' – zwei Sorten mit gleicher Form und Farbe (%s)" % (kid, ', '.join(paare)))
                     for x in sorten:
                         fb = re.search(r"\bfarbe:\s*'([^']*)'", x)
                         if fb and fb.group(1) not in ('violett', 'gruen', 'blau', 'rot', 'gold', 'grau', 'orange'):
