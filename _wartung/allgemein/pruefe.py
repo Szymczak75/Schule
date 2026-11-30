@@ -27,7 +27,9 @@ Stand: 28.11.2026 (Planung: Zeitbudget ≤ 70 % bis zur Präsentation (ZEIT, dat
        data-rest), drei Wege Umweg/Abkürzung/Profi auf Lernseiten (DIFF), eigener EA-/PA-Ersatz
        bei Sozialform-Wahl (SOZIAL), TEIL 2.10/2.12/3.8; Gruppen-Baustein v3 (Namen, Rollen,
        Phasen-Uhr gc-uhr), Prüfung GCUHR: Uhr-Zeit passt nicht zum Ablaufplan;
-       30.11.2026: Story-Engine v20: Wörter antippen (Schreibhilfe w, Übersetzung + Vorlesen);
+       30.11.2026: Prüfung STORYKI: KI-Bilder in Storys brauchen Etikett „KI“ und fachlichen Warnhinweis
+       in intro und ende (TEIL 2.11);
+       Story-Engine v20: Wörter antippen (Schreibhilfe w, Übersetzung + Vorlesen);
        Prüfung STORY: w(…) in Antwortknöpfen;
        Story-Engine v19: Fangspiel mit Vollbild-Knopf;
        Story-Engine v18: Fangspiel mit Formen (form), Legende vor dem Start, Mülleimer (muell); Prüfung STORY: Form, Form+Farbe eindeutig;
@@ -532,6 +534,24 @@ def pruefe(pfad):
                 and os.path.basename(os.path.dirname(os.path.abspath(pfad))) != 'spiele'):
             hinweis('STORYORDNER', 'Story-Seite liegt nicht im Ordner spiele/ der Jahrgangsstufe '
                     '(<fach>/<klassenordner>/spiele/, TEIL 2.11)')
+        # KI-Bilder (seit 30.11.2026, TEIL 2.11): Etikett „KI“ + fachlicher Warnhinweis in intro und ende
+        anp = re.search(r'ANPASSEN: Daten der Story(.*?)ENDE ANPASSEN', h, re.S)
+        anp = re.sub(r'[A-Za-z0-9+/=]{300,}', '', anp.group(1)) if anp else ''
+        roh = re.search(r'ANPASSEN: Daten der Story(.*?)ENDE ANPASSEN', h, re.S)
+        raster = roh and re.search(r'data:image/(?:webp|png|jpe?g|gif)|[\'"](?:UklGR|iVBORw0KGgo|/9j/)', roh.group(1))
+        if raster and not name.startswith('baustein_') and 'KEINE KI-BILDER' not in anp:
+            warn = r'KI.{0,400}?fachlich|fachlich.{0,400}?\bKI\b'
+            if not re.search(r'KI-Bild|>KI<', anp):
+                fehler('STORYKI', 'KI-Bilder ohne Kennzeichnung – Etikett „KI“ an jedem Bild, Alt-Text „(KI-Bild)“ '
+                                  '(TEIL 2.11; sonst /* KEINE KI-BILDER */)')
+            ip, kp = anp.find('intro:'), anp.find('karten:')
+            if ip < 0 or kp < ip or not re.search(warn, anp[ip:kp], re.S):
+                fehler('STORYKI', 'Startkarte (intro) ohne Hinweis, dass KI-Bilder fachlich ungenau/falsch sein können '
+                                  '(TEIL 2.11)')
+            ep = anp.rfind('ende:')
+            if ep < 0 or not re.search(warn, anp[ep:], re.S):
+                fehler('STORYKI', 'Abspann (ende) ohne Hinweis, dass KI-Bilder fachlich ungenau/falsch sein können '
+                                  '(TEIL 2.11)')
         if not story_daten:
             fehler('STORY', 'Datenblock „ANPASSEN: Daten der Story" (var STORY = …) fehlt')
         else:
