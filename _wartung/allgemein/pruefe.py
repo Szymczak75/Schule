@@ -28,7 +28,7 @@ Stand: 28.11.2026 (Planung: Zeitbudget ≤ 70 % bis zur Präsentation (ZEIT, dat
        bei Sozialform-Wahl (SOZIAL), TEIL 2.10/2.12/3.8; Gruppen-Baustein v3 (Namen, Rollen,
        Phasen-Uhr gc-uhr), Prüfung GCUHR: Uhr-Zeit passt nicht zum Ablaufplan;
        30.11.2026: Story-Engine v21: Prismen und Würfel 'prisma' (luecke/wort/wuerfel); Prüfung STORY: Modus, Stil,
-       Seitenzahl 3–8, soll auf einer Seite, Lücken = Prismen, Wort lösbar, Nachbarn gleich viele Seiten,
+       Seitenzahl 2–8 (2 = Flipkarte), soll auf einer Seite, Lücken = Prismen, Wort lösbar, Nachbarn gleich viele Seiten,
        drehen: 2 nur bei Würfeln mit 6 Seiten;
        Story-Engine v20: Wörter antippen (Schreibhilfe w, Übersetzung + Vorlesen);
        Prüfung STORY: w(…) in Antwortknöpfen;
@@ -730,8 +730,11 @@ def pruefe(pfad):
                         fehler('STORY', "Karte %s: 'prisma' – benachbarte Prismen brauchen gleich viele Seiten (%s)"
                                         % (kid, ', '.join(str(len(se)) for se, so in prismen)))
                     for k, (se, so) in enumerate(prismen):
-                        if not 3 <= len(se) <= 8:
-                            fehler('STORY', "Karte %s: 'prisma' – Prisma %d hat %d Seiten, vorgesehen sind 3 bis 8" % (kid, k + 1, len(se)))
+                        if not 2 <= len(se) <= 8:
+                            fehler('STORY', "Karte %s: 'prisma' – Prisma %d hat %d Seiten, vorgesehen sind 2 (Flipkarte) bis 8" % (kid, k + 1, len(se)))
+                        elif len(se) == 2 and modus == 'wuerfel':
+                            fehler('STORY', "Karte %s: 'prisma' – ein Würfel braucht mindestens 3 Seiten (2 Seiten = Flipkarte, "
+                                            "nur bei 'luecke' und 'wort')" % (kid,))
                         if len(set(se)) < len(se):
                             hinweis('STORY', "Karte %s: 'prisma' – Prisma %d hat doppelte Seiten" % (kid, k + 1))
                     if modus == 'luecke':
