@@ -382,6 +382,12 @@ Diese Punkte standen offen und sind inzwischen als Regel in
   durchspielen. Seitdem regelt TEIL 0 Nr. 26 zwei Stufen: **erst die Dateien im Chat zeigen
   und auf das OK warten, dann** Branch und Pull Request. Kein Push vor dem OK.
 
+- **Story-Engine v21 – Prismen und Würfel** (30.11.2026, Idee der Lehrkraft): Lücken ergänzen und Wörter aus Buchstaben
+  bilden lief bisher über Eingabefelder oder Antippen. Gewünscht waren drehbare, glitzernde Prismen (6- oder 8-Eck)
+  und Würfel zum Zusammensetzen. Seit v21 `art: 'prisma'` mit `modus` `luecke` / `wort` / `wuerfel` und `stil`
+  `kristall` / `messing` / `stein`. Beim Bau aufgefallen: Die Klasse `.wuerfel` gehört schon dem Würfel-Gerät (v5) –
+  neue Geräte bekommen eigene Klassennamen (`pr-…`), sonst greift fremdes CSS. Hilfsfunktionen in Geräten eindeutig
+  benennen, `pruefe.py` meldet gleichnamige Funktionen als `DOPPELT`.
 - **Story-Engine v20 – Fremdsprache, Übersetzung, Groß/klein** (30.11.2026, Englisch Klasse 5 „Christmas at The Citadel“):
   1. **Wörter antippen statt Vokabelliste:** Gewünscht war, schwierige Wörter in der englischen Geschichte antippen und
      übersetzen zu können. Seit v20 `w('castle', 'Burg')` mit Sprechblase und 🔊 Vorlesen; nie in Antwortknöpfen.

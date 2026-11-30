@@ -27,7 +27,9 @@ Stand: 28.11.2026 (Planung: Zeitbudget ≤ 70 % bis zur Präsentation (ZEIT, dat
        data-rest), drei Wege Umweg/Abkürzung/Profi auf Lernseiten (DIFF), eigener EA-/PA-Ersatz
        bei Sozialform-Wahl (SOZIAL), TEIL 2.10/2.12/3.8; Gruppen-Baustein v3 (Namen, Rollen,
        Phasen-Uhr gc-uhr), Prüfung GCUHR: Uhr-Zeit passt nicht zum Ablaufplan;
-       30.11.2026: Story-Engine v20: Wörter antippen (Schreibhilfe w, Übersetzung + Vorlesen);
+       30.11.2026: Story-Engine v21: Prismen und Würfel 'prisma' (luecke/wort/wuerfel); Prüfung STORY: Modus, Stil,
+       Seitenzahl 3–8, soll auf einer Seite, Lücken = Prismen, Wort lösbar;
+       Story-Engine v20: Wörter antippen (Schreibhilfe w, Übersetzung + Vorlesen);
        Prüfung STORY: w(…) in Antwortknöpfen;
        Story-Engine v19: Fangspiel mit Vollbild-Knopf;
        Story-Engine v18: Fangspiel mit Formen (form), Legende vor dem Start, Mülleimer (muell); Prüfung STORY: Form, Form+Farbe eindeutig;
@@ -105,7 +107,7 @@ RBKA_MARKE = 'BAUSTEIN: Rückblick-KA-Engine'
 
 # Story-Engine (baustein_story.html, TEIL 2.11)
 STORY_TYP = 'Story'
-STORY_VERSION = 'v20'
+STORY_VERSION = 'v21'
 STORY_MARKE = 'BAUSTEIN: Story-Engine'
 STORY_ARTEN = ('zahl', 'bruch', 'term', 'text', 'wahl',                 # v1/v2
                'uhr', 'schloss', 'steck', 'felder', 'schalter',      # v3: Rätselgeräte
@@ -115,7 +117,8 @@ STORY_ARTEN = ('zahl', 'bruch', 'term', 'text', 'wahl',                 # v1/v2
                'wand',                                                # v8: Symbolwand
                'reihe', 'luecken',                                    # v12: Steinweg, Lückenfelder
                'fang',                                                # v14: Fangspiel
-               'suchbild')                                            # v15: Suchbild
+               'suchbild',                                            # v15: Suchbild
+               'prisma')                                              # v21: Prismen und Würfel
 STORY_KURS_MODUS = ('fahrzeug', 'gruppe', 'wesen')
 STORY_FAHRZEUGE = ('boot', 'uboot', 'floss', 'schlitten', 'kutsche', 'lore', 'ballon', 'rakete')
 STORY_GELAENDE = ('wasser', 'tiefsee', 'zelle', 'schnee', 'land', 'himmel', 'weltall')
@@ -563,7 +566,8 @@ def pruefe(pfad):
                          len(re.findall(r'\bsterne:\s*\[\s*\[', t)) + \
                          len(re.findall(r'\bzeichen:\s*\[\s*\{', t)) + \
                          len(re.findall(r'\bteilchen:\s*\[[^\]]*?\bok:\s*true', t, re.S)) + \
-                         len(re.findall(r"\bart:\s*'suchbild'", t))
+                         len(re.findall(r"\bart:\s*'suchbild'", t)) + \
+                         len(re.findall(r"\bwort:\s*['\[]", t))
                 # v3: Antwortarten und Rätselgeräte
                 for a in re.findall(r"\bart:\s*'([^']*)'", t):
                     if a not in STORY_ARTEN:
@@ -671,6 +675,88 @@ def pruefe(pfad):
                     for x in loes:
                         if _buchst(x) != alle:
                             fehler('STORY', "Karte %s: 'reihe' – die Lösung „%s“ besteht nicht genau aus den Teilen" % (kid, x))
+                # v21: Prismen und Würfel – Modus, Stil, 3 bis 8 Seiten, Lösung muss einstellbar sein
+                for pm in re.finditer(r"\bart:\s*'prisma'", t):
+                    anf = t.rfind('raetsel:', 0, pm.start())
+                    end = t.find('tipps:', pm.end())
+                    seg = t[anf if anf >= 0 else pm.start():end if end >= 0 else len(t)]
+                    def _q(x):
+                        return re.findall(r"'((?:[^'\\]|\\.)*)'", x)
+                    mo = re.search(r"\bmodus:\s*'([^']*)'", seg)
+                    modus = mo.group(1) if mo else ('luecke' if re.search(r'\bsatz:', seg) else 'wort')
+                    if modus not in ('luecke', 'wort', 'wuerfel'):
+                        fehler('STORY', "Karte %s: 'prisma' mit unbekanntem modus '%s' (luecke, wort, wuerfel)" % (kid, modus))
+                        continue
+                    sm = re.search(r"\bstil:\s*'([^']*)'", seg)
+                    if sm and sm.group(1) not in ('kristall', 'messing', 'stein'):
+                        fehler('STORY', "Karte %s: 'prisma' mit unbekanntem stil '%s' (kristall, messing, stein)" % (kid, sm.group(1)))
+                    pr = re.search(r'\bprismen:\s*\[(.*)\]', seg, re.S)
+                    prismen = []
+                    if pr:
+                        for pb in re.findall(r'\{([^{}]*)\}', pr.group(1)):
+                            se = re.search(r'\bseiten:\s*\[(.*?)\]', pb, re.S)
+                            so = re.search(r"\bsoll:\s*'((?:[^'\\]|\\.)*)'", pb)
+                            prismen.append((_q(se.group(1)) if se else [], so.group(1) if so else None))
+                    wm = re.search(r"\bwort:\s*(?:'((?:[^'\\]|\\.)*)'|\[(.*?)\])", seg, re.S)
+                    wort = None
+                    if wm:
+                        wort = list(wm.group(1)) if wm.group(1) is not None else _q(wm.group(2))
+                    if not prismen and wort is not None:          # Kurzform: jedes Prisma trägt alle Buchstaben
+                        menge = []
+                        ex = re.search(r"\bextra:\s*'([^']*)'", seg)
+                        for c in ''.join(wort).upper() + (ex.group(1).upper() if ex else ''):
+                            if c.strip() and c not in menge:
+                                menge.append(c)
+                        if len(menge) > 8:
+                            fehler('STORY', "Karte %s: 'prisma' – das Wort hat %d verschiedene Zeichen, ein Prisma hat "
+                                            "höchstens 8 Seiten (kürzeres Wort oder prismen angeben)" % (kid, len(menge)))
+                        continue
+                    if not prismen:
+                        fehler('STORY', "Karte %s: 'prisma' ohne prismen (bzw. wort)" % kid)
+                        continue
+                    for k, (se, so) in enumerate(prismen):
+                        if not 3 <= len(se) <= 8:
+                            fehler('STORY', "Karte %s: 'prisma' – Prisma %d hat %d Seiten, vorgesehen sind 3 bis 8" % (kid, k + 1, len(se)))
+                        if len(set(se)) < len(se):
+                            hinweis('STORY', "Karte %s: 'prisma' – Prisma %d hat doppelte Seiten" % (kid, k + 1))
+                    if modus == 'luecke':
+                        sz = re.search(r"\bsatz:\s*'((?:[^'\\]|\\.)*)'", seg)
+                        n_l = sz.group(1).count('{}') if sz else 0
+                        if n_l != len(prismen):
+                            fehler('STORY', "Karte %s: 'prisma' (luecke) – %d Lücken {} im satz, aber %d Prismen" % (kid, n_l, len(prismen)))
+                    if wort is None:
+                        if modus == 'wuerfel':
+                            fehler('STORY', "Karte %s: 'prisma' (wuerfel) braucht wort (was vorne stehen soll)" % kid)
+                        for k, (se, so) in enumerate(prismen):
+                            if so is None:
+                                fehler('STORY', "Karte %s: 'prisma' – Prisma %d ohne soll" % (kid, k + 1))
+                            elif so not in se:
+                                fehler('STORY', "Karte %s: 'prisma' – soll '%s' steht auf keiner Seite von Prisma %d" % (kid, so, k + 1))
+                        continue
+                    if len(wort) != len(prismen):
+                        fehler('STORY', "Karte %s: 'prisma' – das Wort hat %d Stellen, aber es gibt %d Prismen" % (kid, len(wort), len(prismen)))
+                        continue
+                    gl = (lambda a, b: a == b) if modus == 'luecke' else (lambda a, b: a.upper() == b.upper())
+                    if modus == 'wuerfel':                          # jede Stelle braucht einen eigenen Würfel mit dem Zeichen
+                        frei = {}
+                        def _pass(stelle, besucht):
+                            for k, (se, so) in enumerate(prismen):
+                                if k in besucht or not any(gl(x, wort[stelle]) for x in se):
+                                    continue
+                                besucht.add(k)
+                                if k not in frei or _pass(frei[k], besucht):
+                                    frei[k] = stelle
+                                    return True
+                            return False
+                        if not all(_pass(st, set()) for st in range(len(wort))):
+                            fehler('STORY', "Karte %s: 'prisma' (wuerfel) – mit diesen Würfeln lässt sich '%s' nicht legen"
+                                            % (kid, ''.join(wort)))
+                        if len(prismen) < 2:
+                            hinweis('STORY', "Karte %s: 'prisma' (wuerfel) mit nur einem Würfel – nichts zu ordnen" % kid)
+                    else:
+                        for k, (se, so) in enumerate(prismen):
+                            if not any(gl(x, wort[k]) for x in se):
+                                fehler('STORY', "Karte %s: 'prisma' – Prisma %d hat keine Seite '%s'" % (kid, k + 1, wort[k]))
                 # v12: Lückenfelder – 2 bis 6 Zeilen, jede mit soll
                 for lm in re.finditer(r"\bart:\s*'luecken'", t):
                     end = t.find('tipps:', lm.end())
