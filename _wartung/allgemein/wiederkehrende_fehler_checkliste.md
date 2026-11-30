@@ -402,6 +402,10 @@ Diese Punkte standen offen und sind inzwischen als Regel in
   **Würfel ordnen war nicht zu finden** (iPad-Test): Tauschen ging nur durch Antippen zweier Würfel – das hat niemand
   bemerkt („das G lässt sich nicht einstellen“, es lag auf einem anderen Würfel). Seitdem sichtbare ⇄-Knöpfe zwischen
   Nachbarn und ein Hinweis, dass ein Buchstabe auf einem anderen Würfel stehen kann. Bedienung nie nur verstecken.
+- **KI-Bilder ohne fachlichen Warnhinweis** (30.11.2026, Escape Room „Das Erbe des Lindenhofs“, Bio Klasse 10,
+  Vererbung): Storys nutzen oft KI-Szenenbilder; eine KI kennt kein Fach (Chromosomen, Zellen, DNA sehen falsch aus).
+  Seitdem Pflicht (TEIL 2.11): Etikett „KI“ an jedem Bild, Hinweis auf der Startkarte (`intro`) und im Abspann
+  (`ende`), Fachinhalt nur in eigenen SVGs und Texten. Vorbild ist der Lindenhof. `pruefe.py` meldet `STORYKI`.
 - **Story-Engine v20 – Fremdsprache, Übersetzung, Groß/klein** (30.11.2026, Englisch Klasse 5 „Christmas at The Citadel“):
   1. **Wörter antippen statt Vokabelliste:** Gewünscht war, schwierige Wörter in der englischen Geschichte antippen und
      übersetzen zu können. Seit v20 `w('castle', 'Burg')` mit Sprechblase und 🔊 Vorlesen; nie in Antwortknöpfen.
