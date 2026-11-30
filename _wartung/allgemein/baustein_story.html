@@ -1305,12 +1305,17 @@ function w(wort, de, sprich){
                    modus 'luecke':  satz: 'Bei der Mitose entstehen {} Tochterzellen mit {} Chromosomensatz.',
                                     prismen: [{ seiten: ['zwei', 'vier', 'acht'], soll: 'zwei' }, { seiten: […], soll: '…' }]
                    modus 'wort':    wort: 'ERBSE' (jedes Prisma trägt alle Buchstaben des Worts, extra: 'AT' fügt
-                                    Ablenker hinzu) – oder prismen: [{ seiten: ['3', '5', '7'], soll: '7' }, …] (Zahlencode)
+                                    Ablenker hinzu; unter 6 Buchstaben wird automatisch aufgefüllt) – oder prismen: [{ seiten: ['3', '5', '7'], soll: '7' }, …] (Zahlencode)
                    modus 'wuerfel': prismen: [{ seiten: ['G', 'A', 'T', 'C'] }, …], wort: 'GEN' – Würfel ordnen
                                     (zwei antippen = tauschen, seitlich wischen) UND drehen
                    wort als Array: je Prisma ein Wert, z. B. ['Allel', 'Gen']; auch: [weitere richtige Wörter]
                    stil: 'kristall' (Vorgabe) | 'messing' | 'stein' (für alle Prismen der Story: STORY.prismaStil)
                    korrektur: false → keine Korrekturrunde (sonst: richtige Prismen leuchten grün und werden fest)
+                   drehen: 2 (nur 'wuerfel') → Würfel in zwei Richtungen drehen (▲▼◀▶, wischen); dann genau 6 seiten:
+                            vorne, unten, hinten, oben, links, rechts; aufrecht: true → richtig erst, wenn jede
+                            vordere Seite gerade steht (sonst egal wie herum)
+                   blick: { winkel: 25, tiefe: 0.4 } → Schrägbild (Vorgabe; für die ganze Story STORY.prismaBlick)
+                   Benachbarte Prismen ('wort', 'wuerfel') haben gleich viele Seiten und werden gleich lang gezeichnet.
                  'schalter' Hebel: alle passenden umlegen  schalter: [{ t:'…', ok:true }, { t:'…' }]
                             (wird gemischt, 4.3; richtig nur, wenn genau die ok-Hebel auf I stehen)
                  steck und schalter (v4): nach dem ersten falschen Prüfen einmal korrigieren, erst
@@ -1735,6 +1740,8 @@ var HINWEIS = {
   leerSuch: T('Tippe im Bild auf die Stellen, die du gefunden hast.', 'Tippen Sie im Bild auf die Stellen, die Sie gefunden haben.'),
   halbSuch: T('Da fehlt noch etwas – such weiter! Das kostet keinen Versuch.', 'Da fehlt noch etwas – suchen Sie weiter! Das kostet keinen Versuch.'),
   /* v21 */
+  schiefPrisma: T('Die richtigen Seiten sind vorne – aber noch nicht jede steht aufrecht. Dreh sie gerade. Das kostet keinen Versuch.',
+                  'Die richtigen Seiten sind vorne – aber noch nicht jede steht aufrecht. Drehen Sie sie gerade. Das kostet keinen Versuch.'),
   leerPrisma: T('Dreh zuerst an den Prismen: wischen, antippen oder ▲ ▼.', 'Drehen Sie zuerst an den Prismen: wischen, antippen oder ▲ ▼.')
 };
 
@@ -1868,7 +1875,7 @@ function prismaListe(r){
   function dazu(c){ c = String(c).toUpperCase(); if (c.trim() && menge.indexOf(c) < 0) menge.push(c); }
   woerter.forEach(function(w){ w.forEach(dazu); });
   prismaFolge(r.extra || '').forEach(dazu);
-  'AEINRST'.split('').forEach(function(c){ if (menge.length < 3) dazu(c); });
+  'AEINRSTOLU'.split('').forEach(function(c){ if (menge.length < 6) dazu(c); });   /* Ringe mit mindestens 6 Seiten */
   menge.sort(function(a, b){ return a.localeCompare(b, 'de'); });
   return woerter[0].map(function(){ return { seiten: menge.slice(), soll: null }; });
 }
@@ -1879,6 +1886,14 @@ function prismaZiele(r){
 function prismaGleich(r, x, y){
   x = String(x).trim(); y = String(y).trim();
   return prismaModus(r) === 'luecke' ? x === y : x.toUpperCase() === y.toUpperCase();
+}
+/* Würfel mit drehen: 2 und aufrecht: true – steht jede vordere Seite gerade (nicht gekippt, nicht auf dem Kopf)?
+   a.lage: Drehmatrix je Würfel; „oben“ jeder Seite im Würfel: vorne, unten, hinten, oben, links, rechts */
+var PRISMA_OBEN = [[0, -1, 0], [0, 0, 1], [0, 1, 0], [0, 0, -1], [0, -1, 0], [0, -1, 0]];
+function prismaAufrecht(r, a){
+  if (!(Number(r.drehen) === 2 && r.aufrecht && a.lage)) return true;
+  return a.lage.every(function(m, p){ var u = PRISMA_OBEN[a.prisma[p]] || [0, -1, 0];
+    return Math.round(m[3] * u[0] + m[4] * u[1] + m[5] * u[2]) === -1; });
 }
 function prismaAnzeige(r, a){
   var liste = prismaListe(r), o = a.ordnung || liste.map(function(p, k){ return k; });
@@ -1997,9 +2012,11 @@ function bewerteGeraet(r, a){
   if (art === 'prisma') {                                       /* v21: Prismen und Würfel */
     if (!a || !a.prisma) return 'leerPrisma';
     var zg = prismaAnzeige(r, a);
-    return prismaZiele(r).some(function(zl){
+    var passt = prismaZiele(r).some(function(zl){
       return zl.length === zg.length && zl.every(function(x, k){ return prismaGleich(r, x, zg[k]); });
-    }) ? 'ok' : 'falsch';
+    });
+    if (passt && !prismaAufrecht(r, a)) return 'schiefPrisma';
+    return passt ? 'ok' : 'falsch';
   }
   if (art === 'schalter') {
     var sc = a && a.schalter ? a.schalter : [];
@@ -3982,7 +3999,7 @@ var GERAET = {
             if (ri >= 0 && st.d[p] === ri && m > 1) st.d[p] = prZahl(ri + 1 + Math.floor(Math.random() * (m - 1)), m);
           });
         }
-      } while (++versuch < 80 && bewerteGeraet(r, { prisma: st.d, ordnung: st.o }) === 'ok');
+      } while (++versuch < 80 && bewerteGeraet(r, { prisma: st.d, ordnung: st.o, lage: st.l }) === 'ok');
       z.mix[s] = st; sichern();
     }
     var d = (alt && alt.prisma ? alt.prisma : z.mix[s].d).slice();
@@ -3994,7 +4011,7 @@ var GERAET = {
     var H = modus === 'luecke' ? 46 : 52;                          /* Höhe einer Seitenfläche in px */
     /* Schrägbild: die Tiefe läuft unter blick.winkel (Grad) nach hinten oben, verkürzt auf blick.tiefe */
     var blick = r.blick || STORY.prismaBlick || {};
-    var BW = (blick.winkel == null ? 15 : +blick.winkel) * Math.PI / 180, BT = blick.tiefe == null ? 0.4 : +blick.tiefe;
+    var BW = (blick.winkel == null ? 25 : +blick.winkel) * Math.PI / 180, BT = blick.tiefe == null ? 0.4 : +blick.tiefe;
     var SX = BT * Math.cos(BW), SY = BT * Math.sin(BW);
     var LICHT = [-0.3, -0.5, 0.81];                                /* Licht von links oben vorne */
     var el = neu('div', 'geraet prisma-geraet stil-' + stil);
@@ -4243,7 +4260,8 @@ var GERAET = {
         if (c > bn) { bn = c; beste = zl; }
       });
       fest = liste.map(function(){ return false; });
-      o.forEach(function(pi, k){ fest[pi] = !!beste && prismaGleich(r, beste[k], zg[k]); });
+      o.forEach(function(pi, k){ fest[pi] = !!beste && prismaGleich(r, beste[k], zg[k])
+        && prismaAufrecht(r, { prisma: [d[pi]], lage: zwei ? [lage[pi]] : null }); });
       wahl = null; prOrdne(); prZeichne(); prText();
       var nk = fest.filter(Boolean).length, wo = wuerfel ? ['Würfel', 'Würfeln'] : ring ? ['Ring', 'Ringen'] : ['Prisma', 'Prismen'];
       if (!nk) return '✨ ' + T('Noch steht kein ' + wo[0] + ' richtig. Versuche es noch einmal. Dann prüfe noch einmal.',

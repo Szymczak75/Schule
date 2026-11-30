@@ -394,6 +394,10 @@ Diese Punkte standen offen und sind inzwischen als Regel in
   beim Cryptex Endstücke wie bei einem echten Cryptex; Wischen auf dem Prisma sperrt das Scrollen zusätzlich über
   `touchstart`/`touchmove` mit `preventDefault` (`touch-action: none` allein reichte auf dem iPad nicht).
   Neue Geräte immer auf dem iPad gegenprüfen lassen, bevor sie als fertig gelten.
+  **Zweite Rückmeldung (30.11.2026):** Endstücke am Rand sahen komisch aus (entfernt); benachbarte Prismen müssen gleich
+  viele Seiten haben und gleich groß sein (`pruefe.py` meldet `STORY`); Schrägbild statt Blick von vorne – im Vergleich
+  von 10°, 15°, 25° und 45° wählte die Lehrkraft **25°**; Kanten leicht abgerundet. Würfel optional in zwei Richtungen
+  (`drehen: 2`), ob die Seite aufrecht stehen muss, entscheidet das Rätsel (`aufrecht`).
 - **Story-Engine v20 – Fremdsprache, Übersetzung, Groß/klein** (30.11.2026, Englisch Klasse 5 „Christmas at The Citadel“):
   1. **Wörter antippen statt Vokabelliste:** Gewünscht war, schwierige Wörter in der englischen Geschichte antippen und
      übersetzen zu können. Seit v20 `w('castle', 'Burg')` mit Sprechblase und 🔊 Vorlesen; nie in Antwortknöpfen.

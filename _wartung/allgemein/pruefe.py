@@ -28,7 +28,8 @@ Stand: 28.11.2026 (Planung: Zeitbudget ≤ 70 % bis zur Präsentation (ZEIT, dat
        bei Sozialform-Wahl (SOZIAL), TEIL 2.10/2.12/3.8; Gruppen-Baustein v3 (Namen, Rollen,
        Phasen-Uhr gc-uhr), Prüfung GCUHR: Uhr-Zeit passt nicht zum Ablaufplan;
        30.11.2026: Story-Engine v21: Prismen und Würfel 'prisma' (luecke/wort/wuerfel); Prüfung STORY: Modus, Stil,
-       Seitenzahl 3–8, soll auf einer Seite, Lücken = Prismen, Wort lösbar;
+       Seitenzahl 3–8, soll auf einer Seite, Lücken = Prismen, Wort lösbar, Nachbarn gleich viele Seiten,
+       drehen: 2 nur bei Würfeln mit 6 Seiten;
        Story-Engine v20: Wörter antippen (Schreibhilfe w, Übersetzung + Vorlesen);
        Prüfung STORY: w(…) in Antwortknöpfen;
        Story-Engine v19: Fangspiel mit Vollbild-Knopf;
@@ -714,6 +715,20 @@ def pruefe(pfad):
                     if not prismen:
                         fehler('STORY', "Karte %s: 'prisma' ohne prismen (bzw. wort)" % kid)
                         continue
+                    dm = re.search(r'\bdrehen:\s*(\d+)', seg)
+                    if dm and dm.group(1) not in ('1', '2'):
+                        fehler('STORY', "Karte %s: 'prisma' – drehen: %s, erlaubt sind 1 und 2" % (kid, dm.group(1)))
+                    zwei = bool(dm and dm.group(1) == '2')
+                    if zwei and modus != 'wuerfel':
+                        fehler('STORY', "Karte %s: 'prisma' – drehen: 2 gibt es nur bei modus 'wuerfel'" % kid)
+                    if zwei and any(len(se) != 6 for se, so in prismen):
+                        fehler('STORY', "Karte %s: 'prisma' – Würfel mit drehen: 2 brauchen genau 6 seiten "
+                                        "(vorne, unten, hinten, oben, links, rechts)" % kid)
+                    if re.search(r'\baufrecht:\s*true', seg) and not zwei:
+                        hinweis('STORY', "Karte %s: 'prisma' – aufrecht: true wirkt nur bei Würfeln mit drehen: 2" % kid)
+                    if modus in ('wort', 'wuerfel') and len(set(len(se) for se, so in prismen)) > 1:
+                        fehler('STORY', "Karte %s: 'prisma' – benachbarte Prismen brauchen gleich viele Seiten (%s)"
+                                        % (kid, ', '.join(str(len(se)) for se, so in prismen)))
                     for k, (se, so) in enumerate(prismen):
                         if not 3 <= len(se) <= 8:
                             fehler('STORY', "Karte %s: 'prisma' – Prisma %d hat %d Seiten, vorgesehen sind 3 bis 8" % (kid, k + 1, len(se)))
