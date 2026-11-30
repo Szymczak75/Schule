@@ -382,6 +382,26 @@ Diese Punkte standen offen und sind inzwischen als Regel in
   durchspielen. Seitdem regelt TEIL 0 Nr. 26 zwei Stufen: **erst die Dateien im Chat zeigen
   und auf das OK warten, dann** Branch und Pull Request. Kein Push vor dem OK.
 
+- **Story-Engine v21 – Prismen und Würfel** (30.11.2026, Idee der Lehrkraft): Lücken ergänzen und Wörter aus Buchstaben
+  bilden lief bisher über Eingabefelder oder Antippen. Gewünscht waren drehbare, glitzernde Prismen (6- oder 8-Eck)
+  und Würfel zum Zusammensetzen. Seit v21 `art: 'prisma'` mit `modus` `luecke` / `wort` / `wuerfel` und `stil`
+  `kristall` / `messing` / `stein`. Beim Bau aufgefallen: Die Klasse `.wuerfel` gehört schon dem Würfel-Gerät (v5) –
+  neue Geräte bekommen eigene Klassennamen (`pr-…`), sonst greift fremdes CSS. Hilfsfunktionen in Geräten eindeutig
+  benennen, `pruefe.py` meldet gleichnamige Funktionen als `DOPPELT`.
+  **Rückmeldung nach dem ersten iPad-Test (30.11.2026):** Die erste Fassung wirkte wie „durchwischen“ in dunklen
+  Fenstern auf einer dunklen Box – ein Fremdkörper, kein Prisma; beim Drehen scrollte oft die Seite. Seitdem:
+  echte 3-D-Körper ohne Rahmen direkt auf der Karte (Seitenflächen, Endkappen, Licht von oben, gemeinsamer Blickpunkt),
+  beim Cryptex Endstücke wie bei einem echten Cryptex; Wischen auf dem Prisma sperrt das Scrollen zusätzlich über
+  `touchstart`/`touchmove` mit `preventDefault` (`touch-action: none` allein reichte auf dem iPad nicht).
+  Neue Geräte immer auf dem iPad gegenprüfen lassen, bevor sie als fertig gelten.
+  **Zweite Rückmeldung (30.11.2026):** Endstücke am Rand sahen komisch aus (entfernt); benachbarte Prismen müssen gleich
+  viele Seiten haben und gleich groß sein (`pruefe.py` meldet `STORY`); Schrägbild statt Blick von vorne – im Vergleich
+  von 10°, 15°, 25° und 45° wählte die Lehrkraft **25°**; Kanten leicht abgerundet. Würfel optional in zwei Richtungen
+  (`drehen: 2`), ob die Seite aufrecht stehen muss, entscheidet das Rätsel (`aufrecht`).
+  Dazu Flipkarten bei genau zwei Antworten (Idee der Lehrkraft): Karte antippen dreht sie um.
+  **Würfel ordnen war nicht zu finden** (iPad-Test): Tauschen ging nur durch Antippen zweier Würfel – das hat niemand
+  bemerkt („das G lässt sich nicht einstellen“, es lag auf einem anderen Würfel). Seitdem sichtbare ⇄-Knöpfe zwischen
+  Nachbarn und ein Hinweis, dass ein Buchstabe auf einem anderen Würfel stehen kann. Bedienung nie nur verstecken.
 - **KI-Bilder ohne fachlichen Warnhinweis** (30.11.2026, Escape Room „Das Erbe des Lindenhofs“, Bio Klasse 10,
   Vererbung): Storys nutzen oft KI-Szenenbilder; eine KI kennt kein Fach (Chromosomen, Zellen, DNA sehen falsch aus).
   Seitdem Pflicht (TEIL 2.11): Etikett „KI“ an jedem Bild, Hinweis auf der Startkarte (`intro`) und im Abspann
