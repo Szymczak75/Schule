@@ -27,6 +27,8 @@ Stand: 28.11.2026 (Planung: Zeitbudget ≤ 70 % bis zur Präsentation (ZEIT, dat
        data-rest), drei Wege Umweg/Abkürzung/Profi auf Lernseiten (DIFF), eigener EA-/PA-Ersatz
        bei Sozialform-Wahl (SOZIAL), TEIL 2.10/2.12/3.8; Gruppen-Baustein v3 (Namen, Rollen,
        Phasen-Uhr gc-uhr), Prüfung GCUHR: Uhr-Zeit passt nicht zum Ablaufplan;
+       30.11.2026: Story-Engine v20: Wörter antippen (Schreibhilfe w, Übersetzung + Vorlesen);
+       Prüfung STORY: w(…) in Antwortknöpfen;
        Story-Engine v19: Fangspiel mit Vollbild-Knopf;
        Story-Engine v18: Fangspiel mit Formen (form), Legende vor dem Start, Mülleimer (muell); Prüfung STORY: Form, Form+Farbe eindeutig;
        Story-Engine v15: Suchbild 'suchbild' (Stellen im Bild antippen); Prüfung STORY: Bild, Punkte, x/y;
@@ -103,7 +105,7 @@ RBKA_MARKE = 'BAUSTEIN: Rückblick-KA-Engine'
 
 # Story-Engine (baustein_story.html, TEIL 2.11)
 STORY_TYP = 'Story'
-STORY_VERSION = 'v19'
+STORY_VERSION = 'v20'
 STORY_MARKE = 'BAUSTEIN: Story-Engine'
 STORY_ARTEN = ('zahl', 'bruch', 'term', 'text', 'wahl',                 # v1/v2
                'uhr', 'schloss', 'steck', 'felder', 'schalter',      # v3: Rätselgeräte
@@ -539,6 +541,10 @@ def pruefe(pfad):
             if len(karten) < 2:
                 hinweis('STORY', 'Story mit nur %d Karte(n)' % len(karten))
             codes, n_kk = [], 0
+            # v20: w(…) gehört nicht in Antwortknöpfe – dort wählt das Antippen die Antwort
+            if re.search(r"\{\s*(?:rune:\s*'[^']*',\s*)?t:\s*(?:'[^']*'\s*\+\s*)?w\(", d):
+                hinweis('STORY', "w(…) steht in einer Antwort (optionen/blatt/schalter/zeichen) – "
+                                 "Antippen wählt dort die Antwort, die Übersetzung erscheint nicht (TEIL 2.11)")
             for t in karten:
                 kid = t.split("'", 1)[0]
                 n_r = len(re.findall(r'\braetsel:\s*\{', t))

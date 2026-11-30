@@ -382,6 +382,18 @@ Diese Punkte standen offen und sind inzwischen als Regel in
   durchspielen. Seitdem regelt TEIL 0 Nr. 26 zwei Stufen: **erst die Dateien im Chat zeigen
   und auf das OK warten, dann** Branch und Pull Request. Kein Push vor dem OK.
 
+- **Story-Engine v20 – Fremdsprache, Übersetzung, Groß/klein** (30.11.2026, Englisch Klasse 5 „Christmas at The Citadel“):
+  1. **Wörter antippen statt Vokabelliste:** Gewünscht war, schwierige Wörter in der englischen Geschichte antippen und
+     übersetzen zu können. Seit v20 `w('castle', 'Burg')` mit Sprechblase und 🔊 Vorlesen; nie in Antwortknöpfen.
+  2. **Anleitung in der Fremdsprache:** „How it works“ auf Englisch mit Knopf „Auf Deutsch anzeigen“ (`anleitung: 'en'`)
+     – kein Google-Übersetzer (externer Dienst, 8.1), die deutsche Fassung steht im Baustein.
+  3. **Groß-/Kleinschreibung muss zählen** („generell“): `Get` statt `get` war richtig. Seit v20 vergleichen `text` und
+     `luecken` mit Groß/klein; das iPad schreibt in den Feldern nicht mehr automatisch groß (`autocapitalize="off"`) –
+     ohne das wäre jede Antwort am Satzanfang falsch geworden. Ältere Seiten mit Lösungen in Großbuchstaben beim
+     Baustein-Tausch prüfen.
+  4. **Bilder und Text abgleichen:** Gemini zeichnete 7 bzw. 8 statt 6 Sternstücke, kein Sofa, 5 bzw. 7 Hebel. Zahlen
+     und Dinge, die im Text stehen, im Bild nachzählen; Anzahl-Angaben aus dem Text streichen, wenn das Bild sie nicht
+     trifft, oder das Bild retuschieren. Figurenmerkmale (Ollys Mütze) in jedem Bild prüfen.
 - **Story-Engine v17 – Codewort nur mit Lösung** (29.11.2026, Escape Room Lindenhof): Bisher gab es auch nach dem
   Lösungsweg Codewort und Buchstaben. Mit `codeNurMitLoesung: true` nur noch nach eigener Lösung; sonst noch einmal versuchen.
 - **Story-Engine v16 – Vorschläge ohne Wegkarte** (29.11.2026, Escape Room Lindenhof): Bei `kurs` mit `gruppe`/`wesen`
