@@ -30,6 +30,7 @@ Stand: 28.11.2026 (Planung: Zeitbudget ≤ 70 % bis zur Präsentation (ZEIT, dat
        30.11.2026: Story-Engine v21: Prismen und Würfel 'prisma' (luecke/wort/wuerfel); Prüfung STORY: Modus, Stil,
        Seitenzahl 2–8 (2 = Flipkarte), soll auf einer Seite, Lücken = Prismen, Wort lösbar, Nachbarn gleich viele Seiten,
        drehen: 2 nur bei Würfeln mit 6 Seiten;
+       30.11.2026: DOPPELT zählt keine Funktionen in Block-Kommentaren (Vorlage szene() im Story-Baustein);
        30.11.2026: Prüfung STORYKI: KI-Bilder in Storys brauchen Etikett „KI“ und fachlichen Warnhinweis
        in intro und ende (TEIL 2.11);
        Story-Engine v20: Wörter antippen (Schreibhilfe w, Übersetzung + Vorlesen);
@@ -345,7 +346,8 @@ def pruefe(pfad):
             fehler('TYPESET', 'MathJax.typesetPromise ohne Absicherung '
                               '(if(window.MathJax …) + try/catch)')
             break
-    namen = re.findall(r'(?m)^\s*function\s+([A-Za-z_$][\w$]*)\s*\(', js)
+    # Block-Kommentare nicht mitzählen: Vorlagen im Baustein-Kommentar (z. B. szene() in der Story-Engine v21)
+    namen = re.findall(r'(?m)^\s*function\s+([A-Za-z_$][\w$]*)\s*\(', re.sub(r'/\*.*?\*/', '', js, flags=re.S))
     for n in sorted(set(x for x in namen if namen.count(x) > 1)):
         fehler('DOPPELT', 'Funktion %s() ist %d-mal definiert – die letzte gewinnt '
                           'stillschweigend' % (n, namen.count(n)))

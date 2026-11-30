@@ -402,6 +402,9 @@ Diese Punkte standen offen und sind inzwischen als Regel in
   **Würfel ordnen war nicht zu finden** (iPad-Test): Tauschen ging nur durch Antippen zweier Würfel – das hat niemand
   bemerkt („das G lässt sich nicht einstellen“, es lag auf einem anderen Würfel). Seitdem sichtbare ⇄-Knöpfe zwischen
   Nachbarn und ein Hinweis, dass ein Buchstabe auf einem anderen Würfel stehen kann. Bedienung nie nur verstecken.
+  **Vorlage im Kommentar löste DOPPELT aus** (30.11.2026, Citadel-Story auf v21): Die KI-Hilfsfunktion `szene()` steht als
+  Vorlage im Kommentar des Bausteins; wer sie wie vorgesehen in den Datenblock kopiert, bekam von `pruefe.py` den FEHLER
+  `DOPPELT`. Seitdem zählt `DOPPELT` keine Funktionen in Block-Kommentaren.
 - **KI-Bilder ohne fachlichen Warnhinweis** (30.11.2026, Escape Room „Das Erbe des Lindenhofs“, Bio Klasse 10,
   Vererbung): Storys nutzen oft KI-Szenenbilder; eine KI kennt kein Fach (Chromosomen, Zellen, DNA sehen falsch aus).
   Seitdem Pflicht (TEIL 2.11): Etikett „KI“ an jedem Bild, Hinweis auf der Startkarte (`intro`) und im Abspann
