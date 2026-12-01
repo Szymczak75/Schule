@@ -117,7 +117,7 @@ Fortschritt. In einem neuen Chat dieses Wartungs-Projekts hier weitermachen.*
 
 > Lies `_wartung/plan/plan_navigation_impressum.md` (besonders Abschnitt 7) und die
 > Referenzdateien. Das Repo `Szymczak75/Schule` ist über GitHub verbunden. Die Schritte 1–4
-> (Navigation, Startseite, Impressum, Fonts) und alle Nachträge bis PR #170 sind **fertig**. Offen sind nur
+> (Navigation, Startseite, Impressum, Fonts) und alle Nachträge bis PR #172 sind **fertig**. Offen sind nur
 > noch die Punkte unter „Noch offen" in Abschnitt 7. Sag mir, welchen du angehen willst.
 
 ---
@@ -348,6 +348,10 @@ Lernseiten, Escape Rooms und Adventskalender stehen in den PRs:
   Sozialform. `pruefe.py`: Hinweis `UEBUNG`.
 - **SchILD-3-Hilfe** (#140): Hilfe-Seiten für Kollegen in `intern/MCG/schild3/`, Bauquellen
   in `_wartung/schild3/`.
+- **Storys: Kernkompetenzen sichtbar** (#172, 01.12.2026): Meta-Tag `kernkompetenzen` bei jeder
+  Story Pflicht (auch `keine`); Startseite zeigt Kürzel + Namen im Kachel-Mouseover und in der
+  Suche (Namen suchbar), Ordner-Übersichten als `title`. Dabei behoben: `build_hub.py` las nur
+  8 KB – 10 Storys hatten auf der Startseite weder Titel noch Typ noch Beschreibung.
 
 **Noch offen:**
 1. **Neulade-Schutz Stufe 2** (voller Schutz inkl. Bewertungen, wie im Baukasten) nach und
