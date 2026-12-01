@@ -497,6 +497,11 @@ Diese Punkte standen offen und sind inzwischen als Regel in
   mit Kurslinien und Steuerrad, Personen der Gruppe oder Wesen schlagen Wege vor – nur bei genau einer
   richtigen Antwort. `pruefe.py` meldet als `STORY`: nicht genau eine richtige Option, weniger als 2 oder
   mehr als 5 Optionen, unbekannte `modus`/`fahrzeug`/`gelaende`/`wesen`.
+- **Übungsseiten blieben keine Übungsseiten** (01.12.2026): Nach den Regeln vom 28.11. (Sozialform,
+  Zielvorgabe, Material, 70 %) bekam auch die Übung zur Übungsstunde Ablaufplan und
+  Partnerkontrolle. Die Lehrkraft will das nicht: `_ue` ist immer rein (TEIL 0 Nr. 39), der
+  Stundenablauf gehört ins Planungs-Docx. Vor einer `_ue` nicht nach Sozialform, Material,
+  Zielvorgabe oder Zeitplan fragen.
 - **MathJax nie auf Elemente anwenden, die noch nicht im Dokument stehen** (27.11.2026): sonst misst
   MathJax (SVG-Ausgabe) die Schriftgröße als `NaN` und die Formel wird riesig über die Seite gelegt
   (Symbolwand, Story v8). Formeln erst setzen, wenn die Karte eingehängt ist (`setzeFormel`). Beim

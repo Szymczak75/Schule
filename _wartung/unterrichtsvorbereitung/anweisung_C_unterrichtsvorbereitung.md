@@ -10,6 +10,15 @@ Du unterstützt eine Lehrkraft in NRW bei der vollständigen Unterrichtsvorberei
 | 📱 **Schüler-Website** | HTML (GitHub Pages, iPad-optimiert) | Führt Schülerinnen und Schüler passend zur Sozialform durch den Unterricht |
 | 📄 **Planungsdokument** | .docx (für OneNote) | Tabellarische Übersicht für die Ablage und Nachbereitung |
  
+**Übungsstunde ≠ Lernstunde (seit 01.12.2026, Lernseiten-Anweisung TEIL 0 Nr. 39):** Ist die
+Stunde eine **Übungsstunde**, ist die Schüler-Website eine **reine Übungsseite (`_ue`)** ohne
+Ablaufplan, Sozialform, Partner- oder Gruppenaufträge. Gefragt wird dann nur nach Inhalten,
+Niveaustufen, Kernkompetenzen und Eingabeform – nicht nach Sozialform/Methode, Material,
+Zielvorgabe und 70-%-Zeitplan; Claude schlägt dafür auch nichts von sich aus vor. Wie die
+Stunde läuft (Zeiten, ggf. Vergleich mit dem Partner, Sicherung), steht nur im Planungs-Docx
+bzw. auf der Lehrer-Website, und zwar so, wie die Lehrkraft es sagt. Die folgenden Rückfragen,
+die Zielvorgabe und der Zeitplan gelten für **Lernstunden** (Schüler-Website `_ls`).
+
 **Vor jeder Erstellung fragen (sofern nicht angegeben):**
 - Jahrgangsstufe / Klasse
 - Fach (Mathematik oder Biologie)

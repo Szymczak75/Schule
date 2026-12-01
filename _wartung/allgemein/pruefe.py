@@ -23,7 +23,8 @@ Was dieser Linter NICHT kann (bleibt Handarbeit bzw. Browsertest):
   - ob der Stand ein Neuladen wirklich vollständig übersteht (Browsertest: Seite
     bearbeiten, neu laden, vergleichen)
 
-Stand: 28.11.2026 (Planung: Zeitbudget ≤ 70 % bis zur Präsentation (ZEIT, data-stunde/data-min/
+Stand: 01.12.2026 (UEBUNG: Übungsseiten ohne Ablaufplan, Sozialform und Methoden, TEIL 0 Nr. 39;
+       28.11.2026: Planung: Zeitbudget ≤ 70 % bis zur Präsentation (ZEIT, data-stunde/data-min/
        data-rest), drei Wege Umweg/Abkürzung/Profi auf Lernseiten (DIFF), eigener EA-/PA-Ersatz
        bei Sozialform-Wahl (SOZIAL), TEIL 2.10/2.12/3.8; Gruppen-Baustein v3 (Namen, Rollen,
        Phasen-Uhr gc-uhr), Prüfung GCUHR: Uhr-Zeit passt nicht zum Ablaufplan;
@@ -360,6 +361,15 @@ def pruefe(pfad):
     typ = meta.get('typ', '')
     # Reiter-Knöpfe; „ka“ = Auswertung auf einigen Klasse-5-Seiten. Nur echte <button>, nicht JS-Selektoren.
     tabs = re.findall(r'<button[^>]*data-ziel="k(?:\d+|a)"[^>]*>([^<]*)', h)
+    # TEIL 0 Nr. 39 (01.12.2026): Übungsseiten sind rein – kein Ablaufplan, keine Sozialform/Methode
+    if typ == 'Übung':
+        teile = [n for n, mu in [('Ablaufplan', r'<details[^>]*class="plan'), ('Phasen-Uhr', r'data-phasen='),
+                                  ('Sozialform-Wahl/Gruppen-Check', r'class="gc-|BAUSTEIN: Gruppen-Check'),
+                                  ('Lerntempoduett', r'class="duett'), ('Partnerkontrolle', r'class="partner'),
+                                  ('Plakat-/Museumsgang-Auftrag', r'class="plakat')] if re.search(mu, h)]
+        if teile:
+            hinweis('UEBUNG', 'Übungsseite mit %s – Übungsseiten sind rein, der Stundenablauf gehört ins '
+                              'Planungs-Docx (TEIL 0 Nr. 39)' % ', '.join(teile))
     if typ in ('Übung', 'Test', 'Rückblick', 'KA-Vorbereitung', SFS_TYP):
         if not re.search(r'Auswertung', h):
             fehler('AUSWERTUNG', '%s ohne Auswertungskarte' % typ)
