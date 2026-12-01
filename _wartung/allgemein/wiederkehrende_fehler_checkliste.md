@@ -495,6 +495,16 @@ Diese Punkte standen offen und sind inzwischen als Regel in
   `STORY.party` (Banner + Konfetti) und `STORY.auswertung: false`.
   Dabei behoben: Das Codewort der **letzten** Karte warf einen Skriptfehler (`sperre()` hinter der letzten Karte);
   ältere Story-Seiten haben den Fehler noch – beim nächsten Baustein-Tausch mit erledigt.
+- **Story-Engine v24 – Schlossbügel abgeschnitten, Bogen zu schlicht** (01.12.2026, Escape Room MCG-Funken): Der
+  Bügel des Zahlenschlosses ragte oben aus der viewBox und wirkte dünn. Jetzt größer, kräftiger, viewBox mit Rand. Der
+  Bogen im `pfeil` ist verspielter (Ringe, Ständer, Fähnchen, Federn, Funkenspur); Tiere besser als eigenes SVG über
+  `ziele[].bild` statt Emoji (Beinzahl fachlich richtig zeichnen: Spinne 8, Insekten 6). Weltkarten für `zeigen` aus
+  echten Umrissen (Natural Earth, gemeinfrei) statt grober Polygone.
+- **Story-Engine v23 – Pfeil und Bogen, Stelle zeigen** (01.12.2026, Escape Room MCG-Funken): Für „ein Tier
+  auswählen“ und „Kontinent auf der Karte zeigen“ gab es nur Karten oder Wegwahl. Neu: `pfeil` (ziele mit Emoji und
+  Name, ◀ ▶ drehen) und `zeigen` (stellen auf einem Bild, eigene SVG-Karte). `pruefe.py` meldet als `STORY`: Anzahl
+  außerhalb 2–6 bzw. 2–12, nicht genau eine richtige Antwort, `zeigen` ohne bild. Stellen als Liste im Datenblock
+  ausschreiben (nicht per Funktion erzeugen), sonst kann `pruefe.py` sie nicht zählen.
 - **Story-Engine v10 – Zielschilder** (27.11.2026, Escape Room MCG-Funken): Beim Ballon zu den Kontinenten standen an
   den Kurslinien nur Nummern; die Kinder mussten zwischen Bild und Liste hin- und herschauen. Seitdem `ziele: true`
   bei `kurs`/`fahrzeug`. Schilder bleiben im Rahmen (Abstand 16 px). Inhaltlich prüfen, ob Emojis zum Ort passen
