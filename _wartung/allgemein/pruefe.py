@@ -23,7 +23,8 @@ Was dieser Linter NICHT kann (bleibt Handarbeit bzw. Browsertest):
   - ob der Stand ein Neuladen wirklich vollständig übersteht (Browsertest: Seite
     bearbeiten, neu laden, vergleichen)
 
-Stand: 01.12.2026 (DOPPELT nur im selben Gültigkeitsbereich, ohne Kommentare/Zeichenketten –
+Stand: 01.12.2026 (KERN: Story ohne Meta-Tag kernkompetenzen = FEHLER, in jedem Fach, TEIL 2.11;
+       DOPPELT nur im selben Gültigkeitsbereich, ohne Kommentare/Zeichenketten –
        lokale Hilfsfunktionen gleichen Namens sind kein Fehler mehr; STORAGE ignoriert Kommentare
        („kein localStorage"); Neulade-Schutz TEIL 6.1: NEULADEN nennt Stufe 1/2, Stufe-1-Baustein
        verändert/mehrfach = FEHLER, Hinweis NEULADEN1 bei nur Stufe 1;
@@ -496,6 +497,9 @@ def pruefe(pfad):
                 if kl_zahl is not None and int(km.group(1)) > kl_zahl:
                     fehler('KERN', '%s stammt aus Klasse %s – auf einer Seite der Klasse %s ist das '
                                    'Vorgriff, keine Wiederholung (TEIL 2.9)' % (k, km.group(1), kl))
+    elif typ == STORY_TYP:
+        fehler('KERN', 'Story ohne Meta-Tag kernkompetenzen – Kürzel, „passend: …“ oder „keine“ '
+                       'eintragen; die Startseite zeigt sie im Mouseover und in der Suche (TEIL 2.11)')
     elif meta.get('fach') == 'mathe' and typ in KERN_TYPEN and \
             meta.get('oberthema') != 'GeoGebra Suite':
         hinweis('KERN', 'Meta-Tag kernkompetenzen fehlt – welche Kernkompetenzen nutzt die Seite? '
