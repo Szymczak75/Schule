@@ -1,7 +1,7 @@
 # Plan: Navigation, Startseite, Impressum & Datenschutz
 
-*Stand: 16.10.2026 (aktualisiert nach Chat „Navigation Schritt 2“) – Abschnitt 7
-zeigt den aktuellen Fortschritt. In einem neuen Chat dieses Wartungs-Projekts hier weitermachen.*
+*Stand: 01.12.2026 (letzter gemergter PR: #169) – Abschnitt 7 zeigt den aktuellen
+Fortschritt. In einem neuen Chat dieses Wartungs-Projekts hier weitermachen.*
 
 ---
 
@@ -117,12 +117,16 @@ zeigt den aktuellen Fortschritt. In einem neuen Chat dieses Wartungs-Projekts hi
 
 > Lies `_wartung/plan/plan_navigation_impressum.md` (besonders Abschnitt 7) und die
 > Referenzdateien. Das Repo `Szymczak75/Schule` ist über GitHub verbunden. Die Schritte 1–4
-> (Navigation, Startseite, Impressum, Fonts) sind **fertig und gemerged**. Offen sind nur
+> (Navigation, Startseite, Impressum, Fonts) und alle Nachträge bis PR #170 sind **fertig**. Offen sind nur
 > noch die Punkte unter „Noch offen" in Abschnitt 7. Sag mir, welchen du angehen willst.
 
 ---
 
-## 7. Fortschritt & Entscheidungen (Stand 16.10.2026, abends)
+## 7. Fortschritt & Entscheidungen (Stand 01.12.2026)
+
+**Aktuelle Versionen (laut `pruefe.py`):** Navigation v7 (Baustein v7.1) · Story v24 ·
+Formeltool v2 · Rückblick-KA v6 · SfS v3 · Gruppen-Check v3 · EXAM-Engine v1.4
+(`EXAM_VERSION` prüft v1) · Kernkompetenzen Kl. 9: 0 (Liste fehlt).
 
 **Gesamtstand: Schritte 1–4 fertig und gemerged (PR #1–#8).** Die Website hat jetzt
 überall die Navigationsleiste (v4) mit Impressum-Link, keine Google Fonts mehr (auch die
@@ -313,14 +317,48 @@ Ordner-Übersichten `_*.html` über `linking.txt`). Änderungen an der Startseit
   `GC_VERSION` v3, `GCUHR`. Bestandsseiten (12, alle v2) melden `GCALT` – Umstellung beim
   Überarbeiten (Ideenliste Nr. 3).
 
+**Erledigt (Nachtrag 18.11.–01.12.2026, PR #70–#169)** – hier nur die Standards; einzelne
+Lernseiten, Escape Rooms und Adventskalender stehen in den PRs:
+- **iPad-Feldsperre** (#70): neuer Baustein `baustein_ipad_feldsperre.html` (im `<head>`,
+  `disabled` bei Texteingaben → `readOnly` + `.zu`), in 209 Seiten eingebaut.
+- **Ablaufplan oben** (#76): TEIL 0 Nr. 30, TEIL 3.8 – eingeklappter `<details class="plan">`
+  über der Reiterleiste. `pruefe.py`: `ABLAUF`.
+- **Operatoren nach NRW-Liste** (#91, #94–#96): TEIL 3.2a, Nr. 31; „bestimme = kein Rechenweg"
+  aufgehoben. `pruefe.py`: `OPERATOR`.
+- **Projektanweisungen als Datei** (#84, #92, #93): WEB EXAM, GeoGebra und Wartung haben im
+  Feld nur noch einen Verweis; geändert wird nur die Datei, danach „Synchronisieren".
+- **WEB EXAM, weitere Schritte:** Entwickleransicht mit zwei Stufen (#90), bestehende Tests
+  überarbeiten (#86), Engine v1.4 – Tastatur zuklappen sperrt das iPad nicht mehr (#105),
+  Auswertung v1.2 mit Aufgabenstellungen, Abbildungen und Textmarker auf den
+  Korrekturblättern sowie Musterlösung als PDF (#135), Nachschreibtest Neurobiologie (#138).
+- **Seitenart Story (`_story`) und Formeltool** (#97, #98, #108): `baustein_story.html` und
+  `baustein_formeltool.html` (jetzt v2), in allen Vorlagen. Story-Seiten liegen in `spiele/` je
+  Jahrgang (#103, TEIL 0 Nr. 32, TEIL 2.11, Hinweis `STORYORDNER`).
+- **Story-Engine v2 → v24** (#100–#169): unter anderem Wegwahl, Umweg sichtbar, Symbolwand,
+  Steinweg, Lückenfelder, Fangspiel, Suchbild, Prismen, Pfeil und Bogen, `zeigen`.
+  Lehren stehen in der Checkliste (#148).
+- **Story-Regeln:** Lehrercode `STORY.vorschau` in jeder Story Pflicht, markiert mit
+  `/* LEHRERCODE */` (#137). Szenenbilder nie verzerren (#133). KI-Bilder mit Etikett,
+  Hinweis und Abspann (#159, `STORYKI`). Bildprompts immer zusätzlich im Chat (#165).
+- **404-Seite** (#111): `build_hub.py` erzeugt `404.html` mit Vorschlägen; Startseite versteht
+  `?suche=…`. Bild `dino_404.png`.
+- **Kernkompetenzen vorher abfragen** (#155): in jedem Fach Ja / Nein / „nur wo passend";
+  ohne Antwort gilt Mathe „Ja", andere Fächer „Nein". Meta-Tag `keine` bzw. `passend: …`.
+- **Übungsseite ≠ Übungsstunde** (#166): TEIL 0 Nr. 39 – `_ue` ohne Ablaufplan und
+  Sozialform. `pruefe.py`: Hinweis `UEBUNG`.
+- **SchILD-3-Hilfe** (#140): Hilfe-Seiten für Kollegen in `intern/MCG/schild3/`, Bauquellen
+  in `_wartung/schild3/`.
+
 **Noch offen:**
 1. **Neulade-Schutz Stufe 2** (voller Schutz inkl. Bewertungen, wie im Baukasten) nach und
    nach für bestehende Seiten im laufenden Unterricht bzw. beim nächsten Überarbeiten.
    (NEU erstellte Seiten bekommen Stufe 2 ohnehin gleich – siehe Entscheidungen oben.)
-2. **Echte Seiten-Bugs** (kein GeoGebra): `handyordnung_ls`, `hausordnung_ls`,
-   `schulregeln_test` – mehrfach definierte Funktionen (`DOPPELT`) und `localStorage`
-   (`STORAGE`). Brauchen inhaltliche Prüfung.
-3. Optional: `pruefe.py`-Regel „Neulade-Schutz vorhanden?" + Anweisung nachziehen.
+2. ~~Echte Seiten-Bugs `handyordnung_ls`, `hausordnung_ls`, `schulregeln_test`~~ → **PR #170**:
+   waren Fehlalarme von `pruefe.py` (lokale `malen()`, „kein localStorage“ im Kommentar).
+   `DOPPELT`/`STORAGE` verbessert; einziger echter Fall `geogebra_potenzfunktionen_ef_ls` bereinigt.
+   `STORAGE` meldet nur noch 6 Kollegen-Tools in `intern/MCG/` (localStorage dort gewollt).
+3. ~~`pruefe.py`-Regel „Neulade-Schutz vorhanden?“~~ → **PR #170**: TEIL 6.1, `NEULADEN`,
+   Hinweis `NEULADEN1` (zählt die Seiten mit nur Stufe 1 für Punkt 1, Stand 326).
 4. **Oberstufenseiten auf „Sie" umstellen** (≈ 105 Seiten, `pruefe.py` meldet `ANREDE`) –
    ordnerweise in eigenen PRs.
 5. **Kernkompetenzen Klasse 9** – Liste fehlt noch; dann in `kernkompetenzen.md` und
@@ -330,6 +368,9 @@ Ordner-Übersichten `_*.html` über `linking.txt`). Änderungen an der Startseit
 7. **Bestehende GA-/Lernseiten nach 2.12 überarbeiten** (Erinnerung Ende Januar 2027): Zeitplan
    ≤ 70 % mit `data-stunde`/`data-min` (`ZEIT`), drei Wege (`DIFF`), eigene EA/PA-Aufträge,
    Zuordnungs-Seiten Kl. 7 mit Hyperbel und Zu-3-Satz. Erst nach Rücksprache.
+8. **WEB EXAM – Rückblick nach dem ersten echten Durchlauf** (Neurobiologie Kl. 10 inkl.
+   Nachschreibtest): Erfahrungen festhalten und daraus Änderungen an Engine, Auswertung oder
+   `anweisung_exam.md` ableiten. Die Inhalte nennt die Lehrkraft.
 
 ---
 
