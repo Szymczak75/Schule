@@ -382,6 +382,13 @@ Diese Punkte standen offen und sind inzwischen als Regel in
   durchspielen. Seitdem regelt TEIL 0 Nr. 26 zwei Stufen: **erst die Dateien im Chat zeigen
   und auf das OK warten, dann** Branch und Pull Request. Kein Push vor dem OK.
 
+- **Story-Engine v22 – Regler verdeckt** (01.12.2026, Adventskalender Kl. 8 Tür 9 „Die Rutsche im Sortierturm“):
+  Die Kinder sollten m und b bestimmen und einstellen. Weil die Sterne im Koordinatensystem standen (dazu „getroffene
+  Sterne: x von 2“), sah man beim Schieben sofort, wann die Gerade passt – ohne Rechnen, ohne Prüfen. **Ein Gerät darf
+  die Lösung nicht schon beim Einstellen zeigen** (sichtbare Zielsterne, Zielmarken, Trefferzähler). Seit v22
+  `verdeckt: true` beim `regler`: Sterne und Trefferzahl erst nach dem Prüfen, verfehlte Sterne dann rot umrandet.
+  Punkte gehören in die Frage. `pruefe.py` meldet `regler` ohne `verdeckt` als `STORY`. Bei neuen Geräten
+  mitdenken: Was sieht das Kind *vor* dem Prüfen?
 - **Story-Engine v21 – Prismen und Würfel** (30.11.2026, Idee der Lehrkraft): Lücken ergänzen und Wörter aus Buchstaben
   bilden lief bisher über Eingabefelder oder Antippen. Gewünscht waren drehbare, glitzernde Prismen (6- oder 8-Eck)
   und Würfel zum Zusammensetzen. Seit v21 `art: 'prisma'` mit `modus` `luecke` / `wort` / `wuerfel` und `stil`
