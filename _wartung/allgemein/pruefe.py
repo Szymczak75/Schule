@@ -111,7 +111,7 @@ RBKA_MARKE = 'BAUSTEIN: Rückblick-KA-Engine'
 
 # Story-Engine (baustein_story.html, TEIL 2.11)
 STORY_TYP = 'Story'
-STORY_VERSION = 'v21'
+STORY_VERSION = 'v22'
 STORY_MARKE = 'BAUSTEIN: Story-Engine'
 STORY_ARTEN = ('zahl', 'bruch', 'term', 'text', 'wahl',                 # v1/v2
                'uhr', 'schloss', 'steck', 'felder', 'schalter',      # v3: Rätselgeräte
@@ -648,6 +648,18 @@ def pruefe(pfad):
                         for w in re.findall(r"'([^']*)'", wm.group(1)):
                             if w not in STORY_WESEN:
                                 fehler('STORY', "Karte %s: unbekanntes Wesen '%s' bei 'kurs'" % (kid, w))
+                # v22: Regler verrät sonst beim Schieben die Lösung (sichtbare Zielsterne)
+                n_offen = 0
+                for rm in re.finditer(r"\bart:\s*'regler'", t):
+                    anf = t.rfind('raetsel:', 0, rm.start())
+                    end = t.find('tipps:', rm.end())
+                    seg = t[anf if anf >= 0 else rm.start():end if end >= 0 else len(t)]
+                    if not re.search(r'\bverdeckt:\s*(?:true|false)', seg):
+                        n_offen += 1
+                if n_offen:
+                    hinweis('STORY', "Karte %s: %d× 'regler' ohne verdeckt – sichtbare Sterne verraten beim Schieben die "
+                                     "Lösung; verdeckt: true setzen (Punkte in die Frage) oder bewusst verdeckt: false "
+                                     "(TEIL 2.11, Engine v22)" % (kid, n_offen))
                 # v13: Skala (thermo) – 'marke' ist ein Wert; zu grob gewählt, steht keine Zahl an der Skala
                 for sm in re.finditer(r"skala:\s*\{\s*von:\s*(-?[\d.]+),\s*bis:\s*(-?[\d.]+),\s*schritt:\s*\[\s*(\d+)\s*,\s*(\d+)\s*\]"
                                       r"(?:,\s*marke:\s*([\d.]+))?", t):
