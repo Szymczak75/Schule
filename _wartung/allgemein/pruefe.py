@@ -111,7 +111,7 @@ RBKA_MARKE = 'BAUSTEIN: Rückblick-KA-Engine'
 
 # Story-Engine (baustein_story.html, TEIL 2.11)
 STORY_TYP = 'Story'
-STORY_VERSION = 'v21'
+STORY_VERSION = 'v22'
 STORY_MARKE = 'BAUSTEIN: Story-Engine'
 STORY_ARTEN = ('zahl', 'bruch', 'term', 'text', 'wahl',                 # v1/v2
                'uhr', 'schloss', 'steck', 'felder', 'schalter',      # v3: Rätselgeräte
@@ -122,7 +122,8 @@ STORY_ARTEN = ('zahl', 'bruch', 'term', 'text', 'wahl',                 # v1/v2
                'reihe', 'luecken',                                    # v12: Steinweg, Lückenfelder
                'fang',                                                # v14: Fangspiel
                'suchbild',                                            # v15: Suchbild
-               'prisma')                                              # v21: Prismen und Würfel
+               'prisma',                                              # v21: Prismen und Würfel
+               'pfeil', 'zeigen')                                     # v22: Pfeil und Bogen, Stelle zeigen
 STORY_KURS_MODUS = ('fahrzeug', 'gruppe', 'wesen')
 STORY_FAHRZEUGE = ('boot', 'uboot', 'floss', 'schlitten', 'kutsche', 'lore', 'ballon', 'rakete')
 STORY_GELAENDE = ('wasser', 'tiefsee', 'zelle', 'schnee', 'land', 'himmel', 'weltall')
@@ -590,6 +591,8 @@ def pruefe(pfad):
                          len(re.findall(r'\bzeichen:\s*\[\s*\{', t)) + \
                          len(re.findall(r'\bteilchen:\s*\[[^\]]*?\bok:\s*true', t, re.S)) + \
                          len(re.findall(r"\bart:\s*'suchbild'", t)) + \
+                         len(re.findall(r'\bziele:\s*\[[^\]]*?\bok:\s*true', t, re.S)) + \
+                         len(re.findall(r'\bstellen:\s*\[[^\]]*?\bok:\s*true', t, re.S)) + \
                          len(re.findall(r"\bwort:\s*['\[]", t))
                 # v3: Antwortarten und Rätselgeräte
                 for a in re.findall(r"\bart:\s*'([^']*)'", t):
@@ -698,6 +701,20 @@ def pruefe(pfad):
                     for x in loes:
                         if _buchst(x) != alle:
                             fehler('STORY', "Karte %s: 'reihe' – die Lösung „%s“ besteht nicht genau aus den Teilen" % (kid, x))
+                # v22: Pfeil und Bogen / Stelle zeigen – genau eine richtige Antwort, sinnvolle Anzahl
+                for am, feld, lo, hi in (('pfeil', 'ziele', 2, 6), ('zeigen', 'stellen', 2, 12)):
+                    for gm in re.finditer(r"\bart:\s*'%s'" % am, t):
+                        anf = t.rfind('raetsel:', 0, gm.start()); end = t.find('tipps:', gm.end())
+                        seg = t[anf if anf >= 0 else gm.start():end if end >= 0 else len(t)]
+                        lm = re.search(r'\b%s:\s*\[(.*?)\]\s*,' % feld, seg, re.S)
+                        eintr = re.findall(r'\{[^{}]*\}', lm.group(1)) if lm else []
+                        if not lo <= len(eintr) <= hi:
+                            fehler('STORY', "Karte %s: '%s' mit %d Einträgen in %s – vorgesehen sind %d bis %d"
+                                   % (kid, am, len(eintr), feld, lo, hi))
+                        if sum(1 for e in eintr if re.search(r'\bok:\s*true', e)) != 1:
+                            fehler('STORY', "Karte %s: '%s' braucht genau eine richtige Antwort (ok: true)" % (kid, am))
+                        if am == 'zeigen' and not re.search(r'\bbild:', seg):
+                            fehler('STORY', "Karte %s: 'zeigen' ohne bild" % kid)
                 # v21: Prismen und Würfel – Modus, Stil, 3 bis 8 Seiten, Lösung muss einstellbar sein
                 for pm in re.finditer(r"\bart:\s*'prisma'", t):
                     anf = t.rfind('raetsel:', 0, pm.start())
