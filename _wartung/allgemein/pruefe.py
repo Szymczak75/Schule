@@ -23,7 +23,11 @@ Was dieser Linter NICHT kann (bleibt Handarbeit bzw. Browsertest):
   - ob der Stand ein Neuladen wirklich vollständig übersteht (Browsertest: Seite
     bearbeiten, neu laden, vergleichen)
 
-Stand: 01.12.2026 (UEBUNG: Übungsseiten ohne Ablaufplan, Sozialform und Methoden, TEIL 0 Nr. 39;
+Stand: 01.12.2026 (DOPPELT nur im selben Gültigkeitsbereich, ohne Kommentare/Zeichenketten –
+       lokale Hilfsfunktionen gleichen Namens sind kein Fehler mehr; STORAGE ignoriert Kommentare
+       („kein localStorage"); Neulade-Schutz TEIL 6.1: NEULADEN nennt Stufe 1/2, Stufe-1-Baustein
+       verändert/mehrfach = FEHLER, Hinweis NEULADEN1 bei nur Stufe 1;
+       UEBUNG: Übungsseiten ohne Ablaufplan, Sozialform und Methoden, TEIL 0 Nr. 39;
        28.11.2026: Planung: Zeitbudget ≤ 70 % bis zur Präsentation (ZEIT, data-stunde/data-min/
        data-rest), drei Wege Umweg/Abkürzung/Profi auf Lernseiten (DIFF), eigener EA-/PA-Ersatz
        bei Sozialform-Wahl (SOZIAL), TEIL 2.10/2.12/3.8; Gruppen-Baustein v3 (Namen, Rollen,
@@ -152,6 +156,12 @@ KERN_ANZAHL = {5: 8, 6: 6, 7: 12, 8: 20, 9: 0, 10: 12}
 KERN_TYPEN = ('Übung', 'Test', 'Rückblick', 'KA-Vorbereitung', 'Rückblick KA', 'Schritt für Schritt', 'Story')
 KERN_KUERZEL = re.compile(r'^K(\d{1,2})-(\d{1,2})$')
 
+# Neulade-Schutz Stufe 1 (baustein_neuladeschutz.html, TEIL 6.1) – nur für Bestandsseiten
+NS1_VERSION = 'v1'
+NS1_MARKE = 'BAUSTEIN: Neulade-Schutz Stufe 1'
+NS1_BLOCK = re.compile(r'<!-- =+\s*BAUSTEIN: Neulade-Schutz Stufe 1.*?ENDE BAUSTEIN Neulade-Schutz Stufe 1 =+ -->',
+                       re.S)
+
 # Navigationsleiste (baustein_navigation.html, TEIL 3.6)
 NAV_VERSION = 'v7'
 NAV_START = 'https://szymczak75.github.io/Schule/dino_hub.html'
@@ -225,6 +235,85 @@ def _du_formen(eigen, js, mit_skript):
             z = re.sub(r'\b(?!placeholder|aria-label|title|alt)[\w-]+=\\?"[^"\\]*\\?"', ' ', z)   # Attributwerte (class="…") sind kein Text
             funde += DU_WORT.findall(z) + DU_IMPERATIV.findall(z[1:-1])
     return funde
+
+
+def _js_ohne_kommentare(js):
+    """JS-Quelltext mit Kommentaren und Zeicheninhalten (Strings, Templates, Regex) als Leerzeichen.
+    Klammern und Zeilen bleiben erhalten, damit Gültigkeitsbereiche erkennbar sind."""
+    aus = []
+    i, n = 0, len(js)
+    letztes = ''                          # letztes bedeutsames Zeichen (für Regex-Erkennung)
+    while i < n:
+        c = js[i]
+        z = js[i:i + 2]
+        if z == '/*':
+            e = js.find('*/', i + 2)
+            e = n if e < 0 else e + 2
+            aus.append(re.sub(r'[^\n]', ' ', js[i:e]))
+            i = e
+            continue
+        if z == '//':
+            e = js.find('\n', i)
+            e = n if e < 0 else e
+            aus.append(' ' * (e - i))
+            i = e
+            continue
+        if c in '\'"`' or (c == '/' and (letztes == '' or letztes in '(,=:[!&|?{};+-*%<>~^'
+                                          or re.search(r'\breturn\s*$', ''.join(aus[-12:])))):
+            ende = '/' if c == '/' else c
+            j = i + 1
+            klasse = False                # [ … ] in Regex: / beendet nicht
+            while j < n:
+                d = js[j]
+                if d == '\\':
+                    j += 2
+                    continue
+                if c == '/' and d == '[':
+                    klasse = True
+                elif c == '/' and d == ']':
+                    klasse = False
+                elif d == ende and not klasse:
+                    break
+                elif d == '\n' and c != '`':
+                    break                 # unvollständig – Zeile beenden
+                j += 1
+            j = min(j + 1, n)
+            aus.append(c + re.sub(r'[^\n]', ' ', js[i + 1:j - 1]) + (js[j - 1] if j - 1 > i else ''))
+            letztes = 'x'
+            i = j
+            continue
+        aus.append(c)
+        if not c.isspace():
+            letztes = c
+        i += 1
+    return ''.join(aus)
+
+
+def _doppelte_funktionen(js):
+    """[(name, anzahl)] für Funktionsdeklarationen, die im selben Block mehrfach stehen.
+    Alle <script>-Blöcke teilen sich den globalen Bereich (Tiefe 0)."""
+    t = _js_ohne_kommentare(js)
+    stapel = [0]                          # Startposition des aktuellen Blocks (0 = global)
+    funde = {}
+    for m in re.finditer(r'[{}]|(?:^|(?<=[\s;{}]))function\s+([A-Za-z_$][\w$]*)\s*\(', t, re.M):
+        g = m.group(0)
+        if g == '{':
+            stapel.append(m.start() + 1)
+        elif g == '}':
+            if len(stapel) > 1:
+                stapel.pop()
+        else:
+            # Ausdrücke wie „x = function f(){…}“ oder „(function f(){…})“ sind keine Deklarationen
+            davor = t[max(0, m.start() - 80):m.start()].rstrip()
+            if davor and davor[-1] in '=(,:?!&|+-*/<>[':
+                continue
+            schluessel = (stapel[-1], m.group(1))
+            funde[schluessel] = funde.get(schluessel, 0) + 1
+    gesamt = {}
+    for (_, name), anzahl in funde.items():
+        if anzahl > 1:
+            gesamt[name] = max(gesamt.get(name, 0), anzahl)
+    return sorted(gesamt.items())
 
 
 def pruefe(pfad):
@@ -348,11 +437,12 @@ def pruefe(pfad):
             fehler('TYPESET', 'MathJax.typesetPromise ohne Absicherung '
                               '(if(window.MathJax …) + try/catch)')
             break
-    # Block-Kommentare nicht mitzählen: Vorlagen im Baustein-Kommentar (z. B. szene() in der Story-Engine v21)
-    namen = re.findall(r'(?m)^\s*function\s+([A-Za-z_$][\w$]*)\s*\(', re.sub(r'/\*.*?\*/', '', js, flags=re.S))
-    for n in sorted(set(x for x in namen if namen.count(x) > 1)):
-        fehler('DOPPELT', 'Funktion %s() ist %d-mal definiert – die letzte gewinnt '
-                          'stillschweigend' % (n, namen.count(n)))
+    # Nur Funktionen im SELBEN Gültigkeitsbereich zählen (01.12.2026): gleichnamige lokale
+    # Hilfsfunktionen in verschiedenen Funktionen/IIFEs (z. B. malen() je Aufgabentyp) sind korrekt.
+    # Kommentare und Zeichenketten zählen nicht (Vorlage szene() im Story-Baustein).
+    for n, anzahl in _doppelte_funktionen(js):
+        fehler('DOPPELT', 'Funktion %s() ist %d-mal im selben Gültigkeitsbereich definiert – '
+                          'die letzte gewinnt stillschweigend' % (n, anzahl))
     if '\\color{' in h:
         fehler('COLORCMD', '\\color{…} in einer Formel – zieht eine CDN-Extension nach')
     if re.search(r'textContent\s*=\s*[\'"`][^\'"`]*\\\(', js):
@@ -1125,7 +1215,11 @@ def pruefe(pfad):
 
     # ---------------------------------------------------- 8 Layout & Abschluss
     # Zustand (TEIL 6): nur sessionStorage, jeder Zugriff in try/catch.
-    if 'localStorage' in h:
+    # Kommentare zählen nicht („kein localStorage" im Kopfkommentar ist kein Verstoß, 01.12.2026)
+    ohne_komm = re.sub(r'<!--.*?-->', ' ', h, flags=re.S)
+    ohne_komm = re.sub(r'/\*.*?\*/', ' ', ohne_komm, flags=re.S)
+    ohne_komm = re.sub(r'(?<![:\'"\\])//[^\n]*', ' ', ohne_komm)
+    if 'localStorage' in ohne_komm:
         fehler('STORAGE', 'localStorage verwendet – erlaubt ist nur sessionStorage (TEIL 6)')
     if re.search(r'document\.cookie', js):
         fehler('STORAGE', 'Cookies verwendet – erlaubt ist nur sessionStorage (TEIL 6)')
@@ -1137,9 +1231,23 @@ def pruefe(pfad):
             break
     interaktiv = ('btn-pruefen' in eigen or 'mcwahl' in eigen or 'data-ok' in eigen
                   or re.search(r'<input|<textarea', eigen))
+    # Neulade-Schutz (TEIL 6.1): Stufe 2 = eigener Status-Speicher (Pflicht für neue Seiten),
+    # Stufe 1 = baustein_neuladeschutz.html (nur Nachrüstung für Bestandsseiten).
+    n1 = NS1_BLOCK.findall(h)
     if interaktiv and 'sessionStorage' not in js:
         hinweis('NEULADEN', 'interaktive Seite ohne sessionStorage – der Stand geht beim '
-                            'Neuladen verloren (TEIL 6)')
+                            'Neuladen verloren. Neue/überarbeitete Seite: Status-Objekt (Stufe 2); '
+                            'Bestandsseite: baustein_neuladeschutz.html (Stufe 1) einsetzen (TEIL 6.1)')
+    if NS1_MARKE in h:
+        if len(n1) != 1 or h.count(NS1_MARKE) != 1:
+            fehler('NEULADEN', 'Neulade-Schutz Stufe 1 unvollständig oder mehrfach – Baustein '
+                               'baustein_neuladeschutz.html einmal unverändert einsetzen (TEIL 6.1)')
+        elif 'Neulade-Schutz Stufe 1  (%s' % NS1_VERSION not in n1[0] or 'var SCHLUESSEL' not in n1[0]:
+            fehler('NEULADEN', 'Neulade-Schutz Stufe 1 verändert oder alte Fassung – Baustein '
+                               'neu einsetzen (TEIL 6.1)')
+        elif not re.search(r'sessionStorage\s*\.\s*setItem', _skript_bloecke(NS1_BLOCK.sub(' ', eigen))):
+            hinweis('NEULADEN1', 'nur Neulade-Schutz Stufe 1 (Prüfergebnisse kommen nach dem Neuladen '
+                                 'nicht zurück) – beim Überarbeiten auf Stufe 2 umstellen (TEIL 6.1)')
     if meta.get('rahmen') == 'ohne':
         pass   # Seite für fremde Websites (z. B. Schulhomepage): ohne Dino und Navigation (TEIL 3.6)
     elif 'dino-ikon' not in h:
