@@ -16,6 +16,9 @@ Konventionen (Pfad 3 – Politur lebt in den Metatags):
 - Link-Titel kommt aus <title> der Seite (Fallback: Dateiname).
 - Tooltip-Text: <meta name="description">, Fallback <title>.
 - Suche: title + description + keywords. ?suche=… öffnet die Suche mit Begriff.
+- Storys (typ="Story"): Kernkompetenzen aus <meta name="kernkompetenzen"> mit Namen aus
+  _wartung/allgemein/kernkompetenzen.md – im Kachel-Mouseover, in der Suche (sichtbar und
+  suchbar) und als title in den Ordner-Übersichten (TEIL 2.11).
 - 404.html: wird mit erzeugt (Vorschläge bei falscher Adresse), siehe build_404().
 - Kachel = letzter Ordner. Kachelname aus Ordnername (übersteuerbar per
   <meta name="kachel">). Emoji aus Lookup, Fallback 📂.
@@ -101,15 +104,20 @@ FACH_ICON  = {"mathe": "📐", "bio": "🧬", "kompass": "🧭", "sonst": "📁"
 # ──────────────────────────────────────────────────────────────────────────────
 
 def read_meta(fp):
+    # Bis </head> lesen: bei Storys stehen die Meta-Tags hinter dem langen Baustein-Kommentar
+    # (über 12 KB) – die frühere Grenze von 8 KB ließ Typ, Beschreibung und Klasse weg.
     try:
         with open(fp, encoding="utf-8") as f:
-            h = f.read(8192)  # Kopf reicht
+            h = f.read(262144)
     except Exception:
         try:
             with open(fp, encoding="cp1252") as f:
-                h = f.read(8192)
+                h = f.read(262144)
         except Exception:
             h = ""
+    ende = h.lower().find("</head>")
+    if ende >= 0:
+        h = h[:ende]
     def m(name):
         for pat in (
             r'<meta\s+name\s*=\s*["\']' + re.escape(name) + r'["\'][^>]*?content\s*=\s*["\']([^"\']*)["\']',
@@ -133,6 +141,7 @@ def read_meta(fp):
         "kachel": m("kachel"),
         "gruppe": m("gruppe"),
         "anzeigename": m("anzeigename"),
+        "kernkompetenzen": m("kernkompetenzen"),
     }
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -286,6 +295,40 @@ def thema_emoji(key):
 # ──────────────────────────────────────────────────────────────────────────────
 #  Icons / Link-Titel
 # ──────────────────────────────────────────────────────────────────────────────
+
+KERN_NAMEN = {}   # "K6-1" -> "Brüche kürzen und erweitern" (aus kernkompetenzen.md)
+
+
+def lade_kern_namen(root):
+    """Liest die Tabelle | K6-1 | Name | aus _wartung/allgemein/kernkompetenzen.md."""
+    KERN_NAMEN.clear()
+    pfad = os.path.join(root, "_wartung", "allgemein", "kernkompetenzen.md")
+    try:
+        with open(pfad, encoding="utf-8") as fh:
+            for zeile in fh:
+                mm = re.match(r"\|\s*\**(K\d{1,2}-\d{1,2})\**\s*\|\s*(.*?)\s*\|\s*$", zeile)
+                if mm:
+                    KERN_NAMEN[mm.group(1)] = mm.group(2)
+    except OSError:
+        pass
+
+
+def kern_liste(info):
+    """Storys: [(Kürzel, Name)] aus <meta name="kernkompetenzen">; sonst []."""
+    if info.get("typ") != "Story":
+        return []
+    roh = (info.get("kernkompetenzen") or "").strip()
+    if roh.lower().startswith("passend:"):
+        roh = roh.split(":", 1)[1]
+    if not roh or roh.lower() == "keine":
+        return []
+    return [(k, KERN_NAMEN.get(k, "")) for k in (x.strip() for x in roh.split(",")) if k]
+
+
+def kern_text(info):
+    """„K6-1 Brüche kürzen und erweitern · K6-6 Dreisatz“ – für Suche und title."""
+    return " · ".join((k + " " + n).strip() for k, n in kern_liste(info))
+
 
 def link_icon(typ):
     return TYP_ICON.get(typ, (ICON_NEUTRAL, "", ICON_NEUTRAL))[0]
@@ -454,6 +497,7 @@ def ist_hubignore(full):
 
 def build(root, out):
     root = os.path.abspath(root)
+    lade_kern_namen(root)
     files = []
     for dirpath, dirs, fnames in os.walk(root):
         dirs[:] = [d for d in dirs if not ordner_versteckt(d)]
@@ -497,8 +541,9 @@ def build(root, out):
             "typ": typ,
             "kl": kl,
             "fach": main if main in FACH_MAIN else "",
+            "kern": kern_text(info),
         }
-        tooltip_index[fn] = {"typ": typ or "Datei", "desc": desc}
+        tooltip_index[fn] = {"typ": typ or "Datei", "desc": desc, "kern": kern_liste(info)}
 
         if main == "sonst":
             sonst[kdir].append((rel, fn))
@@ -542,7 +587,8 @@ def build(root, out):
     # JS-Objekte
     mi_lines = []
     for fn, v in tooltip_index.items():
-        mi_lines.append(f"  {json.dumps(fn, ensure_ascii=False)}: {{typ:{json.dumps(v['typ'],ensure_ascii=False)},desc:{json.dumps(v['desc'],ensure_ascii=False)}}},")
+        kern = f",kern:{json.dumps(v['kern'],ensure_ascii=False)}" if v["kern"] else ""
+        mi_lines.append(f"  {json.dumps(fn, ensure_ascii=False)}: {{typ:{json.dumps(v['typ'],ensure_ascii=False)},desc:{json.dumps(v['desc'],ensure_ascii=False)}{kern}}},")
     meta_info_js = "const META_INFO = {\n" + "\n".join(mi_lines) + "\n};"
 
     m2_lines = []
@@ -551,7 +597,8 @@ def build(root, out):
             f"  {json.dumps(rel,ensure_ascii=False)}:{{title:{json.dumps(v['title'],ensure_ascii=False)},"
             f"desc:{json.dumps(v['desc'],ensure_ascii=False)},kw:{json.dumps(v['kw'],ensure_ascii=False)},"
             f"typ:{json.dumps(v['typ'],ensure_ascii=False)},kl:{json.dumps(v['kl'],ensure_ascii=False)},"
-            f"fach:{json.dumps(v['fach'],ensure_ascii=False)}}},"
+            f"fach:{json.dumps(v['fach'],ensure_ascii=False)}"
+            + (f",kern:{json.dumps(v['kern'],ensure_ascii=False)}" if v["kern"] else "") + "},"
         )
     meta_js = "const META = {\n" + "\n".join(m2_lines) + "\n};"
 
@@ -680,6 +727,12 @@ def render_overview(dirpath, root, sub, heute):
         h = build_kachel(kdir if kdir != "(direkt)" else ordner_name, files, metas)
         h = h.replace('style="display:none"', "")
         h = h.replace('class="kachel"', 'class="kachel open"')
+        # Storys: Kernkompetenzen beim Darüberfahren (title), TEIL 2.11
+        for rel, _fn in files:
+            kt = kern_text(metas[rel])
+            if kt:
+                h = h.replace(f'<a href="{esc(rel)}"',
+                              f'<a href="{esc(rel)}" title="{esc("🧠 Kernkompetenzen: " + kt)}"', 1)
         return h
 
     blocks = []
@@ -960,6 +1013,7 @@ TPL_HEAD = r"""<!DOCTYPE html>
   .sri-icon{font-size:.8rem;opacity:.3;flex-shrink:0}
   .sri-info{flex:1;min-width:0}
   .sri-title{font-size:.9rem;font-weight:600}
+  .sri-kern{font-size:.75rem;color:#92400e;background:#fef3c7;border-radius:6px;padding:.15rem .4rem;margin-top:.2rem;display:inline-block}
   .sri-desc{font-size:.75rem;color:var(--muted);margin-top:.1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .sri-tags{display:flex;gap:.3rem;flex-shrink:0}
   .no-results{padding:2rem;text-align:center;color:var(--muted);font-size:.9rem}
@@ -1080,6 +1134,10 @@ TPL_HEAD = r"""<!DOCTYPE html>
   .kachel-tooltip{display:none;position:absolute;top:0;left:0;width:220px;max-width:60vw;padding:.5rem .65rem;background:#1e293b;color:#e2e8f0;border-radius:8px;font-size:.72rem;line-height:1.4;box-shadow:0 8px 24px rgba(15,23,42,.35);z-index:30}
   .kachel-tooltip .tt-typ{font-weight:700;color:#94a3b8;font-size:.65rem;text-transform:uppercase;letter-spacing:.08em;margin-bottom:.15rem}
   .kachel-tooltip .tt-desc{color:#cbd5e1}
+  .kachel-tooltip .tt-kern{margin-top:.35rem;padding-top:.3rem;border-top:1px solid #334155;color:#e2e8f0}
+  .kachel-tooltip .tt-kern-titel{font-weight:700;color:#fde68a;margin-bottom:.1rem}
+  .kachel-tooltip .tt-kern b{color:#fde68a}
+  .kachel-tooltip:has(.tt-kern){width:300px}
   .kachel-tooltip .tt-path{color:#475569;font-size:.62rem;margin-top:.2rem;word-break:break-all}
   .kachel.tooltip-open .kachel-tooltip{display:block}
   @media (hover:hover){.kachel-tooltip{pointer-events:none}}
@@ -1373,6 +1431,7 @@ function showTooltip(kachel, href, link){
   div.className = 'kachel-tooltip';
   div.innerHTML = `<div class="tt-typ">${info ? info.typ : 'Datei'}</div>
     ${info ? `<div class="tt-desc">${info.desc}</div>` : ''}
+    ${info && info.kern ? `<div class="tt-kern"><div class="tt-kern-titel">🧠 Kernkompetenzen</div>${info.kern.map(([k,n])=>`<div><b>${k}</b> ${n}</div>`).join('')}</div>` : ''}
     <div class="tt-path">📄 ${file}</div>`;
   kachel.appendChild(div);
   kachel.classList.add('tooltip-open');
@@ -1387,6 +1446,18 @@ function showTooltip(kachel, href, link){
   const br = block.getBoundingClientRect();
   let top = lr.bottom - kr.top + 4;
   if(lr.bottom + 4 + h > br.bottom) top = lr.top - kr.top - h - 4;
+  // Passt das Fenster weder unter noch über den Link in den Themenblock (lange
+  // Kernkompetenz-Liste), wird es am Bildschirm ausgerichtet – sonst schneidet der
+  // Themenblock (overflow:hidden) es ab.
+  if(lr.bottom + 4 + h > br.bottom && lr.top - h - 4 < br.top){
+    div.style.position = 'fixed';
+    const vh = window.innerHeight, vw = window.innerWidth;
+    let ft = (lr.bottom + 4 + h <= vh) ? lr.bottom + 4 : lr.top - h - 4;
+    ft = Math.max(4, Math.min(ft, vh - h - 4));
+    div.style.left = Math.max(4, Math.min(lr.left, vw - w - 4)) + 'px';
+    div.style.top = ft + 'px';
+    return;
+  }
   div.style.left = left + 'px';
   div.style.top = top + 'px';
 }
@@ -1466,13 +1537,13 @@ function doSearch(){
     if(fK&&m.kl!==fK)return false;
     if(fT&&m.typ!==fT)return false;
     if(!q)return true;
-    return q.split(/\s+/).every(w=>(m.title+' '+m.desc+' '+m.kw).toLowerCase().includes(w));
+    return q.split(/\s+/).every(w=>(m.title+' '+m.desc+' '+m.kw+' '+(m.kern||'')).toLowerCase().includes(w));
   });
   if(!q&&!fF&&!fK&&!fT){res.innerHTML='';return;}
   if(!hits.length){res.innerHTML='<div class="no-results">🦖 Keine Ergebnisse gefunden</div>';return;}
   const tagMap={'Lernseite':'tag-lernen','Übung':'tag-uebung','Schritt für Schritt':'tag-sfs','Story':'tag-story','Test':'tag-test','Bonus':'tag-bonus'};
   const emoji={mathe:'📐',bio:'🧬',kompass:'🧭'};
-  res.innerHTML=hits.map(([path,m])=>`<a class="sri" href="${path}" target="_blank" rel="noopener"><span class="sri-icon">${emoji[m.fach]||'📄'}</span><div class="sri-info"><div class="sri-title">${m.title}</div><div class="sri-desc">${m.desc}</div></div><div class="sri-tags"><span class="link-tag ${tagMap[m.typ]||''}">${m.typ}</span><span style="font-size:.6rem;padding:.13rem .42rem;border-radius:20px;font-weight:700;background:#f1f5f9;color:#475569">Kl. ${m.kl}</span></div></a>`).join('');
+  res.innerHTML=hits.map(([path,m])=>`<a class="sri" href="${path}" target="_blank" rel="noopener"><span class="sri-icon">${emoji[m.fach]||'📄'}</span><div class="sri-info"><div class="sri-title">${m.title}</div><div class="sri-desc">${m.desc}</div>${m.kern?`<div class="sri-kern">🧠 ${m.kern}</div>`:''}</div><div class="sri-tags"><span class="link-tag ${tagMap[m.typ]||''}">${m.typ}</span><span style="font-size:.6rem;padding:.13rem .42rem;border-radius:20px;font-weight:700;background:#f1f5f9;color:#475569">Kl. ${m.kl}</span></div></a>`).join('');
 }
 
 function showMetaHinweis(){
