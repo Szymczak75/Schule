@@ -382,6 +382,13 @@ Diese Punkte standen offen und sind inzwischen als Regel in
   durchspielen. Seitdem regelt TEIL 0 Nr. 26 zwei Stufen: **erst die Dateien im Chat zeigen
   und auf das OK warten, dann** Branch und Pull Request. Kein Push vor dem OK.
 
+- **Story-Engine v22 – Regler verdeckt** (01.12.2026, Adventskalender Kl. 8 Tür 9 „Die Rutsche im Sortierturm“):
+  Die Kinder sollten m und b bestimmen und einstellen. Weil die Sterne im Koordinatensystem standen (dazu „getroffene
+  Sterne: x von 2“), sah man beim Schieben sofort, wann die Gerade passt – ohne Rechnen, ohne Prüfen. **Ein Gerät darf
+  die Lösung nicht schon beim Einstellen zeigen** (sichtbare Zielsterne, Zielmarken, Trefferzähler). Seit v22
+  `verdeckt: true` beim `regler`: Sterne und Trefferzahl erst nach dem Prüfen, verfehlte Sterne dann rot umrandet.
+  Punkte gehören in die Frage. `pruefe.py` meldet `regler` ohne `verdeckt` als `STORY`. Bei neuen Geräten
+  mitdenken: Was sieht das Kind *vor* dem Prüfen?
 - **Story-Engine v21 – Prismen und Würfel** (30.11.2026, Idee der Lehrkraft): Lücken ergänzen und Wörter aus Buchstaben
   bilden lief bisher über Eingabefelder oder Antippen. Gewünscht waren drehbare, glitzernde Prismen (6- oder 8-Eck)
   und Würfel zum Zusammensetzen. Seit v21 `art: 'prisma'` mit `modus` `luecke` / `wort` / `wuerfel` und `stil`
@@ -488,12 +495,12 @@ Diese Punkte standen offen und sind inzwischen als Regel in
   `STORY.party` (Banner + Konfetti) und `STORY.auswertung: false`.
   Dabei behoben: Das Codewort der **letzten** Karte warf einen Skriptfehler (`sperre()` hinter der letzten Karte);
   ältere Story-Seiten haben den Fehler noch – beim nächsten Baustein-Tausch mit erledigt.
-- **Story-Engine v23 – Schlossbügel abgeschnitten, Bogen zu schlicht** (01.12.2026, Escape Room MCG-Funken): Der
+- **Story-Engine v24 – Schlossbügel abgeschnitten, Bogen zu schlicht** (01.12.2026, Escape Room MCG-Funken): Der
   Bügel des Zahlenschlosses ragte oben aus der viewBox und wirkte dünn. Jetzt größer, kräftiger, viewBox mit Rand. Der
   Bogen im `pfeil` ist verspielter (Ringe, Ständer, Fähnchen, Federn, Funkenspur); Tiere besser als eigenes SVG über
   `ziele[].bild` statt Emoji (Beinzahl fachlich richtig zeichnen: Spinne 8, Insekten 6). Weltkarten für `zeigen` aus
   echten Umrissen (Natural Earth, gemeinfrei) statt grober Polygone.
-- **Story-Engine v22 – Pfeil und Bogen, Stelle zeigen** (01.12.2026, Escape Room MCG-Funken): Für „ein Tier
+- **Story-Engine v23 – Pfeil und Bogen, Stelle zeigen** (01.12.2026, Escape Room MCG-Funken): Für „ein Tier
   auswählen“ und „Kontinent auf der Karte zeigen“ gab es nur Karten oder Wegwahl. Neu: `pfeil` (ziele mit Emoji und
   Name, ◀ ▶ drehen) und `zeigen` (stellen auf einem Bild, eigene SVG-Karte). `pruefe.py` meldet als `STORY`: Anzahl
   außerhalb 2–6 bzw. 2–12, nicht genau eine richtige Antwort, `zeigen` ohne bild. Stellen als Liste im Datenblock
@@ -507,6 +514,11 @@ Diese Punkte standen offen und sind inzwischen als Regel in
   mit Kurslinien und Steuerrad, Personen der Gruppe oder Wesen schlagen Wege vor – nur bei genau einer
   richtigen Antwort. `pruefe.py` meldet als `STORY`: nicht genau eine richtige Option, weniger als 2 oder
   mehr als 5 Optionen, unbekannte `modus`/`fahrzeug`/`gelaende`/`wesen`.
+- **Übungsseiten blieben keine Übungsseiten** (01.12.2026): Nach den Regeln vom 28.11. (Sozialform,
+  Zielvorgabe, Material, 70 %) bekam auch die Übung zur Übungsstunde Ablaufplan und
+  Partnerkontrolle. Die Lehrkraft will das nicht: `_ue` ist immer rein (TEIL 0 Nr. 39), der
+  Stundenablauf gehört ins Planungs-Docx. Vor einer `_ue` nicht nach Sozialform, Material,
+  Zielvorgabe oder Zeitplan fragen.
 - **MathJax nie auf Elemente anwenden, die noch nicht im Dokument stehen** (27.11.2026): sonst misst
   MathJax (SVG-Ausgabe) die Schriftgröße als `NaN` und die Formel wird riesig über die Seite gelegt
   (Symbolwand, Story v8). Formeln erst setzen, wenn die Karte eingehängt ist (`setzeFormel`). Beim

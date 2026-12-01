@@ -23,7 +23,8 @@ Was dieser Linter NICHT kann (bleibt Handarbeit bzw. Browsertest):
   - ob der Stand ein Neuladen wirklich vollständig übersteht (Browsertest: Seite
     bearbeiten, neu laden, vergleichen)
 
-Stand: 28.11.2026 (Planung: Zeitbudget ≤ 70 % bis zur Präsentation (ZEIT, data-stunde/data-min/
+Stand: 01.12.2026 (UEBUNG: Übungsseiten ohne Ablaufplan, Sozialform und Methoden, TEIL 0 Nr. 39;
+       28.11.2026: Planung: Zeitbudget ≤ 70 % bis zur Präsentation (ZEIT, data-stunde/data-min/
        data-rest), drei Wege Umweg/Abkürzung/Profi auf Lernseiten (DIFF), eigener EA-/PA-Ersatz
        bei Sozialform-Wahl (SOZIAL), TEIL 2.10/2.12/3.8; Gruppen-Baustein v3 (Namen, Rollen,
        Phasen-Uhr gc-uhr), Prüfung GCUHR: Uhr-Zeit passt nicht zum Ablaufplan;
@@ -111,7 +112,7 @@ RBKA_MARKE = 'BAUSTEIN: Rückblick-KA-Engine'
 
 # Story-Engine (baustein_story.html, TEIL 2.11)
 STORY_TYP = 'Story'
-STORY_VERSION = 'v23'
+STORY_VERSION = 'v24'
 STORY_MARKE = 'BAUSTEIN: Story-Engine'
 STORY_ARTEN = ('zahl', 'bruch', 'term', 'text', 'wahl',                 # v1/v2
                'uhr', 'schloss', 'steck', 'felder', 'schalter',      # v3: Rätselgeräte
@@ -123,7 +124,7 @@ STORY_ARTEN = ('zahl', 'bruch', 'term', 'text', 'wahl',                 # v1/v2
                'fang',                                                # v14: Fangspiel
                'suchbild',                                            # v15: Suchbild
                'prisma',                                              # v21: Prismen und Würfel
-               'pfeil', 'zeigen')                                     # v22: Pfeil und Bogen, Stelle zeigen
+               'pfeil', 'zeigen')                                     # v23: Pfeil und Bogen, Stelle zeigen
 STORY_KURS_MODUS = ('fahrzeug', 'gruppe', 'wesen')
 STORY_FAHRZEUGE = ('boot', 'uboot', 'floss', 'schlitten', 'kutsche', 'lore', 'ballon', 'rakete')
 STORY_GELAENDE = ('wasser', 'tiefsee', 'zelle', 'schnee', 'land', 'himmel', 'weltall')
@@ -361,6 +362,15 @@ def pruefe(pfad):
     typ = meta.get('typ', '')
     # Reiter-Knöpfe; „ka“ = Auswertung auf einigen Klasse-5-Seiten. Nur echte <button>, nicht JS-Selektoren.
     tabs = re.findall(r'<button[^>]*data-ziel="k(?:\d+|a)"[^>]*>([^<]*)', h)
+    # TEIL 0 Nr. 39 (01.12.2026): Übungsseiten sind rein – kein Ablaufplan, keine Sozialform/Methode
+    if typ == 'Übung':
+        teile = [n for n, mu in [('Ablaufplan', r'<details[^>]*class="plan'), ('Phasen-Uhr', r'data-phasen='),
+                                  ('Sozialform-Wahl/Gruppen-Check', r'class="gc-|BAUSTEIN: Gruppen-Check'),
+                                  ('Lerntempoduett', r'class="duett'), ('Partnerkontrolle', r'class="partner'),
+                                  ('Plakat-/Museumsgang-Auftrag', r'class="plakat')] if re.search(mu, h)]
+        if teile:
+            hinweis('UEBUNG', 'Übungsseite mit %s – Übungsseiten sind rein, der Stundenablauf gehört ins '
+                              'Planungs-Docx (TEIL 0 Nr. 39)' % ', '.join(teile))
     if typ in ('Übung', 'Test', 'Rückblick', 'KA-Vorbereitung', SFS_TYP):
         if not re.search(r'Auswertung', h):
             fehler('AUSWERTUNG', '%s ohne Auswertungskarte' % typ)
@@ -651,6 +661,18 @@ def pruefe(pfad):
                         for w in re.findall(r"'([^']*)'", wm.group(1)):
                             if w not in STORY_WESEN:
                                 fehler('STORY', "Karte %s: unbekanntes Wesen '%s' bei 'kurs'" % (kid, w))
+                # v22: Regler verrät sonst beim Schieben die Lösung (sichtbare Zielsterne)
+                n_offen = 0
+                for rm in re.finditer(r"\bart:\s*'regler'", t):
+                    anf = t.rfind('raetsel:', 0, rm.start())
+                    end = t.find('tipps:', rm.end())
+                    seg = t[anf if anf >= 0 else rm.start():end if end >= 0 else len(t)]
+                    if not re.search(r'\bverdeckt:\s*(?:true|false)', seg):
+                        n_offen += 1
+                if n_offen:
+                    hinweis('STORY', "Karte %s: %d× 'regler' ohne verdeckt – sichtbare Sterne verraten beim Schieben die "
+                                     "Lösung; verdeckt: true setzen (Punkte in die Frage) oder bewusst verdeckt: false "
+                                     "(TEIL 2.11, Engine v22)" % (kid, n_offen))
                 # v13: Skala (thermo) – 'marke' ist ein Wert; zu grob gewählt, steht keine Zahl an der Skala
                 for sm in re.finditer(r"skala:\s*\{\s*von:\s*(-?[\d.]+),\s*bis:\s*(-?[\d.]+),\s*schritt:\s*\[\s*(\d+)\s*,\s*(\d+)\s*\]"
                                       r"(?:,\s*marke:\s*([\d.]+))?", t):
@@ -701,7 +723,7 @@ def pruefe(pfad):
                     for x in loes:
                         if _buchst(x) != alle:
                             fehler('STORY', "Karte %s: 'reihe' – die Lösung „%s“ besteht nicht genau aus den Teilen" % (kid, x))
-                # v22: Pfeil und Bogen / Stelle zeigen – genau eine richtige Antwort, sinnvolle Anzahl
+                # v23: Pfeil und Bogen / Stelle zeigen – genau eine richtige Antwort, sinnvolle Anzahl
                 for am, feld, lo, hi in (('pfeil', 'ziele', 2, 6), ('zeigen', 'stellen', 2, 12)):
                     for gm in re.finditer(r"\bart:\s*'%s'" % am, t):
                         anf = t.rfind('raetsel:', 0, gm.start()); end = t.find('tipps:', gm.end())
