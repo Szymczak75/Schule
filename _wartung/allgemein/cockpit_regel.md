@@ -28,7 +28,8 @@ Sammlung `eintraege`, ein Dokument je Eintrag. Die Kennung ist frei, aber sprech
 |---|---|
 | `titel` | kurz, was zu tun ist (Pflicht) |
 | `bereich` | `unterricht` · `projekt` · `idee` · `pr` |
-| `status` | `offen` · `arbeit` (in Arbeit) · `zurueck` (zurückgestellt) · `erledigt` |
+| `status` | `offen` · `arbeit` (in Arbeit) · `bereit` (fertig zum Schreiben, nur bei `art: ka`) · `zurueck` (zurückgestellt) · `erledigt` |
+| `art` | `ka` für Klassenarbeiten und Klausuren, sonst leer |
 | `termin` | `JJJJ-MM-TT`: Datum der Stunde, Abgabe oder KA bzw. Erinnerung |
 | `erledigt` | `JJJJ-MM-TT`, wenn erledigt; sonst leer |
 | `projekt` | Unterrichtsvorbereitung · HTML erzeugen · Debugging · GeoGebra · WEB EXAM · Wartung |
@@ -50,6 +51,13 @@ Dazu das Dokument `meta/stand` mit `aktualisiert` (TT.MM.JJJJ) und `von` (Projek
 3. **Unterricht:** Wird eine Stunde, Reihe, ein Test oder eine KA vorbereitet, legst du einen
    Eintrag `unterricht` mit `klasse`, `fach` und `termin` an, falls bekannt, Status `arbeit`.
    Ist die Vorbereitung fertig (PR gemergt oder Material geliefert), setzt du ihn auf `erledigt`.
+   **Klassenarbeiten und Klausuren** (`art: ka`, `termin` = Tag der Arbeit) haben drei Stufen:
+   `offen` (noch vorbereiten) → `arbeit` (in Arbeit) → `bereit` (fertig zum Schreiben). Wird die
+   Arbeit in einem Chat erstellt, setzt du `arbeit`. Steht sie (Aufgaben, Erwartungshorizont bzw.
+   EXAM-Seite fertig), setzt du `bereit`. Ist der Termin vorbei, ist sie `erledigt`: Das Cockpit
+   setzt das beim Öffnen selbst (`erledigt` = Termin, `auto: true`). Liest ein Chat eine
+   vergangene, noch offene KA, setzt er sie ebenso. Korrektur und Rückgabe werden nicht verfolgt.
+   Neue KA-Termine, die die Lehrkraft nennt, legst du sofort an (Kennung `u-ka-…`).
 4. **Pull Requests:** Beim Öffnen `pr-<Nr>` mit Status `offen` und `projekt` anlegen. Ist er
    gemergt, Status `erledigt` und das Merge-Datum eintragen. Ein PR, der einen Eintrag
    abschließt, schließt auch diesen Eintrag (Status `erledigt`, in `notiz` „→ PR #…“).
