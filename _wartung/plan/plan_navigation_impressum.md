@@ -117,8 +117,8 @@ Fortschritt. In einem neuen Chat dieses Wartungs-Projekts hier weitermachen.*
 
 > Lies `_wartung/plan/plan_navigation_impressum.md` (besonders Abschnitt 7) und die
 > Referenzdateien. Das Repo `Szymczak75/Schule` ist über GitHub verbunden. Die Schritte 1–4
-> (Navigation, Startseite, Impressum, Fonts) und alle Nachträge bis PR #172 sind **fertig**. Offen sind nur
-> noch die Punkte unter „Noch offen" in Abschnitt 7. Sag mir, welchen du angehen willst.
+> (Navigation, Startseite, Impressum, Fonts) und alle Nachträge bis PR #172 sind **fertig**. Was offen ist,
+> steht im privaten Cockpit (`allgemein/cockpit_regel.md`). Lies es und sag mir, was ansteht.
 
 ---
 
@@ -131,8 +131,8 @@ Formeltool v2 · Rückblick-KA v6 · SfS v3 · Gruppen-Check v3 · EXAM-Engine v
 **Gesamtstand: Schritte 1–4 fertig und gemerged (PR #1–#8).** Die Website hat jetzt
 überall die Navigationsleiste (v4) mit Impressum-Link, keine Google Fonts mehr (auch die
 Startseite nicht), eine Impressum-/Datenschutz-Seite (CC BY-SA 4.0) und einen Neulade-Schutz
-Stufe 1 in allen interaktiven Bestandsseiten. Offen sind nur noch die Punkte unter
-„Noch offen" am Ende dieses Abschnitts.
+Stufe 1 in allen interaktiven Bestandsseiten. Offene Punkte stehen im privaten
+Cockpit (`allgemein/cockpit_regel.md`).
 
 **Arbeitsweise:** Claude arbeitet direkt im GitHub-Repo `Szymczak75/Schule`
 (Claude GitHub App installiert). Jeder Schritt = eigener Branch + Pull Request; der Nutzer
@@ -315,7 +315,7 @@ Ordner-Übersichten `_*.html` über `linking.txt`). Änderungen an der Startseit
   Rollen mit Namen (auslosen/weitergeben), Expertenbuchstaben mit Namen, Platzhalter `gc-name`,
   Phasen-Uhr TEIL D für die Zeitwächter:in, Engine-Texte mit `data-anrede="sie"`. `pruefe.py`:
   `GC_VERSION` v3, `GCUHR`. Bestandsseiten (12, alle v2) melden `GCALT` – Umstellung beim
-  Überarbeiten (Ideenliste Nr. 3).
+  Überarbeiten (steht im Cockpit).
 
 **Erledigt (Nachtrag 18.11.–01.12.2026, PR #70–#169)** – hier nur die Standards; einzelne
 Lernseiten, Escape Rooms und Adventskalender stehen in den PRs:
@@ -353,28 +353,9 @@ Lernseiten, Escape Rooms und Adventskalender stehen in den PRs:
   Suche (Namen suchbar), Ordner-Übersichten als `title`. Dabei behoben: `build_hub.py` las nur
   8 KB – 10 Storys hatten auf der Startseite weder Titel noch Typ noch Beschreibung.
 
-**Noch offen:**
-1. **Neulade-Schutz Stufe 2** (voller Schutz inkl. Bewertungen, wie im Baukasten) nach und
-   nach für bestehende Seiten im laufenden Unterricht bzw. beim nächsten Überarbeiten.
-   (NEU erstellte Seiten bekommen Stufe 2 ohnehin gleich – siehe Entscheidungen oben.)
-2. ~~Echte Seiten-Bugs `handyordnung_ls`, `hausordnung_ls`, `schulregeln_test`~~ → **PR #170**:
-   waren Fehlalarme von `pruefe.py` (lokale `malen()`, „kein localStorage“ im Kommentar).
-   `DOPPELT`/`STORAGE` verbessert; einziger echter Fall `geogebra_potenzfunktionen_ef_ls` bereinigt.
-   `STORAGE` meldet nur noch 6 Kollegen-Tools in `intern/MCG/` (localStorage dort gewollt).
-3. ~~`pruefe.py`-Regel „Neulade-Schutz vorhanden?“~~ → **PR #170**: TEIL 6.1, `NEULADEN`,
-   Hinweis `NEULADEN1` (zählt die Seiten mit nur Stufe 1 für Punkt 1, Stand 326).
-4. **Oberstufenseiten auf „Sie" umstellen** (≈ 105 Seiten, `pruefe.py` meldet `ANREDE`) –
-   ordnerweise in eigenen PRs.
-5. **Kernkompetenzen Klasse 9** – Liste fehlt noch; dann in `kernkompetenzen.md` und
-   `KERN_ANZAHL` (`pruefe.py`) eintragen.
-6. **Bestandsseiten:** ≈ 200 Mathe-Seiten ohne Meta-Tag `kernkompetenzen` (Hinweis `KERN`) –
-   wird beim Debuggen nach und nach nachgetragen; die drei `_rbka`-Seiten bekommen dabei `KA.kern`.
-7. **Bestehende GA-/Lernseiten nach 2.12 überarbeiten** (Erinnerung Ende Januar 2027): Zeitplan
-   ≤ 70 % mit `data-stunde`/`data-min` (`ZEIT`), drei Wege (`DIFF`), eigene EA/PA-Aufträge,
-   Zuordnungs-Seiten Kl. 7 mit Hyperbel und Zu-3-Satz. Erst nach Rücksprache.
-8. **WEB EXAM – Rückblick nach dem ersten echten Durchlauf** (Neurobiologie Kl. 10 inkl.
-   Nachschreibtest): Erfahrungen festhalten und daraus Änderungen an Engine, Auswertung oder
-   `anweisung_exam.md` ableiten. Die Inhalte nennt die Lehrkraft.
+**Offene Punkte, Ideen, Unterrichtsarbeiten und Erledigtes** stehen seit 02.12.2026 nicht mehr
+hier, sondern nur im privaten Cockpit der Lehrkraft (`allgemein/cockpit_regel.md`), weil das Repo
+öffentlich ist. Dieser Plan hält nur noch Entscheidungen und Versionen fest.
 
 ---
 

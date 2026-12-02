@@ -15,7 +15,8 @@ einem Baustein oder einer Regel wird hier EINMAL umgesetzt und gilt dann in alle
 - `_wartung/allgemein/` – `anweisung_lernseiten.txt`, `wiederkehrende_fehler_checkliste.md`,
   `pruefe.py`, `baustein_mathjax_notfall.js`, `baustein_navigation.html`,
   `baustein_schritt_fuer_schritt.html`, `baustein_rueckblick_klassenarbeit.html`,
-  `baustein_story.html` (Story/Escape Room/Adventskalender), `baustein_formeltool.html`
+  `baustein_story.html` (Story/Escape Room/Adventskalender), `baustein_formeltool.html`,
+  `cockpit_regel.md` (privates Cockpit: To-dos, Unterricht, Ideen, Erledigtes – alle Projekte)
 - `_wartung/geodreieck/` – `geodreieck_baustein.html`
 - `_wartung/unterrichtsvorbereitung/` – `anweisung_C_unterrichtsvorbereitung.md`
 - `_wartung/geogebra/` – Baukasten (`css.txt`, `helfer.js`, `bauer.py`, `koord.py`, `test.js`,
@@ -23,7 +24,9 @@ einem Baustein oder einer Regel wird hier EINMAL umgesetzt und gilt dann in alle
   `geogebra_roadmap.md`, `projekt_aufbau.md`
 - `_wartung/exam/` – `anweisung_exam.md`, `baustein_exam.html` (EXAM-Engine), `exam_bauen.py`,
   `projektanweisung_exam.md`; dazu auf der Website `intern/EXAM/vorbereitung.html`
-- `_wartung/plan/` – laufende Planung (`plan_navigation_impressum.md`) und Entwürfe
+- `_wartung/plan/` – Entscheidungen und Versionen (`plan_navigation_impressum.md`) und Entwürfe;
+  offene Punkte und Ideen stehen nicht im Repo, sondern im privaten Cockpit
+  (`allgemein/cockpit_regel.md`)
 - `_wartung/PROJEKT-LANDKARTE.md` – welches Projekt welche Ordner synchronisiert
 - Die Website selbst (Lernseiten, `build_hub.py`) liegt im selben Repo.
   `dino_hub.html` und `404.html` (Seite nicht gefunden, mit Vorschlägen) werden von der
@@ -81,6 +84,8 @@ einem Baustein oder einer Regel wird hier EINMAL umgesetzt und gilt dann in alle
      Verweistext selbst ändert (`projektanweisungen.md`).
    - **B) Wartungs-Projekt:** ebenfalls „Synchronisieren".
    - **C) Zusammenfassung** in 1–3 Sätzen.
+   - **D) Cockpit:** PR und betroffene Einträge im Cockpit eingetragen bzw. abgehakt
+     (`allgemein/cockpit_regel.md`), dazu eine Zeile „Cockpit: …“.
    Geänderte Dateien zusätzlich einzeln zum Download, wenn ich sie direkt brauche
    (z. B. Projektanweisungs-Texte).
 
@@ -88,7 +93,9 @@ einem Baustein oder einer Regel wird hier EINMAL umgesetzt und gilt dann in alle
 - Projektanweisungs-Texte anderer Projekte kann Claude nicht ändern – fertigen Text liefern,
   ich setze ihn ein.
 - Ein neuer Chat hat kein Gedächtnis – immer aus `_wartung/` arbeiten, besonders aus
-  `plan/plan_navigation_impressum.md`.
+  `plan/plan_navigation_impressum.md` (Entscheidungen und Versionen). Offene Punkte, Ideen und
+  Erledigtes stehen **nur im privaten Cockpit** (`allgemein/cockpit_regel.md`). Zu Beginn jedes
+  Chats die offenen Einträge lesen und offene PR-Einträge mit GitHub abgleichen.
 - Kein Zugriff auf mein Schul-Postfach (my-mcg.de / iserv) – dort laufen sensible Mails.
 
 ## Stil

@@ -30,6 +30,8 @@ Maßgeblich sind ausschließlich die Dateien aus dem GitHub-Sync `_wartung/allge
 4. Lehrplan-Check mit den Stoffverteilungsplänen im Projektwissen.
 5. Finde ich eine dieser Dateien nicht im Projektwissen, sage ich das sofort, statt aus dem
    Gedächtnis zu arbeiten.
+Ich pflege das private Cockpit nach `cockpit_regel.md`: offene Einträge lesen, Neues eintragen,
+Erledigtes abhaken, am Ende eine Zeile „Cockpit: …“. To-dos und Ideen nie ins Repo.
 ```
 
 ## Debugging  (Sync: `allgemein`, `geodreieck`)
@@ -50,6 +52,8 @@ Maßgeblich sind ausschließlich die Dateien aus dem GitHub-Sync `_wartung/allge
    beschreibe die Änderung für das Wartungs-Projekt.
 4. Nach der Korrektur läuft `pruefe.py` erneut; die Datei gebe ich nur ohne FEHLER aus.
 5. Finde ich eine dieser Dateien nicht im Projektwissen, sage ich das sofort.
+Ich pflege das private Cockpit nach `cockpit_regel.md`: offene Einträge lesen, Neues eintragen,
+Erledigtes abhaken, am Ende eine Zeile „Cockpit: …“. To-dos und Ideen nie ins Repo.
 ```
 
 ## Unterrichtsvorbereitung  (Sync: `allgemein`, `geodreieck`, `unterrichtsvorbereitung`)

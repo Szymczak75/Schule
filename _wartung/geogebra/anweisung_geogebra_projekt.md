@@ -209,6 +209,11 @@ geprüft. Das Wichtigste im Überblick:
 `typ` und Suffix müssen zusammenpassen, `klasse` muss zur Reihe passen. `pruefe.py`
 prüft beides.
 
+## Cockpit (offene Punkte, Unterricht, Ideen, Erledigtes)
+Es gilt `allgemein/cockpit_regel.md`: Zu Beginn die passenden offenen Einträge lesen, Neues
+eintragen, Erledigtes abhaken, PRs mit Nummer eintragen, am Ende eine Zeile „Cockpit: …“.
+Keine To-dos oder Ideen ins Repo schreiben, denn es ist öffentlich.
+
 ---
 
 ## Text für das Feld „Anweisungen" (nur einmal einsetzen)
