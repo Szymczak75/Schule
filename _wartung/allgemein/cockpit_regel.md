@@ -22,12 +22,13 @@ Chat nicht verfügbar, sag das in einer Zeile und nenne am Ende, was einzutragen
 
 ## Datenmodell
 Sammlung `eintraege`, ein Dokument je Eintrag. Die Kennung ist frei, aber sprechend:
-`u-…` Unterricht, `p-…` Projekt, `i-…` Idee, `pr-<Nummer>` Pull Request.
+`u-…` Unterricht, `s-…` Seite in Arbeit, `p-…` Projekt, `i-…` Idee, `pr-<Nummer>` Pull Request.
 
 | Feld | Werte / Bedeutung |
 |---|---|
 | `titel` | kurz, was zu tun ist (Pflicht) |
-| `bereich` | `unterricht` · `projekt` · `idee` · `pr` |
+| `bereich` | `unterricht` · `seite` (Seite in Arbeit, noch nicht im Repo) · `projekt` · `idee` · `pr` |
+| `datei` | bei `seite`: Dateiname, z. B. `integral_ds2_ls.html` |
 | `status` | `offen` · `arbeit` (in Arbeit) · `bereit` (fertig zum Schreiben, nur bei `art: ka`) · `zurueck` (zurückgestellt) · `erledigt` |
 | `art` | `ka` für Klassenarbeiten und Klausuren, sonst leer |
 | `termin` | `JJJJ-MM-TT`: Datum der Stunde, Abgabe oder KA bzw. Erinnerung |
@@ -58,11 +59,17 @@ Dazu das Dokument `meta/stand` mit `aktualisiert` (TT.MM.JJJJ) und `von` (Projek
    setzt das beim Öffnen selbst (`erledigt` = Termin, `auto: true`). Liest ein Chat eine
    vergangene, noch offene KA, setzt er sie ebenso. Korrektur und Rückgabe werden nicht verfolgt.
    Neue KA-Termine, die die Lehrkraft nennt, legst du sofort an (Kennung `u-ka-…`).
+   **Seiten in Arbeit:** Sobald ein Chat eine neue oder geänderte Seite im Chat zeigt
+   (TEIL 0 Nr. 26: erst zeigen, nach dem OK per PR), legt er sofort einen Eintrag `seite` an:
+   `titel`, `datei`, `klasse`, `fach`, `projekt`, Status `arbeit`, Kennung `s-<dateiname ohne .html>`.
+   Mit dem PR trägt er dort `nr` ein; der automatische PR-Abgleich setzt den Eintrag nach dem
+   Merge auf `erledigt`. Verwirft die Lehrkraft die Seite, setzt der Chat `zurueck`.
 4. **Pull Requests:** Beim Öffnen `pr-<Nr>` mit Status `offen` und `projekt` anlegen. Ist er
    gemergt, Status `erledigt` und das Merge-Datum eintragen. Ein PR, der einen Eintrag
    abschließt, schließt auch diesen Eintrag (Status `erledigt`, in `notiz` „→ PR #…“).
-5. **Wartungs-Chats** gleichen zu Beginn alle offenen `pr-…`-Einträge mit GitHub ab und
-   tragen PRs nach, die ohne Eintrag gemergt wurden.
+5. **PR-Abgleich:** Eine geplante Aufgabe („Cockpit: PR-Abgleich“, 7–21 Uhr alle zwei
+   Stunden) setzt gemergte PRs und die zugehörigen Seiten auf `erledigt`, trägt fehlende PRs
+   nach und schließt vergangene KAs ab. Wartungs-Chats prüfen zu Beginn trotzdem kurz.
 6. **Am Ende jedes Chats**, in dem sich etwas geändert hat: `meta/stand` aktualisieren und in
    der Antwort eine Zeile nennen, z. B. „Cockpit: 2 neu, 1 erledigt.“
 
