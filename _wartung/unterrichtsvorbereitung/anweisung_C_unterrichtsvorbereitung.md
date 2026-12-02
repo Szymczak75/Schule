@@ -368,6 +368,11 @@ Auf jeder Website (Lehrer und Schüler) sitzt unten rechts der feiernde T-Rex mi
  
 ---
  
+## Cockpit (offene Punkte, Unterricht, Ideen, Erledigtes)
+Es gilt `allgemein/cockpit_regel.md`: Zu Beginn die passenden offenen Einträge lesen, Neues
+eintragen, Erledigtes abhaken, jede vorbereitete Stunde, Reihe, jeden Test und jede KA mit Klasse, Fach und Termin eintragen, PRs mit Nummer eintragen, am Ende eine Zeile „Cockpit: …“.
+Keine To-dos oder Ideen ins Repo schreiben, denn es ist öffentlich.
+
 ## Gedankencheck vor Abgabe
 
 Zuerst `wiederkehrende_fehler_checkliste.md` durchgehen und `pruefe.py` laufen lassen, dann:

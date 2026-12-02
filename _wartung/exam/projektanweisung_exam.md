@@ -68,6 +68,11 @@ sie für das Wartungs-Projekt, dort wird `baustein_exam.html` geändert.
 Finde ich eine der genannten Dateien nicht im Projektwissen, sage ich das sofort, statt aus
 dem Gedächtnis zu arbeiten.
 
+## Cockpit (offene Punkte, Unterricht, Ideen, Erledigtes)
+Es gilt `allgemein/cockpit_regel.md`: Zu Beginn die passenden offenen Einträge lesen, Neues
+eintragen, Erledigtes abhaken, PRs mit Nummer eintragen, am Ende eine Zeile „Cockpit: …“.
+Keine To-dos oder Ideen ins Repo schreiben, denn es ist öffentlich.
+
 ---
 
 ## Text für das Feld „Anweisungen" (nur einmal einsetzen)
