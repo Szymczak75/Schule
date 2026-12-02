@@ -255,6 +255,14 @@ erst Neuladen zeigte sie wieder. Felder deshalb per `readOnly` + Klasse `.zu` sp
 - **Interaktives Widget ersetzte die Arbeit in GeoGebra** (ziehbarer Scheitelpunkt und
   Regler auf einer Bedienungsseite – die SuS hätten die App nie geöffnet). Wo „mit GeoGebra"
   gearbeitet wird: Anleitung + Zielvorgabe + statisches Kontrollbild, kein Ersatz-Widget.
+- **Think–Pair–Share ohne Lösung für ungerade Gruppen** („wer übrig bleibt, schließt sich
+  einem Paar an“, `brueche_addieren_subtrahieren_ls`, 02.12.2026). Pflicht: Kasten „Wer
+  arbeitet mit wem?“ je Gruppengröße (3 → Trio, 5 → Paar + Trio, 7 → zwei Paare + Trio) und
+  im Pair-Auftrag eine echte dritte Rolle für das Trio (TEIL 2.10 der Lernseiten-Anweisung).
+- **Erarbeitung hing an einem Klassenmaterial**, das im Vertretungsfall fehlt
+  (`brueche_addieren_subtrahieren_ls`, 02.12.2026). Wird Material eingesetzt, wählen die SuS
+  am Seitenanfang „mit“ oder „ohne“, und ohne Material ist die Erarbeitung vollständig
+  (Darstellung auf der Seite, Skizze im Heft).
 
 ---
 
