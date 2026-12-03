@@ -1692,6 +1692,32 @@ def voraus_liste(info):
     return [x.strip() for x in roh.split(";") if x.strip()]
 
 
+def lade_qr_encoder(root):
+    """Holt function dinoQr(…) aus baustein_navigation.html (eine Quelle, kein Nachbau)."""
+    pfad = os.path.join(root, "_wartung", "allgemein", "baustein_navigation.html")
+    try:
+        with open(pfad, encoding="utf-8") as fh:
+            t = fh.read()
+    except OSError:
+        return ""
+    a = t.find("function dinoQr(")
+    if a < 0:
+        return ""
+    tiefe, i = 0, t.find("{", a)
+    while i < len(t):
+        if t[i] == "{":
+            tiefe += 1
+        elif t[i] == "}":
+            tiefe -= 1
+            if tiefe == 0:
+                return t[a:i + 1]
+        i += 1
+    return ""
+
+
+SEITEN_BASIS = "https://szymczak75.github.io/Schule/"
+
+
 def spiele_karte(rel, info, mit_jahr=""):
     titel = info.get("anzeigename") or info.get("title") or prettify(os.path.basename(rel))
     tags = [spiele_art(rel, info), spiele_fach_label(info.get("fach", "")),
@@ -1701,7 +1727,10 @@ def spiele_karte(rel, info, mit_jahr=""):
     voraus = voraus_liste(info)
     teile = [
         '<article class="sp-karte">',
-        f'  <h3><a href="{esc(rel)}" target="_blank" rel="noopener">{esc(titel)}</a></h3>',
+        '  <div class="sp-kopf">'
+        f'<h3><a href="{esc(rel)}" target="_blank" rel="noopener">{esc(titel)}</a></h3>'
+        f'<button type="button" class="sp-qr" data-url="{esc(SEITEN_BASIS + rel)}" data-titel="{esc(titel)}" '
+        f'aria-label="QR-Code für {esc(titel)} groß anzeigen">QR</button></div>',
         '  <div class="sp-tags">' + "".join(f'<span>{esc(t)}</span>' for t in tags) + '</div>',
     ]
     if info.get("description"):
@@ -1717,7 +1746,7 @@ def spiele_karte(rel, info, mit_jahr=""):
     return "\n".join(teile)
 
 
-def spiele_seite(titel, untertitel, abschnitte, heute, anzahl):
+def spiele_seite(titel, untertitel, abschnitte, heute, anzahl, qr_js=""):
     """abschnitte: [(Überschrift, [(Unterüberschrift | '', [karten_html])])]"""
     body = []
     for h2, gruppen in abschnitte:
@@ -1735,10 +1764,12 @@ def spiele_seite(titel, untertitel, abschnitte, heute, anzahl):
             .replace("__TITEL__", esc(titel))
             .replace("__UNTERTITEL__", esc(untertitel))
             .replace("__STAND__", f"aktualisiert {heute} · {anzahl} Seiten")
-            .replace("__INHALT__", "\n".join(body)))
+            .replace("__INHALT__", "\n".join(body))
+            .replace("/*__QR__*/", qr_js or "function dinoQr(){ return null; }"))
 
 
 def build_spiele_uebersichten(root, files, metas, heute):
+    qr_js = lade_qr_encoder(root)
     storys = [(rel, full) for rel, fn, full in files
               if metas[rel].get("typ") == "Story" and not rel.lower().startswith("intern/")]
 
@@ -1758,7 +1789,7 @@ def build_spiele_uebersichten(root, files, metas, heute):
     with open(os.path.join(root, "storys.html"), "w", encoding="utf-8") as f:
         f.write(spiele_seite("🗝️ Escape Rooms & Storys",
                              "Alle Escape Rooms, Adventskalender und Mitmach-Geschichten – nach Jahrgang und Fach",
-                             abschnitte, heute, len(storys)))
+                             abschnitte, heute, len(storys), qr_js))
 
     # adventskalender.html: Jahr (neuestes oben) → Klasse 5 → 10
     advent = [(rel, full) for rel, full in storys if ist_adventskalender(rel, metas[rel])]
@@ -1777,7 +1808,7 @@ def build_spiele_uebersichten(root, files, metas, heute):
     with open(os.path.join(root, "adventskalender.html"), "w", encoding="utf-8") as f:
         f.write(spiele_seite("🎄 Adventskalender",
                              "Alle Adventskalender – das neueste Jahr oben, darin nach Jahrgang",
-                             abschnitte, heute, len(advent)))
+                             abschnitte, heute, len(advent), qr_js))
     return len(storys), len(advent)
 
 
@@ -1811,7 +1842,21 @@ TPL_SPIELE = r"""<!DOCTYPE html>
   .sp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:.9rem}
   .sp-karte{background:var(--surface);border:1px solid var(--border);border-top:4px solid var(--story);border-radius:14px;
     padding:1rem 1.1rem;box-shadow:0 2px 8px rgba(15,23,42,.06)}
-  .sp-karte h3{font-size:1.12rem;line-height:1.3;margin-bottom:.4rem}
+  .sp-kopf{display:flex;align-items:flex-start;gap:.6rem;margin-bottom:.4rem}
+  .sp-kopf h3{flex:1}
+  .sp-karte h3{font-size:1.12rem;line-height:1.3}
+  .sp-qr{flex:none;width:44px;height:44px;border-radius:50%;border:2px solid #22303f;background:#fff;color:#22303f;
+    font-size:1rem;font-weight:800;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .sp-qr:active{transform:scale(.93)}
+  .qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;width:min(40rem,calc(100vw - 1.5rem));
+    max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;border-radius:1rem;padding:1rem;
+    background:#fff;color:#22303f;text-align:center;cursor:pointer}
+  .qrfenster::backdrop{background:rgba(34,48,63,.6)}
+  .qrfenster h2{font-size:1.3rem;line-height:1.3;margin-bottom:.3rem}
+  .qrfenster p{font-size:1rem;margin:.3rem 0}
+  .qr-adresse{word-break:break-all;color:#64748b}
+  .qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem))}
+  .qr-bild>svg{display:block;width:100%;height:auto}
   .sp-karte h3 a{color:var(--text);text-decoration:none;display:inline-block;min-height:44px;padding:.2rem 0}
   .sp-karte h3 a:hover{color:var(--story);text-decoration:underline}
   .sp-tags{display:flex;flex-wrap:wrap;gap:.3rem;margin-bottom:.6rem}
@@ -1845,7 +1890,32 @@ TPL_SPIELE = r"""<!DOCTYPE html>
 __INHALT__
 </main>
 <footer><a href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a></footer>
+<dialog class="qrfenster" id="qrfenster" aria-labelledby="qr-titel">
+  <h2 id="qr-titel"></h2>
+  <div class="qr-bild" id="qr-bild"></div>
+  <p class="qr-adresse" id="qr-adresse"></p>
+  <p>Zum Schließen antippen.</p>
+</dialog>
 <script>
+/* QR-Encoder: wörtlich aus _wartung/allgemein/baustein_navigation.html (build_hub.py setzt ihn ein) */
+/*__QR__*/
+(function(){
+  var f = document.getElementById('qrfenster');
+  document.querySelectorAll('.sp-qr').forEach(function(k){
+    k.addEventListener('click', function(){
+      var url = k.getAttribute('data-url'), svg = null;
+      try { svg = dinoQr(url); } catch (e) {}
+      if (svg) document.getElementById('qr-bild').innerHTML = svg;
+      else document.getElementById('qr-bild').textContent = 'Kein QR-Code möglich.';
+      document.getElementById('qr-titel').textContent = k.getAttribute('data-titel');
+      document.getElementById('qr-adresse').textContent = url;
+      if (typeof f.showModal === 'function') f.showModal(); else f.setAttribute('open', '');
+    });
+  });
+  f.addEventListener('click', function(){
+    if (typeof f.close === 'function') f.close(); else f.removeAttribute('open');
+  });
+})();
 function spFilter(q){
   q=(q||'').toLowerCase().trim();
   document.querySelectorAll('.sp-karte').forEach(function(k){
