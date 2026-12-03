@@ -22,6 +22,7 @@ Konventionen (Pfad 3 – Politur lebt in den Metatags):
 - storys.html und adventskalender.html: Übersichten aller Storys bzw. Adventskalender mit
   <meta name="voraussetzungen"> (zugeklappt) (Adventskalender nach <meta name="jahr">,
   neuestes Jahr oben, darin Klasse 5 → 10), siehe build_spiele_uebersichten().
+  <meta name="uebersicht" content="nein"> blendet eine Story dort aus (z. B. MCG-Funken).
 - 404.html: wird mit erzeugt (Vorschläge bei falscher Adresse), siehe build_404().
 - Kachel = letzter Ordner. Kachelname aus Ordnername (übersteuerbar per
   <meta name="kachel">). Emoji aus Lookup, Fallback 📂.
@@ -148,6 +149,7 @@ def read_meta(fp):
         "kernkompetenzen": m("kernkompetenzen"),
         "voraussetzungen": m("voraussetzungen"),
         "jahr": m("jahr"),
+        "uebersicht": m("uebersicht"),
     }
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -1772,7 +1774,9 @@ def spiele_seite(titel, untertitel, abschnitte, heute, anzahl, qr_js="", datei="
 def build_spiele_uebersichten(root, files, metas, heute):
     qr_js = lade_qr_encoder(root)
     storys = [(rel, full) for rel, fn, full in files
-              if metas[rel].get("typ") == "Story" and not rel.lower().startswith("intern/")]
+              if metas[rel].get("typ") == "Story" and not rel.lower().startswith("intern/")
+              # <meta name="uebersicht" content="nein">: nicht auf storys.html/adventskalender.html
+              and metas[rel].get("uebersicht", "").strip().lower() not in ("nein", "aus")]
 
     # storys.html: Klasse → Fach
     nach_klasse = defaultdict(lambda: defaultdict(list))
