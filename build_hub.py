@@ -1746,7 +1746,7 @@ def spiele_karte(rel, info, mit_jahr=""):
     return "\n".join(teile)
 
 
-def spiele_seite(titel, untertitel, abschnitte, heute, anzahl, qr_js=""):
+def spiele_seite(titel, untertitel, abschnitte, heute, anzahl, qr_js="", datei=""):
     """abschnitte: [(Überschrift, [(Unterüberschrift | '', [karten_html])])]"""
     body = []
     for h2, gruppen in abschnitte:
@@ -1761,6 +1761,7 @@ def spiele_seite(titel, untertitel, abschnitte, heute, anzahl, qr_js=""):
     if not abschnitte:
         body.append('<p class="sp-leer">Noch keine Seiten vorhanden.</p>')
     return (TPL_SPIELE
+            .replace("__SEITENURL__", esc(SEITEN_BASIS + datei))
             .replace("__TITEL__", esc(titel))
             .replace("__UNTERTITEL__", esc(untertitel))
             .replace("__STAND__", f"aktualisiert {heute} · {anzahl} Seiten")
@@ -1789,7 +1790,7 @@ def build_spiele_uebersichten(root, files, metas, heute):
     with open(os.path.join(root, "storys.html"), "w", encoding="utf-8") as f:
         f.write(spiele_seite("🗝️ Escape Rooms & Storys",
                              "Alle Escape Rooms, Adventskalender und Mitmach-Geschichten – nach Jahrgang und Fach",
-                             abschnitte, heute, len(storys), qr_js))
+                             abschnitte, heute, len(storys), qr_js, "storys.html"))
 
     # adventskalender.html: Jahr (neuestes oben) → Klasse 5 → 10
     advent = [(rel, full) for rel, full in storys if ist_adventskalender(rel, metas[rel])]
@@ -1808,7 +1809,7 @@ def build_spiele_uebersichten(root, files, metas, heute):
     with open(os.path.join(root, "adventskalender.html"), "w", encoding="utf-8") as f:
         f.write(spiele_seite("🎄 Adventskalender",
                              "Alle Adventskalender – das neueste Jahr oben, darin nach Jahrgang",
-                             abschnitte, heute, len(advent), qr_js))
+                             abschnitte, heute, len(advent), qr_js, "adventskalender.html"))
     return len(storys), len(advent)
 
 
@@ -1848,6 +1849,7 @@ TPL_SPIELE = r"""<!DOCTYPE html>
   .sp-qr{flex:none;width:44px;height:44px;border-radius:50%;border:2px solid #22303f;background:#fff;color:#22303f;
     font-size:1rem;font-weight:800;cursor:pointer;-webkit-tap-highlight-color:transparent}
   .sp-qr:active{transform:scale(.93)}
+  .sp-qr-seite{border-color:#22c55e;background:#1f3a1f;color:#e2e8f0}
   .qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;width:min(40rem,calc(100vw - 1.5rem));
     max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;border-radius:1rem;padding:1rem;
     background:#fff;color:#22303f;text-align:center;cursor:pointer}
@@ -1881,6 +1883,8 @@ TPL_SPIELE = r"""<!DOCTYPE html>
 <body>
 <div class="topbar"><div class="topbar-inner">
   <h1>__TITEL__</h1>
+  <button type="button" class="sp-qr sp-qr-seite" data-url="__SEITENURL__" data-titel="__TITEL__"
+    aria-label="QR-Code dieser Übersichtsseite groß anzeigen">QR</button>
   <a href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
 </div></div>
 <main>
