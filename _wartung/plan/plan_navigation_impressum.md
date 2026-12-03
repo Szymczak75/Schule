@@ -353,6 +353,14 @@ Lernseiten, Escape Rooms und Adventskalender stehen in den PRs:
   Suche (Namen suchbar), Ordner-Übersichten als `title`. Dabei behoben: `build_hub.py` las nur
   8 KB – 10 Storys hatten auf der Startseite weder Titel noch Typ noch Beschreibung.
 
+- **Übersichten Storys und Adventskalender** (03.12.2026, Branch `uebersichten-storys-advent`):
+  `build_hub.py` erzeugt `storys.html` (Klasse → Fach, je Story Kernkompetenzen und
+  Voraussetzungen) und `adventskalender.html` (neuestes Jahr oben, darin Klasse 5 → 10); beide
+  oben auf der Startseite verlinkt, `hubignore`, die Action committet sie mit. Neue Meta-Tags bei
+  Storys: `voraussetzungen` (Pflicht, alle Fächer, Semikolon-Liste) und bei Adventskalendern
+  `jahr` (Pflicht); in allen 17 Storys nachgetragen. `pruefe.py`: `VORAUS`. Voraussetzungen sind
+  auf der Startseite auch suchbar.
+
 **Offene Punkte, Ideen, Unterrichtsarbeiten und Erledigtes** stehen seit 02.12.2026 nicht mehr
 hier, sondern nur im privaten Cockpit der Lehrkraft (`allgemein/cockpit_regel.md`), weil das Repo
 öffentlich ist. Dieser Plan hält nur noch Entscheidungen und Versionen fest.

@@ -23,7 +23,8 @@ Was dieser Linter NICHT kann (bleibt Handarbeit bzw. Browsertest):
   - ob der Stand ein Neuladen wirklich vollständig übersteht (Browsertest: Seite
     bearbeiten, neu laden, vergleichen)
 
-Stand: 01.12.2026 (KERN: Story ohne Meta-Tag kernkompetenzen = FEHLER, in jedem Fach, TEIL 2.11;
+Stand: 03.12.2026 (VORAUS: Story ohne Meta-Tag voraussetzungen bzw. Adventskalender ohne jahr = FEHLER, TEIL 2.11;
+       01.12.2026: KERN: Story ohne Meta-Tag kernkompetenzen = FEHLER, in jedem Fach, TEIL 2.11;
        DOPPELT nur im selben Gültigkeitsbereich, ohne Kommentare/Zeichenketten –
        lokale Hilfsfunktionen gleichen Namens sind kein Fehler mehr; STORAGE ignoriert Kommentare
        („kein localStorage"); Neulade-Schutz TEIL 6.1: NEULADEN nennt Stufe 1/2, Stufe-1-Baustein
@@ -645,6 +646,16 @@ def pruefe(pfad):
                 and os.path.basename(os.path.dirname(os.path.abspath(pfad))) != 'spiele'):
             hinweis('STORYORDNER', 'Story-Seite liegt nicht im Ordner spiele/ der Jahrgangsstufe '
                     '(<fach>/<klassenordner>/spiele/, TEIL 2.11)')
+        # Voraussetzungen und Jahr (seit 03.12.2026, TEIL 2.11): Übersichten storys.html/adventskalender.html
+        vor = meta.get('voraussetzungen', '').strip()
+        if (not vor or 'ANPASSEN' in vor) and not name.startswith('baustein_'):
+            fehler('VORAUS', 'Story ohne ausgefülltes Meta-Tag voraussetzungen – Stichpunkte mit Semikolon, '
+                             'was für die Rätsel gebraucht wird (TEIL 2.11, Übersicht storys.html)')
+        if (meta.get('oberthema', '').strip().lower() == 'adventskalender'
+                or name.lower().startswith('adventskalender')) and not name.startswith('baustein_'):
+            if not re.fullmatch(r'\d{4}', meta.get('jahr', '').strip()):
+                fehler('VORAUS', 'Adventskalender ohne Meta-Tag jahr (z. B. content="2027") – '
+                                 'die Übersicht adventskalender.html sortiert danach (TEIL 2.11)')
         # KI-Bilder (seit 30.11.2026, TEIL 2.11): Etikett „KI“ + fachlicher Warnhinweis in intro und ende
         anp = re.search(r'ANPASSEN: Daten der Story(.*?)ENDE ANPASSEN', h, re.S)
         anp = re.sub(r'[A-Za-z0-9+/=]{300,}', '', anp.group(1)) if anp else ''
