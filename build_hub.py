@@ -25,7 +25,7 @@ Konventionen (Pfad 3 – Politur lebt in den Metatags):
 - 404.html: wird mit erzeugt (Vorschläge bei falscher Adresse), siehe build_404().
 - Kachel = letzter Ordner. Kachelname aus Ordnername (übersteuerbar per
   <meta name="kachel">). Emoji aus Lookup, Fallback 📂.
-- Ordner aus ORDNER_UNTEN (z. B. kernkompetenzen) stehen im Schuljahr immer ganz unten.
+- Ordner aus ORDNER_UNTEN (spiele, arbeiten, kernkompetenzen) stehen im Schuljahr immer ganz unten.
 - Reihenfolge: Blöcke und Kacheln werden immer sortiert – jahrgangsartige
   Namen (7_Klasse, 10 Klasse, EF, Q1, Q2) numerisch/schulisch, alles
   andere alphabetisch. Siehe block_sortkey().
@@ -849,7 +849,7 @@ function ovFilter(q){{
 
 
 # Ordner, die innerhalb eines Schuljahres immer ganz unten stehen (Reihenfolge = Liste)
-ORDNER_UNTEN = ["kernkompetenzen"]
+ORDNER_UNTEN = ["spiele", "arbeiten", "kernkompetenzen"]
 
 def ordner_unten(name):
     """0 = normal einsortieren; 1, 2 … = ans Ende (in der Reihenfolge von ORDNER_UNTEN)."""
