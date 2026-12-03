@@ -356,7 +356,8 @@ Lernseiten, Escape Rooms und Adventskalender stehen in den PRs:
 - **Übersichten Storys und Adventskalender** (03.12.2026, Branch `uebersichten-storys-advent`):
   `build_hub.py` erzeugt `storys.html` (Klasse → Fach, je Story „🧩 Das wird gebraucht“ zum
   Aufklappen, zugeklappt; Kernkompetenzen dort bewusst nicht – zu viel Platz) und `adventskalender.html` (neuestes Jahr oben, darin Klasse 5 → 10); beide
-  oben auf der Startseite verlinkt, `hubignore`, die Action committet sie mit. Neue Meta-Tags bei
+  oben auf der Startseite verlinkt, je Karte ein QR-Knopf (Encoder `dinoQr` wird aus
+  `baustein_navigation.html` übernommen, kein Nachbau), `hubignore`, die Action committet sie mit. Neue Meta-Tags bei
   Storys: `voraussetzungen` (Pflicht, alle Fächer, Semikolon-Liste) und bei Adventskalendern
   `jahr` (Pflicht); in allen 17 Storys nachgetragen. `pruefe.py`: `VORAUS`. Voraussetzungen sind
   auf der Startseite auch suchbar.
