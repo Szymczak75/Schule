@@ -360,6 +360,8 @@ Lernseiten, Escape Rooms und Adventskalender stehen in den PRs:
   Storys: `voraussetzungen` (Pflicht, alle Fächer, Semikolon-Liste) und bei Adventskalendern
   `jahr` (Pflicht); in allen 17 Storys nachgetragen. `pruefe.py`: `VORAUS`. Voraussetzungen sind
   auf der Startseite auch suchbar.
+  Dazu: Ordner `kernkompetenzen` steht im Schuljahr immer ganz unten (`ORDNER_UNTEN` in
+  `build_hub.py`); die übrige Reihenfolge nach den Stoffverteilungsplänen folgt später.
 
 **Offene Punkte, Ideen, Unterrichtsarbeiten und Erledigtes** stehen seit 02.12.2026 nicht mehr
 hier, sondern nur im privaten Cockpit der Lehrkraft (`allgemein/cockpit_regel.md`), weil das Repo

@@ -25,6 +25,7 @@ Konventionen (Pfad 3 – Politur lebt in den Metatags):
 - 404.html: wird mit erzeugt (Vorschläge bei falscher Adresse), siehe build_404().
 - Kachel = letzter Ordner. Kachelname aus Ordnername (übersteuerbar per
   <meta name="kachel">). Emoji aus Lookup, Fallback 📂.
+- Ordner aus ORDNER_UNTEN (z. B. kernkompetenzen) stehen im Schuljahr immer ganz unten.
 - Reihenfolge: Blöcke und Kacheln werden immer sortiert – jahrgangsartige
   Namen (7_Klasse, 10 Klasse, EF, Q1, Q2) numerisch/schulisch, alles
   andere alphabetisch. Siehe block_sortkey().
@@ -847,6 +848,18 @@ function ovFilter(q){{
 </html>"""
 
 
+# Ordner, die innerhalb eines Schuljahres immer ganz unten stehen (Reihenfolge = Liste)
+ORDNER_UNTEN = ["kernkompetenzen"]
+
+def ordner_unten(name):
+    """0 = normal einsortieren; 1, 2 … = ans Ende (in der Reihenfolge von ORDNER_UNTEN)."""
+    k = _norm_key(name)
+    for i, u in enumerate(ORDNER_UNTEN, 1):
+        if k == u or k.startswith(u):
+            return i
+    return 0
+
+
 def build_fach_card(fach, klassen, alt_klassen, metas, einheiten=None):
     einheiten = einheiten or {}
     label = FACH_LABEL[fach].split(" ", 1)[1]
@@ -885,7 +898,7 @@ def build_fach_card(fach, klassen, alt_klassen, metas, einheiten=None):
         parts.append('      <div class="themen-bereich">')
         # Themen-/Jahrgangsblöcke sortiert: 7_Klasse … 10_Klasse, EF, Q1, Q2,
         # danach alles Übrige alphabetisch (siehe block_sortkey).
-        for thema in sorted(themen.keys(), key=block_sortkey):
+        for thema in sorted(themen.keys(), key=lambda t: (ordner_unten(t), block_sortkey(t))):
             em = thema_emoji(thema) or KACHEL_EMOJI_FALLBACK
             # Bei Einheiten bleiben innere Ordnernamen wörtlich stehen
             thema_title = thema if kl.startswith("#") else prettify(thema)
