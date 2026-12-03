@@ -20,7 +20,7 @@ Konventionen (Pfad 3 – Politur lebt in den Metatags):
   _wartung/allgemein/kernkompetenzen.md – im Kachel-Mouseover, in der Suche (sichtbar und
   suchbar) und als title in den Ordner-Übersichten (TEIL 2.11).
 - storys.html und adventskalender.html: Übersichten aller Storys bzw. Adventskalender mit
-  Kernkompetenzen und <meta name="voraussetzungen"> (Adventskalender nach <meta name="jahr">,
+  <meta name="voraussetzungen"> (zugeklappt) (Adventskalender nach <meta name="jahr">,
   neuestes Jahr oben, darin Klasse 5 → 10), siehe build_spiele_uebersichten().
 - 404.html: wird mit erzeugt (Vorschläge bei falscher Adresse), siehe build_404().
 - Kachel = letzter Ordner. Kachelname aus Ordnername (übersteuerbar per
@@ -1685,7 +1685,6 @@ def spiele_karte(rel, info, mit_jahr=""):
             spiele_klasse_label(info.get("klasse", ""))]
     if mit_jahr:
         tags.append("📅 " + mit_jahr)
-    kern = kern_liste(info)
     voraus = voraus_liste(info)
     teile = [
         '<article class="sp-karte">',
@@ -1695,12 +1694,11 @@ def spiele_karte(rel, info, mit_jahr=""):
     if info.get("description"):
         teile.append(f'  <p class="sp-desc">{esc(info["description"])}</p>')
     if voraus:
-        teile.append('  <div class="sp-box voraus"><div class="sp-box-titel">🧩 Das wird für die Rätsel gebraucht</div><ul>'
-                     + "".join(f"<li>{esc(v)}</li>" for v in voraus) + '</ul></div>')
-    if kern:
-        teile.append('  <div class="sp-box kern"><div class="sp-box-titel">🧠 Kernkompetenzen</div><ul>'
-                     + "".join(f'<li><b>{esc(k)}</b> {esc(n)}</li>' for k, n in kern) + '</ul></div>')
-    if not voraus and not kern:
+        # zugeklappt; Kernkompetenzen werden hier bewusst nicht gezeigt (zu viel Platz)
+        teile.append(f'  <details class="sp-box voraus"><summary>🧩 Das wird gebraucht '
+                     f'<span class="sp-anzahl">({len(voraus)})</span></summary><ul>'
+                     + "".join(f"<li>{esc(v)}</li>" for v in voraus) + '</ul></details>')
+    else:
         teile.append('  <p class="sp-leer">Noch keine Angaben, was gebraucht wird.</p>')
     teile.append('</article>')
     return "\n".join(teile)
@@ -1807,13 +1805,16 @@ TPL_SPIELE = r"""<!DOCTYPE html>
   .sp-tags span{background:var(--storyl);color:var(--story);border-radius:20px;padding:.1rem .6rem;font-size:.9rem;font-weight:600}
   .sp-desc{color:#334155;font-size:1rem;margin-bottom:.6rem}
   .sp-box{border-radius:10px;padding:.55rem .75rem;margin-top:.5rem}
-  .sp-box-titel{font-weight:700;margin-bottom:.25rem}
+  .sp-box summary{font-weight:700;cursor:pointer;min-height:44px;display:flex;align-items:center;list-style:none}
+  .sp-box summary::-webkit-details-marker{display:none}
+  .sp-box summary::before{content:'▸';display:inline-block;margin-right:.45rem;transition:transform .2s}
+  .sp-box[open] summary::before{transform:rotate(90deg)}
+  .sp-anzahl{font-weight:400;color:var(--muted);margin-left:.3rem}
+  .sp-box ul{margin-top:.2rem}
   .sp-box ul{padding-left:1.2rem}
   .sp-box li{font-size:1rem;margin:.1rem 0}
   .sp-box.voraus{background:var(--vorausl);border:1px solid #99f6e4}
-  .sp-box.voraus .sp-box-titel{color:var(--voraus)}
-  .sp-box.kern{background:var(--kernl);border:1px solid #bfdbfe}
-  .sp-box.kern .sp-box-titel{color:var(--kern)}
+  .sp-box.voraus summary{color:var(--voraus)}
   .sp-leer{color:var(--muted);font-style:italic}
   footer{text-align:center;padding:1rem}
   footer a{color:var(--muted);font-size:1rem;display:inline-flex;align-items:center;min-height:44px}
