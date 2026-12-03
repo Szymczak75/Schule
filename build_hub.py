@@ -19,9 +19,13 @@ Konventionen (Pfad 3 – Politur lebt in den Metatags):
 - Storys (typ="Story"): Kernkompetenzen aus <meta name="kernkompetenzen"> mit Namen aus
   _wartung/allgemein/kernkompetenzen.md – im Kachel-Mouseover, in der Suche (sichtbar und
   suchbar) und als title in den Ordner-Übersichten (TEIL 2.11).
+- storys.html und adventskalender.html: Übersichten aller Storys bzw. Adventskalender mit
+  <meta name="voraussetzungen"> (zugeklappt) (Adventskalender nach <meta name="jahr">,
+  neuestes Jahr oben, darin Klasse 5 → 10), siehe build_spiele_uebersichten().
 - 404.html: wird mit erzeugt (Vorschläge bei falscher Adresse), siehe build_404().
 - Kachel = letzter Ordner. Kachelname aus Ordnername (übersteuerbar per
   <meta name="kachel">). Emoji aus Lookup, Fallback 📂.
+- Ordner aus ORDNER_UNTEN (spiele, arbeiten, kernkompetenzen) stehen im Schuljahr immer ganz unten.
 - Reihenfolge: Blöcke und Kacheln werden immer sortiert – jahrgangsartige
   Namen (7_Klasse, 10 Klasse, EF, Q1, Q2) numerisch/schulisch, alles
   andere alphabetisch. Siehe block_sortkey().
@@ -142,6 +146,8 @@ def read_meta(fp):
         "gruppe": m("gruppe"),
         "anzeigename": m("anzeigename"),
         "kernkompetenzen": m("kernkompetenzen"),
+        "voraussetzungen": m("voraussetzungen"),
+        "jahr": m("jahr"),
     }
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -537,7 +543,8 @@ def build(root, out):
         search_index[rel] = {
             "title": link_title(info, fn),
             "desc": desc,
-            "kw": info.get("keywords", ""),
+            "kw": " ".join(x for x in (info.get("keywords", ""),
+                                       info.get("voraussetzungen", "") if typ == "Story" else "") if x),
             "typ": typ,
             "kl": kl,
             "fach": main if main in FACH_MAIN else "",
@@ -616,6 +623,9 @@ def build(root, out):
 
     # ── 404-Seite (Vorschläge bei falscher Adresse) ──
     build_404(root, search_index)
+
+    # ── Übersichten Storys und Adventskalender ──
+    build_spiele_uebersichten(root, files, metas, heute)
 
     # ── Teilbaum-Übersichten aus linking.txt ──
     uebersichten = build_linking_overviews(root, heute)
@@ -838,6 +848,18 @@ function ovFilter(q){{
 </html>"""
 
 
+# Ordner, die innerhalb eines Schuljahres immer ganz unten stehen (Reihenfolge = Liste)
+ORDNER_UNTEN = ["spiele", "arbeiten", "kernkompetenzen"]
+
+def ordner_unten(name):
+    """0 = normal einsortieren; 1, 2 … = ans Ende (in der Reihenfolge von ORDNER_UNTEN)."""
+    k = _norm_key(name)
+    for i, u in enumerate(ORDNER_UNTEN, 1):
+        if k == u or k.startswith(u):
+            return i
+    return 0
+
+
 def build_fach_card(fach, klassen, alt_klassen, metas, einheiten=None):
     einheiten = einheiten or {}
     label = FACH_LABEL[fach].split(" ", 1)[1]
@@ -876,7 +898,7 @@ def build_fach_card(fach, klassen, alt_klassen, metas, einheiten=None):
         parts.append('      <div class="themen-bereich">')
         # Themen-/Jahrgangsblöcke sortiert: 7_Klasse … 10_Klasse, EF, Q1, Q2,
         # danach alles Übrige alphabetisch (siehe block_sortkey).
-        for thema in sorted(themen.keys(), key=block_sortkey):
+        for thema in sorted(themen.keys(), key=lambda t: (ordner_unten(t), block_sortkey(t))):
             em = thema_emoji(thema) or KACHEL_EMOJI_FALLBACK
             # Bei Einheiten bleiben innere Ordnernamen wörtlich stehen
             thema_title = thema if kl.startswith("#") else prettify(thema)
@@ -1217,6 +1239,9 @@ TPL_HEAD = r"""<!DOCTYPE html>
   body.lehrer-mode #dino{filter:drop-shadow(0 3px 12px rgba(245,158,11,.6))}
   #dino-tip{position:fixed;bottom:calc(1.5rem + 80px);right:1.5rem;background:#0f172a;color:#e2e8f0;font-family:system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;font-size:.78rem;font-weight:600;padding:.45rem .9rem;border-radius:10px;white-space:nowrap;pointer-events:none;opacity:0;transform:translateY(6px);transition:opacity .2s,transform .2s}
   #dino-tip.visible{opacity:1;transform:translateY(0)}
+  .spezial-links{display:flex;flex-wrap:wrap;gap:.5rem;margin:-.2rem 0 .7rem}
+  .spezial-links a{display:inline-flex;align-items:center;min-height:44px;padding:.35rem .9rem;border-radius:22px;background:#1f3a1f;color:#e2e8f0;border:1.5px solid #22c55e;text-decoration:none;font-size:.9rem;font-weight:700}
+  .spezial-links a:hover{background:#22c55e;color:#0f1f0f}
   .hub-footer{text-align:center;padding:1.5rem 1rem 0.5rem;margin-top:1rem}
   .hub-footer a{color:var(--muted);font-size:.85rem;font-weight:600;text-decoration:none;border-bottom:1px solid transparent;padding:.3rem .2rem;min-height:44px;display:inline-flex;align-items:center}
   .hub-footer a:hover{color:var(--text);border-bottom-color:var(--muted)}
@@ -1231,6 +1256,10 @@ TPL_HEAD = r"""<!DOCTYPE html>
       <span class="lehrer-badge" id="lehrerBadge">👨‍🏫 Lehrermodus</span>
       <span class="ts">aktualisiert 16.07.2026</span>
     </h1>
+    <div class="spezial-links">
+      <a href="https://szymczak75.github.io/Schule/adventskalender.html">🎄 Adventskalender</a>
+      <a href="https://szymczak75.github.io/Schule/storys.html">🗝️ Escape Rooms &amp; Storys</a>
+    </div>
     <div class="tabs" id="tabBar"></div>
   </div>
 </div>
@@ -1587,6 +1616,255 @@ document.addEventListener('touchend',e=>{
 #  die besten Treffer vor. Der Knopf führt zur Suche der Startseite (?suche=…).
 #  Wird bei jedem Lauf neu erzeugt – nie von Hand ändern.
 # ──────────────────────────────────────────────────────────────────────────────
+
+# ──────────────────────────────────────────────────────────────────────────────
+#  Übersichten: Storys (storys.html) und Adventskalender (adventskalender.html)
+# ──────────────────────────────────────────────────────────────────────────────
+
+SPIELE_FACH = OrderedDict([
+    ("mathe", "📐 Mathematik"), ("deutsch", "📝 Deutsch"), ("englisch", "🇬🇧 Englisch"),
+    ("bio", "🧬 Biologie"), ("geschichte", "🏺 Geschichte"), ("kompass", "🧭 Kompass"),
+])
+
+
+def spiele_fach_label(fach):
+    return SPIELE_FACH.get(fach, "📁 " + (fach.capitalize() if fach else "Sonstiges"))
+
+
+def spiele_fach_sortkey(fach):
+    keys = list(SPIELE_FACH)
+    return (keys.index(fach), "") if fach in keys else (len(keys), fach)
+
+
+def spiele_klasse_sortkey(kl):
+    """1 … 13 numerisch, dann EF, Q1, Q2, Q1/Q2, dann alles andere (z. B. DaZ)."""
+    kl = (kl or "").strip()
+    if kl.isdigit():
+        return (0, int(kl), "")
+    order = {"EF": 1, "Q1": 2, "Q2": 3, "Q1_Q2": 4, "Q1/Q2": 4}
+    if kl in order:
+        return (1, order[kl], "")
+    return (2, 0, kl.lower())
+
+
+def spiele_klasse_label(kl):
+    kl = (kl or "").strip()
+    if kl.isdigit():
+        return f"Klasse {kl}"
+    if kl == "Q1_Q2":
+        return "Q1/Q2"
+    return kl or "ohne Jahrgangsstufe"
+
+
+def ist_adventskalender(rel, info):
+    return (info.get("oberthema", "").strip().lower() == "adventskalender"
+            or os.path.basename(rel).lower().startswith("adventskalender"))
+
+
+def spiele_art(rel, info):
+    if ist_adventskalender(rel, info):
+        return "🎄 Adventskalender"
+    t = (rel + " " + info.get("thema", "") + " " + info.get("title", "")).lower()
+    if "escape" in t:
+        return "🗝️ Escape Room"
+    return "📜 Story"
+
+
+def advent_jahr(full, info):
+    """<meta name="jahr">, sonst das Jahr aus STORY.zeitraum.von, sonst ''."""
+    j = (info.get("jahr") or "").strip()
+    if re.fullmatch(r"\d{4}", j):
+        return j
+    try:
+        with open(full, encoding="utf-8", errors="ignore") as f:
+            mm = re.search(r"zeitraum\s*:\s*\{\s*von\s*:\s*['\"](\d{4})-", f.read())
+        if mm:
+            return mm.group(1)
+    except OSError:
+        pass
+    return ""
+
+
+def voraus_liste(info):
+    roh = (info.get("voraussetzungen") or "").strip()
+    if not roh or "ANPASSEN" in roh:
+        return []
+    return [x.strip() for x in roh.split(";") if x.strip()]
+
+
+def spiele_karte(rel, info, mit_jahr=""):
+    titel = info.get("anzeigename") or info.get("title") or prettify(os.path.basename(rel))
+    tags = [spiele_art(rel, info), spiele_fach_label(info.get("fach", "")),
+            spiele_klasse_label(info.get("klasse", ""))]
+    if mit_jahr:
+        tags.append("📅 " + mit_jahr)
+    voraus = voraus_liste(info)
+    teile = [
+        '<article class="sp-karte">',
+        f'  <h3><a href="{esc(rel)}" target="_blank" rel="noopener">{esc(titel)}</a></h3>',
+        '  <div class="sp-tags">' + "".join(f'<span>{esc(t)}</span>' for t in tags) + '</div>',
+    ]
+    if info.get("description"):
+        teile.append(f'  <p class="sp-desc">{esc(info["description"])}</p>')
+    if voraus:
+        # zugeklappt; Kernkompetenzen werden hier bewusst nicht gezeigt (zu viel Platz)
+        teile.append(f'  <details class="sp-box voraus"><summary>🧩 Das wird gebraucht '
+                     f'<span class="sp-anzahl">({len(voraus)})</span></summary><ul>'
+                     + "".join(f"<li>{esc(v)}</li>" for v in voraus) + '</ul></details>')
+    else:
+        teile.append('  <p class="sp-leer">Noch keine Angaben, was gebraucht wird.</p>')
+    teile.append('</article>')
+    return "\n".join(teile)
+
+
+def spiele_seite(titel, untertitel, abschnitte, heute, anzahl):
+    """abschnitte: [(Überschrift, [(Unterüberschrift | '', [karten_html])])]"""
+    body = []
+    for h2, gruppen in abschnitte:
+        body.append(f'<section class="sp-abschnitt"><h2>{esc(h2)}</h2>')
+        for h3, karten in gruppen:
+            if h3:
+                body.append(f'<div class="sp-gruppe"><div class="sp-gruppe-titel">{esc(h3)}</div>')
+            body.append('<div class="sp-grid">\n' + "\n".join(karten) + '\n</div>')
+            if h3:
+                body.append('</div>')
+        body.append('</section>')
+    if not abschnitte:
+        body.append('<p class="sp-leer">Noch keine Seiten vorhanden.</p>')
+    return (TPL_SPIELE
+            .replace("__TITEL__", esc(titel))
+            .replace("__UNTERTITEL__", esc(untertitel))
+            .replace("__STAND__", f"aktualisiert {heute} · {anzahl} Seiten")
+            .replace("__INHALT__", "\n".join(body)))
+
+
+def build_spiele_uebersichten(root, files, metas, heute):
+    storys = [(rel, full) for rel, fn, full in files
+              if metas[rel].get("typ") == "Story" and not rel.lower().startswith("intern/")]
+
+    # storys.html: Klasse → Fach
+    nach_klasse = defaultdict(lambda: defaultdict(list))
+    for rel, full in storys:
+        info = metas[rel]
+        nach_klasse[info.get("klasse", "")][info.get("fach", "")].append(rel)
+    abschnitte = []
+    for kl in sorted(nach_klasse, key=spiele_klasse_sortkey):
+        gruppen = []
+        for fach in sorted(nach_klasse[kl], key=spiele_fach_sortkey):
+            rels = sorted(nach_klasse[kl][fach],
+                          key=lambda r: (not ist_adventskalender(r, metas[r]), link_title(metas[r], r).lower()))
+            gruppen.append((spiele_fach_label(fach), [spiele_karte(r, metas[r]) for r in rels]))
+        abschnitte.append((spiele_klasse_label(kl), gruppen))
+    with open(os.path.join(root, "storys.html"), "w", encoding="utf-8") as f:
+        f.write(spiele_seite("🗝️ Escape Rooms & Storys",
+                             "Alle Escape Rooms, Adventskalender und Mitmach-Geschichten – nach Jahrgang und Fach",
+                             abschnitte, heute, len(storys)))
+
+    # adventskalender.html: Jahr (neuestes oben) → Klasse 5 → 10
+    advent = [(rel, full) for rel, full in storys if ist_adventskalender(rel, metas[rel])]
+    nach_jahr = defaultdict(list)
+    jahr_von = {}
+    for rel, full in advent:
+        j = advent_jahr(full, metas[rel])
+        jahr_von[rel] = j
+        nach_jahr[j].append(rel)
+    abschnitte = []
+    for j in sorted(nach_jahr, key=lambda x: int(x) if x else -1, reverse=True):
+        rels = sorted(nach_jahr[j], key=lambda r: (spiele_klasse_sortkey(metas[r].get("klasse", "")),
+                                                     spiele_fach_sortkey(metas[r].get("fach", ""))))
+        abschnitte.append((f"🎄 Advent {j}" if j else "🎄 ohne Jahresangabe",
+                           [("", [spiele_karte(r, metas[r], j) for r in rels])]))
+    with open(os.path.join(root, "adventskalender.html"), "w", encoding="utf-8") as f:
+        f.write(spiele_seite("🎄 Adventskalender",
+                             "Alle Adventskalender – das neueste Jahr oben, darin nach Jahrgang",
+                             abschnitte, heute, len(advent)))
+    return len(storys), len(advent)
+
+
+TPL_SPIELE = r"""<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="hubignore" content="Übersicht, erzeugt von build_hub.py – nicht von Hand ändern">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>__TITEL__ – Dinos Lernwerkstatt</title>
+<style>
+  :root{--bg:#f0f2f8;--surface:#fff;--border:#d4daf0;--bl:#e8ecf8;--text:#0f172a;--muted:#64748b;
+    --story:#9d174d;--storyl:#fce7f3;--kern:#1d4ed8;--kernl:#eff6ff;--voraus:#0f766e;--vorausl:#f0fdfa}
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
+    font-size:1.05rem;line-height:1.5;padding-bottom:5rem}
+  .topbar{background:#0f1f0f;border-bottom:3px solid #22c55e;padding:1rem 1.25rem;position:sticky;top:0;z-index:10}
+  .topbar-inner{max-width:1000px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1rem}
+  .topbar h1{font-family:Georgia,'Times New Roman',serif;font-size:1.35rem;color:#e2e8f0;flex:1;min-width:220px}
+  .topbar a{display:inline-flex;align-items:center;min-height:44px;padding:.35rem .9rem;border-radius:22px;
+    background:#1f3a1f;color:#e2e8f0;border:1.5px solid #22c55e;text-decoration:none;font-size:1rem;font-weight:700}
+  main{max-width:1000px;margin:0 auto;padding:1.2rem 1.25rem}
+  .unter{color:var(--muted);font-size:1rem}
+  .stand{color:var(--muted);font-size:.9rem;margin-bottom:1rem}
+  .filter{width:100%;min-height:48px;padding:.6rem .9rem;font-size:1.05rem;border:1.5px solid var(--border);
+    border-radius:12px;background:#fff;margin-bottom:1.2rem}
+  .sp-abschnitt{margin-bottom:1.8rem}
+  .sp-abschnitt h2{font-size:1.35rem;margin:0 0 .7rem;padding-bottom:.3rem;border-bottom:3px solid #22c55e}
+  .sp-gruppe{margin-bottom:1rem}
+  .sp-gruppe-titel{font-weight:700;color:var(--muted);font-size:1rem;margin:.3rem 0 .5rem}
+  .sp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:.9rem}
+  .sp-karte{background:var(--surface);border:1px solid var(--border);border-top:4px solid var(--story);border-radius:14px;
+    padding:1rem 1.1rem;box-shadow:0 2px 8px rgba(15,23,42,.06)}
+  .sp-karte h3{font-size:1.12rem;line-height:1.3;margin-bottom:.4rem}
+  .sp-karte h3 a{color:var(--text);text-decoration:none;display:inline-block;min-height:44px;padding:.2rem 0}
+  .sp-karte h3 a:hover{color:var(--story);text-decoration:underline}
+  .sp-tags{display:flex;flex-wrap:wrap;gap:.3rem;margin-bottom:.6rem}
+  .sp-tags span{background:var(--storyl);color:var(--story);border-radius:20px;padding:.1rem .6rem;font-size:.9rem;font-weight:600}
+  .sp-desc{color:#334155;font-size:1rem;margin-bottom:.6rem}
+  .sp-box{border-radius:10px;padding:.55rem .75rem;margin-top:.5rem}
+  .sp-box summary{font-weight:700;cursor:pointer;min-height:44px;display:flex;align-items:center;list-style:none}
+  .sp-box summary::-webkit-details-marker{display:none}
+  .sp-box summary::before{content:'▸';display:inline-block;margin-right:.45rem;transition:transform .2s}
+  .sp-box[open] summary::before{transform:rotate(90deg)}
+  .sp-anzahl{font-weight:400;color:var(--muted);margin-left:.3rem}
+  .sp-box ul{margin-top:.2rem}
+  .sp-box ul{padding-left:1.2rem}
+  .sp-box li{font-size:1rem;margin:.1rem 0}
+  .sp-box.voraus{background:var(--vorausl);border:1px solid #99f6e4}
+  .sp-box.voraus summary{color:var(--voraus)}
+  .sp-leer{color:var(--muted);font-style:italic}
+  footer{text-align:center;padding:1rem}
+  footer a{color:var(--muted);font-size:1rem;display:inline-flex;align-items:center;min-height:44px}
+</style>
+</head>
+<body>
+<div class="topbar"><div class="topbar-inner">
+  <h1>__TITEL__</h1>
+  <a href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+</div></div>
+<main>
+  <p class="unter">__UNTERTITEL__</p>
+  <p class="stand">__STAND__</p>
+  <input class="filter" id="filter" type="search" placeholder="🔍 filtern, z. B. Brüche, Klasse 7, Dreisatz …" oninput="spFilter(this.value)">
+__INHALT__
+</main>
+<footer><a href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a></footer>
+<script>
+function spFilter(q){
+  q=(q||'').toLowerCase().trim();
+  document.querySelectorAll('.sp-karte').forEach(function(k){
+    k.style.display=(!q||k.textContent.toLowerCase().indexOf(q)>=0)?'':'none';
+  });
+  document.querySelectorAll('.sp-gruppe').forEach(function(g){
+    var vis=[].some.call(g.querySelectorAll('.sp-karte'),function(k){return k.style.display!=='none';});
+    g.style.display=vis?'':'none';
+  });
+  document.querySelectorAll('.sp-abschnitt').forEach(function(a){
+    var vis=[].some.call(a.querySelectorAll('.sp-karte'),function(k){return k.style.display!=='none';});
+    a.style.display=vis?'':'none';
+  });
+}
+</script>
+</body>
+</html>
+"""
+
 
 def build_404(root, search_index):
     seiten = OrderedDict()

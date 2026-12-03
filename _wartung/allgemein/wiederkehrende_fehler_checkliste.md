@@ -34,7 +34,9 @@ Alle sieben Pflicht-Meta-Tags gesetzt und gefüllt (`description`, `keywords`, `
 `klasse`, `fach`, `oberthema`, `thema`)? Passt `typ` zum Dateinamen-Suffix (`_sfs` ↔
 `Schritt für Schritt`, `_rbka` ↔ `Rückblick KA`, `_kavb` ↔ `KA-Vorbereitung`, `_story` ↔ `Story`)? Passt `klasse`
 zur restlichen Reihe? In Mathematik: Meta-Tag `kernkompetenzen` mit allen genutzten Kürzeln
-aus `kernkompetenzen.md`, keins aus einem späteren Jahrgang? MathJax-Block exakt wie vorgeschrieben eingebunden? Keine weitere
+aus `kernkompetenzen.md`, keins aus einem späteren Jahrgang? Bei `_story` (jedes Fach):
+`kernkompetenzen` und `voraussetzungen` (was für die Rätsel gebraucht wird, Semikolon),
+bei Adventskalendern auch `jahr` (TEIL 2.11)? MathJax-Block exakt wie vorgeschrieben eingebunden? Keine weitere
 externe Ressource außer MathJax – auch kein Google Fonts (Links `<a href>` zählen nicht)?
 
 **2. Farbschema & Typografie**
