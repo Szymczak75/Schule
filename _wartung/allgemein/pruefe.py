@@ -1323,9 +1323,11 @@ def pruefe(pfad):
 
     # Navigationsleiste (TEIL 3.6) – nicht auf Ordner-Übersichten/Weiterleitungen (hubignore)
     if meta.get('rahmen') == 'ohne':
-        if 'class="dino-home"' in h or '<nav class="dino-nav"' in h or 'id="dino-fb"' in h or 'id="trex"' in h:
-            fehler('NAV', 'rahmen="ohne", aber 🏠-Knopf, Leiste, Feedback oder Dino stehen noch in der Seite '
-                          '(nur der QR-Knopf darf bleiben, TEIL 3.6)')
+        if 'class="dino-home"' in h or '<nav class="dino-nav"' in h or 'id="trex"' in h:
+            fehler('NAV', 'rahmen="ohne", aber 🏠-Knopf, Leiste oder Dino stehen noch in der Seite '
+                          '(QR-Knopf und Feedback-Mailknopf dürfen bleiben, TEIL 3.6)')
+        if 'id="dino-fb"' in h and 'id="dino-nav-fb"' not in h:
+            fehler('NAV', 'rahmen="ohne": Feedback-Fenster ohne Knopf (id="dino-nav-fb") – Knopf ergänzen oder Fenster entfernen (TEIL 3.6)')
     elif 'name="hubignore"' not in h and not exam:
         nav = NAV_BLOCK.search(h)
         if not nav:
