@@ -118,7 +118,7 @@ RBKA_MARKE = 'BAUSTEIN: Rückblick-KA-Engine'
 
 # Story-Engine (baustein_story.html, TEIL 2.11)
 STORY_TYP = 'Story'
-STORY_VERSION = 'v24'
+STORY_VERSION = 'v25'
 STORY_MARKE = 'BAUSTEIN: Story-Engine'
 STORY_ARTEN = ('zahl', 'bruch', 'term', 'text', 'wahl',                 # v1/v2
                'uhr', 'schloss', 'steck', 'felder', 'schalter',      # v3: Rätselgeräte
@@ -855,8 +855,8 @@ def pruefe(pfad):
                         fehler('STORY', "Karte %s: 'prisma' mit unbekanntem modus '%s' (luecke, wort, wuerfel)" % (kid, modus))
                         continue
                     sm = re.search(r"\bstil:\s*'([^']*)'", seg)
-                    if sm and sm.group(1) not in ('kristall', 'messing', 'stein'):
-                        fehler('STORY', "Karte %s: 'prisma' mit unbekanntem stil '%s' (kristall, messing, stein)" % (kid, sm.group(1)))
+                    if sm and sm.group(1) not in ('kristall', 'messing', 'stein', 'holz'):
+                        fehler('STORY', "Karte %s: 'prisma' mit unbekanntem stil '%s' (kristall, messing, stein, holz)" % (kid, sm.group(1)))
                     pr = re.search(r'\bprismen:\s*\[(.*)\]', seg, re.S)
                     prismen = []
                     if pr:
