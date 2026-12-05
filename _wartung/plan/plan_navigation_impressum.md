@@ -124,7 +124,7 @@ Fortschritt. In einem neuen Chat dieses Wartungs-Projekts hier weitermachen.*
 
 ## 7. Fortschritt & Entscheidungen (Stand 01.12.2026)
 
-**Aktuelle Versionen (laut `pruefe.py`):** Navigation v7 (Baustein v7.1) · Story v24 ·
+**Aktuelle Versionen (laut `pruefe.py`):** Navigation v7 (Baustein v7.1) · Story v26 ·
 Formeltool v2 · Rückblick-KA v6 · SfS v3 · Gruppen-Check v3 · EXAM-Engine v1.4
 (`EXAM_VERSION` prüft v1) · Kernkompetenzen Kl. 9: 0 (Liste fehlt).
 
@@ -337,6 +337,9 @@ Lernseiten, Escape Rooms und Adventskalender stehen in den PRs:
 - **Story-Engine v2 → v24** (#100–#169): unter anderem Wegwahl, Umweg sichtbar, Symbolwand,
   Steinweg, Lückenfelder, Fangspiel, Suchbild, Prismen, Pfeil und Bogen, `zeigen`.
   Lehren stehen in der Checkliste (#148).
+- **Storys zweisprachig** (Engine v26, 05.12.2026): Umschalter 🇩🇪/🇬🇧 im Kopf, Gerätesprache, `?lang=en|de`;
+  Bedienung immer zweisprachig, Inhalte in `STORY.en` – Pflicht für neue Storys außer Sprachfächern (dort nur
+  Bedienung). Dino mit zwei Fähnchen bei englischer Fassung. `pruefe.py`: `STORYEN`. Bestand nach und nach.
 - **Story-Regeln:** Lehrercode `STORY.vorschau` in jeder Story Pflicht, markiert mit
   `/* LEHRERCODE */` (#137). Szenenbilder nie verzerren (#133). KI-Bilder mit Etikett,
   Hinweis und Abspann (#159, `STORYKI`). Bildprompts immer zusätzlich im Chat (#165).

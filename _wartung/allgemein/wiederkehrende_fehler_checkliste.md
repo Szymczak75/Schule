@@ -427,6 +427,12 @@ Diese Punkte standen offen und sind inzwischen als Regel in
   Vererbung): Storys nutzen oft KI-Szenenbilder; eine KI kennt kein Fach (Chromosomen, Zellen, DNA sehen falsch aus).
   Seitdem Pflicht (TEIL 2.11): Etikett „KI“ an jedem Bild, Hinweis auf der Startkarte (`intro`) und im Abspann
   (`ende`), Fachinhalt nur in eigenen SVGs und Texten. Vorbild ist der Lindenhof. `pruefe.py` meldet `STORYKI`.
+- **Story-Engine v26 – Deutsch/Englisch** (05.12.2026, Wunsch der Lehrkraft: Storys auch für Interessierte ohne Deutsch,
+  z. B. über Instagram): Umschalter im Kopf (Flagge halb 🇩🇪, halb 🇬🇧), Start in der Gerätesprache, `?lang=en|de`.
+  Neue Storys brauchen `STORY.en` (außer Sprachfächer; dort nur Bedienung). Prüfen: jede Karte samt beider Umwege
+  übersetzt, Text-Antworten mit englischem `soll`, SVG-Beschriftungen englisch, KI-Hinweis englisch; einmal mit 🇬🇧
+  durchspielen. `pruefe.py` meldet `STORYEN`. Neue Bedienungstexte in der Engine immer mit `T(du, sie, en)` bzw.
+  `L(de, en)` schreiben – nie nur deutsch.
 - **Story-Engine v20 – Fremdsprache, Übersetzung, Groß/klein** (30.11.2026, Englisch Klasse 5 „Christmas at The Citadel“):
   1. **Wörter antippen statt Vokabelliste:** Gewünscht war, schwierige Wörter in der englischen Geschichte antippen und
      übersetzen zu können. Seit v20 `w('castle', 'Burg')` mit Sprechblase und 🔊 Vorlesen; nie in Antwortknöpfen.
