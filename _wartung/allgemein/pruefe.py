@@ -23,7 +23,8 @@ Was dieser Linter NICHT kann (bleibt Handarbeit bzw. Browsertest):
   - ob der Stand ein Neuladen wirklich vollständig übersteht (Browsertest: Seite
     bearbeiten, neu laden, vergleichen)
 
-Stand: 03.12.2026 (VORAUS: Story ohne Meta-Tag voraussetzungen bzw. Adventskalender ohne jahr = FEHLER, TEIL 2.11;
+Stand: 05.12.2026 (STORYEN: Story ohne englische Fassung STORY.en bzw. unvollständig = Hinweis, Sprachfach mit STORY.en = Hinweis, TEIL 2.11;
+       03.12.2026: VORAUS: Story ohne Meta-Tag voraussetzungen bzw. Adventskalender ohne jahr = FEHLER, TEIL 2.11;
        01.12.2026: KERN: Story ohne Meta-Tag kernkompetenzen = FEHLER, in jedem Fach, TEIL 2.11;
        DOPPELT nur im selben Gültigkeitsbereich, ohne Kommentare/Zeichenketten –
        lokale Hilfsfunktionen gleichen Namens sind kein Fehler mehr; STORAGE ignoriert Kommentare
@@ -118,7 +119,7 @@ RBKA_MARKE = 'BAUSTEIN: Rückblick-KA-Engine'
 
 # Story-Engine (baustein_story.html, TEIL 2.11)
 STORY_TYP = 'Story'
-STORY_VERSION = 'v25'
+STORY_VERSION = 'v26'
 STORY_MARKE = 'BAUSTEIN: Story-Engine'
 STORY_ARTEN = ('zahl', 'bruch', 'term', 'text', 'wahl',                 # v1/v2
                'uhr', 'schloss', 'steck', 'felder', 'schalter',      # v3: Rätselgeräte
@@ -316,6 +317,66 @@ def _doppelte_funktionen(js):
         if anzahl > 1:
             gesamt[name] = max(gesamt.get(name, 0), anzahl)
     return sorted(gesamt.items())
+
+
+# v26 (Story zweisprachig): STORY.en vom deutschen Datenblock trennen, damit die Karten-Prüfungen
+# nur die deutsche Fassung zählen; die englische Fassung wird eigens geprüft (STORYEN).
+SPRACHFAECHER = ('englisch', 'deutsch', 'franz', 'latein', 'spanisch', 'italienisch', 'niederl',
+                 'russisch', 'tuerkisch', 'türkisch', 'chinesisch', 'griechisch')
+
+
+def _klammer_ende(t, i):
+    """Index hinter der zu t[i] ('{' oder '[') passenden Klammer; Zeichenketten und Kommentare zählen nicht."""
+    tiefe, q, n = 0, None, len(t)
+    while i < n:
+        c = t[i]
+        if q:
+            if c == '\\':
+                i += 2
+                continue
+            if c == q:
+                q = None
+        elif c in '\'"`':
+            q = c
+        elif t.startswith('/*', i):
+            j = t.find('*/', i + 2)
+            i = n if j < 0 else j + 2
+            continue
+        elif t.startswith('//', i):
+            j = t.find('\n', i)
+            i = n if j < 0 else j
+            continue
+        elif c in '{[(':
+            tiefe += 1
+        elif c in '}])':
+            tiefe -= 1
+            if tiefe == 0:
+                return i + 1
+        i += 1
+    return n
+
+
+def _story_ohne_en(d):
+    """(deutscher Datenblock ohne en: {…}, Text von en: {…} oder '')."""
+    m = re.search(r'(?<![\w.$])en\s*:\s*\{', d)
+    if not m:
+        return d, ''
+    e = _klammer_ende(d, m.end() - 1)
+    return d[:m.start()] + d[e:], d[m.end() - 1:e]
+
+
+def _liste_objekte(t):
+    """Die obersten {…}-Einträge einer Liste '[ {…}, {…} ]'."""
+    teile, i = [], t.find('[') + 1
+    while 0 < i < len(t):
+        j = t.find('{', i)
+        k = t.find(']', i)
+        if j < 0 or (0 <= k < j):
+            break
+        e = _klammer_ende(t, j)
+        teile.append(t[j:e])
+        i = e
+    return teile
 
 
 def pruefe(pfad):
@@ -636,6 +697,7 @@ def pruefe(pfad):
     story = STORY_MARKE in h
     story_daten = re.search(r'var STORY\s*=(.*?)ENDE ANPASSEN', h, re.S)
     story_daten = story_daten.group(1) if story_daten else ''
+    story_daten, story_en = _story_ohne_en(story_daten)   # v26: englische Fassung getrennt prüfen
     if typ == STORY_TYP:
         if not story:
             fehler('STORY', 'typ="Story" ohne Engine aus baustein_story.html')
@@ -659,6 +721,7 @@ def pruefe(pfad):
         # KI-Bilder (seit 30.11.2026, TEIL 2.11): Etikett „KI“ + fachlicher Warnhinweis in intro und ende
         anp = re.search(r'ANPASSEN: Daten der Story(.*?)ENDE ANPASSEN', h, re.S)
         anp = re.sub(r'[A-Za-z0-9+/=]{300,}', '', anp.group(1)) if anp else ''
+        anp, anp_en = _story_ohne_en(anp)
         roh = re.search(r'ANPASSEN: Daten der Story(.*?)ENDE ANPASSEN', h, re.S)
         raster = roh and re.search(r'data:image/(?:webp|png|jpe?g|gif)|[\'"](?:UklGR|iVBORw0KGgo|/9j/)', roh.group(1))
         if raster and not name.startswith('baustein_') and 'KEINE KI-BILDER' not in anp:
@@ -674,6 +737,10 @@ def pruefe(pfad):
             if ep < 0 or not re.search(warn, anp[ep:], re.S):
                 fehler('STORYKI', 'Abspann (ende) ohne Hinweis, dass KI-Bilder fachlich ungenau/falsch sein können '
                                   '(TEIL 2.11)')
+            if anp_en and not re.search(r'\bAI\b.{0,400}?(?:inaccurate|incorrect|wrong)|(?:inaccurate|incorrect|wrong).{0,400}?\bAI\b',
+                                        anp_en, re.S | re.I):
+                hinweis('STORYEN', 'STORY.en ohne englischen Hinweis auf KI-Bilder (z. B. „AI pictures … can be '
+                                   'inaccurate or wrong“) in intro und ende (TEIL 2.11)')
         if not story_daten:
             fehler('STORY', 'Datenblock „ANPASSEN: Daten der Story" (var STORY = …) fehlt')
         else:
@@ -1037,6 +1104,38 @@ def pruefe(pfad):
                 if not re.search(r"\bvorschau:\s*'[^']+'", d):
                     fehler('STORY', 'Zeitraum ohne Freischaltcode (vorschau) – die Lehrkraft kann die Story '
                                     'nicht jederzeit testen (TEIL 2.11)')
+            # v26: englische Fassung (STORY.en) – Pflicht für neue Storys außer in Sprachfächern
+            sf = re.search(r'\bsprachfach:\s*(true|false)', d)
+            sprachfach = (sf.group(1) == 'true') if sf else \
+                meta.get('fach', '').strip().lower().startswith(SPRACHFAECHER)
+            if not name.startswith('baustein_'):
+                if sprachfach and story_en:
+                    hinweis('STORYEN', 'Sprachfach: STORY.en wird nicht benutzt (dort schaltet nur die Bedienung um) '
+                                       '– entfernen (TEIL 2.11)')
+                elif not sprachfach and not story_en:
+                    hinweis('STORYEN', 'Story ohne englische Fassung STORY.en – Pflicht für neue Storys '
+                                       '(außer Sprachfächer), Bestand nach und nach (TEIL 2.11)')
+                elif not sprachfach:
+                    km = re.search(r'\bkarten\s*:\s*\[', story_en)
+                    en_k = _liste_objekte(story_en[km.end() - 1:_klammer_ende(story_en, km.end() - 1)]) if km else []
+                    if len(en_k) != len(karten):
+                        hinweis('STORYEN', 'STORY.en hat %d Karte(n), STORY hat %d – gleiche Reihenfolge, je Karte ein '
+                                           'Eintrag' % (len(en_k), len(karten)))
+                    for nr, (tk, te) in enumerate(zip(karten, en_k), 1):
+                        fehlt = [fn for fn, mind in (('titel', 1), ('geschichte', 3), ('frage', 3), ('geschafft', 1))
+                                 if len(re.findall(r'\b%s\s*:' % fn, te)) < mind]
+                        if re.search(r"\bart:\s*'(?:text|luecken)'", tk) and not re.search(r'\b(?:soll|zeilen)\s*:', te):
+                            fehlt.append('soll (Text-Antwort)')
+                        if fehlt:
+                            hinweis('STORYEN', 'STORY.en, Karte %d: fehlt %s (Karte und beide Umwege)'
+                                    % (nr, ', '.join(fehlt)))
+                    def _ohne_karten(t):
+                        m = re.search(r'\bkarten\s*:\s*\[', t)
+                        return t if not m else t[:m.start()] + t[_klammer_ende(t, m.end() - 1):]
+                    oben_de, oben_en = _ohne_karten(d), _ohne_karten(story_en)
+                    for feld in ('titel', 'untertitel', 'intro', 'ende'):
+                        if re.search(r'(?<![\w.])%s\s*:' % feld, oben_de) and not re.search(r'(?<![\w.])%s\s*:' % feld, oben_en):
+                            hinweis('STORYEN', 'STORY.en ohne %s' % feld)
             fc = re.search(r"\bvorschau:\s*'([^']+)'", d)
             if fc and re.sub(r'[^A-Z0-9ÄÖÜß]', '', fc.group(1).upper()) in codes:
                 fehler('STORY', 'Freischaltcode ist zugleich Codewort einer Karte')
@@ -1224,7 +1323,7 @@ def pruefe(pfad):
             zahlen = [t for t in beschriftungen if re.match(r'^[−-]?\d', t) or '${' in t]
             if len(zahlen) < 2:
                 fehler('KOORD', 'Koordinatensystem ohne beschriftete Einheiten: %s' % label[:45])
-    for m in re.finditer(r'<svg(?![^>]*role=)', h):
+    for m in re.finditer(r'<svg(?![^>]*(?:role=|aria-hidden=))', h):   # aria-hidden: nur Schmuck (v26)
         hinweis('SVGLABEL', 'SVG ohne role="img"/aria-label')
         break
 
