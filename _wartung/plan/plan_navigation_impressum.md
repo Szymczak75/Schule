@@ -367,6 +367,13 @@ Lernseiten, Escape Rooms und Adventskalender stehen in den PRs:
   Dazu: Ordner `spiele`, `arbeiten` und zuletzt `kernkompetenzen` stehen im Schuljahr ganz unten (`ORDNER_UNTEN` in
   `build_hub.py`); die übrige Reihenfolge nach den Stoffverteilungsplänen folgt später.
 
+- **Formeltool Pflicht bei Bruchrechnung bis Klasse 10** (07.12.2026, Branch
+  `formeltool-bruchrechnung`): Auf Bruch-Seiten (Klasse 5–10) kein einfaches Textfeld mehr, in
+  das ein Bruch getippt wird – nur Formeltool oder getrennte Felder (Lernseiten-Anweisung 4.7,
+  TEIL 0 Nr. 33). Gilt für neue Seiten; Bestand nur auf Nachfrage. `pruefe.py`: Hinweis
+  `FTBRUCH` (Bruch-Thema aus Oberthema, Thema oder Pfad; nicht GeoGebra, nicht EXAM) – beim
+  Einführen 36 Bestandsseiten gemeldet. Ab der EF bleibt es bei der Rückfrage.
+
 **Offene Punkte, Ideen, Unterrichtsarbeiten und Erledigtes** stehen seit 02.12.2026 nicht mehr
 hier, sondern nur im privaten Cockpit der Lehrkraft (`allgemein/cockpit_regel.md`), weil das Repo
 öffentlich ist. Dieser Plan hält nur noch Entscheidungen und Versionen fest.

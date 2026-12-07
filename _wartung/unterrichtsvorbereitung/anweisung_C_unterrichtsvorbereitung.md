@@ -186,7 +186,7 @@ Wenn es inhaltlich sinnvoll ist (z. B. Think-Phase, Partnerarbeit, Testphasen), 
 - Bei Übungen: Niveaustufen **Grundlagen / Fortgeschritten / Profi** wählbar durch SuS (wie in den bestehenden Projektanweisungen)
 - **„Schritt für Schritt"** in der Anfrage (z. B. für die Übungsphase): Schüler-Website als `_sfs`-Seite aus `baustein_schritt_fuer_schritt.html` – im Heft rechnen, Lösung je Schritt aufdecken, 0–5 Sterne, Fragen für die Lehrkraft (Lernseiten-Anweisung TEIL 2.7).
 - **Escape Room, Adventskalender, Detektivgeschichte** (z. B. als Übungs- oder Vertretungsstunde): Schüler-Website als `_story`-Seite aus `baustein_story.html` – Rückfragen und Regeln in Lernseiten-Anweisung TEIL 2.11.
-- **Brüche oder Terme als Eingabe:** vorher fragen, ob Zähler/Nenner getrennt oder das Formeltool (Lernseiten-Anweisung TEIL 4.7).
+- **Brüche oder Terme als Eingabe:** vorher fragen, ob Zähler/Nenner getrennt oder das Formeltool (Lernseiten-Anweisung TEIL 4.7). Bei Bruchrechnung bis Klasse 10 nie ein einfaches Textfeld – das Formeltool ist immer dabei.
 - Die Stufen werden als **dauerhaft sichtbare Buttons nebeneinander** angeboten (kein Dropdown, kein Aufklapp-Menü); der aktive Button ist hervorgehoben, jeder Button mindestens 44×44px
 - Niveauwechsel behält aktuelle Karte bei
 - Überschriften der Karten bleiben niveauunabhängig

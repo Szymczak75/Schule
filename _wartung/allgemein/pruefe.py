@@ -23,7 +23,8 @@ Was dieser Linter NICHT kann (bleibt Handarbeit bzw. Browsertest):
   - ob der Stand ein Neuladen wirklich vollständig übersteht (Browsertest: Seite
     bearbeiten, neu laden, vergleichen)
 
-Stand: 05.12.2026 (STORYEN: Story ohne englische Fassung STORY.en bzw. unvollständig = Hinweis, Sprachfach mit STORY.en = Hinweis, TEIL 2.11;
+Stand: 07.12.2026 (FTBRUCH: Bruchrechnung Klasse 5–10 mit Freitextfeld ohne Formeltool = Hinweis, TEIL 4.7;
+       05.12.2026: STORYEN: Story ohne englische Fassung STORY.en bzw. unvollständig = Hinweis, Sprachfach mit STORY.en = Hinweis, TEIL 2.11;
        03.12.2026: VORAUS: Story ohne Meta-Tag voraussetzungen bzw. Adventskalender ohne jahr = FEHLER, TEIL 2.11;
        01.12.2026: KERN: Story ohne Meta-Tag kernkompetenzen = FEHLER, in jedem Fach, TEIL 2.11;
        DOPPELT nur im selben Gültigkeitsbereich, ohne Kommentare/Zeichenketten –
@@ -1161,6 +1162,38 @@ def pruefe(pfad):
             hinweis('FTALT', 'Formeltool ist nicht die aktuelle Fassung %s – Baustein ersetzen' % FT_VERSION)
     elif re.search(r'\bFT\.feld\(', js) or 'class="ft-zeile"' in h:
         fehler('FT', 'Formeltool genutzt, aber baustein_formeltool.html fehlt – unverändert in den <head> setzen')
+
+    # Bruchrechnung Klasse 5–10 (TEIL 4.7, seit 07.12.2026): kein Freitextfeld ohne Formeltool –
+    # Brüche nur in getrennte Felder oder ins Formeltool. Nur HINWEIS: Bestand wird nicht von
+    # selbst umgestellt, beim Debuggen fragt Claude.
+    # Bruch-Thema: Oberthema, Thema oder Pfad (Stichwörter allein zählen nicht – zu breit);
+    # GeoGebra-Seiten nicht: dort wird in GeoGebra eingegeben.
+    thema_txt = ' '.join([meta.get('oberthema', ''), meta.get('thema', ''), pfad]).lower()
+    if (kl_zahl is not None and 5 <= kl_zahl <= 10 and re.search(r'br[uü]ch', thema_txt)
+            and typ != EXAM_TYP and meta.get('oberthema') != 'GeoGebra Suite'):
+        frei = 0
+        ohne_kom = re.sub(r'<!--.*?-->', ' ', eigen, flags=re.S)
+        html_ohne_js = re.sub(r'<script.*?</script>', ' ', ohne_kom, flags=re.S)
+        js_ok = _js_ohne_kommentare(js)
+        if FT_MARKE not in h:
+            # auch <input …> in JS-Zeichenketten; getrennte Zähler/Nenner-Felder zählen nicht
+            frei += len([m for m in re.finditer(r'<input\b[^>]*>', ohne_kom)
+                         if not re.search(r'type="(?:checkbox|radio|button|submit|range|hidden|color)"'
+                                          r'|aria-label="(?:Zähler|Nenner|Ganze)', m.group(0))])
+            frei += len(re.findall(r'createElement\([\'"]input[\'"]\)', js_ok))
+        else:
+            # Engines (Rückblick KA, Story): art 'bruch'/'zahl' ohne eingabe = einfaches Textfeld
+            for m in re.finditer(r"\bart:\s*'(?:bruch|zahl)'", js_ok):
+                a = js_ok.rfind('{', 0, m.start())
+                b = js_ok.find('}', m.end())
+                if 'eingabe:' not in js_ok[a:b] and 'schloss:' not in js_ok[a:b]:
+                    frei += 1
+            # Schritt für Schritt: Wiederholung mit input.in statt span.ftfeld
+            frei += len(re.findall(r'<input\b[^>]*class="in\b', html_ohne_js))
+        if frei:
+            hinweis('FTBRUCH', 'Bruchrechnung (Klasse 5–10): %d Freitextfeld(er) ohne Formeltool – '
+                               'Brüche nur in getrennte Felder oder ins Formeltool (TEIL 4.7); '
+                               'bei bestehenden Seiten nachfragen, ob umgestellt wird' % frei)
 
     if typ == 'Test' and 'TESTZEIT_MIN' not in js:
         fehler('TIMER', 'Wissenstest ohne Orientierungstimer-Konstante TESTZEIT_MIN')
