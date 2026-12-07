@@ -114,7 +114,7 @@ SFS_MARKE = 'BAUSTEIN: Schritt-für-Schritt-Engine'
 
 # Rückblick-KA-Engine (baustein_rueckblick_klassenarbeit.html, TEIL 2.8)
 RBKA_TYP = 'Rückblick KA'
-RBKA_VERSION = 'v6'
+RBKA_VERSION = 'v6.1'
 RBKA_MARKE = 'BAUSTEIN: Rückblick-KA-Engine'
 
 # Story-Engine (baustein_story.html, TEIL 2.11)
