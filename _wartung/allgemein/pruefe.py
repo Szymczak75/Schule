@@ -23,7 +23,9 @@ Was dieser Linter NICHT kann (bleibt Handarbeit bzw. Browsertest):
   - ob der Stand ein Neuladen wirklich vollständig übersteht (Browsertest: Seite
     bearbeiten, neu laden, vergleichen)
 
-Stand: 07.12.2026 (FTBRUCH: Bruchrechnung Klasse 5–10 mit Freitextfeld ohne Formeltool = Hinweis, TEIL 4.7;
+Stand: 07.12.2026 (DAUER: Dauer-Speicher (baustein_dauerspeicher.html, 7 Tage) fehlt/verändert/nicht am
+       Anfang des <head> oder auf einer EXAM-Seite = FEHLER, TEIL 6.2; STORAGE: localStorage nur im Baustein;
+       FTBRUCH: Bruchrechnung Klasse 5–10 mit Freitextfeld ohne Formeltool = Hinweis, TEIL 4.7;
        05.12.2026: STORYEN: Story ohne englische Fassung STORY.en bzw. unvollständig = Hinweis, Sprachfach mit STORY.en = Hinweis, TEIL 2.11;
        03.12.2026: VORAUS: Story ohne Meta-Tag voraussetzungen bzw. Adventskalender ohne jahr = FEHLER, TEIL 2.11;
        01.12.2026: KERN: Story ohne Meta-Tag kernkompetenzen = FEHLER, in jedem Fach, TEIL 2.11;
@@ -165,6 +167,11 @@ NS1_VERSION = 'v1'
 NS1_MARKE = 'BAUSTEIN: Neulade-Schutz Stufe 1'
 NS1_BLOCK = re.compile(r'<!-- =+\s*BAUSTEIN: Neulade-Schutz Stufe 1.*?ENDE BAUSTEIN Neulade-Schutz Stufe 1 =+ -->',
                        re.S)
+
+# Dauer-Speicher (baustein_dauerspeicher.html, TEIL 6.2): sessionStorage 7 Tage im localStorage sichern
+DS_VERSION = 'v1'
+DS_MARKE = 'BAUSTEIN: Dauer-Speicher'
+DS_BLOCK = re.compile(r'<!-- =+\s*BAUSTEIN: Dauer-Speicher.*?ENDE BAUSTEIN Dauer-Speicher =+ -->', re.S)
 
 # Navigationsleiste (baustein_navigation.html, TEIL 3.6)
 NAV_VERSION = 'v7'
@@ -389,7 +396,7 @@ def pruefe(pfad):
     # Reine Weiterleitung einer umbenannten Seite (hubignore + refresh) ist keine Lernseite.
     if 'name="hubignore"' in h and 'http-equiv="refresh"' in h:
         return []
-    eigen = NAV_BLOCK.sub(' ', h)
+    eigen = DS_BLOCK.sub(' ', NAV_BLOCK.sub(' ', h))
     css = _style_bloecke(h)
     js = _skript_bloecke(eigen)
     text = _koerper_text(h)
@@ -1363,11 +1370,13 @@ def pruefe(pfad):
     # ---------------------------------------------------- 8 Layout & Abschluss
     # Zustand (TEIL 6): nur sessionStorage, jeder Zugriff in try/catch.
     # Kommentare zählen nicht („kein localStorage" im Kopfkommentar ist kein Verstoß, 01.12.2026)
-    ohne_komm = re.sub(r'<!--.*?-->', ' ', h, flags=re.S)
+    # Nur Skriptcode zählt (ein Datenschutztext darf das Wort nennen, 07.12.2026)
+    ohne_komm = re.sub(r'<!--.*?-->', ' ', _skript_bloecke(DS_BLOCK.sub(' ', h)), flags=re.S)
     ohne_komm = re.sub(r'/\*.*?\*/', ' ', ohne_komm, flags=re.S)
     ohne_komm = re.sub(r'(?<![:\'"\\])//[^\n]*', ' ', ohne_komm)
     if 'localStorage' in ohne_komm:
-        fehler('STORAGE', 'localStorage verwendet – erlaubt ist nur sessionStorage (TEIL 6)')
+        fehler('STORAGE', 'localStorage im Seitencode – erlaubt ist nur sessionStorage; die '
+                          'Sicherung über 7 Tage macht allein baustein_dauerspeicher.html (TEIL 6.2)')
     if re.search(r'document\.cookie', js):
         fehler('STORAGE', 'Cookies verwendet – erlaubt ist nur sessionStorage (TEIL 6)')
     for m in re.finditer(r'sessionStorage\s*\.\s*(?:getItem|setItem|removeItem|clear)\s*\(', js):
@@ -1395,6 +1404,27 @@ def pruefe(pfad):
         elif not re.search(r'sessionStorage\s*\.\s*setItem', _skript_bloecke(NS1_BLOCK.sub(' ', eigen))):
             hinweis('NEULADEN1', 'nur Neulade-Schutz Stufe 1 (Prüfergebnisse kommen nach dem Neuladen '
                                  'nicht zurück) – beim Überarbeiten auf Stufe 2 umstellen (TEIL 6.1)')
+    # Dauer-Speicher (TEIL 6.2): jede Seite mit sessionStorage, direkt nach <meta charset>, nie EXAM
+    ds = DS_BLOCK.findall(h)
+    if exam or typ == EXAM_TYP or '/intern/EXAM/' in os.path.abspath(pfad).replace('\\', '/'):
+        if DS_MARKE in h:
+            fehler('DAUER', 'Dauer-Speicher auf einer EXAM-Seite – dort nie einsetzen (TEIL 6.2)')
+    elif 'sessionStorage' in js or DS_MARKE in h:
+        if not ds:
+            fehler('DAUER', 'Seite speichert im sessionStorage, aber baustein_dauerspeicher.html fehlt – '
+                            'nach dem iPad-Neustart von Safari wäre der Stand weg (TEIL 6.2, '
+                            'nachruesten_dauerspeicher.py)')
+        elif len(ds) != 1 or h.count(DS_MARKE) != 1:
+            fehler('DAUER', 'Dauer-Speicher mehrfach oder unvollständig – Baustein einmal unverändert '
+                            'einsetzen (TEIL 6.2)')
+        elif ('Dauer-Speicher  (%s' % DS_VERSION not in ds[0] or "'aszym7|'" not in ds[0]
+              or 'DAUER = 7 * 24 * 3600 * 1000' not in ds[0]):
+            fehler('DAUER', 'Dauer-Speicher verändert oder alte Fassung – Baustein neu einsetzen (TEIL 6.2)')
+        else:
+            vorher = re.sub(r'<!--.*?-->', ' ', h[:h.find(DS_MARKE)], flags=re.S)
+            if '<head' not in vorher.lower() or re.search(r'<script\b', vorher, re.I):
+                fehler('DAUER', 'Dauer-Speicher steht nicht am Anfang des <head> – direkt nach '
+                                '<meta charset> setzen, vor jedes andere Skript (TEIL 6.2)')
     if meta.get('rahmen') == 'ohne':
         pass   # Seite für fremde Websites (z. B. Schulhomepage): ohne Dino und Navigation (TEIL 3.6)
     elif 'dino-ikon' not in h:

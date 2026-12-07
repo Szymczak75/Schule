@@ -66,8 +66,9 @@ Fortschritt. In einem neuen Chat dieses Wartungs-Projekts hier weitermachen.*
 ### 2.5 Seite „Impressum & Datenschutz" (eine gemeinsame Seite neben der Startseite)
 - **Impressum (einfach, § 18 Abs. 1 MStV):** Vor- und Nachname + ladungsfähige Anschrift.
   E-Mail ist hier nicht Pflicht.
-- **Datenschutzhinweis:** Die Seiten speichern nichts auf einem Server (kein Login, kein
-  `localStorage`; der Bearbeitungsstand liegt nur im `sessionStorage` des eigenen Tabs);
+- **Datenschutzhinweis:** Die Seiten speichern nichts auf einem Server (kein Login; der
+  Bearbeitungsstand liegt im `sessionStorage`, seit 07.12.2026 mit 7-Tage-Kopie im
+  `localStorage` des Geräts, TEIL 6.2);
   GitHub Pages protokolliert IP-Adressen; MathJax wird vom CDN (jsDelivr) geladen;
   Feedback geht nur per E-Mail aus dem eigenen Mailprogramm.
 - **Kontakt für Feedback/Anregungen:** nicht als klickbarer `mailto:`-Link ausgeschrieben
@@ -174,6 +175,13 @@ Ordner-Übersichten `_*.html` über `linking.txt`). Änderungen an der Startseit
   nicht nur den generischen Stufe-1-Block (der ist die Nachrüstung für Altseiten). Der
   Stufe-1-Baustein `baustein_neuladeschutz.html` ist ausdrücklich nur für Bestandsseiten.
 - Geodreieck bleibt beim JS-Speicher (bewusst, „passt so").
+- **Neu (07.12.2026): Dauer-Speicher 7 Tage** (`baustein_dauerspeicher.html`, TEIL 6.2). Anlass:
+  Kinder fanden nach längerer Pause ihre Ergebnisse nicht mehr – iPadOS beendet Safari im
+  Hintergrund, der `sessionStorage` ist dann weg (auch bei Stufe 2). Entschieden: Kopie jedes
+  `sessionStorage`-Eintrags im `localStorage`, verfällt 7 Tage nach der letzten Änderung,
+  automatisch (kein Speichern-Knopf, weil der Verlust unerwartet kommt). Nie in EXAM-Seiten.
+  Baustein direkt nach `<meta charset>`; Vorlagen, `bauer.py`, `pruefe.py` (`DAUER`),
+  Nachrüst-Skript `nachruesten_dauerspeicher.py`, Datenschutzhinweis im Impressum.
 
 **Erledigt:**
 - Schritt 1a: Filter `?klasse=…` in `build_hub.py`, `intern/`/`_privat/`, `anzeigename`

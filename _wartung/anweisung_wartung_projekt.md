@@ -16,6 +16,7 @@ einem Baustein oder einer Regel wird hier EINMAL umgesetzt und gilt dann in alle
   `pruefe.py`, `baustein_mathjax_notfall.js`, `baustein_navigation.html`,
   `baustein_schritt_fuer_schritt.html`, `baustein_rueckblick_klassenarbeit.html`,
   `baustein_story.html` (Story/Escape Room/Adventskalender), `baustein_formeltool.html`,
+  `baustein_dauerspeicher.html` (Stand 7 Tage auf dem Gerät) mit `nachruesten_dauerspeicher.py`,
   `cockpit_regel.md` (privates Cockpit: To-dos, Unterricht, Ideen, Erledigtes – alle Projekte)
 - `_wartung/geodreieck/` – `geodreieck_baustein.html`
 - `_wartung/unterrichtsvorbereitung/` – `anweisung_C_unterrichtsvorbereitung.md`
@@ -49,6 +50,9 @@ einem Baustein oder einer Regel wird hier EINMAL umgesetzt und gilt dann in alle
      Nachrüst-Skript aktualisieren (eigener PR).
    - Allgemeine Regel → Lernseiten-Anweisung; prüfen, ob Dach-Anweisung, Checkliste und
      `pruefe.py` mitziehen müssen.
+   - Dauer-Speicher → `baustein_dauerspeicher.html`; Versionsnummer im Kopfkommentar und
+     `DS_VERSION` in `pruefe.py` (und `DS_VERSION` in `nachruesten_dauerspeicher.py`) gemeinsam
+     erhöhen, danach die Website per Nachrüst-Skript aktualisieren (eigener PR).
    - Story-Engine → `baustein_story.html`; Versionsnummer im Kopfkommentar und `STORY_VERSION`
      in `pruefe.py` gemeinsam erhöhen.
    - Formeltool → `baustein_formeltool.html`; Versionsnummer und `FT_VERSION` in `pruefe.py`
@@ -70,7 +74,8 @@ einem Baustein oder einer Regel wird hier EINMAL umgesetzt und gilt dann in alle
    - GeoGebra-Anweisung: GRUNDREGEL (gearbeitet wird in GeoGebra, kein Ersatz-Widget),
      Trennung Bedienung ↔ Fachinhalt.
 4. **Verifizieren vor dem PR:** JS-Syntax, keine toten Referenzen, Pflichtregeln
-   (Lernseiten: Zustand im `sessionStorage` mit try/catch, kein `localStorage`;
+   (Lernseiten: Zustand im `sessionStorage` mit try/catch, Dauer-Speicher-Baustein direkt nach
+   `<meta charset>`, sonst kein `localStorage`;
    Geodreieck: bewusst nur JS-Speicher, Pointer-Events mit `setPointerCapture`,
    scroll-stabil, `requestAnimationFrame`). Baukasten: Testseite bauen, `pruefe.py` und
    `test.js` darüber – beides sauber.

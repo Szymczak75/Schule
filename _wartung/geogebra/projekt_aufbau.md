@@ -36,8 +36,10 @@ und wird in jeder Unterhaltung zuerst gelesen; Änderungen wirken nach
 | `test.js` | Browsertest |
 | `LIESMICH.md` | wie der Baukasten benutzt wird |
 | `baustein_navigation.html` | Navigationsleiste, die `bauer.py` in jede Seite setzt |
+| `baustein_dino.html` | Dino-Markenzeichen, das `bauer.py` in jede Seite setzt |
+| `baustein_dauerspeicher.html` | Dauer-Speicher (7 Tage), den `bauer.py` in jede Seite setzt |
 
-Diese acht gehören zusammen. Claude schreibt sie zu Beginn jeder Sitzung nach
+Diese zehn gehören zusammen. Claude schreibt sie zu Beginn jeder Sitzung nach
 `/tmp/gg/` und baut damit.
 
 ### Pflicht – inhaltlich

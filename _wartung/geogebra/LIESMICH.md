@@ -1,7 +1,7 @@
 # Baukasten für GeoGebra-Lernseiten – Bedienungsanleitung
 
 Dieser Baukasten erzeugt fertige, selbst enthaltene HTML-Lernseiten, die alle
-Pflichtregeln der Projektanweisung von sich aus einhalten. Er besteht aus sieben
+Pflichtregeln der Projektanweisung von sich aus einhalten. Er besteht aus neun
 Dateien, die im Projektwissen liegen:
 
 | Datei | wofür |
@@ -14,14 +14,16 @@ Dateien, die im Projektwissen liegen:
 | `test.js` | Browsertest: spielt einen Bearbeitungsplan durch und meldet Fehler |
 | `baustein_dino.html` | Dino-Markenzeichen (Bild als data-URI) – liegt im Ordner `allgemein`, `bauer.py` liest den HTML-Teil daraus |
 | `baustein_navigation.html` | Navigationsleiste (Startseite, Alles für Klasse X, Feedback, 🏠-Knopf) – projektübergreifend, liegt im Ordner `allgemein`, wird nur im Wartungs-Projekt geändert |
+| `baustein_dauerspeicher.html` | Dauer-Speicher: hält den Stand 7 Tage auf dem iPad (TEIL 6.2) – liegt im Ordner `allgemein`, `bauer.py` setzt ihn direkt nach `<meta charset>` |
 
 ---
 
 ## Ablauf in einer neuen Sitzung
 
-**Schritt 1 – Baukasten wiederherstellen.** Die sieben Dateien aus dem Projektwissen
+**Schritt 1 – Baukasten wiederherstellen.** Die neun Dateien aus dem Projektwissen
 lesen und unverändert nach `/tmp/gg/` schreiben. Erst danach anfangen zu bauen. Fehlt
-`baustein_navigation.html`, bricht `bauer.py` mit einer Meldung ab.
+`baustein_navigation.html`, `baustein_dino.html` oder `baustein_dauerspeicher.html`, bricht
+`bauer.py` mit einer Meldung ab.
 
 **Schritt 2 – Bauskript schreiben.** Eine Python-Datei, die `bauer` importiert und
 den Seiteninhalt zusammensetzt:
@@ -94,8 +96,9 @@ JavaScript-Fehlern oder horizontalem Scrollen.
   `baustein_mathjax_notfall.js` der anderen Projekte)
 - Fortschrittsmarken über den Reitern (✅, beim Wissenstest ●)
 - **Zustand im `sessionStorage`** (TEIL 6): Eingaben, Auswertungen, gewählte Karte und
-  Niveaustufe, offene Tipps, MC-Reihenfolgen und Timer überstehen das Neuladen; nach dem
-  Schließen des Tabs startet die Seite leer. Schlüssel `aszym:<datei>:v1` – bei einem
+  Niveaustufe, offene Tipps, MC-Reihenfolgen und Timer überstehen das Neuladen. Der
+  Dauer-Speicher (`baustein_dauerspeicher.html`, setzt `bauer.py` in den Kopf) hält den Stand
+  7 Tage auf dem iPad – auch wenn Safari beendet oder der Tab geschlossen wurde (TEIL 6.2). Schlüssel `aszym:<datei>:v1` – bei einem
   Umbau einer schon veröffentlichten Seite `baue(..., version=2)` setzen
 - keine globale `svg`-Regel; eigene Grafiken werden über `.kontrollbild > svg`
   angesprochen, damit MathJax-Formeln nicht mit aufgeblasen werden

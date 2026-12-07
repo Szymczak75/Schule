@@ -1,8 +1,9 @@
 
 /* =============================================================================
    ZUSTAND IM sessionStorage (Lernseiten-Anweisung TEIL 6)
-   Der Stand übersteht Karten-/Stufenwechsel UND Neuladen; nach dem Schließen des
-   Tabs startet die Seite leer. Gespeichert werden nur Daten (state-Objekt,
+   Der Stand übersteht Karten-/Stufenwechsel UND Neuladen. Der Dauer-Speicher im
+   <head> (baustein_dauerspeicher.html, TEIL 6.2) hält ihn 7 Tage auf dem iPad,
+   auch wenn Safari beendet oder der Tab geschlossen wird. Gespeichert werden nur Daten (state-Objekt,
    Feldwerte, gewählte Karte/Stufe, MC-Reihenfolgen, offene Tipps, Timer) –
    nie HTML. Auswertungen werden beim Laden durch dieselben Helfer neu erzeugt.
    Schlüssel: SPEICHER (setzt bauer.py, z. B. 'aszym:nullstellen_kl8_ls:v1').

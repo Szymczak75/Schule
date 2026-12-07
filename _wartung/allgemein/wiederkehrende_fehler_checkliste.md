@@ -103,7 +103,8 @@ nicht existieren?
 Bei 768px kein horizontales Scrollen, keine Überläufe? Flip-Cards mit `min-height` an der
 längeren Seite? Zustand in einem Status-Objekt und per `sessionStorage` mit eigenem
 Seitenschlüssel gesichert? Nach Neuladen vollständig wiederhergestellt (inkl.
-MC-Reihenfolge und Timer)? Zugriffe in `try/catch`? Kein `localStorage`? Neue oder
+MC-Reihenfolge und Timer)? Zugriffe in `try/catch`? Dauer-Speicher (`baustein_dauerspeicher.html`)
+direkt nach `<meta charset>`, außerhalb davon kein `localStorage` (TEIL 6.2)? Neue oder
 überarbeitete Seite mit vollem Schutz (Stufe 2), nicht mit dem Stufe-1-Baustein (TEIL 6.1)? Dino aus
 `baustein_dino.html` vorhanden (nicht das 🦖-Emoji)? Lehrplan-Check gemacht – auch für falsche Antwortoptionen? Zum Schluss die
 Fehlerliste in Teil 2 einmal komplett gegenlesen.
@@ -294,10 +295,13 @@ Diese Punkte standen offen und sind inzwischen als Regel in
 - **GeoGebra-Bedienungsseiten** sind normale Lernseiten/Übungen/Tests, liegen in einem
   eigenen Ordner und tragen `oberthema="GeoGebra Suite"`.
 - **Der Stand übersteht ein Neuladen** (Oktober 2026). Der Zustand liegt in einem
-  Status-Objekt und wird per `sessionStorage` unter einem eigenen Seitenschlüssel gesichert;
-  nach dem Schließen des Tabs startet die Seite leer. `localStorage`, Cookies und
-  serverseitige Speicherung bleiben verboten. Ein Zurücksetzen-Knopf ist nicht nötig, weil
-  jeder Schüler an einem eigenen iPad arbeitet.
+  Status-Objekt und wird per `sessionStorage` unter einem eigenen Seitenschlüssel gesichert.
+  Seit 07.12.2026 sichert `baustein_dauerspeicher.html` (direkt nach `<meta charset>`) diesen
+  Stand 7 Tage im `localStorage` des iPads, weil iPadOS Safari im Hintergrund beendet und
+  dabei der `sessionStorage` verloren ging (Kinder fanden ihre Ergebnisse nach längerer Pause
+  nicht mehr). Eigenes `localStorage` im Seitencode, Cookies und serverseitige Speicherung
+  bleiben verboten; EXAM-Seiten bekommen den Baustein nie. Ein Zurücksetzen-Knopf ist nicht
+  nötig, weil jeder Schüler an einem eigenen iPad arbeitet.
 - **Navigationsleiste auf jeder Seite** (Oktober 2026). `baustein_navigation.html` wird
   unverändert vor dem T-Rex eingefügt: 🏠 Startseite, 📚 Alles für Klasse X (aus dem
   Meta-Tag `klasse`), ✉️ Feedback, schwebender 🏠-Knopf unten links. Seit v5 (November 2026) öffnen

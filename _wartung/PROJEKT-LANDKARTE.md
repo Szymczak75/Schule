@@ -33,7 +33,7 @@ Die Master-Kopie liegt hier, damit eine Änderung an allgemeinen Regeln (z. B. F
 | `anweisung_geogebra_projekt.md` | **die** Projektanweisung von „GeoGebra" – im Feld „Anweisungen" steht nur ein Verweis darauf (seit 21.11.2026); Änderungen wirken nach „Synchronisieren" | ja, wenn sie eine allgemeine Regel zusammenfasst („Die harten Formatregeln") |
 | `css.txt` | Stylesheet des Baukastens | **ja** – Farben, Schriftgrößen, `.frac`, `svg`-Selektoren |
 | `helfer.js` | JS-Helfer inkl. MathJax-Notfall-Anzeige | **ja** – Notfall-Anzeige muss mit `baustein_mathjax_notfall.js` übereinstimmen; Speicherregel |
-| `bauer.py` | Seiten-Bauer (Meta-Tags, Farbschemata, T-Rex, Navigationsleiste) | **ja** – Meta-Tags, Farbschemata; liest `baustein_navigation.html` aus `/tmp/gg/` |
+| `bauer.py` | Seiten-Bauer (Meta-Tags, Farbschemata, T-Rex, Navigationsleiste) | **ja** – Meta-Tags, Farbschemata; liest `baustein_navigation.html`, `baustein_dino.html` und `baustein_dauerspeicher.html` aus `/tmp/gg/` |
 | `koord.py` | Koordinatensystem-SVGs | ja – Regeln für Koordinatensysteme |
 | `test.js` | Browsertest (Playwright) | selten |
 | `LIESMICH.md` | Bedienungsanleitung des Baukastens | bei Baukasten-Änderungen |
@@ -168,6 +168,16 @@ Zähler/Nenner-Felder oder als Formeltool. Er steckt auch in `baustein_story.htm
 Änderung: Versionsnummer **und** `FT_VERSION` in `pruefe.py` erhöhen und den Block in der
 Vorlagen mitziehen, die ihn enthalten: `baustein_story.html`, `baustein_rueckblick_klassenarbeit.html`
 (ab v6), `baustein_schritt_fuer_schritt.html` (ab v3) und `exam/baustein_exam.html` (ab v1.3).
+
+## Dauer-Speicher
+`baustein_dauerspeicher.html` (Ordner `allgemein`, seit 07.12.2026) steht unverändert direkt nach
+`<meta charset>` in jeder Seite, die `sessionStorage` benutzt (Lernseiten-Anweisung TEIL 6.2): Er
+hält den Stand 7 Tage im `localStorage` des iPads, damit nichts verloren geht, wenn iPadOS Safari
+im Hintergrund beendet. Nie in EXAM-Seiten. Enthalten in `baustein_story.html`,
+`baustein_rueckblick_klassenarbeit.html`, `baustein_schritt_fuer_schritt.html`; der GeoGebra-
+Baukasten (`bauer.py`) liest ihn aus `/tmp/gg/`. Bei einer Änderung: Versionsnummer **und**
+`DS_VERSION` in `pruefe.py` und `nachruesten_dauerspeicher.py` erhöhen, Vorlagen mitziehen,
+Website per `nachruesten_dauerspeicher.py` aktualisieren.
 
 ## Geodreieck
 Der Baustein ist für die drei Unterrichts-Projekte identisch. Er heißt jetzt überall

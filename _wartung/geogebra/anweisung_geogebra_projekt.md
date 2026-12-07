@@ -67,9 +67,9 @@ Handbuch nachgeschlagen (`geogebra.github.io/docs/manual/de/`) – **nicht gerat
 Ein erfundener Befehl macht die Seite unbrauchbar, weil die Kinder vor dem Gerät
 sitzen und es nicht hinbekommen. Neu Nachgeschlagenes kommt mit Quelle in die Datei.
 
-**3. Baukasten wiederherstellen.** Die acht Baukasten-Dateien aus dem Projektwissen
+**3. Baukasten wiederherstellen.** Die neun Baukasten-Dateien aus dem Projektwissen
 (`css.txt`, `helfer.js`, `bauer.py`, `koord.py`, `test.js`, `pruefe.py`,
-`baustein_navigation.html`, `baustein_dino.html`) nach `/tmp/gg/` schreiben. `LIESMICH.md` erklärt den Rest.
+`baustein_navigation.html`, `baustein_dino.html`, `baustein_dauerspeicher.html`) nach `/tmp/gg/` schreiben. `LIESMICH.md` erklärt den Rest.
 
 **4. Bauskript schreiben und ausführen.**
 
@@ -170,8 +170,9 @@ geprüft. Das Wichtigste im Überblick:
   wird aus einem `\(r\)` ein bildschirmhohes „r". Auch `.kontrollbild svg{…}` ist
   falsch: Das trifft MathJax-SVGs in der Bildunterschrift mit. Richtig ist
   `.kontrollbild > svg{…}`.
-- **Zustand übersteht das Neuladen – nur per `sessionStorage`**, kein `localStorage`.
-  `helfer.js` erledigt das automatisch; MC-Listen dafür mit Schlüssel mischen
+- **Zustand übersteht das Neuladen – per `sessionStorage`**, kein eigenes `localStorage`.
+  `helfer.js` erledigt das automatisch, `bauer.py` setzt den Dauer-Speicher
+  (`baustein_dauerspeicher.html`, 7 Tage auf dem iPad, TEIL 6.2) in den Kopf; MC-Listen dafür mit Schlüssel mischen
   (`mische(OPT, 'mc1')`), Details in `LIESMICH.md`.
 - **Kennzeichnung ab EF** an jeder Aufgabe: Hilfsmittel und Lösungsart (`kennz(...)`).
 - **Operatoren nach der NRW-Liste** (Lernseiten-Anweisung 3.2a, seit 21.11.2026) – in allen

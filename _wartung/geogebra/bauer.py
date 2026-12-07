@@ -4,6 +4,7 @@ Seiten-Bauer für GeoGebra-Bedienungsseiten
 ==========================================
 Setzt aus Bausteinen eine vollständige, selbst enthaltene HTML-Lernseite zusammen.
 Braucht im selben Ordner:  css.txt · helfer.js · baustein_navigation.html · baustein_dino.html
+                           · baustein_dauerspeicher.html
 (optional: koord.py für Grafiken)
 
 Minimalbeispiel
@@ -35,6 +36,7 @@ Regeln, die der Bauer automatisch einhält
 - Notfall-Anzeige für Formeln, falls MathJax nicht geladen werden kann
 - Fortschrittsmarken über den Reitern (✅ bzw. ● beim Wissenstest)
 - Zustand im sessionStorage unter 'aszym:<datei>:v<version>' (übersteht Neuladen, TEIL 6)
+- Dauer-Speicher direkt nach <meta charset> (hält den Stand 7 Tage auf dem iPad, TEIL 6.2)
 """
 import io
 import os
@@ -54,6 +56,11 @@ _DINO_PFAD = os.path.join(HIER, 'baustein_dino.html')
 if not os.path.exists(_DINO_PFAD):
     raise SystemExit('baustein_dino.html fehlt in %s – aus dem Projektwissen '
                      '(Ordner allgemein) unverändert dorthin schreiben.' % HIER)
+_DS_PFAD = os.path.join(HIER, 'baustein_dauerspeicher.html')
+if not os.path.exists(_DS_PFAD):
+    raise SystemExit('baustein_dauerspeicher.html fehlt in %s – aus dem Projektwissen '
+                     '(Ordner allgemein) unverändert dorthin schreiben.' % HIER)
+DAUERSPEICHER = io.open(_DS_PFAD, encoding='utf-8').read().strip() + '\n'
 DINO = re.search(r'<div class="trex" id="trex">.*?</div>',
                  io.open(_DINO_PFAD, encoding='utf-8').read(), re.S).group(0) + '\n'
 
@@ -92,7 +99,7 @@ KOPF = """<!DOCTYPE html>
 <html lang="de">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+{dauerspeicher}<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{titel}</title>
 <meta name="description" content="{beschreibung}">
 <meta name="keywords" content="{keywords}">
@@ -131,7 +138,7 @@ def baue(datei, titel, beschreibung, keywords, thema, typ, klasse, body, js,
 
     html = (KOPF.format(titel=titel, beschreibung=beschreibung, keywords=keywords,
                         thema=thema, typ=typ, klasse=klasse, fach=fach,
-                        oberthema=oberthema)
+                        oberthema=oberthema, dauerspeicher=DAUERSPEICHER)
             + css + "</head>\n<body>\n" + body
             + '\n' + NAV
             + DINO
