@@ -75,7 +75,8 @@ festen Index? Bleiben Zuordnungen nach dem Prüfen sichtbar und gesperrt? Werden
 und gleichwertiger Bruch akzeptiert, haben gerundete Werte eine Toleranz? Ist keine
 JS-Funktion doppelt definiert? Werden Brüche oder Terme eingegeben – dann wie beim Erstellen
 abgefragt (getrennte Felder oder Formeltool) und aus `baustein_formeltool.html`, nicht
-nachgebaut (Anweisung 4.7)?
+nachgebaut (Anweisung 4.7)? Bei Bruchrechnung Klasse 5–10: kein einfaches Textfeld, in das ein
+Bruch getippt werden kann – nur Formeltool oder getrennte Felder (`FTBRUCH`)?
 
 **5. Feedback, Tipps, Musterlösung**
 Sattes Grün/Rot mit weißer Schrift statt Pastell? Verrät die Rückmeldung nicht sofort die
@@ -388,6 +389,11 @@ Diese Punkte standen offen und sind inzwischen als Regel in
   beides kommt aus `baustein_formeltool.html` (einfache Form: Bruch, gemischte Zahl, Hochzahl,
   Index, Wurzel, n-te Wurzel – ohne Verschachtelung, keine externe Bibliothek), in allen
   Seitentypen samt `_rbka`, `_sfs` und EXAM. Bestehende Seiten werden nur auf Nachfrage umgestellt. `pruefe.py` meldet `FT`/`FTALT`.
+- **Bruchrechnung bis Klasse 10: Formeltool immer dabei** (07.12.2026). Auf Bruch-Seiten
+  (Klasse 5–10) standen Antworten in einfachen Textfeldern – die Kinder mussten `3/4` tippen.
+  Seitdem ist jedes Freitextfeld, in das ein Bruch kommt, ein Formeltool-Feld; getrennte Felder
+  bleiben erlaubt (Anweisung 4.7). In Engines `eingabe` immer setzen. `pruefe.py` meldet
+  `FTBRUCH` als Hinweis; beim Debuggen wird gefragt, ob umgestellt wird.
 - **Pull Request ohne vorheriges Review** (10.11.2026): Zwei neue Seiten (`_sfs`, `_ue`) gingen
   direkt als Pull Request raus; der Nutzer hatte sie vorher nie gesehen und konnte sie nicht
   durchspielen. Seitdem regelt TEIL 0 Nr. 26 zwei Stufen: **erst die Dateien im Chat zeigen
@@ -553,4 +559,4 @@ Diese Punkte standen offen und sind inzwischen als Regel in
 
 ---
 
-*Stand: 28.11.2026 (Zielvorgabe, 70-%-Zeitplan, drei Wege, Material, EA/PA eigene Aufträge, Zu-3-Satz; Story-Seiten _story; Formeltool und Rückfrage zur Bruch-/Term-Eingabe; Operatoren nach NRW-Liste; Ablaufplan oben und aufklappbar; Sozialformen/Gruppen-Check; Kernkompetenzen; Seitenart Rückblick KA, Suffix _kavb; Schritt für Schritt; Navigationsleiste, keine Google Fonts) – gepflegt im Wartungs-Projekt „Wartung Unterrichtsprojekte".*
+*Stand: 07.12.2026 (Formeltool Pflicht bei Bruchrechnung bis Klasse 10; Zielvorgabe, 70-%-Zeitplan, drei Wege, Material, EA/PA eigene Aufträge, Zu-3-Satz; Story-Seiten _story; Formeltool und Rückfrage zur Bruch-/Term-Eingabe; Operatoren nach NRW-Liste; Ablaufplan oben und aufklappbar; Sozialformen/Gruppen-Check; Kernkompetenzen; Seitenart Rückblick KA, Suffix _kavb; Schritt für Schritt; Navigationsleiste, keine Google Fonts) – gepflegt im Wartungs-Projekt „Wartung Unterrichtsprojekte".*

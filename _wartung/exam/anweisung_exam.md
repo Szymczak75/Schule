@@ -100,7 +100,7 @@ var EXAM = {
 | `sortieren` | `karten` `[{id, t}]`, optional **eine** Karte `{id, t:'❓ Fehlender Schritt', fehlt:true}` | legt die Karten per Antippen auf nummerierte Plätze | gelegte Reihenfolge, nicht gelegte Karten |
 | `auswahl` | `optionen` `[{id, t}]`, `mehrfach: true/false` | tippt eine (bzw. mehrere) Optionen an | alle Optionen mit [X] / [ ] |
 | `freitext` | – | schreibt einen Text | Text genau so, wie eingegeben |
-| `formel` | `eingabe`: `'formel'` (Formeltool) · `'getrennt'` (Zähler/Nenner) · `'gemischt'` (Ganze/Zähler/Nenner) | gibt einen Bruch oder Term ein (Lernseiten-Anweisung 4.7 – beim Erstellen fragen) | lesbarer Text, z. B. `3/4`, `x^2 + Wurzel(2)` |
+| `formel` | `eingabe`: `'formel'` (Formeltool) · `'getrennt'` (Zähler/Nenner) · `'gemischt'` (Ganze/Zähler/Nenner) | gibt einen Bruch oder Term ein (Lernseiten-Anweisung 4.7 – beim Erstellen fragen; Bruchrechnung Klasse 5–10: Brüche immer als `formel`, nie `freitext`) | lesbarer Text, z. B. `3/4`, `x^2 + Wurzel(2)` |
 
 **Kennungen** (`id` der Karten und Optionen) sind neutral und ohne Muster (`'kq'`, `'kd'`,
 `'oa'` …) – nie `'schritt1'`, `'richtig'` oder alphabetisch in Lösungsreihenfolge.
