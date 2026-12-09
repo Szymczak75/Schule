@@ -104,6 +104,33 @@ Klasse 5–8 (und bereits behandelte Themen des laufenden Schuljahres).
 
 ---
 
+# Kernkompetenzen Deutsch (seit 08.12.2026)
+
+Stand: 08.12.2026 – Quelle: Lehrplan Deutsch für die Primarstufe NRW (2021),
+Kompetenzerwartungen am Ende der Klasse 4, Bereich „Sprache und Sprachgebrauch untersuchen“
+(Schwerpunkt „An Wörtern, Sätzen und Texten arbeiten“) und die dort genannten Fachbegriffe.
+Für Klasse 5 und 6 ist das die Grundlage, die wiederholt und mitbenutzt wird. Listen für
+spätere Jahrgänge fehlen noch.
+
+**Kürzel:** `D<Jahrgang>-<Nummer>`, z. B. `D4-3`. Sonst gelten dieselben Regeln wie in
+Mathematik (nie umnummerieren; Tabelle `KERN_ANZAHL_DEUTSCH` in `pruefe.py` mitziehen).
+In Deutsch gilt: nie auf Kosten des Fachinhalts (TEIL 2.9).
+
+## Ende Klasse 4 (Grundschule)
+
+| Kürzel | Kernkompetenz |
+|---|---|
+| D4-1 | Wortarten erkennen: Nomen, Verb, Adjektiv, Artikel, Personalpronomen |
+| D4-2 | Satzarten unterscheiden: Aussage-, Frage- und Ausrufesatz |
+| D4-3 | Satzglieder mit der Umstellprobe finden |
+| D4-4 | Sprachproben nutzen: ersetzen, ergänzen, weglassen |
+| D4-5 | Subjekt und Satzkern (Prädikat) erkennen |
+| D4-6 | Orts- und Zeitangaben erkennen |
+| D4-7 | Verbformen: Grundform, gebeugte Form, Zeitformen |
+| D4-8 | Einzahl und Mehrzahl, Geschlecht und Fall von Nomen |
+
+---
+
 ## Welche Kürzel darf eine Seite nutzen?
 
 - **Frühere Jahrgänge:** alle Kürzel unterhalb der eigenen Klasse.
