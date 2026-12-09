@@ -342,7 +342,7 @@ input.txt:focus{outline:none;border-color:var(--blau);}
 <style>input.zu{cursor:default}</style>
 <!-- ===== ENDE BAUSTEIN iPad-Feldsperre ===== -->
 <!-- =============================================================================
-     BAUSTEIN: Zeichenfeld  (v2.2, 08.12.2026)
+     BAUSTEIN: Zeichenfeld  (v2.3, 09.12.2026)
      Gepflegt im Wartungs-Projekt (_wartung/geodreieck/baustein_zeichenfeld.html).
      Lernseiten-Anweisung ANHANG A.2. Einfügen: UNVERÄNDERT in den <head>
      (vom Kommentar BAUSTEIN bis ENDE BAUSTEIN). Steckt auch in baustein_story.html
@@ -353,6 +353,7 @@ input.txt:focus{outline:none;border-color:var(--blau);}
           Beginn bis 22 px außerhalb bzw. 8 px innerhalb einer Kante; solange das Geodreieck an der Linie
           liegt, wird sie dick und hell umrandet ÜBER dem Geodreieck gezeigt)
        ✕ Punkt (rastet auf Schnittpunkte, Endpunkte und vorgegebene Punkte ein)
+       ✋ Verschieben (v2.3: gesetzte Punkte ziehen, rasten wieder ein)
        🧽 Radierer (löscht ganze Striche) · ↶ Rückgängig · 🗑 Leeren
        Geodreieck direkt anfassen (v2, ohne Umschalter): auf dem Geodreieck wird nicht gezeichnet.
           Innerhalb der Gradskala ziehen = verschieben, im übrigen Dreieck (Spitze, Ecken) = um den
@@ -399,7 +400,7 @@ input.txt:focus{outline:none;border-color:var(--blau);}
      die Lage des Geodreiecks bleibt bewusst nur im JS-Speicher (ANHANG A). Kein localStorage.
      ============================================================================= -->
 <style>
-/* ===== BAUSTEIN-CSS: Zeichenfeld (v2.2, 08.12.2026) – unverändert übernehmen ===== */
+/* ===== BAUSTEIN-CSS: Zeichenfeld (v2.3, 09.12.2026) – unverändert übernehmen ===== */
 .zf{max-width:780px;margin:.6rem auto;}
 .zf-leiste{display:flex;flex-wrap:wrap;gap:.4rem;justify-content:center;align-items:center;margin:.4rem 0;}
 .zf-knopf{min-height:44px;min-width:44px;padding:.3rem .7rem;border:2px solid #dbe3ee;background:#ffffff;border-radius:.7rem;
@@ -426,7 +427,7 @@ input.txt:focus{outline:none;border-color:var(--blau);}
 </style>
 <script>
 /* ============================================================
-   BAUSTEIN: Zeichenfeld-Engine (v2.2, 08.12.2026) – unverändert übernehmen
+   BAUSTEIN: Zeichenfeld-Engine (v2.3, 09.12.2026) – unverändert übernehmen
    ============================================================ */
 var ZF = (function(){
 "use strict";
@@ -699,7 +700,8 @@ function feld(container, o){
   function knopf(html, fn, cls){ var b = dv('button', 'zf-knopf' + (cls ? ' ' + cls : ''), html); b.type = 'button'; b.addEventListener('click', fn); return b; }
   var zWerk = dv('div', 'zf-leiste'), zMehr = dv('div', 'zf-leiste'), zGeo = dv('div', 'zf-leiste'), zZirk = dv('div', 'zf-leiste');
   var zStift = dv('div', 'zf-leiste'), hinweis = dv('p', 'zf-hinweis', '');
-  var WK = { stift:'✏️ ' + L('Stift', 'Pen'), punkt:'✕ ' + L('Punkt', 'Point'), radierer:'🧽 ' + L('Radierer', 'Eraser') };
+  var WK = { stift:'✏️ ' + L('Stift', 'Pen'), punkt:'✕ ' + L('Punkt', 'Point'), schieben:'✋ ' + L('Verschieben', 'Move'),
+             radierer:'🧽 ' + L('Radierer', 'Eraser') };
   if (mitZirkel) WK.zirkel = '🧭 ' + L('Zirkel', 'Compasses');
   var wkKnoepfe = {};
   Object.keys(WK).forEach(function(k){ wkKnoepfe[k] = knopf(WK[k], function(){ waehle(k); }); zWerk.appendChild(wkKnoepfe[k]); });
@@ -856,6 +858,8 @@ function feld(container, o){
                                          'An der Kante des Geodreiecks entlang zeichnen – der Strich rastet ein. Geodreieck: in der Gradskala ziehen = schieben, an den runden Griffen ⟳ ziehen = drehen.',
                                          'Draw along the edge of the set square – the line snaps. Set square: drag inside the angle scale = move, drag the round handles ⟳ = turn.')
                                      : T('Zeichne frei.', 'Zeichnen Sie frei.', 'Draw freely.'); },
+    schieben: function(){ return T('Zieh einen gesetzten Punkt an seine richtige Stelle. Er rastet wieder ein.',
+                                   'Ziehen Sie einen gesetzten Punkt an seine richtige Stelle. Er rastet wieder ein.', 'Drag a point you set to the right place. It snaps again.'); },
     punkt: function(){ return T('Tippe, wo der Punkt hin soll. In der Nähe von Schnittpunkten rastet er ein (grüner Kreis).',
                                 'Tippen Sie, wo der Punkt hin soll. In der Nähe von Schnittpunkten rastet er ein (grüner Kreis).', 'Tap where the point should be. Near intersections it snaps (green circle).'); },
     radierer: function(){ return T('Fahre über einen Strich, um ihn zu löschen.', 'Fahren Sie über einen Strich, um ihn zu löschen.', 'Move over a line to delete it.'); },
@@ -946,9 +950,10 @@ function feld(container, o){
     fangpunkte(Z.el, o.punkte).forEach(function(q){ var d = abst(p, q); if (d <= bd && !(ohne && abst(q, ohne) < 1)) { bd = d; best = q; } });
     return best ? [best[0], best[1]] : null;
   }
-  var aktivId = null, aktivTyp = '', modus = null, s0 = null, radiert = false, dreh = null;
+  var aktivId = null, aktivTyp = '', modus = null, s0 = null, radiert = false, dreh = null, pAlt = null;
   function abbrechen(){
     if ((modus === 'schieben' || modus === 'drehen') && s0) { geo.x = s0.x; geo.y = s0.y; setzeRot(s0.rot); }   /* Hand hatte es verschoben */
+    if (modus === 'pschieben' && pAlt) { Z.el.push(pAlt); verlauf.pop(); zeichneEl(); }                     /* Punkt bleibt, wo er war */
     live = fang = null; modus = null; aktivId = null; plane();
   }
   svg.addEventListener('pointerdown', function(e){
@@ -964,7 +969,12 @@ function feld(container, o){
     var kante = !amGriff && (wz === 'stift' || wz === 'punkt') ? kanteBei(p) : null;
     var amZirkel = wz === 'zirkel' && Z.zm && !neuEinstich &&
       (abst(p, griff()) <= px(26) || abst(p, Z.zm) <= px(24) || abst(p, spitze()) <= px(24));
-    var amGeo = geo.an && (amGriff || (!kante && !amZirkel && imDreieck(p)));
+    var schiebPunkt = -1;                                    /* v2.3: Verschieben – Punkt vor Geodreieck */
+    if (wz === 'schieben') {
+      var bd = Math.max(16, px(24));
+      Z.el.forEach(function(x, i){ if (x.t === 'p') { var d = abst(p, [x.x, x.y]); if (d <= bd) { bd = d; schiebPunkt = i; } } });
+    }
+    var amGeo = schiebPunkt < 0 && geo.an && (amGriff || (!kante && !amZirkel && imDreieck(p)));
     if (!amGeo && stiftDa && fingerAus && e.pointerType === 'touch') return;          /* Handballen */
     aktivId = e.pointerId; aktivTyp = e.pointerType;
     try { svg.setPointerCapture(e.pointerId); } catch (x) {}
@@ -975,6 +985,12 @@ function feld(container, o){
     } else if (wz === 'stift') {
       modus = 'stift';
       live = kante ? { t:'s', c:farbe, a:kante.q, b:kante.q, kante:kante.k } : { t:'f', c:farbe, p:[rund(p[0]), rund(p[1])] };
+    } else if (schiebPunkt >= 0) {
+      merkeVerlauf(); modus = 'pschieben';
+      pAlt = Z.el[schiebPunkt]; Z.el.splice(schiebPunkt, 1); zeichneEl();
+      live = { t:'p', c:pAlt.c, x:pAlt.x, y:pAlt.y };
+    } else if (wz === 'schieben') {
+      aktivId = null; try { svg.releasePointerCapture(e.pointerId); } catch (x) {} return;
     } else if (wz === 'punkt') {
       modus = 'punkt'; fang = fange(p); var q0 = fang || (kante ? kante.q : p); live = { t:'p', c:farbe, x:q0[0], y:q0[1] };
     } else if (wz === 'radierer') {
@@ -998,7 +1014,7 @@ function feld(container, o){
     else if (modus === 'stift') {
       if (live.t === 's') live.b = aufStrecke(p, live.kante[0], live.kante[1]).q;
       else { var n = live.p.length; if (abst(p, [live.p[n - 2], live.p[n - 1]]) >= 1.2) live.p.push(rund(p[0]), rund(p[1])); }
-    } else if (modus === 'punkt') { fang = fange(p); var kb = fang ? null : kanteBei(p); var q = fang || (kb ? kb.q : p); live.x = q[0]; live.y = q[1]; }
+    } else if (modus === 'punkt' || modus === 'pschieben') { fang = fange(p); var kb = fang ? null : kanteBei(p); var q = fang || (kb ? kb.q : p); live.x = q[0]; live.y = q[1]; }
     else if (modus === 'radierer') radiere(p);
     else if (modus === 'nadel') { fang = fange(p); Z.zm = fang || p; }
     else if (modus === 'spitze') {
@@ -1031,7 +1047,8 @@ function feld(container, o){
     if (m === 'stift' && live) {
       if (live.t === 's' && abst(live.a, live.b) >= 2) { merkeVerlauf(); Z.el.push({ t:'s', c:live.c, a:rp(live.a), b:rp(live.b) }); geaendert(); }
       else if (live.t === 'f' && live.p.length >= 4) { merkeVerlauf(); Z.el.push({ t:'f', c:live.c, p:live.p.slice() }); geaendert(); }
-    } else if (m === 'punkt' && live) { merkeVerlauf(); Z.el.push({ t:'p', c:live.c, x:rund(live.x), y:rund(live.y) }); geaendert(); }
+    } else if (m === 'pschieben' && live) { Z.el.push({ t:'p', c:live.c, x:rund(live.x), y:rund(live.y) }); geaendert(); }
+    else if (m === 'punkt' && live) { merkeVerlauf(); Z.el.push({ t:'p', c:live.c, x:rund(live.x), y:rund(live.y) }); geaendert(); }
     else if (m === 'kreis' && live) {
       var sw = live.w1 - live.w0;
       if (Math.abs(sw) >= 2) {
@@ -1060,7 +1077,7 @@ function feld(container, o){
     element: wrap
   };
 }
-return { feld:feld, pruefe:pruefe, version:'v2.2', CM:CM };
+return { feld:feld, pruefe:pruefe, version:'v2.3', CM:CM };
 })();
 function mountZeichenfeld(container, optionen){ return ZF.feld(container, optionen); }
 /* ============ ENDE BAUSTEIN Zeichenfeld-Engine ============ */
