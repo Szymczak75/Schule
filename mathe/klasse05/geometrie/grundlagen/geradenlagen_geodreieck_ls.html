@@ -205,6 +205,15 @@ summary:focus-visible{outline:3px solid var(--orange-dark);outline-offset:2px;}
   font-weight:700;font-size:1.0625rem;text-align:center;display:none;border:3px solid;}
 .loesung-feld.show{display:block;animation:fade .2s;}
 .lf-parallel,.lf-ortho,.lf-schraeg{background:var(--amber-light);border-color:var(--amber);color:var(--amber-dark);}
+.ws-antwort{width:100%;max-width:520px;display:flex;flex-direction:column;gap:10px;}
+.ws-antwort label{font-weight:700;font-size:1.0625rem;text-align:center;}
+.ws-antwort select{min-height:48px;font-size:1rem;font-weight:700;color:var(--ink);width:100%;
+  border-radius:12px;border:2px solid var(--line);padding:6px 12px;background:var(--card);}
+.ws-antwort select.ok{border-color:var(--green);box-shadow:0 0 0 2px var(--green);}
+.ws-antwort select.no{border-color:var(--red);box-shadow:0 0 0 2px var(--red);}
+.ws-antwort select.zu{pointer-events:none;}
+.ws-knoepfe{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;}
+.ws-antwort .fb{margin-top:0;text-align:center;}
 
 /* Brüche */
 .frac{display:inline-flex;flex-direction:column;text-align:center;vertical-align:middle;margin:0 2px;}
@@ -1188,7 +1197,7 @@ function mountZeichenfeld(container, optionen){ return ZF.feld(container, option
     <h2>2 · Die Geodreieck-Werkstatt</h2>
     <p>Wähle ein Beispiel. Fass das Geodreieck direkt an: in der <b>Gradskala</b> ziehen = <b>verschieben</b>,
        an den runden <b>Griffen ⟳</b> (oder an Spitze und Ecken) ziehen = <b>drehen</b>. Die Knöpfe 0°, 45°, 90° und 135°
-       drehen es auf einen Schlag. Lege es an die Geraden an und untersuche, wie sie zueinander liegen. Erst dann die Lösung aufdecken!</p>
+       drehen es auf einen Schlag. Lege es an die Geraden an und untersuche, wie sie zueinander liegen. Wähle dann unten aus, was du herausgefunden hast, und tippe auf <b>Prüfen</b>.</p>
 
     <div class="legende">
       <span><span class="dot" style="background:var(--g1)"></span>Gerade&nbsp;1</span>
@@ -1205,7 +1214,22 @@ function mountZeichenfeld(container, optionen){ return ZF.feld(container, option
       <div id="wsFeld" class="ws-feld"></div>
       <p class="ws-hinweis">✏️ Du darfst mit dem Stift an der Kante entlang Hilfslinien zeichnen – 🗑 Leeren macht sie wieder weg.</p>
 
-      <button class="btn btn-loesung" id="loesungBtn">🔎 Lösung einblenden</button>
+      <div class="ws-antwort">
+        <label for="wsWahl">Wie liegen Gerade&nbsp;1 und Gerade&nbsp;2 zueinander?</label>
+        <select id="wsWahl">
+          <option value="">– bitte auswählen –</option>
+          <option value="parallel">parallel ∥</option>
+          <option value="ortho">orthogonal (senkrecht) ⊥</option>
+          <option value="schraeg">keins von beiden</option>
+        </select>
+        <div class="ws-knoepfe">
+          <button class="btn btn-haupt" id="wsPruefen">✔ Prüfen</button>
+          <button class="btn btn-leer" id="wsLeeren" style="display:none">🗑 Antwort leeren</button>
+        </div>
+        <div class="fb" id="wsFb"></div>
+      </div>
+
+      <button class="btn btn-loesung" id="loesungBtn" style="display:none">🔎 Lösung einblenden</button>
       <div class="loesung-feld" id="loesungFeld"></div>
     </div>
 
@@ -1781,7 +1805,7 @@ function mountZeichenfeld(container, optionen){ return ZF.feld(container, option
 
 <script>
 /* ============ ZUSTAND: Neulade-Schutz Stufe 2 (TEIL 6.1) ============
-   Ein Status-Objekt für die ganze Seite: offene Karte, Werkstatt-Beispiel und Lösung,
+   Ein Status-Objekt für die ganze Seite: offene Karte, Werkstatt-Beispiel, Antwort je Beispiel und Lösung,
    Niveaustufen, Antworten, Prüfstand, offene Tipps und die Reihenfolge der MC-Optionen.
    Liegt im sessionStorage (Dauer-Speicher macht die 7-Tage-Kopie); die Zeichnungen
    speichert das Zeichenfeld selbst unter eigenen Schlüsseln. */
@@ -1793,6 +1817,7 @@ const Z=(function(){
   d.seite=SEITE;
   if(typeof d.karte!=='string')d.karte='c1';
   if(!d.ws||typeof d.ws!=='object')d.ws={bsp:0,offen:false};
+  if(!d.ws.antw||typeof d.ws.antw!=='object')d.ws.antw={};
   if(!d.state||typeof d.state!=='object')d.state={};
   ['ueb','wdh','abk'].forEach(b=>{
     if(!d.state[b]||typeof d.state[b]!=='object')d.state[b]={};
@@ -1918,6 +1943,48 @@ BEISPIELE.forEach((b,i)=>{const o=document.createElement('option');o.value=i;o.t
 function wsGerade(g,farbe){
   return '<line x1="'+(g.x1+WS_DX)+'" y1="'+g.y1+'" x2="'+(g.x2+WS_DX)+'" y2="'+g.y2+'" stroke="'+farbe+'" stroke-width="5" stroke-linecap="round"/>';
 }
+/* Antwort je Beispiel: Z.ws.antw[i] = {wahl, ok}; ok fehlt, solange nicht geprüft.
+   Nach dem Prüfen bleibt die Wahl sichtbar und gesperrt; nur 🗑 Leeren gibt sie frei (TEIL 5.4/5.5).
+   Die Lösung (Amber) lässt sich erst nach einer falschen Antwort aufdecken (TEIL 5.3). */
+const WS_TIPP={
+  parallel:'Noch nicht. Miss den Abstand der Geraden an zwei weit entfernten Stellen – ist er wirklich überall gleich?',
+  ortho:'Noch nicht. Leg die Mittellinie genau auf Gerade 1 und prüfe, ob Gerade 2 wirklich genau auf der langen Kante liegt.',
+  schraeg:'Noch nicht. Leg das Geodreieck noch einmal sorgfältig an – vielleicht passt es doch genau.'
+};
+const WS_OK=' Richtig!';
+const wahl=document.getElementById('wsWahl'), wsFb=document.getElementById('wsFb'),
+      wsPruefen=document.getElementById('wsPruefen'), wsLeeren=document.getElementById('wsLeeren');
+function zeigeAntwort(){
+  const bsp=BEISPIELE[Z.ws.bsp], a=Z.ws.antw[Z.ws.bsp]||{}, geprueft=typeof a.ok==='boolean';
+  wahl.value=a.wahl||'';
+  wahl.className=geprueft?(a.ok?'ok zu':'no zu'):'';
+  wahl.setAttribute('aria-disabled',geprueft?'true':'false');
+  wahl.tabIndex=geprueft?-1:0;
+  wsPruefen.disabled=geprueft;
+  wsLeeren.style.display=geprueft?'':'none';
+  if(!geprueft){wsFb.className='fb';wsFb.textContent='';}
+  else if(a.ok){wsFb.className='fb show ok';wsFb.textContent='✅'+WS_OK+' '+LOES[bsp.type].txt+(bsp.knifflig?KNIFFLIG_HINWEIS:'');}
+  else{wsFb.className='fb show no';wsFb.textContent='❌ '+WS_TIPP[a.wahl];}
+  /* Lösungsknopf erst nach einer falschen Antwort */
+  const darf=geprueft&&!a.ok;
+  document.getElementById('loesungBtn').style.display=darf?'':'none';
+  if(!darf)Z.ws.offen=false;
+  zeigeLoesung();
+}
+wahl.addEventListener('change',()=>{
+  const a=Z.ws.antw[Z.ws.bsp];
+  if(a&&typeof a.ok==='boolean'){wahl.value=a.wahl;return;}   /* gesperrt */
+  Z.ws.antw[Z.ws.bsp]={wahl:wahl.value}; sichere();
+});
+wsPruefen.addEventListener('click',()=>{
+  if(!wahl.value){wsFb.className='fb show no';wsFb.textContent='Wähle zuerst aus, wie die Geraden liegen.';return;}
+  Z.ws.antw[Z.ws.bsp]={wahl:wahl.value,ok:wahl.value===BEISPIELE[Z.ws.bsp].type};
+  zeigeAntwort(); sichere();
+});
+wsLeeren.addEventListener('click',()=>{
+  delete Z.ws.antw[Z.ws.bsp]; Z.ws.offen=false;
+  zeigeAntwort(); sichere();
+});
 function zeigeLoesung(){
   const lf=document.getElementById('loesungFeld'), btn=document.getElementById('loesungBtn');
   if(Z.ws.offen){
@@ -1940,7 +2007,7 @@ function ladeBeispiel(i){
     hintergrund:wsGerade(b.g1,'#c97a2e')+wsGerade(b.g2,'#1f4680'),
     geodreieck:{x:400,y:392,rot:0},   /* unten rechts abgelegt – liegt beim Start an keiner Geraden an */
     speicher:'aszym:'+SEITE+':zf:ws'+i});
-  zeigeLoesung(); sichere();
+  zeigeAntwort(); sichere();
 }
 document.getElementById('prevBsp').addEventListener('click',()=>ladeBeispiel(Z.ws.bsp-1));
 document.getElementById('nextBsp').addEventListener('click',()=>ladeBeispiel(Z.ws.bsp+1));
