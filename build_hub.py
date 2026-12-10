@@ -56,6 +56,7 @@ TYP_ICON = {
     "Test":      ("🔍", "test",  "🔍"),
     "Rückblick KA":    ("📋", "rbka", "📋"),
     "Story":           ("🗝️", "story", "🗝️"),
+    "Lernwelt":        ("⛺", "lw", "⛺"),
     "KA-Vorbereitung": ("🎯", "kavb", "🎯"),
     "Rückblick":       ("🔁", "rb",   "🔁"),
     "Bonus":     ("⭐", "bonus", "⭐"),
@@ -72,8 +73,8 @@ KACHEL_SPALTEN = [
 # Vierte Spalte nur, wenn die Kachel Bonus-/Lehrer-/typlose Seiten enthält
 SPALTE_SONST = ("sonst", "📎 Sonstiges", "sonstig")
 # Schritt-für-Schritt-Seiten (_sfs) sind Übungsaufgaben → Spalte Übung, aber mit eigenem Icon
-TYP_SPALTE = {"Lernseite": "ls", "Übung": "ue", "Schritt für Schritt": "ue", "Story": "ue", "Test": "test"}
-TYP_MIT_ICON = {"Schritt für Schritt", "Story"}   # in ihrer Spalte trotzdem mit Icon kennzeichnen
+TYP_SPALTE = {"Lernseite": "ls", "Übung": "ue", "Schritt für Schritt": "ue", "Story": "ue", "Lernwelt": "ue", "Test": "test"}
+TYP_MIT_ICON = {"Schritt für Schritt", "Story", "Lernwelt"}   # in ihrer Spalte trotzdem mit Icon kennzeichnen
 
 # Emoji-Lookup für Themen (oberthema / Ordnername, lower, ohne Umlaute-Sonderfälle)
 # Hinweis: Der Lookup greift auch, wenn der Ordnername zusätzliche Wörter
@@ -81,6 +82,7 @@ TYP_MIT_ICON = {"Schritt für Schritt", "Story"}   # in ihrer Spalte trotzdem mi
 THEMA_EMOJI = {
     "rechnen": "🔢", "geometrie": "📐", "brueche": "➗", "brueche_rechnen": "➗",
     "muster": "🔵", "muster_figuren": "🔵", "rationale_zahlen": "🔢",
+    "lernwelt": "⛺",
     "zuordnungen": "📈", "prozent": "💯", "prozent_zinsen": "💯",
     "terme_gleichungen": "🔤", "konstruieren": "📐", "wahrscheinlichkeit": "🎲",
     "lineare_funktionen": "📈", "terme_mehrere_variablen": "🔤",
@@ -802,6 +804,7 @@ def render_overview(dirpath, root, sub, heute):
   .kbadge.ue{{background:#ccfbf1;color:#0f766e}}
   .kbadge.sfs{{background:#e0e7ff;color:#3730a3}}
   .kbadge.story{{background:#fce7f3;color:#9d174d}}
+  .kbadge.lw{{background:#ecfccb;color:#3f6212}}
   .kbadge.test{{background:#fee2e2;color:#b91c1c}}
   .kbadge.bonus{{background:#ede9fe;color:#6d28d9}}
   .kbadge.lehrer{{background:#fef3c7;color:#92400e}}
@@ -1119,6 +1122,7 @@ TPL_HEAD = r"""<!DOCTYPE html>
   .kbadge.ue{background:#ccfbf1;color:#0f766e}
   .kbadge.sfs{background:#e0e7ff;color:#3730a3}
   .kbadge.story{background:#fce7f3;color:#9d174d}
+  .kbadge.lw{background:#ecfccb;color:#3f6212}
   .kbadge.test{background:#fee2e2;color:#b91c1c}
   .kbadge.bonus{background:#ede9fe;color:#6d28d9}
   .kbadge.rbka{background:#fef2f2;color:#9f1239}
@@ -1218,6 +1222,7 @@ TPL_HEAD = r"""<!DOCTYPE html>
   .tag-bonus{background:#ede9fe;color:#6d28d9}
   .tag-sfs{background:#e0e7ff;color:#3730a3}
   .tag-story{background:#fce7f3;color:#9d174d}
+  .tag-lw{background:#ecfccb;color:#3f6212}
   .tag-test{background:#fee2e2;color:#b91c1c}
   .tag-orga{background:#fef9c3;color:#854d0e}
 
@@ -1572,7 +1577,7 @@ function doSearch(){
   });
   if(!q&&!fF&&!fK&&!fT){res.innerHTML='';return;}
   if(!hits.length){res.innerHTML='<div class="no-results">🦖 Keine Ergebnisse gefunden</div>';return;}
-  const tagMap={'Lernseite':'tag-lernen','Übung':'tag-uebung','Schritt für Schritt':'tag-sfs','Story':'tag-story','Test':'tag-test','Bonus':'tag-bonus'};
+  const tagMap={'Lernseite':'tag-lernen','Übung':'tag-uebung','Schritt für Schritt':'tag-sfs','Story':'tag-story','Lernwelt':'tag-lw','Test':'tag-test','Bonus':'tag-bonus'};
   const emoji={mathe:'📐',bio:'🧬',kompass:'🧭'};
   res.innerHTML=hits.map(([path,m])=>`<a class="sri" href="${path}" target="_blank" rel="noopener"><span class="sri-icon">${emoji[m.fach]||'📄'}</span><div class="sri-info"><div class="sri-title">${m.title}</div><div class="sri-desc">${m.desc}</div>${m.kern?`<div class="sri-kern">🧠 ${m.kern}</div>`:''}</div><div class="sri-tags"><span class="link-tag ${tagMap[m.typ]||''}">${m.typ}</span><span style="font-size:.6rem;padding:.13rem .42rem;border-radius:20px;font-weight:700;background:#f1f5f9;color:#475569">Kl. ${m.kl}</span></div></a>`).join('');
 }
