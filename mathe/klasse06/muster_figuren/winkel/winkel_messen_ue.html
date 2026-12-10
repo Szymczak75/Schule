@@ -100,7 +100,7 @@
 <meta name="thema" content="Winkel messen mit dem Geodreieck">
 <meta name="kernkompetenzen" content="passend: K6-3, K6-4">
 <!-- =============================================================================
-     BAUSTEIN: Zeichenfeld  (v2.4, 09.12.2026)
+     BAUSTEIN: Zeichenfeld  (v2.5, 10.12.2026)
      Gepflegt im Wartungs-Projekt (_wartung/geodreieck/baustein_zeichenfeld.html).
      Lernseiten-Anweisung ANHANG A.2. Einfügen: UNVERÄNDERT in den <head>
      (vom Kommentar BAUSTEIN bis ENDE BAUSTEIN). Steckt auch in baustein_story.html
@@ -121,6 +121,9 @@
        🧭 Zirkel (Nadel setzen/ziehen, Bleistiftspitze ziehen = Radius in 1-mm-Schritten,
           NUR am blauen Griff oben im Kreis ziehen = Kreis/Kreisbogen zeichnen – Berührungen
           anderswo zeichnen nichts; der Radius bleibt eingestellt)
+     Radius (v2.5): auch per Tastatur – Zahl in cm ins Feld tippen (Komma oder Punkt), Enter oder antippen daneben.
+     Der Zirkel startet mit Radius 0 und steht wieder auf 0, sobald ein anderes Werkzeug gewählt (der Zirkel
+     weggelegt) oder die Seite neu geladen wird – der Radius muss jedes Mal bewusst eingestellt werden.
      Gradskala (v2.4): ein Strichbogen, zwei gegenläufige Bezifferungen wie am echten Geodreieck –
        außen von links 10 … 170, innen von rechts 10 … 170 (0 und 180 ohne Zahl).
      Maßstab: 20 Einheiten der Zeichenfläche = 1 cm (wie auf dem Geodreieck).
@@ -160,7 +163,7 @@
      die Lage des Geodreiecks bleibt bewusst nur im JS-Speicher (ANHANG A). Kein localStorage.
      ============================================================================= -->
 <style>
-/* ===== BAUSTEIN-CSS: Zeichenfeld (v2.4, 09.12.2026) – unverändert übernehmen ===== */
+/* ===== BAUSTEIN-CSS: Zeichenfeld (v2.5, 10.12.2026) – unverändert übernehmen ===== */
 .zf{max-width:780px;margin:.6rem auto;}
 .zf-leiste{display:flex;flex-wrap:wrap;gap:.4rem;justify-content:center;align-items:center;margin:.4rem 0;}
 .zf-knopf{min-height:44px;min-width:44px;padding:.3rem .7rem;border:2px solid #dbe3ee;background:#ffffff;border-radius:.7rem;
@@ -175,6 +178,8 @@
 .zf-buehne > svg text{pointer-events:none;-webkit-user-select:none;user-select:none;}
 .zf-hinweis{font-size:1rem;color:#6b7686;text-align:center;margin:.3rem 0;min-height:2.7em;}   /* feste Höhe: Feld springt nicht */
 .zf-wert{font-size:1rem;font-weight:700;color:#1f4680;padding:0 .3rem;}
+.zf-rein{width:3.6rem;font:inherit;font-weight:700;color:#1f4680;text-align:center;padding:.25rem .3rem;border:2px solid #9fb3cf;border-radius:.5rem;margin:0 .25rem;}
+.zf-rein:focus{outline:none;border-color:#2f5fa6;background:#e6eefb;}
 .zf-stiftzeile{font-size:1rem;background:#e6eefb;border-radius:.7rem;padding:.3rem .7rem;}
 .zf-fb{display:none;margin:.5rem 0;padding:.6rem .9rem;border-radius:.7rem;color:#ffffff;font-weight:700;font-size:1rem;}
 .zf-fb.ok{display:block;background:#1e7d32;}
@@ -187,7 +192,7 @@
 </style>
 <script>
 /* ============================================================
-   BAUSTEIN: Zeichenfeld-Engine (v2.4, 09.12.2026) – unverändert übernehmen
+   BAUSTEIN: Zeichenfeld-Engine (v2.5, 10.12.2026) – unverändert übernehmen
    ============================================================ */
 var ZF = (function(){
 "use strict";
@@ -435,13 +440,13 @@ function feld(container, o){
   var gs = o.geodreieck || {};
   var geoStart = { x: gs.x != null ? gs.x : B / 2, y: gs.y != null ? gs.y : Math.min(H - 40, H * 0.62), rot: gs.rot || 0 };
   var geo = { x:geoStart.x, y:geoStart.y, rot:geoStart.rot, an:mitGeo };          /* nur JS-Speicher (ANHANG A) */
-  var Z = { el:[], zr:(o.zirkel && o.zirkel.r) || 3 * CM, zm:null, zw:0, gp:false, ga:false, mu:false };
+  var Z = { el:[], zr:0, zm:null, zw:0, gp:false, ga:false, mu:false };      /* v2.5: Radius startet bei 0 */
   var wz = 'stift', farbe = farben[0], stiftDa = false, fingerAus = true, neuEinstich = false, verlauf = [];
 
   function uebernimm(d){
     d = d || {};
     Z.el = Array.isArray(d.el) ? d.el.filter(gueltig) : [];
-    Z.zr = d.zr > 0 ? d.zr : Z.zr; Z.zm = Array.isArray(d.zm) ? d.zm : null; Z.zw = +d.zw || 0;
+    Z.zm = Array.isArray(d.zm) ? d.zm : null; Z.zw = +d.zw || 0;            /* Radius nicht übernehmen: nach dem Laden wieder 0 */
     Z.gp = !!d.gp; Z.ga = !!d.ga; Z.mu = !!d.mu;
   }
   function daten(){ return { el:Z.el.slice(), zr:Z.zr, zm:Z.zm, zw:Z.zw, gp:Z.gp, ga:Z.ga, mu:Z.mu }; }
@@ -485,7 +490,19 @@ function feld(container, o){
     zGeo.appendChild(rotWert);
     [0, 45, 90, 135].forEach(function(d){ zGeo.appendChild(knopf(d + '°', function(){ setzeRot(d); })); });
   }
-  var rWert = dv('span', 'zf-wert', '');
+  var rWert = dv('span', 'zf-wert', '');                                 /* v2.5: Radius auch per Tastatur */
+  var rLab = dv('span', '', L('Radius', 'Radius')), rEin = document.createElement('input'), rEinh = dv('span', '', 'cm');
+  rEin.type = 'text'; rEin.className = 'zf-rein'; rEin.setAttribute('inputmode', 'decimal'); rEin.setAttribute('aria-label', L('Radius in cm', 'Radius in cm'));
+  rWert.appendChild(rLab); rWert.appendChild(rEin); rWert.appendChild(rEinh);
+  function zeigeR(){ if (document.activeElement !== rEin) rEin.value = cmText(Z.zr).replace(' cm', ''); }
+  function nimmR(){
+    var v = parseFloat(String(rEin.value).replace(',', '.').replace(/[^0-9.]/g, ''));
+    if (isNaN(v) || v <= 0) { zeigeR(); return; }
+    setzeR(Math.round(v * 10) * 2);                                        /* auf 1 mm = 2 Einheiten */
+  }
+  rEin.addEventListener('change', nimmR);
+  rEin.addEventListener('keydown', function(ev){ if (ev.key === 'Enter') { ev.preventDefault(); nimmR(); rEin.blur(); } });
+  rEin.addEventListener('blur', function(){ nimmR(); zeigeR(); });
   if (mitZirkel) {
     zZirk.appendChild(knopf('−', function(){ setzeR(Math.round((Z.zr - 2) / 2) * 2); }));
     zZirk.appendChild(rWert);
@@ -579,6 +596,7 @@ function feld(container, o){
   var griffSeite = 1;
   function griff(){
     var m = Z.zm, t = spitze(), mx = (m[0] + t[0]) / 2, my = (m[1] + t[1]) / 2, dx = t[0] - m[0], dy = t[1] - m[1], l = Math.sqrt(dx * dx + dy * dy) || 1;
+    if (Z.zr === 0) return [m[0], m[1] - 150 >= 14 ? m[1] - 150 : m[1] + 150];      /* geschlossener Zirkel */
     var h = Math.max(45, 150 - Z.zr * 0.35);
     function lage(sg){ return [mx + sg * dy / l * h, my - sg * dx / l * h]; }
     function drin(q){ return q[0] >= 14 && q[0] <= B - 14 && q[1] >= 14 && q[1] <= H - 14; }
@@ -612,7 +630,7 @@ function feld(container, o){
     plane();
   }
   function cmText(u){ var t = (u / CM).toFixed(1); return (EN ? t : t.replace('.', ',')) + ' cm'; }
-  function setzeR(r){ Z.zr = Math.max(2, Math.min(Math.max(B, H), r)); rWert.textContent = L('Radius ', 'Radius ') + cmText(Z.zr); speichere(); plane(); }
+  function setzeR(r){ Z.zr = Math.max(0, Math.min(Math.max(B, H), r)); zeigeR(); speichere(); hinweis.textContent = HINW[wz](); plane(); }
   var HINW = {
     stift: function(){ return geo.an ? T('An der Kante des Geodreiecks entlang zeichnen – der Strich rastet ein. Geodreieck: in der Gradskala ziehen = schieben, an den runden Griffen ⟳ ziehen = drehen.',
                                          'An der Kante des Geodreiecks entlang zeichnen – der Strich rastet ein. Geodreieck: in der Gradskala ziehen = schieben, an den runden Griffen ⟳ ziehen = drehen.',
@@ -624,9 +642,12 @@ function feld(container, o){
                                 'Tippen Sie, wo der Punkt hin soll. In der Nähe von Schnittpunkten rastet er ein (grüner Kreis).', 'Tap where the point should be. Near intersections it snaps (green circle).'); },
     radierer: function(){ return T('Fahre über einen Strich, um ihn zu löschen.', 'Fahren Sie über einen Strich, um ihn zu löschen.', 'Move over a line to delete it.'); },
     zirkel: function(){ return (!Z.zm || neuEinstich) ? T('Tippe, wo die Nadel einstechen soll.', 'Tippen Sie, wo die Nadel einstechen soll.', 'Tap where the needle should go in.')
-      : T('Zeichnen: den blauen Griff oben im Kreis ziehen · Nadel ziehen = Einstich verschieben · Bleistiftspitze ziehen = Radius.',
-          'Zeichnen: den blauen Griff oben im Kreis ziehen · Nadel ziehen = Einstich verschieben · Bleistiftspitze ziehen = Radius.',
-          'Draw: drag the blue handle at the top around · drag the needle = move it · drag the pencil tip = radius.'); }
+      : Z.zr === 0 ? T('Stelle zuerst den Radius ein: oben eintippen, mit + oder die Bleistiftspitze aus der Nadel herausziehen.',
+          'Stellen Sie zuerst den Radius ein: oben eintippen, mit + oder die Bleistiftspitze aus der Nadel herausziehen.',
+          'Set the radius first: type it in above, use + or drag the pencil tip out of the needle.')
+      : T('Zeichnen: den blauen Griff oben im Kreis ziehen · Nadel ziehen = Einstich verschieben · Radius: Bleistiftspitze ziehen oder oben eintippen.',
+          'Zeichnen: den blauen Griff oben im Kreis ziehen · Nadel ziehen = Einstich verschieben · Radius: Bleistiftspitze ziehen oder oben eintippen.',
+          'Draw: drag the blue handle at the top around · drag the needle = move it · radius: drag the pencil tip or type it in above.'); }
   };
   function zeigeWerkzeug(){
     Object.keys(wkKnoepfe).forEach(function(k){ wkKnoepfe[k].classList.toggle('an', k === wz); });
@@ -636,11 +657,12 @@ function feld(container, o){
     zGeo.style.display = geo.an ? '' : 'none';
     zZirk.style.display = wz === 'zirkel' ? '' : 'none';
     hinweis.textContent = HINW[wz]();
-    rWert.textContent = L('Radius ', 'Radius ') + cmText(Z.zr);
+    zeigeR();
     setzeRot(geo.rot);
     zeichneZirkel();
   }
-  function waehle(k){ wz = k; neuEinstich = false; zeigeWerkzeug(); }
+  function waehle(k){ if (wz === 'zirkel' && k !== 'zirkel') { Z.zr = 0; zeigeR(); }   /* Zirkel weglegen: Radius zurück auf 0 */
+    wz = k; neuEinstich = false; zeigeWerkzeug(); }
   function zeigeStift(){
     zStift.style.display = stiftDa && aktiv ? '' : 'none';
     stiftText.textContent = fingerAus ? '✏️ ' + L('Stift erkannt: Nur der Stift zeichnet, die Hand darf aufliegen.', 'Pen found: only the pen draws, your hand may rest on the screen.')
@@ -757,6 +779,8 @@ function feld(container, o){
       modus = 'radierer'; radiert = false; radiere(p);
     } else if (wz === 'zirkel') {
       if (!Z.zm || neuEinstich) { neuEinstich = false; Z.zm = p; modus = 'nadel'; zeigeWerkzeug(); }
+      else if (Z.zr === 0 && abst(p, Z.zm) <= px(24)) modus = 'spitze';              /* Radius 0: Spitze aus der Nadel herausziehen */
+      else if (Z.zr === 0) { aktivId = null; try { svg.releasePointerCapture(e.pointerId); } catch (x) {} return; }
       else if (abst(p, griff()) <= px(26)) { modus = 'kreis'; dreh = { letzt:winkel(Z.zm, p), sweep:0, w0:Z.zw };   /* nur am Griff */
              live = { t:'k', c:farbe, m:Z.zm.slice(), r:Z.zr, w0:Z.zw, w1:Z.zw }; }
       else if (abst(p, Z.zm) <= px(24)) modus = 'nadel';
@@ -780,7 +804,7 @@ function feld(container, o){
     else if (modus === 'spitze') {
       fang = fange(p, Z.zm);
       var ziel = fang || p, r = abst(ziel, Z.zm);
-      if (r >= 2) { Z.zr = fang ? rund(r) : Math.max(2, Math.round(r / 2) * 2); Z.zw = winkel(Z.zm, ziel); rWert.textContent = L('Radius ', 'Radius ') + cmText(Z.zr); }
+      if (r >= 2) { Z.zr = fang ? rund(r) : Math.max(2, Math.round(r / 2) * 2); Z.zw = winkel(Z.zm, ziel); zeigeR(); hinweis.textContent = HINW[wz](); }
     } else if (modus === 'kreis') {
       var w = winkel(Z.zm, p), d = w - dreh.letzt;
       if (d > 180) d -= 360; if (d < -180) d += 360;
@@ -837,7 +861,7 @@ function feld(container, o){
     element: wrap
   };
 }
-return { feld:feld, pruefe:pruefe, version:'v2.4', CM:CM };
+return { feld:feld, pruefe:pruefe, version:'v2.5', CM:CM };
 })();
 function mountZeichenfeld(container, optionen){ return ZF.feld(container, optionen); }
 /* ============ ENDE BAUSTEIN Zeichenfeld-Engine ============ */
