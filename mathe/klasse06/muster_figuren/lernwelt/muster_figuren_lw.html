@@ -272,7 +272,7 @@ mjx-container{max-width:100%;overflow-x:auto;}
 </div>
 <script>
 /* =============================================================================
-   BAUSTEIN: Lernwelt-Engine  (v1.1, 10.12.2026) – unverändert übernehmen
+   BAUSTEIN: Lernwelt-Engine  (v1.2, 10.12.2026) – unverändert übernehmen
    Gepflegt im Wartungs-Projekt (Plan: _wartung/plan/plan_lernwelt_muster_figuren.md).
    Eine Lernwelt = Basislager (Startseite) + eine Seite je Gegend. Alle Seiten teilen
    einen Stand im sessionStorage (Schlüssel WELT.schluessel = aszym:<Basislager-Datei>:stand),
@@ -459,11 +459,12 @@ var LW = (function(){
     var root = $(G.wurzel), tabs = el('div', 'lw-tabs'), stationen = {}, tabKn = {};
     root.innerHTML = '';
     var nickBox = el('div', 'karte'); root.appendChild(nickBox);
+    if (G.ohneNick) nickBox.style.display = 'none';                 /* v1.2: mehrere Bereiche auf einer Seite */
     root.appendChild(tabs);
 
     function istOffen(id){ return frei(id) || !!PS.over[id]; }
     function tabText(s){
-      var z = ST.bits[s.id] ? '✅' : (frei(s.id) ? '🔓' : '🔒');
+      var z = W.bits.indexOf(s.id) < 0 ? (s.icon || '🏋️') : (ST.bits[s.id] ? '✅' : (frei(s.id) ? '🔓' : '🔒'));
       return z + ' ' + s.tab;
     }
     function zeigeTabs(){
@@ -658,6 +659,8 @@ var LW = (function(){
 
     /* ---------- Stationen ---------- */
     G.stufen.forEach(function(st){
+      var ohneAbschluss = !st.abschluss;                            /* v1.2: Trainingsstufe ohne Häkchen */
+      if (ohneAbschluss) st.abschluss = { noetig:0, fragen:[] };
       var b = el('button', ''); b.type = 'button'; tabKn[st.id] = b; tabs.appendChild(b);
       b.addEventListener('click', function(){ waehle(st.id); });
       var sek = el('section', 'station'); sek.id = 'station-' + st.id; root.appendChild(sek);
@@ -673,6 +676,16 @@ var LW = (function(){
       if (st.material) kopf.appendChild(el('div', 'material', '📦 <b>Material:</b> ' + st.material));
       var lsLinks = (st.lernseite || []).map(function(x){ return '<a href=\'' + x.url + '\'>' + x.t + '</a>'; });
       if (lsLinks.length) kopf.appendChild(el('div', 'merk', '📘 <b>Erst lesen oder nachschlagen:</b> ' + lsLinks.join(' · ')));
+      if (st.bezug) {
+        var bz = el('div', 'lw-hinweis'); kopf.appendChild(bz);
+        var zeigeBezug = function(){
+          var g = W.gegenden.filter(function(x){ return x.stufen.indexOf(st.bezug) >= 0; })[0];
+          bz.style.display = ST.bits[st.bezug] ? 'none' : '';
+          bz.innerHTML = '🧭 Hast du „' + (W.namen[st.bezug] || st.bezug) + '“ schon gemacht? Diese Übungen setzen die Stufe voraus.' +
+            (g && g.seite ? ' <a href=\'' + g.seite + '\'>Zur Stufe</a>' : '');
+        };
+        zeigeBezug(); hoerer.push(zeigeBezug);
+      }
 
       if (st.lernteil) { var lt = el('div', 'karte'); lt.innerHTML = '<h3>🔍 Das musst du wissen</h3>' + st.lernteil; inhalt.appendChild(lt); }
       if (st.umweg) { var uw = el('details', 'umweg'); uw.innerHTML = '<summary>🪜 Umweg: noch unsicher? Hier gibt es Hilfe</summary><div>' + st.umweg + '</div>'; inhalt.appendChild(uw); }
@@ -682,7 +695,8 @@ var LW = (function(){
       function anzahl(){ return st.aufgaben.filter(function(a){ return !!(PS.a[a.id] && PS.a[a.id].jeOk); }).length; }
       function standText(){
         var n = anzahl(), ab = PS.ab[st.id] || {};
-        standZ.innerHTML = 'Aufgaben richtig: ' + n + ' von ' + st.aufgaben.length + ' (nötig: ' + ziel + ') · Abschlussfragen: ' +
+        standZ.innerHTML = ohneAbschluss ? 'Aufgaben richtig: ' + n + ' von ' + st.aufgaben.length :
+          'Aufgaben richtig: ' + n + ' von ' + st.aufgaben.length + ' (nötig: ' + ziel + ') · Abschlussfragen: ' +
           (ST.bits[st.id] ? '✅ bestanden' : (ab.gp ? 'noch nicht bestanden' : 'offen'));
       }
       function aenderung(){ standText(); abschlussStand(); }
@@ -714,6 +728,7 @@ var LW = (function(){
 
       /* Abschlussfragen */
       var abk = el('div', 'karte'); inhalt.appendChild(abk);
+      if (ohneAbschluss) abk.style.display = 'none';
       abk.innerHTML = '<h3>🏁 Abschlussfragen</h3><p>Wenn mindestens ' + ziel + ' Aufgaben richtig sind, kannst du die Stufe abschließen. ' +
         'Dafür brauchst du ' + st.abschluss.noetig + ' von ' + st.abschluss.fragen.length + ' Fragen richtig. Du darfst es wiederholen.</p>';
       var as = PS.ab[st.id] || (PS.ab[st.id] = {});
@@ -830,7 +845,8 @@ var WELT = {
          'KR-G', 'KR-FA', 'KR-FB', 'KR-PA', 'KR-PB',
          'WI-G', 'WI-FA', 'WI-FB', 'WI-P',
          'DR-G', 'DR-FA', 'DR-FB', 'DR-P',
-         'EX-PARKETT', 'EX-SCHATZ'],
+         'EX-PARKETT', 'EX-SCHATZ',
+         'GIPFEL'],                             /* 10.12.: Abschlusstest – hinten angehängt, alte Codes bleiben gültig */
   namen: {
     'KO-G': 'Koordinaten · Grundlage', 'KO-FA': 'Koordinaten · Spiegeln', 'KO-FB': 'Koordinaten · Verschieben',
     'KO-PA': 'Koordinaten · Profi Spiegeln', 'KO-PB': 'Koordinaten · Profi Verschieben',
@@ -838,7 +854,8 @@ var WELT = {
     'KR-PA': 'Kreise · Profi Muster', 'KR-PB': 'Kreise · Profi Bereiche',
     'WI-G': 'Winkel · Grundlage', 'WI-FA': 'Winkel · Messen', 'WI-FB': 'Winkel · Zeichnen', 'WI-P': 'Winkel · Profi',
     'DR-G': 'Drehungen · Grundlage', 'DR-FA': 'Drehungen · Figur drehen', 'DR-FB': 'Drehungen · Drehwinkel', 'DR-P': 'Drehungen · Profi',
-    'EX-PARKETT': 'Expertenhöhle · Parkett', 'EX-SCHATZ': 'Expertenhöhle · Schatzsuche'
+    'EX-PARKETT': 'Expertenhöhle · Parkett', 'EX-SCHATZ': 'Expertenhöhle · Schatzsuche',
+    'GIPFEL': 'Gipfel · Abschlusstest'
   },
   /* [[a, b], [c]] = (a oder b) und c */
   voraus: {
@@ -846,7 +863,8 @@ var WELT = {
     'KR-FA': [['KR-G']], 'KR-FB': [['KR-G']], 'KR-PA': [['KR-FA']], 'KR-PB': [['KR-FB']],
     'WI-FA': [['WI-G']], 'WI-FB': [['WI-G']], 'WI-P': [['WI-FA'], ['WI-FB']],
     'DR-G': [['WI-FA', 'WI-FB'], ['KR-FA', 'KR-FB']], 'DR-FA': [['DR-G']], 'DR-FB': [['DR-G']], 'DR-P': [['DR-FA'], ['DR-FB']],
-    'EX-PARKETT': [['KO-FB'], ['DR-FA']], 'EX-SCHATZ': [['KO-G'], ['DR-FA']]
+    'EX-PARKETT': [['KO-FB'], ['DR-FA']], 'EX-SCHATZ': [['KO-G'], ['DR-FA']],
+    'GIPFEL': [['KO-FA'], ['KO-FB'], ['KR-FA'], ['KR-FB'], ['WI-FA'], ['WI-FB'], ['DR-FA'], ['DR-FB']]
   },
   atelierBei: ['KO-FA', 'KO-FB', 'KR-FA', 'KR-FB', 'WI-FA', 'WI-FB', 'DR-FA', 'DR-FB'],
   gegenden: [
@@ -856,10 +874,10 @@ var WELT = {
     { id:'DR', name:'Windmühlen-Tal', icon:'🌬️', bild:'drehungen', seite:'muster_figuren_drehungen_lw.html', stufen:['DR-G', 'DR-FA', 'DR-FB', 'DR-P'] }
   ],
   orte: [
-    { id:'training', name:'Trainingslager', icon:'🏋️', bild:'training', seite:'', text:'Übungsaufgaben aus allen Gegenden – jederzeit offen.' },
-    { id:'atelier', name:'Forscher-Atelier', icon:'🎨', bild:'atelier', seite:'', text:'Nach jedem geschafften Fortgeschritten-Zweig 20 Minuten offen.' },
-    { id:'experten', name:'Expertenhöhle', icon:'💎', bild:'experten', seite:'', text:'Parkettierungen und die Schatzsuche von Lesny.' },
-    { id:'gipfel', name:'Gipfel', icon:'🏔️', bild:'gipfel', seite:'', text:'Rückblick und Abschlusstest der Expedition.' }
+    { id:'training', name:'Trainingslager', icon:'🏋️', bild:'training', seite:'muster_figuren_training_lw.html', text:'Übungsaufgaben aus allen Gegenden – jederzeit offen.' },
+    { id:'atelier', name:'Forscher-Atelier', icon:'🎨', bild:'atelier', seite:'muster_figuren_atelier_lw.html', text:'Nach jedem geschafften Fortgeschritten-Zweig 20 Minuten offen.' },
+    { id:'experten', name:'Expertenhöhle', icon:'💎', bild:'experten', seite:'muster_figuren_experten_lw.html', text:'Parkettierungen, die Schatzsuche von Lesny und Bonusrätsel.' },
+    { id:'gipfel', name:'Gipfel', icon:'🏔️', bild:'gipfel', seite:'muster_figuren_gipfel_lw.html', text:'Rückblick und Abschlusstest der Expedition.' }
   ]
 };
 
@@ -882,7 +900,9 @@ LW.init(WELT);
     /* Lage der Schilder in Bildkoordinaten; feld = klickbarer Bereich der Gegend [x, y, Breite, Höhe] */
     var pos = { KO:{ s:[255, 330], feld:[0, 0, 560, 400] }, KR:{ s:[890, 318], feld:[640, 40, 500, 300] },
                 WI:{ s:[245, 790], feld:[0, 560, 480, 300] }, DR:{ s:[830, 795], feld:[640, 520, 330, 330] } };
-    var orte = [['Basislager', 580, 512, true], ['Gipfel', 600, 238], ['Trainingslager', 165, 562], ['Atelier', 1012, 492], ['Expertenhöhle', 578, 846]];
+    /* Orte: Name, Schild x/y, Ort-id aus WELT.orte, klickbarer Bereich [x, y, Breite, Höhe] */
+    var orte = [['Basislager', 580, 512, ''], ['Gipfel', 600, 238, 'gipfel', [500, 40, 200, 220]], ['Trainingslager', 165, 562, 'training', [30, 380, 270, 200]],
+                ['Atelier', 1012, 492, 'atelier', [890, 350, 240, 160]], ['Expertenhöhle', 578, 846, 'experten', [450, 650, 260, 210]]];
     function schild(x, y, text, gross){
       var w = Math.round(text.length * (gross ? 15.5 : 11) + 36), h = gross ? 42 : 30, fs = gross ? 25 : 18;
       return '<rect x="' + (x - w / 2) + '" y="' + (y - h / 2) + '" width="' + w + '" height="' + h + '" rx="6" fill="#f7ecd2" fill-opacity="0.93" stroke="#6b4a2b" stroke-width="2.5"/>' +
@@ -890,7 +910,12 @@ LW.init(WELT);
     }
     var s = '<svg viewBox="0 0 1152 864" role="img" aria-label="Karte der Expedition mit vier Gegenden rund um das Basislager">';
     s += '<image href="karte.webp" x="0" y="0" width="1152" height="864"/>';
-    orte.forEach(function(o){ s += schild(o[1], o[2], o[0], false); });
+    orte.forEach(function(o){
+      var ort = WELT.orte.filter(function(x){ return x.id === o[3]; })[0], f = o[4];
+      if (ort && ort.seite) s += '<a href=\'' + ort.seite + '\' aria-label=\'' + ort.name + ' öffnen\'><rect x="' + f[0] + '" y="' + f[1] + '" width="' + f[2] + '" height="' + f[3] + '" fill="#ffffff" fill-opacity="0"/>';
+      s += schild(o[1], o[2], o[0], false);
+      if (ort && ort.seite) s += '</a>';
+    });
     g.forEach(function(x){
       var p = pos[x.id], link = !!x.seite, f = p.feld;
       if (link) s += '<a href=\'' + x.seite + '\' aria-label=\'' + x.name + ' öffnen\'><rect x="' + f[0] + '" y="' + f[1] + '" width="' + f[2] + '" height="' + f[3] + '" fill="#ffffff" fill-opacity="0"/>';
