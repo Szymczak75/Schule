@@ -23,6 +23,10 @@ Konventionen (Pfad 3 – Politur lebt in den Metatags):
   <meta name="voraussetzungen"> (zugeklappt) (Adventskalender nach <meta name="jahr">,
   neuestes Jahr oben, darin Klasse 5 → 10), siehe build_spiele_uebersichten().
   <meta name="uebersicht" content="nein"> blendet eine Story dort aus (z. B. MCG-Funken).
+- lernwelten.html: Übersicht aller Lernwelten (Basislager, typ="Lernwelt" ohne hubignore) nach
+  Klasse → Fach: Umfang (<meta name="umfang">), Kernkompetenzen, zugeklappt „🗺️ Das wird erarbeitet“
+  (Gegenden und Stufen aus dem Datenblock WELT und den Stufen-Titeln der Gegend-Seiten) und
+  „🧩 Das wird gebraucht“ (<meta name="voraussetzungen">), siehe build_lernwelten_uebersicht().
 - 404.html: wird mit erzeugt (Vorschläge bei falscher Adresse), siehe build_404().
 - Kachel = letzter Ordner. Kachelname aus Ordnername (übersteuerbar per
   <meta name="kachel">). Emoji aus Lookup, Fallback 📂.
@@ -150,6 +154,7 @@ def read_meta(fp):
         "anzeigename": m("anzeigename"),
         "kernkompetenzen": m("kernkompetenzen"),
         "voraussetzungen": m("voraussetzungen"),
+        "umfang": m("umfang"),
         "jahr": m("jahr"),
         "uebersicht": m("uebersicht"),
     }
@@ -324,8 +329,8 @@ def lade_kern_namen(root):
 
 
 def kern_liste(info):
-    """Storys: [(Kürzel, Name)] aus <meta name="kernkompetenzen">; sonst []."""
-    if info.get("typ") != "Story":
+    """Storys und Lernwelten: [(Kürzel, Name)] aus <meta name="kernkompetenzen">; sonst []."""
+    if info.get("typ") not in ("Story", "Lernwelt"):
         return []
     roh = (info.get("kernkompetenzen") or "").strip()
     if roh.lower().startswith("passend:"):
@@ -548,7 +553,7 @@ def build(root, out):
             "title": link_title(info, fn),
             "desc": desc,
             "kw": " ".join(x for x in (info.get("keywords", ""),
-                                       info.get("voraussetzungen", "") if typ == "Story" else "") if x),
+                                       info.get("voraussetzungen", "") if typ in ("Story", "Lernwelt") else "") if x),
             "typ": typ,
             "kl": kl,
             "fach": main if main in FACH_MAIN else "",
@@ -630,6 +635,7 @@ def build(root, out):
 
     # ── Übersichten Storys und Adventskalender ──
     build_spiele_uebersichten(root, files, metas, heute)
+    build_lernwelten_uebersicht(root, files, metas, heute)
 
     # ── Teilbaum-Übersichten aus linking.txt ──
     uebersichten = build_linking_overviews(root, heute)
@@ -1266,6 +1272,7 @@ TPL_HEAD = r"""<!DOCTYPE html>
     <div class="spezial-links">
       <a href="https://szymczak75.github.io/Schule/adventskalender.html">🎄 Adventskalender</a>
       <a href="https://szymczak75.github.io/Schule/storys.html">🗝️ Escape Rooms &amp; Storys</a>
+      <a href="https://szymczak75.github.io/Schule/lernwelten.html">⛺ Lernwelten</a>
     </div>
     <div class="tabs" id="tabBar"></div>
   </div>
@@ -1821,6 +1828,194 @@ def build_spiele_uebersichten(root, files, metas, heute):
                              abschnitte, heute, len(advent), qr_js, "adventskalender.html"))
     return len(storys), len(advent)
 
+# ──────────────────────────────────────────────────────────────────────────────
+#  Übersicht Lernwelten (lernwelten.html, seit 11.12.2026, TEIL 2.14)
+# ──────────────────────────────────────────────────────────────────────────────
+
+def _klammer_block(t, start):
+    """Text von der ersten Klammer ab start bis zur passenden schließenden ({…} oder […])."""
+    a = min([i for i in (t.find("{", start), t.find("[", start)) if i >= 0], default=-1)
+    if a < 0:
+        return ""
+    auf, zu = t[a], "}" if t[a] == "{" else "]"
+    tiefe, i, q = 0, a, None
+    while i < len(t):
+        c = t[i]
+        if q:
+            if c == "\\":
+                i += 1
+            elif c == q:
+                q = None
+        elif c in "'\"":
+            q = c
+        elif c == auf:
+            tiefe += 1
+        elif c == zu:
+            tiefe -= 1
+            if tiefe == 0:
+                return t[a:i + 1]
+        i += 1
+    return ""
+
+
+def _js_feld(block, name):
+    mm = re.search(r"\b" + name + r"\s*:\s*'((?:[^'\\]|\\.)*)'", block)
+    return mm.group(1).replace("\\'", "'") if mm else ""
+
+
+def _js_liste(block, name):
+    mm = re.search(r"\b" + name + r"\s*:\s*\[([^\]]*)\]", block)
+    return re.findall(r"'([^']+)'", mm.group(1)) if mm else []
+
+
+def _js_objekte(welt, name):
+    """Einträge der Liste WELT.<name> als Textblöcke {…}."""
+    mm = re.search(r"\b" + name + r"\s*:\s*\[", welt)
+    if not mm:
+        return []
+    liste = _klammer_block(welt, mm.end() - 1)
+    return re.findall(r"\{[^{}]*\}", liste)
+
+
+def lies_lernwelt(full):
+    """Liest aus dem Basislager den Datenblock WELT und aus den Gegend-Seiten die Stufen-Titel.
+    Ergebnis: {"gegenden": [(icon, name, [(stufe, inhalt, freiwillig)])], "orte": [(icon, name, text)]}"""
+    try:
+        with open(full, encoding="utf-8", errors="ignore") as f:
+            t = f.read()
+    except OSError:
+        return None
+    a = t.find("var WELT")
+    welt = _klammer_block(t, a) if a >= 0 else ""
+    if not welt:
+        return None
+    nb = re.search(r"\bnamen\s*:\s*\{", welt)
+    namen = dict(re.findall(r"'([A-Z0-9-]+)'\s*:\s*'([^']*)'", _klammer_block(welt, nb.end() - 1))) if nb else {}
+    pflicht = set(_js_liste(welt, "pflicht"))
+    def ist_pflicht(sid):
+        if pflicht:
+            return sid in pflicht
+        return re.search(r"-(G|F|FA|FB)$", sid) is not None
+    ordner = os.path.dirname(full)
+    titel_cache = {}
+    def stufen_titel(seite):
+        """{Stufe: Titel} aus var GEGEND der Gegend-Seite (id, tab, titel am Anfang jeder Stufe)."""
+        if seite in titel_cache:
+            return titel_cache[seite]
+        d = {}
+        try:
+            with open(os.path.join(ordner, seite), encoding="utf-8", errors="ignore") as f:
+                g = f.read()
+            for sid, tit in re.findall(r"\{\s*id\s*:\s*'([A-Z0-9]+-[A-Z0-9]+)'\s*,\s*tab\s*:\s*'[^']*'\s*,\s*titel\s*:\s*'([^']*)'", g):
+                d.setdefault(sid, tit)
+        except OSError:
+            pass
+        titel_cache[seite] = d
+        return d
+    def stufe(sid, seite):
+        tit = stufen_titel(seite).get(sid, "") if seite else ""
+        tit = re.sub(r"^[^\wÄÖÜäöü(]+", "", tit).strip()          # Emoji vorne weg
+        if ": " in tit:
+            stufe_txt, inhalt = tit.split(": ", 1)
+        else:
+            stufe_txt, inhalt = "", tit
+        if not inhalt:                                            # Ersatz: WELT.namen „Gegend · Stufe“
+            inhalt = namen.get(sid, sid).split(" · ", 1)[-1]
+        frei = not ist_pflicht(sid) and "freiwillig" not in stufe_txt.lower()
+        return (stufe_txt, inhalt, frei)
+    gegenden = []
+    for g in _js_objekte(welt, "gegenden"):
+        seite = _js_feld(g, "seite")
+        gegenden.append((_js_feld(g, "icon"), _js_feld(g, "name"),
+                         [stufe(s, seite) for s in _js_liste(g, "stufen")]))
+    orte = []
+    for o in _js_objekte(welt, "orte"):
+        orte.append((_js_feld(o, "icon"), _js_feld(o, "name"), _js_feld(o, "text")))
+    # Stufen der Expertenhöhle (z. B. EX-PARKETT) mit Titeln von der Expertenseite
+    ex = [o for o in _js_objekte(welt, "orte") if _js_feld(o, "id") == "experten"]
+    ex_stufen = []
+    if ex:
+        seite = _js_feld(ex[0], "seite")
+        ex_stufen = [stufe(s, seite)[1] for s in namen if s.startswith("EX-")]
+    return {"gegenden": gegenden, "orte": orte, "experten": ex_stufen}
+
+
+def lernwelt_karte(rel, full, info):
+    titel = info.get("anzeigename") or info.get("title") or prettify(os.path.basename(rel))
+    tags = ["⛺ Lernwelt", spiele_fach_label(info.get("fach", "")), spiele_klasse_label(info.get("klasse", ""))]
+    if info.get("umfang"):
+        tags.append("⏱️ " + info["umfang"])
+    teile = [
+        '<article class="sp-karte lw">',
+        '  <div class="sp-kopf">'
+        f'<h3><a href="{esc(rel)}" target="_blank" rel="noopener">{esc(titel)}</a></h3>'
+        f'<button type="button" class="sp-qr" data-url="{esc(SEITEN_BASIS + rel)}" data-titel="{esc(titel)}" '
+        f'aria-label="QR-Code für {esc(titel)} groß anzeigen">QR</button></div>',
+        '  <div class="sp-tags">' + "".join(f'<span>{esc(t)}</span>' for t in tags) + '</div>',
+    ]
+    if info.get("description"):
+        teile.append(f'  <p class="sp-desc">{esc(info["description"])}</p>')
+    kern = kern_liste(info)
+    if kern:
+        teile.append('  <p class="sp-kern">🎯 Kernkompetenzen: '
+                     + esc(" · ".join((k + " " + n).strip() for k, n in kern)) + '</p>')
+    welt = lies_lernwelt(full)
+    if welt and welt["gegenden"]:
+        n_st = sum(len(s) for _, _, s in welt["gegenden"])
+        h = [f'  <details class="sp-box inhalt"><summary>🗺️ Das wird erarbeitet '
+             f'<span class="sp-anzahl">({len(welt["gegenden"])} Gegenden, {n_st} Stufen)</span></summary>']
+        for icon, name, stufen in welt["gegenden"]:
+            h.append(f'<div class="lw-gegend">{esc((icon + " " + name).strip())}</div><ul>')
+            for st, inhalt, frei in stufen:
+                h.append('<li>' + (f'<span class="lw-stufe">{esc(st)}:</span> ' if st else '') + esc(inhalt)
+                         + ('<span class="lw-frei">freiwillig</span>' if frei else '') + '</li>')
+            h.append('</ul>')
+        if welt["orte"]:
+            h.append('<div class="lw-gegend">🧭 Weitere Orte</div><ul>')
+            for icon, name, text in welt["orte"]:
+                zusatz = text
+                if name == "Expertenhöhle" and welt["experten"]:
+                    zusatz = ", ".join(welt["experten"]) + " (freiwillig)"
+                h.append(f'<li><span class="lw-stufe">{esc((icon + " " + name).strip())}:</span> {esc(zusatz)}</li>')
+            h.append('</ul>')
+        h.append('</details>')
+        teile.append("".join(h))
+    else:
+        teile.append('  <p class="sp-leer">Inhalte der Lernwelt nicht lesbar (Datenblock WELT fehlt).</p>')
+    voraus = voraus_liste(info)
+    if voraus:
+        teile.append(f'  <details class="sp-box voraus"><summary>🧩 Das wird gebraucht '
+                     f'<span class="sp-anzahl">({len(voraus)})</span></summary><ul>'
+                     + "".join(f"<li>{esc(v)}</li>" for v in voraus) + '</ul></details>')
+    else:
+        teile.append('  <p class="sp-leer">Noch keine Angaben, was gebraucht wird.</p>')
+    teile.append('</article>')
+    return "\n".join(teile)
+
+
+def build_lernwelten_uebersicht(root, files, metas, heute):
+    qr_js = lade_qr_encoder(root)
+    welten = [(rel, full) for rel, fn, full in files
+              if metas[rel].get("typ") == "Lernwelt" and not rel.lower().startswith("intern/")
+              and metas[rel].get("uebersicht", "").strip().lower() not in ("nein", "aus")]
+    full_von = dict(welten)
+    nach_klasse = defaultdict(lambda: defaultdict(list))
+    for rel, full in welten:
+        info = metas[rel]
+        nach_klasse[info.get("klasse", "")][info.get("fach", "")].append(rel)
+    abschnitte = []
+    for kl in sorted(nach_klasse, key=spiele_klasse_sortkey):
+        gruppen = []
+        for fach in sorted(nach_klasse[kl], key=spiele_fach_sortkey):
+            rels = sorted(nach_klasse[kl][fach], key=lambda r: link_title(metas[r], r).lower())
+            gruppen.append((spiele_fach_label(fach), [lernwelt_karte(r, full_von[r], metas[r]) for r in rels]))
+        abschnitte.append((spiele_klasse_label(kl), gruppen))
+    with open(os.path.join(root, "lernwelten.html"), "w", encoding="utf-8") as f:
+        f.write(spiele_seite("⛺ Lernwelten",
+                             "Alle Lernwelten – ein Thema als Expedition über mehrere Doppelstunden, nach Jahrgang und Fach",
+                             abschnitte, heute, len(welten), qr_js, "lernwelten.html"))
+    return len(welten)
+
 
 TPL_SPIELE = r"""<!DOCTYPE html>
 <html lang="de">
@@ -1885,6 +2080,16 @@ TPL_SPIELE = r"""<!DOCTYPE html>
   .sp-box.voraus{background:var(--vorausl);border:1px solid #99f6e4}
   .sp-box.voraus summary{color:var(--voraus)}
   .sp-leer{color:var(--muted);font-style:italic}
+  .sp-karte.lw{border-top-color:#b45309}
+  .sp-grid:has(> .sp-karte.lw){grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr))}
+  .sp-karte.lw .sp-tags span{background:#fef3c7;color:#92400e}
+  .sp-karte.lw h3 a:hover{color:#92400e}
+  .sp-kern{font-size:.95rem;color:var(--kern);background:var(--kernl);border-radius:8px;padding:.3rem .6rem;margin-bottom:.4rem}
+  .sp-box.inhalt{background:#fffbeb;border:1px solid #fcd34d}
+  .sp-box.inhalt summary{color:#92400e}
+  .lw-gegend{margin:.5rem 0 .2rem;font-weight:700}
+  .lw-stufe{font-weight:600;color:#92400e}
+  .lw-frei{display:inline-block;margin-left:.3rem;padding:0 .45rem;border-radius:10px;background:#f1f5f9;color:#475569;font-size:.85rem}
   footer{text-align:center;padding:1rem}
   footer a{color:var(--muted);font-size:1rem;display:inline-flex;align-items:center;min-height:44px}
 </style>
