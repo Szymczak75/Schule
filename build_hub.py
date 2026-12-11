@@ -15,6 +15,10 @@ Konventionen (Pfad 3 – Politur lebt in den Metatags):
 - Icon kommt aus <meta name="typ">, sonst neutral 📄.
 - Link-Titel kommt aus <title> der Seite (Fallback: Dateiname).
 - Tooltip-Text: <meta name="description">, Fallback <title>.
+- Zweisprachig (seit 11.12.2026, Lernseiten-Anweisung TEIL 3.9): alle erzeugten Seiten tragen den
+  Sprach-Baustein (_wartung/allgemein/baustein_sprache.html) und zeigen Texte als data-sp-Paare;
+  englische Titel/Beschreibungen aus <meta name="titel-en"> / "description-en" / "kachel-en".
+  Seiten ohne titel-en bekommen auf Englisch das Kürzel „DE“.
 - Suche: title + description + keywords. ?suche=… öffnet die Suche mit Begriff.
 - Storys (typ="Story"): Kernkompetenzen aus <meta name="kernkompetenzen"> mit Namen aus
   _wartung/allgemein/kernkompetenzen.md – im Kachel-Mouseover, in der Suche (sichtbar und
@@ -74,6 +78,7 @@ KACHEL_SPALTEN = [
     ("ue",   "✏️ Übung",       "uebung"),
     ("test", "🔍 Wissenstest", "test"),
 ]
+SPALTE_EN = {"ls": "📖 Learning page", "ue": "✏️ Practice", "test": "🔍 Quiz", "sonst": "📎 Other"}
 # Vierte Spalte nur, wenn die Kachel Bonus-/Lehrer-/typlose Seiten enthält
 SPALTE_SONST = ("sonst", "📎 Sonstiges", "sonstig")
 # Schritt-für-Schritt-Seiten (_sfs) sind Übungsaufgaben → Spalte Übung, aber mit eigenem Icon
@@ -108,6 +113,78 @@ KACHEL_EMOJI_FALLBACK = "📂"
 
 FACH_LABEL = {"mathe": "📐 Mathematik", "bio": "🧬 Biologie",
               "kompass": "🧭 Kompass", "sonst": "📁 Sonstiges"}
+FACH_LABEL_EN = {"mathe": "📐 Mathematics", "bio": "🧬 Biology",
+                 "kompass": "🧭 Kompass", "sonst": "📁 Other"}
+
+# ── Zweisprachig (Lernseiten-Anweisung TEIL 3.9) ─────────────────────────────
+# Die Startseite trägt den Sprach-Baustein (Kopie in _wartung/allgemein/) und zeigt jeden Text als
+# data-sp-Paar. Seitentitel auf Englisch kommen aus <meta name="titel-en">; Seiten ohne englische
+# Fassung bekommen auf Englisch das Kürzel „DE“ (Klasse nur-de).
+TYP_EN = {"Lernseite": "Learning page", "Übung": "Practice", "Schritt für Schritt": "Step by step",
+          "Test": "Quiz", "Rückblick KA": "Test review", "Story": "Story", "Lernwelt": "Learning world",
+          "KA-Vorbereitung": "Test preparation", "Rückblick": "Review", "Bonus": "Bonus",
+          "Lehrer": "Teacher", "Datei": "File"}
+
+# Häufige Ordnernamen auf Englisch (Themen/Kacheln ohne <meta name="kachel-en">); sonst bleibt der deutsche Name.
+ORDNER_EN = {"spiele": "Games", "grundlagen": "Basics", "lernwelt": "Learning world", "tests": "Quizzes",
+             "lernseiten": "Learning pages", "uebungen": "Practice", "uebergreifend": "Cross-topic",
+             "rechnen": "Arithmetic", "geometrie": "Geometry", "vermischtes": "Mixed",
+             "kernkompetenzen": "Core skills", "arbeiten": "Tests", "wahrscheinlichkeit": "Probability",
+             "genetik": "Genetics", "zellbiologie": "Cell biology", "neurobiologie": "Neurobiology"}
+
+def ordner_html(name):
+    """Anzeigename eines Ordners, auf Englisch aus ORDNER_EN, falls vorhanden."""
+    en = ORDNER_EN.get(_norm_key(name))
+    return zw(prettify(name), en)
+
+def zw(de, en):
+    """Text als Paar <span data-sp="de">…</span><span data-sp="en">…</span> (escaped)."""
+    if not en or en == de:
+        return esc(de)
+    return f'<span data-sp="de">{esc(de)}</span><span data-sp="en">{esc(en)}</span>'
+
+def lade_sprach_baustein(root):
+    """baustein_sprache.html aus _wartung/allgemein/ (eine Quelle, kein Nachbau)."""
+    pfad = os.path.join(root, "_wartung", "allgemein", "baustein_sprache.html")
+    with open(pfad, encoding="utf-8") as f:
+        t = f.read()
+    a = t.rfind("<!--", 0, t.index("BAUSTEIN: Sprache"))
+    e = t.index("-->", t.index("ENDE BAUSTEIN Sprache")) + 3
+    return t[a:e]
+
+SPRACH_BAUSTEIN = ""   # wird in build() aus _wartung/allgemein/ geladen
+
+def mit_sprache(seite):
+    """Sprach-Baustein direkt nach <meta charset>, Sprach-CSS vor das erste </style>."""
+    if not SPRACH_BAUSTEIN or "BAUSTEIN: Sprache" in seite:
+        return seite
+    seite = seite.replace('<meta charset="UTF-8">', '<meta charset="UTF-8">\n' + SPRACH_BAUSTEIN, 1)
+    return seite.replace('</style>', SPRACH_CSS + '</style>', 1)
+
+def sprach_knopf():
+    """Umschalter 🇩🇪/🇬🇧 für die Übersichtsseiten (gleiche Flagge wie die Navigationsleiste v8)."""
+    return ('<button type="button" class="sprach-knopf" id="sprachKnopf" '
+            'onclick="SPRACHE.setze(SPRACHE.en ? \'de\' : \'en\')">'
+            '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+            '<clipPath id="sk-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+            '<clipPath id="sk-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+            '<g clip-path="url(#sk-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+            '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#sk-uk)"><rect width="60" height="40" fill="#012169"/>'
+            '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+            '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+            '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+            '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>'
+            '<span data-sp="de" lang="en">English</span><span data-sp="en" lang="de">Deutsch</span></button>')
+
+SPRACH_CSS = """
+.sprach-knopf{display:inline-flex;align-items:center;gap:.35rem;height:34px;padding:0 .6rem 0 .45rem;margin:0;
+  border-radius:17px;border:2px solid currentColor;background:rgba(255,255,255,.95);color:#22303f;cursor:pointer;
+  font:700 .85rem system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;-webkit-tap-highlight-color:transparent;}
+.sprach-knopf svg{width:27px;height:18px;display:block;}
+.sprach-knopf:active{transform:scale(.95);}
+html[lang^="en"] a.nur-de::after,html[lang^="en"] .sri-title.nur-de::after{content:"DE";display:inline-block;margin-left:.35em;padding:0 .3em;border-radius:4px;
+  font-size:.68em;font-weight:700;line-height:1.5;vertical-align:.1em;background:#e8e2d6;color:#6b5f4b;}
+"""
 FACH_ICON  = {"mathe": "📐", "bio": "🧬", "kompass": "🧭", "sonst": "📁"}
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -157,6 +234,9 @@ def read_meta(fp):
         "umfang": m("umfang"),
         "jahr": m("jahr"),
         "uebersicht": m("uebersicht"),
+        "titel_en": m("titel-en"),            # zweisprachige Seiten (Lernseiten-Anweisung TEIL 3.9)
+        "kachel_en": m("kachel-en"),
+        "description_en": m("description-en"),
     }
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -187,6 +267,14 @@ def klasse_label(key):
     if key == "Q1_Q2":
         return "Q1/Q2"
     return f"Klasse {key}"
+
+def klasse_label_en(key):
+    if key in ("EF", "Q1", "Q2", "Q1_Q2"):
+        return klasse_label(key)
+    return f"Grade {key}"
+
+def klasse_html(key):
+    return zw(klasse_label(key), klasse_label_en(key))
 
 def klasse_sortkey(key):
     """Sortierung: Zahlenklassen zuerst, dann EF, Q1, Q2, Q1_Q2."""
@@ -421,15 +509,17 @@ def build_kachel_tabelle(files, metas):
         if typ == "Lehrer":
             return (f'<a href="{esc(rel)}" class="lehrer-link" target="_blank" '
                     f'rel="noopener">{esc(title)}</a>')
-        label = f"{link_icon(typ)} {title}" if (mit_icon or typ in TYP_MIT_ICON) else title
-        return f'<a href="{esc(rel)}" target="_blank" rel="noopener">{esc(label)}</a>'
+        icon = f"{link_icon(typ)} " if (mit_icon or typ in TYP_MIT_ICON) else ""
+        en = info.get("titel_en", "")
+        cls = '' if en else ' class="nur-de"'
+        return f'<a href="{esc(rel)}"{cls} target="_blank" rel="noopener">{esc(icon)}{zw(title, en)}</a>'
 
     ind = "                  "
     kt_cls = "kt sonst-lehrer" if sonst_nur_lehrer else "kt"
     out = [f'                <div class="{kt_cls}" style="--kt-cols:{len(spalten)}">']
     # Kopfzeile
     out.append(ind + '<div class="kt-row kt-head">' + "".join(
-        f'<div class="kt-cell {css} spalte-{key}">{esc(head)}</div>'
+        f'<div class="kt-cell {css} spalte-{key}">{zw(head, SPALTE_EN.get(key))}</div>'
         for key, head, css in spalten) + '</div>')
     # Datenzeilen
     for key, zeile in zeilen.items():
@@ -451,15 +541,17 @@ def build_kachel_tabelle(files, metas):
 def build_kachel(kachel_dir, files, metas):
     """files: Liste (rel, fname); metas: dict rel->info"""
     # Kachelname: <meta kachel> (erste gesetzte gewinnt) sonst Ordnername
-    kachel_meta = ""
+    kachel_meta = kachel_en = ""
     for rel, _ in files:
         if metas[rel].get("kachel"):
-            kachel_meta = metas[rel]["kachel"]; break
+            kachel_meta = metas[rel]["kachel"]; kachel_en = metas[rel].get("kachel_en", ""); break
     if kachel_meta:
         name = kachel_meta
     else:
         em = thema_emoji(kachel_dir) or KACHEL_EMOJI_FALLBACK
         name = f"{em} {prettify(kachel_dir)}"
+        en_k = ORDNER_EN.get(_norm_key(kachel_dir))
+        kachel_en = f"{em} {en_k}" if en_k else ""
 
     # Badges zählen
     cnt = defaultdict(int)
@@ -480,7 +572,7 @@ def build_kachel(kachel_dir, files, metas):
     tabelle = build_kachel_tabelle(files, metas)
     return (
         '            <div class="kachel" onclick="toggleKachel(this, event)">\n'
-        f'              <div class="kachel-name">{esc(name)}</div>\n'
+        f'              <div class="kachel-name">{zw(name, kachel_en)}</div>\n'
         f'              <div class="kachel-badges">{badges}</div>\n'
         '              <div class="kachel-links" style="display:none">\n'
         f'{tabelle}\n'
@@ -506,13 +598,15 @@ def ist_hubignore(full):
     """Seiten mit <meta name="hubignore"> erscheinen nicht auf der Startseite."""
     try:
         with open(full, encoding="utf-8", errors="ignore") as f:
-            return 'name="hubignore"' in f.read(4096)
+            return 'name="hubignore"' in f.read(16384)   # Kopf mit Dauer-Speicher und Sprach-Baustein
     except Exception:
         return False
 
 def build(root, out):
+    global SPRACH_BAUSTEIN
     root = os.path.abspath(root)
     lade_kern_namen(root)
+    SPRACH_BAUSTEIN = lade_sprach_baustein(root)
     files = []
     for dirpath, dirs, fnames in os.walk(root):
         dirs[:] = [d for d in dirs if not ordner_versteckt(d)]
@@ -558,8 +652,11 @@ def build(root, out):
             "kl": kl,
             "fach": main if main in FACH_MAIN else "",
             "kern": kern_text(info),
+            "en": info.get("titel_en", ""),
+            "desc_en": info.get("description_en", ""),
         }
-        tooltip_index[fn] = {"typ": typ or "Datei", "desc": desc, "kern": kern_liste(info)}
+        tooltip_index[fn] = {"typ": typ or "Datei", "desc": desc, "kern": kern_liste(info),
+                             "desc_en": info.get("description_en", "")}
 
         if main == "sonst":
             sonst[kdir].append((rel, fn))
@@ -583,8 +680,11 @@ def build(root, out):
     tpl_head = TPL_HEAD
     # Datum aktualisieren
     heute = date.today().strftime("%d.%m.%Y")
-    tpl_head = re.sub(r'(<span class="ts">aktualisiert )\d{2}\.\d{2}\.\d{4}(</span>)',
-                      rf'\g<1>{heute}\g<2>', tpl_head)
+    tpl_head = re.sub(r'(<span class="ts">)(.*?)(</span>)',
+                      lambda m: m.group(1) + zw('aktualisiert ' + heute, 'updated ' + heute) + m.group(3), tpl_head, count=1)
+    # Sprach-Baustein direkt nach <meta charset> (TEIL 3.9), Umschalter und CSS
+    tpl_head = mit_sprache(tpl_head)
+    tpl_head = tpl_head.replace('<!--SPRACHKNOPF-->', sprach_knopf(), 1)
 
     cards = []
     fach_order = ["mathe", "bio", "kompass", "sonst"]
@@ -604,7 +704,8 @@ def build(root, out):
     mi_lines = []
     for fn, v in tooltip_index.items():
         kern = f",kern:{json.dumps(v['kern'],ensure_ascii=False)}" if v["kern"] else ""
-        mi_lines.append(f"  {json.dumps(fn, ensure_ascii=False)}: {{typ:{json.dumps(v['typ'],ensure_ascii=False)},desc:{json.dumps(v['desc'],ensure_ascii=False)}{kern}}},")
+        den = f",desc_en:{json.dumps(v['desc_en'],ensure_ascii=False)}" if v.get("desc_en") else ""
+        mi_lines.append(f"  {json.dumps(fn, ensure_ascii=False)}: {{typ:{json.dumps(v['typ'],ensure_ascii=False)},desc:{json.dumps(v['desc'],ensure_ascii=False)}{den}{kern}}},")
     meta_info_js = "const META_INFO = {\n" + "\n".join(mi_lines) + "\n};"
 
     m2_lines = []
@@ -614,7 +715,9 @@ def build(root, out):
             f"desc:{json.dumps(v['desc'],ensure_ascii=False)},kw:{json.dumps(v['kw'],ensure_ascii=False)},"
             f"typ:{json.dumps(v['typ'],ensure_ascii=False)},kl:{json.dumps(v['kl'],ensure_ascii=False)},"
             f"fach:{json.dumps(v['fach'],ensure_ascii=False)}"
-            + (f",kern:{json.dumps(v['kern'],ensure_ascii=False)}" if v["kern"] else "") + "},"
+            + (f",kern:{json.dumps(v['kern'],ensure_ascii=False)}" if v["kern"] else "")
+            + (f",en:{json.dumps(v['en'],ensure_ascii=False)}" if v["en"] else "")
+            + (f",desc_en:{json.dumps(v['desc_en'],ensure_ascii=False)}" if v["desc_en"] else "") + "},"
         )
     meta_js = "const META = {\n" + "\n".join(m2_lines) + "\n};"
 
@@ -703,7 +806,7 @@ def build_linking_overviews(root, heute):
         if not sub:
             continue
 
-        html_out = render_overview(dirpath, root, sub, heute)
+        html_out = mit_sprache(render_overview(dirpath, root, sub, heute))
         with open(os.path.join(dirpath, outname), "w", encoding="utf-8") as f:
             f.write(html_out)
         gebaut.append((os.path.relpath(dirpath, root).replace(os.sep, "/"), outname, len(sub)))
@@ -737,8 +840,8 @@ def render_overview(dirpath, root, sub, heute):
     def seg_label(seg):
         k = klasse_key(seg)
         if k:
-            return klasse_label(k)
-        return prettify(seg)
+            return klasse_html(k)
+        return ordner_html(seg)
 
     # Kacheln über den vorhandenen Baustein bauen (offen dargestellt).
     def kachel_html(kdir, files):
@@ -751,8 +854,8 @@ def render_overview(dirpath, root, sub, heute):
         for rel, _fn in files:
             kt = kern_text(metas[rel])
             if kt:
-                h = h.replace(f'<a href="{esc(rel)}"',
-                              f'<a href="{esc(rel)}" title="{esc("🧠 Kernkompetenzen: " + kt)}"', 1)
+                h = re.sub(r'<a href="' + re.escape(esc(rel)) + '"',
+                           lambda _m: f'<a href="{esc(rel)}" title="{esc("🧠 Kernkompetenzen: " + kt)}"', h, count=1)
         return h
 
     blocks = []
@@ -767,7 +870,7 @@ def render_overview(dirpath, root, sub, heute):
             blocks.append(
                 '  <div class="thema-block">\n'
                 f'    <div class="thema-header"><span class="thema-icon">{em}</span>'
-                f'<span class="thema-title">{esc(seg_label(thema))}</span></div>\n'
+                f'<span class="thema-title">{seg_label(thema)}</span></div>\n'
                 f'    <div class="kachel-grid">\n{grid}\n    </div>\n'
                 '  </div>'
             )
@@ -837,10 +940,11 @@ def render_overview(dirpath, root, sub, heute):
 </head>
 <body>
   <h1>📂 {esc(prettify(ordner_name))}</h1>
-  <div class="ts">Übersicht · aktualisiert {heute} · {len(sub)} Seiten</div>
+  <div class="ts">{zw(f"Übersicht · aktualisiert {heute} · {len(sub)} Seiten", f"Overview · updated {heute} · {len(sub)} pages")}</div>
   <input class="search" placeholder="🔍 filtern…" oninput="ovFilter(this.value)">
+  <script>document.querySelector('input.search').placeholder = SP('🔍 filtern…', '🔍 filter…');</script>
 {body}
-  <div class="foot">Automatisch erzeugt · Links relativ zu diesem Ordner</div>
+  <div class="foot">{zw("Automatisch erzeugt · Links relativ zu diesem Ordner", "Generated automatically · links relative to this folder")}</div>
 <script>
 function ovFilter(q){{
   q=q.toLowerCase();
@@ -874,12 +978,13 @@ def ordner_unten(name):
 def build_fach_card(fach, klassen, alt_klassen, metas, einheiten=None):
     einheiten = einheiten or {}
     label = FACH_LABEL[fach].split(" ", 1)[1]
+    label_en = FACH_LABEL_EN[fach].split(" ", 1)[1]
     icon = FACH_ICON[fach]
     parts = [
         f'<div class="card" data-fach="{fach}" id="card-{fach}">',
         '  <div class="card-header">',
         f'    <span class="card-icon">{icon}</span>',
-        f'    <span class="card-title">{label}</span>',
+        f'    <span class="card-title">{zw(label, label_en)}</span>',
         '  </div>',
     ]
 
@@ -895,15 +1000,15 @@ def build_fach_card(fach, klassen, alt_klassen, metas, einheiten=None):
         if kl.startswith("#"):
             ordnername = einheiten.get(kl, kl[1:])
             em = thema_emoji(ordnername) or KACHEL_EMOJI_FALLBACK
-            klabel = f"{em} {prettify(ordnername)}"
+            klabel = esc(f"{em} {prettify(ordnername)}")
             btn_icon = ""            # Emoji steckt schon im Label
         else:
-            klabel = klasse_label(kl)
+            klabel = klasse_html(kl)
             btn_icon = "📚 "
         dk = "" if kl.startswith("#") else kl
         parts.append(f'  <div class="klasse-wrap" data-klasse="{esc(dk)}">')
         parts.append(f'    <button class="klasse-btn" aria-expanded="false" onclick="toggleKlasse(this)">')
-        parts.append(f'      <span class="klasse-label">{btn_icon}{esc(klabel)}</span><span class="klasse-count">{n_files}</span><span class="klasse-arrow">▼</span>')
+        parts.append(f'      <span class="klasse-label">{btn_icon}{klabel}</span><span class="klasse-count">{n_files}</span><span class="klasse-arrow">▼</span>')
         parts.append('    </button>')
         parts.append('    <div class="klasse-panel">')
         parts.append('      <div class="themen-bereich">')
@@ -912,10 +1017,10 @@ def build_fach_card(fach, klassen, alt_klassen, metas, einheiten=None):
         for thema in sorted(themen.keys(), key=lambda t: (ordner_unten(t), block_sortkey(t))):
             em = thema_emoji(thema) or KACHEL_EMOJI_FALLBACK
             # Bei Einheiten bleiben innere Ordnernamen wörtlich stehen
-            thema_title = thema if kl.startswith("#") else prettify(thema)
+            thema_title = esc(thema) if kl.startswith("#") else ordner_html(thema)
             jk = jahrgang_key(thema) if kl.startswith("#") else ""
             parts.append(f'        <div class="thema-block" data-klasse="{esc(jk)}">')
-            parts.append(f'          <div class="thema-header"><span class="thema-icon">{em}</span><span class="thema-title">{esc(thema_title)}</span></div>')
+            parts.append(f'          <div class="thema-header"><span class="thema-icon">{em}</span><span class="thema-title">{thema_title}</span></div>')
             parts.append('          <div class="kachel-grid">')
             for kdir, flist in sorted(themen[thema].items(), key=lambda x: block_sortkey(x[0])):
                 parts.append(build_kachel(kdir, flist, metas))
@@ -929,19 +1034,19 @@ def build_fach_card(fach, klassen, alt_klassen, metas, einheiten=None):
     if alt_klassen:
         parts.append('  <div class="alt-wrap">')
         parts.append('    <button class="alt-btn" aria-expanded="false" onclick="toggleAlt(this)">')
-        parts.append('      <span style="flex:1">📁 Alte Struktur – Migration ausstehend</span><span class="alt-arrow">▼</span>')
+        parts.append('      <span style="flex:1">📁 ' + zw('Alte Struktur – Migration ausstehend', 'Old structure – migration pending') + '</span><span class="alt-arrow">▼</span>')
         parts.append('    </button>')
         parts.append('    <div class="alt-panel">')
-        COL = {"lernseiten": ("lernen", "📖 Lernseiten"),
-               "uebungen": ("uebung", "✏️ Übungen"),
-               "tests": ("test", "🔍 Tests")}
+        COL = {"lernseiten": ("lernen", zw("📖 Lernseiten", "📖 Learning pages")),
+               "uebungen": ("uebung", zw("✏️ Übungen", "✏️ Practice")),
+               "tests": ("test", zw("🔍 Tests", "🔍 Quizzes"))}
         for kl in sorted(alt_klassen.keys(), key=klasse_sortkey):
             ordner = alt_klassen[kl]
             n = sum(len(v) for v in ordner.values())
-            klabel = klasse_label(kl)
+            klabel = klasse_html(kl)
             parts.append('      <div class="jgst">')
             parts.append('        <button class="jgst-toggle" aria-expanded="false" onclick="toggleJgst(this)">')
-            parts.append(f'          <span class="jgst-label">{klabel} – alt</span><span class="jgst-count">{n}</span><span class="jgst-arrow">▼</span>')
+            parts.append(f'          <span class="jgst-label">{klabel} – {zw("alt", "old")}</span><span class="jgst-count">{n}</span><span class="jgst-arrow">▼</span>')
             parts.append('        </button>')
             parts.append('        <div class="jgst-panel">')
             ncols = len(ordner)
@@ -953,7 +1058,9 @@ def build_fach_card(fach, klassen, alt_klassen, metas, einheiten=None):
                 parts.append(f'            <div class="col-group"><div class="col-head {cls}">{head}</div><div class="links">')
                 for rel, fn in sorted(ordner[okey], key=lambda x: x[1]):
                     title = link_title(metas[rel], fn)
-                    parts.append(f'              <a class="link-row" href="{esc(rel)}" target="_blank" rel="noopener"><span class="link-icon">📄</span><span class="link-name">{esc(title)}</span></a>')
+                    en = metas[rel].get("titel_en", "")
+                    nd = "" if en else " nur-de"
+                    parts.append(f'              <a class="link-row{nd}" href="{esc(rel)}" target="_blank" rel="noopener"><span class="link-icon">📄</span><span class="link-name">{zw(title, en)}</span></a>')
                 parts.append('            </div></div>')
             parts.append('          </div>')
             parts.append('        </div>')
@@ -970,7 +1077,7 @@ def build_sonst_card(sonst, metas):
         '<div class="card" data-fach="sonst" id="card-sonst">',
         '  <div class="card-header">',
         '    <span class="card-icon">📁</span>',
-        '    <span class="card-title">Sonstiges</span>',
+        '    <span class="card-title">' + zw('Sonstiges', 'Other') + '</span>',
         '  </div>',
         '  <div class="themen-bereich">',
         '    <div class="thema-block">',
@@ -1265,14 +1372,15 @@ TPL_HEAD = r"""<!DOCTYPE html>
 
 <div class="topbar">
   <div class="topbar-inner">
-    <h1>🦖 Dinos Lernwerkstatt <span>· Materialübersicht</span>
-      <span class="lehrer-badge" id="lehrerBadge">👨‍🏫 Lehrermodus</span>
+    <h1>🦖 Dinos Lernwerkstatt <span>· <span data-sp="de">Materialübersicht</span><span data-sp="en">Learning materials</span></span>
+      <span class="lehrer-badge" id="lehrerBadge"><span data-sp="de">👨‍🏫 Lehrermodus</span><span data-sp="en">👨‍🏫 Teacher mode</span></span>
       <span class="ts">aktualisiert 16.07.2026</span>
     </h1>
     <div class="spezial-links">
-      <a href="https://szymczak75.github.io/Schule/adventskalender.html">🎄 Adventskalender</a>
-      <a href="https://szymczak75.github.io/Schule/storys.html">🗝️ Escape Rooms &amp; Storys</a>
-      <a href="https://szymczak75.github.io/Schule/lernwelten.html">⛺ Lernwelten</a>
+      <a href="https://szymczak75.github.io/Schule/adventskalender.html"><span data-sp="de">🎄 Adventskalender</span><span data-sp="en">🎄 Advent calendars</span></a>
+      <a href="https://szymczak75.github.io/Schule/storys.html"><span data-sp="de">🗝️ Escape Rooms &amp; Storys</span><span data-sp="en">🗝️ Escape rooms &amp; stories</span></a>
+      <a href="https://szymczak75.github.io/Schule/lernwelten.html"><span data-sp="de">⛺ Lernwelten</span><span data-sp="en">⛺ Learning worlds</span></a>
+      <!--SPRACHKNOPF-->
     </div>
     <div class="tabs" id="tabBar"></div>
   </div>
@@ -1282,18 +1390,19 @@ TPL_HEAD = r"""<!DOCTYPE html>
   <div class="search-row">
     <span style="font-size:1rem;opacity:.5">🔍</span>
     <input class="search-input" id="searchInput" type="search" placeholder="Schlagwort suchen…" oninput="doSearch()">
+    <script>document.getElementById('searchInput').placeholder = SP('Schlagwort suchen…', 'Search for a keyword…');</script>
   </div>
   <div class="search-row" style="gap:.5rem;padding:.5rem .75rem;">
-    <span style="font-size:.75rem;color:var(--muted);font-weight:600;white-space:nowrap;">Fach:</span>
+    <span style="font-size:.75rem;color:var(--muted);font-weight:600;white-space:nowrap;"><span data-sp="de">Fach:</span><span data-sp="en">Subject:</span></span>
     <div class="filter-group" id="filterFach">
-      <button class="fach-filter-btn active" data-val="">Alle</button>
-      <button class="fach-filter-btn" data-val="mathe">📐 Mathe</button>
+      <button class="fach-filter-btn active" data-val=""><span data-sp="de">Alle</span><span data-sp="en">All</span></button>
+      <button class="fach-filter-btn" data-val="mathe"><span data-sp="de">📐 Mathe</span><span data-sp="en">📐 Maths</span></button>
       <button class="fach-filter-btn" data-val="bio">🧬 Bio</button>
       <button class="fach-filter-btn" data-val="kompass">🧭 Kompass</button>
     </div>
-    <span style="font-size:.75rem;color:var(--muted);font-weight:600;white-space:nowrap;margin-left:.5rem;">Klasse:</span>
+    <span style="font-size:.75rem;color:var(--muted);font-weight:600;white-space:nowrap;margin-left:.5rem;"><span data-sp="de">Klasse:</span><span data-sp="en">Grade:</span></span>
     <div class="filter-group" id="filterKlasse">
-      <button class="filter-btn active" data-val="">Alle</button>
+      <button class="filter-btn active" data-val=""><span data-sp="de">Alle</span><span data-sp="en">All</span></button>
       <button class="filter-btn" data-val="5">5</button>
       <button class="filter-btn" data-val="6">6</button>
       <button class="filter-btn" data-val="7">7</button>
@@ -1302,14 +1411,14 @@ TPL_HEAD = r"""<!DOCTYPE html>
       <button class="filter-btn" data-val="10">10</button>
       <button class="filter-btn" data-val="EF">EF</button>
     </div>
-    <span style="font-size:.75rem;color:var(--muted);font-weight:600;white-space:nowrap;margin-left:.5rem;">Typ:</span>
+    <span style="font-size:.75rem;color:var(--muted);font-weight:600;white-space:nowrap;margin-left:.5rem;"><span data-sp="de">Typ:</span><span data-sp="en">Type:</span></span>
     <div class="filter-group" id="filterTyp">
-      <button class="filter-btn active" data-val="">Alle</button>
-      <button class="filter-btn" data-val="Lernseite">Lernseite</button>
-      <button class="filter-btn" data-val="Übung">Übung</button>
-      <button class="filter-btn" data-val="Schritt für Schritt">🪜 Schritt für Schritt</button>
+      <button class="filter-btn active" data-val=""><span data-sp="de">Alle</span><span data-sp="en">All</span></button>
+      <button class="filter-btn" data-val="Lernseite"><span data-sp="de">Lernseite</span><span data-sp="en">Learning page</span></button>
+      <button class="filter-btn" data-val="Übung"><span data-sp="de">Übung</span><span data-sp="en">Practice</span></button>
+      <button class="filter-btn" data-val="Schritt für Schritt"><span data-sp="de">🪜 Schritt für Schritt</span><span data-sp="en">🪜 Step by step</span></button>
       <button class="filter-btn" data-val="Story">🗝️ Story</button>
-      <button class="filter-btn" data-val="Test">Test</button>
+      <button class="filter-btn" data-val="Test"><span data-sp="de">Test</span><span data-sp="en">Quiz</span></button>
       <button class="filter-btn" data-val="Bonus">Bonus</button>
     </div>
   </div>
@@ -1318,12 +1427,12 @@ TPL_HEAD = r"""<!DOCTYPE html>
 
 <div class="klassen-filter" id="klassenFilter" hidden>
   <span id="klassenFilterText"></span>
-  <a href="dino_hub.html">Alles anzeigen</a>
+  <a href="dino_hub.html"><span data-sp="de">Alles anzeigen</span><span data-sp="en">Show everything</span></a>
 </div>
 
 <div class="meta-hinweis" id="metaHinweis">
   <div class="meta-box">
-    <h3>🛠️ Vorschlag: Metadaten ergänzen</h3>
+    <h3><span data-sp="de">🛠️ Vorschlag: Metadaten ergänzen</span><span data-sp="en">🛠️ Suggestion: add metadata</span></h3>
     <ul id="metaList"></ul>
   </div>
 </div>
@@ -1352,7 +1461,7 @@ function dinoClick() {
 function setLehrerModus(aktiv) {
   document.body.classList.toggle('lehrer-mode', aktiv);
   document.getElementById('lehrerBadge').classList.toggle('visible', aktiv);
-  document.getElementById('dino-tip').textContent = aktiv ? '👨‍🏫 Lehrermodus aktiv!' : 'Made by ASzym 🦖';
+  document.getElementById('dino-tip').textContent = aktiv ? SP('👨‍🏫 Lehrermodus aktiv!', '👨‍🏫 Teacher mode on!') : 'Made by ASzym 🦖';
 }
 
 function toggleLehrerModus() {
@@ -1397,10 +1506,10 @@ if (klasseParam) {
     card.querySelectorAll('.alt-wrap').forEach(a => a.remove());
     if (treffer) filterFaecher.push(f);
   });
-  const name = /^\d+$/.test(klasseParam) ? 'Klasse ' + klasseParam : (istQ(klasseParam) ? 'Q1/Q2' : klasseParam);
+  const name = /^\d+$/.test(klasseParam) ? SP('Klasse ', 'grade ') + klasseParam : (istQ(klasseParam) ? 'Q1/Q2' : klasseParam);
   document.getElementById('klassenFilterText').textContent = filterFaecher.length
-    ? '📚 Alles für ' + name
-    : '🦖 Für ' + name + ' gibt es noch keine Seiten.';
+    ? SP('📚 Alles für ', '📚 Everything for ') + name
+    : SP('🦖 Für ' + name + ' gibt es noch keine Seiten.', '🦖 There are no pages for ' + name + ' yet.');
   document.getElementById('klassenFilter').hidden = false;
 }
 
@@ -1410,8 +1519,9 @@ const allowed = filterFaecher ? allowed0.filter(f => filterFaecher.includes(f)) 
 let suchFach = (fachParam !== 'alle' && allowed.length === 1) ? allowed[0] : '';
 
 const tabBar = document.getElementById('tabBar');
-const sb = document.createElement('button'); sb.className='tab-btn'; sb.dataset.fach='suche'; sb.textContent='🔍 Suche'; sb.onclick=()=>showCard('suche',sb); tabBar.appendChild(sb);
-const labels = {mathe:'📐 Mathematik',bio:'🧬 Biologie',kompass:'🧭 Kompass',sonst:'📁 Sonstiges'};
+const sb = document.createElement('button'); sb.className='tab-btn'; sb.dataset.fach='suche'; sb.textContent=SP('🔍 Suche','🔍 Search'); sb.onclick=()=>showCard('suche',sb); tabBar.appendChild(sb);
+const labels = SPRACHE.en ? {mathe:'📐 Mathematics',bio:'🧬 Biology',kompass:'🧭 Kompass',sonst:'📁 Other'}
+  : {mathe:'📐 Mathematik',bio:'🧬 Biologie',kompass:'🧭 Kompass',sonst:'📁 Sonstiges'};
 const startFach = allowed.includes(startParam) ? startParam : allowed[0];
 allowed.forEach((f,i)=>{const b=document.createElement('button');b.className='tab-btn'+(f===startFach?' active':'');b.dataset.fach=f;b.textContent=labels[f];b.onclick=()=>showCard(f,b);tabBar.appendChild(b);});
 order.forEach(f=>{if(!allowed.includes(f)){const c=document.getElementById('card-'+f);if(c)c.remove();}});
@@ -1459,6 +1569,10 @@ function toggleKachel(k, event){
 
 TPL_JS_MID = r"""
 
+const TYP_EN = {'Lernseite':'Learning page','Übung':'Practice','Schritt für Schritt':'Step by step','Test':'Quiz',
+  'Rückblick KA':'Test review','Story':'Story','Lernwelt':'Learning world','KA-Vorbereitung':'Test preparation',
+  'Rückblick':'Review','Bonus':'Bonus','Lehrer':'Teacher','Datei':'File'};
+const typText = t => SPRACHE.en ? (TYP_EN[t] || t) : t;
 function getInfo(href){
   const file = href.split('/').pop();
   return META_INFO[file] || META_INFO[decodeURIComponent(file)] || null;
@@ -1472,9 +1586,10 @@ function showTooltip(kachel, href, link){
   const file = href.split('/').pop();
   const div = document.createElement('div');
   div.className = 'kachel-tooltip';
-  div.innerHTML = `<div class="tt-typ">${info ? info.typ : 'Datei'}</div>
-    ${info ? `<div class="tt-desc">${info.desc}</div>` : ''}
-    ${info && info.kern ? `<div class="tt-kern"><div class="tt-kern-titel">🧠 Kernkompetenzen</div>${info.kern.map(([k,n])=>`<div><b>${k}</b> ${n}</div>`).join('')}</div>` : ''}
+  const ttDesc = info ? (SPRACHE.en && info.desc_en ? info.desc_en : info.desc) : '';
+  div.innerHTML = `<div class="tt-typ">${typText(info ? info.typ : 'Datei')}${SPRACHE.en && info && !info.desc_en ? ' · <span lang="de">Deutsch</span>' : ''}</div>
+    ${info ? `<div class="tt-desc">${ttDesc}</div>` : ''}
+    ${info && info.kern ? `<div class="tt-kern"><div class="tt-kern-titel">${SP('🧠 Kernkompetenzen','🧠 Core skills')}</div>${info.kern.map(([k,n])=>`<div><b>${k}</b> ${n}</div>`).join('')}</div>` : ''}
     <div class="tt-path">📄 ${file}</div>`;
   kachel.appendChild(div);
   kachel.classList.add('tooltip-open');
@@ -1580,13 +1695,13 @@ function doSearch(){
     if(fK&&m.kl!==fK)return false;
     if(fT&&m.typ!==fT)return false;
     if(!q)return true;
-    return q.split(/\s+/).every(w=>(m.title+' '+m.desc+' '+m.kw+' '+(m.kern||'')).toLowerCase().includes(w));
+    return q.split(/\s+/).every(w=>(m.title+' '+(m.en||'')+' '+m.desc+' '+(m.desc_en||'')+' '+m.kw+' '+(m.kern||'')).toLowerCase().includes(w));
   });
   if(!q&&!fF&&!fK&&!fT){res.innerHTML='';return;}
-  if(!hits.length){res.innerHTML='<div class="no-results">🦖 Keine Ergebnisse gefunden</div>';return;}
+  if(!hits.length){res.innerHTML='<div class="no-results">'+SP('🦖 Keine Ergebnisse gefunden','🦖 No results found')+'</div>';return;}
   const tagMap={'Lernseite':'tag-lernen','Übung':'tag-uebung','Schritt für Schritt':'tag-sfs','Story':'tag-story','Lernwelt':'tag-lw','Test':'tag-test','Bonus':'tag-bonus'};
   const emoji={mathe:'📐',bio:'🧬',kompass:'🧭'};
-  res.innerHTML=hits.map(([path,m])=>`<a class="sri" href="${path}" target="_blank" rel="noopener"><span class="sri-icon">${emoji[m.fach]||'📄'}</span><div class="sri-info"><div class="sri-title">${m.title}</div><div class="sri-desc">${m.desc}</div>${m.kern?`<div class="sri-kern">🧠 ${m.kern}</div>`:''}</div><div class="sri-tags"><span class="link-tag ${tagMap[m.typ]||''}">${m.typ}</span><span style="font-size:.6rem;padding:.13rem .42rem;border-radius:20px;font-weight:700;background:#f1f5f9;color:#475569">Kl. ${m.kl}</span></div></a>`).join('');
+  res.innerHTML=hits.map(([path,m])=>`<a class="sri" href="${path}" target="_blank" rel="noopener"><span class="sri-icon">${emoji[m.fach]||'📄'}</span><div class="sri-info"><div class="sri-title${SPRACHE.en&&!m.en?' nur-de':''}">${SPRACHE.en&&m.en?m.en:m.title}</div><div class="sri-desc">${SPRACHE.en&&m.desc_en?m.desc_en:m.desc}</div>${m.kern?`<div class="sri-kern">🧠 ${m.kern}</div>`:''}</div><div class="sri-tags"><span class="link-tag ${tagMap[m.typ]||''}">${typText(m.typ)}</span><span style="font-size:.6rem;padding:.13rem .42rem;border-radius:20px;font-weight:700;background:#f1f5f9;color:#475569">${SP('Kl. ','Gr. ')}${m.kl}</span></div></a>`).join('');
 }
 
 function showMetaHinweis(){
@@ -1616,7 +1731,7 @@ document.addEventListener('touchend',e=>{
 },{passive:true});
 </script>
 <footer class="hub-footer">
-  <a href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+  <a href="https://szymczak75.github.io/Schule/impressum.html"><span data-sp="de">Impressum &amp; Datenschutz</span><span data-sp="en">Legal notice &amp; privacy (in German)</span></a>
 </footer>
 </body>
 </html>
@@ -1639,10 +1754,21 @@ SPIELE_FACH = OrderedDict([
     ("mathe", "📐 Mathematik"), ("deutsch", "📝 Deutsch"), ("englisch", "🇬🇧 Englisch"),
     ("bio", "🧬 Biologie"), ("geschichte", "🏺 Geschichte"), ("kompass", "🧭 Kompass"),
 ])
+SPIELE_FACH_EN = {"mathe": "📐 Mathematics", "deutsch": "📝 German", "englisch": "🇬🇧 English",
+                  "bio": "🧬 Biology", "geschichte": "🏺 History", "kompass": "🧭 Kompass",
+                  "physik": "📁 Physics", "chemie": "📁 Chemistry"}
 
 
 def spiele_fach_label(fach):
     return SPIELE_FACH.get(fach, "📁 " + (fach.capitalize() if fach else "Sonstiges"))
+
+
+def spiele_fach_label_en(fach):
+    return SPIELE_FACH_EN.get(fach, "📁 " + (fach.capitalize() if fach else "Other"))
+
+
+def spiele_fach_html(fach):
+    return zw(spiele_fach_label(fach), spiele_fach_label_en(fach))
 
 
 def spiele_fach_sortkey(fach):
@@ -1670,6 +1796,12 @@ def spiele_klasse_label(kl):
     return kl or "ohne Jahrgangsstufe"
 
 
+def spiele_klasse_html(kl):
+    kl2 = (kl or "").strip()
+    en = f"Grade {kl2}" if kl2.isdigit() else ("" if kl2 else "no year group")
+    return zw(spiele_klasse_label(kl), en)
+
+
 def ist_adventskalender(rel, info):
     return (info.get("oberthema", "").strip().lower() == "adventskalender"
             or os.path.basename(rel).lower().startswith("adventskalender"))
@@ -1682,6 +1814,34 @@ def spiele_art(rel, info):
     if "escape" in t:
         return "🗝️ Escape Room"
     return "📜 Story"
+
+
+SPIELE_ART_EN = {"🎄 Adventskalender": "🎄 Advent calendar", "🗝️ Escape Room": "🗝️ Escape room"}
+
+
+def voraus_html(voraus):
+    if voraus:
+        # zugeklappt; Kernkompetenzen werden hier bewusst nicht gezeigt (zu viel Platz)
+        return (f'  <details class="sp-box voraus"><summary>{zw("🧩 Das wird gebraucht", "🧩 What you need")} '
+                f'<span class="sp-anzahl">({len(voraus)})</span></summary><ul>'
+                + "".join(f"<li>{esc(v)}</li>" for v in voraus) + '</ul></details>')
+    return ('  <p class="sp-leer">' + zw("Noch keine Angaben, was gebraucht wird.",
+                                         "No information yet on what you need.") + '</p>')
+
+
+def karten_kopf(rel, info, titel, tags_html):
+    en = info.get("titel_en", "")
+    nd = "" if en else ' class="nur-de"'
+    teile = [
+        '  <div class="sp-kopf">'
+        f'<h3><a href="{esc(rel)}"{nd} target="_blank" rel="noopener">{zw(titel, en)}</a></h3>'
+        f'<button type="button" class="sp-qr" data-url="{esc(SEITEN_BASIS + rel)}" data-titel="{esc(titel)}" '
+        f'aria-label="QR {esc(titel)}">QR</button></div>',
+        '  <div class="sp-tags">' + "".join(f'<span>{t}</span>' for t in tags_html) + '</div>',
+    ]
+    if info.get("description"):
+        teile.append(f'  <p class="sp-desc">{zw(info["description"], info.get("description_en", ""))}</p>')
+    return teile
 
 
 def advent_jahr(full, info):
@@ -1734,51 +1894,40 @@ SEITEN_BASIS = "https://szymczak75.github.io/Schule/"
 
 def spiele_karte(rel, info, mit_jahr=""):
     titel = info.get("anzeigename") or info.get("title") or prettify(os.path.basename(rel))
-    tags = [spiele_art(rel, info), spiele_fach_label(info.get("fach", "")),
-            spiele_klasse_label(info.get("klasse", ""))]
+    art = spiele_art(rel, info)
+    tags = [zw(art, SPIELE_ART_EN.get(art)), spiele_fach_html(info.get("fach", "")),
+            spiele_klasse_html(info.get("klasse", ""))]
     if mit_jahr:
-        tags.append("📅 " + mit_jahr)
-    voraus = voraus_liste(info)
-    teile = [
-        '<article class="sp-karte">',
-        '  <div class="sp-kopf">'
-        f'<h3><a href="{esc(rel)}" target="_blank" rel="noopener">{esc(titel)}</a></h3>'
-        f'<button type="button" class="sp-qr" data-url="{esc(SEITEN_BASIS + rel)}" data-titel="{esc(titel)}" '
-        f'aria-label="QR-Code für {esc(titel)} groß anzeigen">QR</button></div>',
-        '  <div class="sp-tags">' + "".join(f'<span>{esc(t)}</span>' for t in tags) + '</div>',
-    ]
-    if info.get("description"):
-        teile.append(f'  <p class="sp-desc">{esc(info["description"])}</p>')
-    if voraus:
-        # zugeklappt; Kernkompetenzen werden hier bewusst nicht gezeigt (zu viel Platz)
-        teile.append(f'  <details class="sp-box voraus"><summary>🧩 Das wird gebraucht '
-                     f'<span class="sp-anzahl">({len(voraus)})</span></summary><ul>'
-                     + "".join(f"<li>{esc(v)}</li>" for v in voraus) + '</ul></details>')
-    else:
-        teile.append('  <p class="sp-leer">Noch keine Angaben, was gebraucht wird.</p>')
+        tags.append(esc("📅 " + mit_jahr))
+    teile = ['<article class="sp-karte">'] + karten_kopf(rel, info, titel, tags)
+    teile.append(voraus_html(voraus_liste(info)))
     teile.append('</article>')
     return "\n".join(teile)
 
 
 def spiele_seite(titel, untertitel, abschnitte, heute, anzahl, qr_js="", datei=""):
-    """abschnitte: [(Überschrift, [(Unterüberschrift | '', [karten_html])])]"""
+    """abschnitte: [(Überschrift, [(Unterüberschrift | '', [karten_html])])];
+    titel und untertitel sind Paare (deutsch, englisch), Überschriften schon fertiges HTML."""
     body = []
     for h2, gruppen in abschnitte:
-        body.append(f'<section class="sp-abschnitt"><h2>{esc(h2)}</h2>')
+        body.append(f'<section class="sp-abschnitt"><h2>{h2}</h2>')
         for h3, karten in gruppen:
             if h3:
-                body.append(f'<div class="sp-gruppe"><div class="sp-gruppe-titel">{esc(h3)}</div>')
+                body.append(f'<div class="sp-gruppe"><div class="sp-gruppe-titel">{h3}</div>')
             body.append('<div class="sp-grid">\n' + "\n".join(karten) + '\n</div>')
             if h3:
                 body.append('</div>')
         body.append('</section>')
     if not abschnitte:
-        body.append('<p class="sp-leer">Noch keine Seiten vorhanden.</p>')
-    return (TPL_SPIELE
+        body.append('<p class="sp-leer">' + zw("Noch keine Seiten vorhanden.", "No pages yet.") + '</p>')
+    return mit_sprache(TPL_SPIELE
             .replace("__SEITENURL__", esc(SEITEN_BASIS + datei))
-            .replace("__TITEL__", esc(titel))
-            .replace("__UNTERTITEL__", esc(untertitel))
-            .replace("__STAND__", f"aktualisiert {heute} · {anzahl} Seiten")
+            .replace("<h1>__TITEL__</h1>", "<h1>" + zw(*titel) + "</h1>")
+            .replace("__TITEL__", esc(titel[0]))
+            .replace("__TITELEN__", esc(titel[1]))
+            .replace("__UNTERTITEL__", zw(*untertitel))
+            .replace("__STAND__", zw(f"aktualisiert {heute} · {anzahl} Seiten", f"updated {heute} · {anzahl} pages"))
+            .replace("<!--SPRACHKNOPF-->", sprach_knopf())
             .replace("__INHALT__", "\n".join(body))
             .replace("/*__QR__*/", qr_js or "function dinoQr(){ return null; }"))
 
@@ -1806,11 +1955,12 @@ def build_spiele_uebersichten(root, files, metas, heute):
             rels = sorted(nach_klasse[kl][fach],
                           key=lambda r: (not ist_adventskalender(r, metas[r]),
                                          -int(aj[r]) if aj[r] else 0, link_title(metas[r], r).lower()))
-            gruppen.append((spiele_fach_label(fach), [spiele_karte(r, metas[r], aj[r]) for r in rels]))
-        abschnitte.append((spiele_klasse_label(kl), gruppen))
+            gruppen.append((spiele_fach_html(fach), [spiele_karte(r, metas[r], aj[r]) for r in rels]))
+        abschnitte.append((spiele_klasse_html(kl), gruppen))
     with open(os.path.join(root, "storys.html"), "w", encoding="utf-8") as f:
-        f.write(spiele_seite("🗝️ Escape Rooms & Storys",
-                             "Alle Escape Rooms, Adventskalender und Mitmach-Geschichten – nach Jahrgang und Fach",
+        f.write(spiele_seite(("🗝️ Escape Rooms & Storys", "🗝️ Escape rooms & stories"),
+                             ("Alle Escape Rooms, Adventskalender und Mitmach-Geschichten – nach Jahrgang und Fach",
+                              "All escape rooms, advent calendars and interactive stories – by year group and subject"),
                              abschnitte, heute, len(storys), qr_js, "storys.html"))
 
     # adventskalender.html: Jahr (neuestes oben) → Klasse 5 → 10
@@ -1825,11 +1975,12 @@ def build_spiele_uebersichten(root, files, metas, heute):
     for j in sorted(nach_jahr, key=lambda x: int(x) if x else -1, reverse=True):
         rels = sorted(nach_jahr[j], key=lambda r: (spiele_klasse_sortkey(metas[r].get("klasse", "")),
                                                      spiele_fach_sortkey(metas[r].get("fach", ""))))
-        abschnitte.append((f"🎄 Advent {j}" if j else "🎄 ohne Jahresangabe",
+        abschnitte.append((esc(f"🎄 Advent {j}") if j else zw("🎄 ohne Jahresangabe", "🎄 without a year"),
                            [("", [spiele_karte(r, metas[r], j) for r in rels])]))
     with open(os.path.join(root, "adventskalender.html"), "w", encoding="utf-8") as f:
-        f.write(spiele_seite("🎄 Adventskalender",
-                             "Alle Adventskalender – das neueste Jahr oben, darin nach Jahrgang",
+        f.write(spiele_seite(("🎄 Adventskalender", "🎄 Advent calendars"),
+                             ("Alle Adventskalender – das neueste Jahr oben, darin nach Jahrgang",
+                              "All advent calendars – newest year at the top, then by year group"),
                              abschnitte, heute, len(advent), qr_js, "adventskalender.html"))
     return len(storys), len(advent)
 
@@ -1947,36 +2098,29 @@ def lies_lernwelt(full):
 
 def lernwelt_karte(rel, full, info):
     titel = info.get("anzeigename") or info.get("title") or prettify(os.path.basename(rel))
-    tags = ["⛺ Lernwelt", spiele_fach_label(info.get("fach", "")), spiele_klasse_label(info.get("klasse", ""))]
+    tags = [zw("⛺ Lernwelt", "⛺ Learning world"), spiele_fach_html(info.get("fach", "")),
+            spiele_klasse_html(info.get("klasse", ""))]
     if info.get("umfang"):
-        tags.append("⏱️ " + info["umfang"])
-    teile = [
-        '<article class="sp-karte lw">',
-        '  <div class="sp-kopf">'
-        f'<h3><a href="{esc(rel)}" target="_blank" rel="noopener">{esc(titel)}</a></h3>'
-        f'<button type="button" class="sp-qr" data-url="{esc(SEITEN_BASIS + rel)}" data-titel="{esc(titel)}" '
-        f'aria-label="QR-Code für {esc(titel)} groß anzeigen">QR</button></div>',
-        '  <div class="sp-tags">' + "".join(f'<span>{esc(t)}</span>' for t in tags) + '</div>',
-    ]
-    if info.get("description"):
-        teile.append(f'  <p class="sp-desc">{esc(info["description"])}</p>')
+        tags.append(esc("⏱️ " + info["umfang"]))
+    teile = ['<article class="sp-karte lw">'] + karten_kopf(rel, info, titel, tags)
     kern = kern_liste(info)
     if kern:
-        teile.append('  <p class="sp-kern">🎯 Kernkompetenzen: '
+        teile.append('  <p class="sp-kern">' + zw('🎯 Kernkompetenzen:', '🎯 Core skills:') + ' '
                      + esc(" · ".join((k + " " + n).strip() for k, n in kern)) + '</p>')
     welt = lies_lernwelt(full)
     if welt and welt["gegenden"]:
         n_st = sum(len(s) for _, _, s in welt["gegenden"])
-        h = [f'  <details class="sp-box inhalt"><summary>🗺️ Das wird erarbeitet '
-             f'<span class="sp-anzahl">({len(welt["gegenden"])} Gegenden, {n_st} Stufen)</span></summary>']
+        n_g = len(welt["gegenden"])
+        h = ['  <details class="sp-box inhalt"><summary>' + zw("🗺️ Das wird erarbeitet", "🗺️ What you will learn") + ' '
+             '<span class="sp-anzahl">(' + zw(f"{n_g} Gegenden, {n_st} Stufen", f"{n_g} areas, {n_st} levels") + ')</span></summary>']
         for icon, name, stufen in welt["gegenden"]:
             h.append(f'<div class="lw-gegend">{esc((icon + " " + name).strip())}</div><ul>')
             for st, inhalt, frei in stufen:
                 h.append('<li>' + (f'<span class="lw-stufe">{esc(st)}:</span> ' if st else '') + esc(inhalt)
-                         + ('<span class="lw-frei">freiwillig</span>' if frei else '') + '</li>')
+                         + ('<span class="lw-frei">' + zw('freiwillig', 'optional') + '</span>' if frei else '') + '</li>')
             h.append('</ul>')
         if welt["orte"]:
-            h.append('<div class="lw-gegend">🧭 Weitere Orte</div><ul>')
+            h.append('<div class="lw-gegend">' + zw('🧭 Weitere Orte', '🧭 More places') + '</div><ul>')
             for icon, name, text in welt["orte"]:
                 zusatz = text
                 if name == "Expertenhöhle" and welt["experten"]:
@@ -1986,14 +2130,9 @@ def lernwelt_karte(rel, full, info):
         h.append('</details>')
         teile.append("".join(h))
     else:
-        teile.append('  <p class="sp-leer">Inhalte der Lernwelt nicht lesbar (Datenblock WELT fehlt).</p>')
-    voraus = voraus_liste(info)
-    if voraus:
-        teile.append(f'  <details class="sp-box voraus"><summary>🧩 Das wird gebraucht '
-                     f'<span class="sp-anzahl">({len(voraus)})</span></summary><ul>'
-                     + "".join(f"<li>{esc(v)}</li>" for v in voraus) + '</ul></details>')
-    else:
-        teile.append('  <p class="sp-leer">Noch keine Angaben, was gebraucht wird.</p>')
+        teile.append('  <p class="sp-leer">' + zw('Inhalte der Lernwelt nicht lesbar (Datenblock WELT fehlt).',
+                                                  'Contents of this learning world cannot be read.') + '</p>')
+    teile.append(voraus_html(voraus_liste(info)))
     teile.append('</article>')
     return "\n".join(teile)
 
@@ -2013,11 +2152,12 @@ def build_lernwelten_uebersicht(root, files, metas, heute):
         gruppen = []
         for fach in sorted(nach_klasse[kl], key=spiele_fach_sortkey):
             rels = sorted(nach_klasse[kl][fach], key=lambda r: link_title(metas[r], r).lower())
-            gruppen.append((spiele_fach_label(fach), [lernwelt_karte(r, full_von[r], metas[r]) for r in rels]))
-        abschnitte.append((spiele_klasse_label(kl), gruppen))
+            gruppen.append((spiele_fach_html(fach), [lernwelt_karte(r, full_von[r], metas[r]) for r in rels]))
+        abschnitte.append((spiele_klasse_html(kl), gruppen))
     with open(os.path.join(root, "lernwelten.html"), "w", encoding="utf-8") as f:
-        f.write(spiele_seite("⛺ Lernwelten",
-                             "Alle Lernwelten – ein Thema als Expedition über mehrere Doppelstunden, nach Jahrgang und Fach",
+        f.write(spiele_seite(("⛺ Lernwelten", "⛺ Learning worlds"),
+                             ("Alle Lernwelten – ein Thema als Expedition über mehrere Doppelstunden, nach Jahrgang und Fach",
+                              "All learning worlds – one topic as an expedition over several double lessons, by year group and subject"),
                              abschnitte, heute, len(welten), qr_js, "lernwelten.html"))
     return len(welten)
 
@@ -2029,6 +2169,7 @@ TPL_SPIELE = r"""<!DOCTYPE html>
 <meta name="hubignore" content="Übersicht, erzeugt von build_hub.py – nicht von Hand ändern">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>__TITEL__ – Dinos Lernwerkstatt</title>
+<meta name="titel-en" content="__TITELEN__ – Dinos Lernwerkstatt">
 <style>
   :root{--bg:#f0f2f8;--surface:#fff;--border:#d4daf0;--bl:#e8ecf8;--text:#0f172a;--muted:#64748b;
     --story:#9d174d;--storyl:#fce7f3;--kern:#1d4ed8;--kernl:#eff6ff;--voraus:#0f766e;--vorausl:#f0fdfa}
@@ -2103,21 +2244,23 @@ TPL_SPIELE = r"""<!DOCTYPE html>
 <div class="topbar"><div class="topbar-inner">
   <h1>__TITEL__</h1>
   <button type="button" class="sp-qr sp-qr-seite" data-url="__SEITENURL__" data-titel="__TITEL__"
-    aria-label="QR-Code dieser Übersichtsseite groß anzeigen">QR</button>
-  <a href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    aria-label="QR">QR</button>
+  <a href="https://szymczak75.github.io/Schule/dino_hub.html"><span data-sp="de">🏠 Startseite</span><span data-sp="en">🏠 Home</span></a>
+  <!--SPRACHKNOPF-->
 </div></div>
 <main>
   <p class="unter">__UNTERTITEL__</p>
   <p class="stand">__STAND__</p>
   <input class="filter" id="filter" type="search" placeholder="🔍 filtern, z. B. Brüche, Klasse 7, Dreisatz …" oninput="spFilter(this.value)">
+  <script>document.getElementById('filter').placeholder = SP('🔍 filtern, z. B. Brüche, Klasse 7, Dreisatz …', '🔍 filter, e.g. fractions, grade 7 …');</script>
 __INHALT__
 </main>
-<footer><a href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a></footer>
+<footer><a href="https://szymczak75.github.io/Schule/impressum.html"><span data-sp="de">Impressum &amp; Datenschutz</span><span data-sp="en">Legal notice &amp; privacy (in German)</span></a></footer>
 <dialog class="qrfenster" id="qrfenster" aria-labelledby="qr-titel">
   <h2 id="qr-titel"></h2>
   <div class="qr-bild" id="qr-bild"></div>
   <p class="qr-adresse" id="qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p><span data-sp="de">Zum Schließen antippen.</span><span data-sp="en">Tap to close.</span></p>
 </dialog>
 <script>
 /* QR-Encoder: wörtlich aus _wartung/allgemein/baustein_navigation.html (build_hub.py setzt ihn ein) */
@@ -2129,7 +2272,7 @@ __INHALT__
       var url = k.getAttribute('data-url'), svg = null;
       try { svg = dinoQr(url); } catch (e) {}
       if (svg) document.getElementById('qr-bild').innerHTML = svg;
-      else document.getElementById('qr-bild').textContent = 'Kein QR-Code möglich.';
+      else document.getElementById('qr-bild').textContent = SP('Kein QR-Code möglich.', 'No QR code possible.');
       document.getElementById('qr-titel').textContent = k.getAttribute('data-titel');
       document.getElementById('qr-adresse').textContent = url;
       if (typeof f.showModal === 'function') f.showModal(); else f.setAttribute('open', '');
@@ -2170,7 +2313,7 @@ def build_404(root, search_index):
     daten = daten.replace("</", "<\\/")
     out = os.path.join(root, "404.html")
     with open(out, "w", encoding="utf-8") as f:
-        f.write(TPL_404.replace("__SEITEN__", daten))
+        f.write(mit_sprache(TPL_404.replace("__SEITEN__", daten)))
     return out
 
 
@@ -2182,6 +2325,7 @@ TPL_404 = r"""<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex">
 <title>🦖 Seite nicht gefunden</title>
+<meta name="titel-en" content="🦖 Page not found">
 <style>
   :root{--bg:#f0f2f8;--surface:#fff;--border:#d4daf0;--text:#0f172a;--muted:#64748b;
     --akzent:#7c3aed;--shadow:0 4px 12px rgba(15,23,42,.10),0 12px 40px rgba(15,23,42,.08)}
@@ -2220,21 +2364,21 @@ TPL_404 = r"""<!DOCTYPE html>
   <div class="kopf">
     <img class="dino-bild" id="dinoBild" src="" alt="Dino mit schwerem Rucksack schaut fragend">
     <div class="dino-ersatz" id="dinoErsatz" hidden>🦖</div>
-    <h1>Seite nicht gefunden</h1>
-    <p class="adresse">Die Adresse <code id="falsch"></code> gibt es leider nicht.</p>
+    <h1><span data-sp="de">Seite nicht gefunden</span><span data-sp="en">Page not found</span></h1>
+    <p class="adresse"><span data-sp="de">Diese Adresse gibt es leider nicht:</span><span data-sp="en">Sorry, this address does not exist:</span> <code id="falsch"></code></p>
   </div>
 
   <section class="box">
-    <h2>🔍 Vielleicht ist eine dieser Seiten gemeint:</h2>
+    <h2><span data-sp="de">🔍 Vielleicht ist eine dieser Seiten gemeint:</span><span data-sp="en">🔍 Perhaps you mean one of these pages:</span></h2>
     <div id="vorschlaege"></div>
   </section>
 
   <div class="knoepfe">
-    <a class="knopf haupt" id="suchKnopf" href="#">🔍 Auf der Startseite weitersuchen</a>
-    <a class="knopf neben" id="startKnopf" href="#">🏠 Zur Startseite</a>
+    <a class="knopf haupt" id="suchKnopf" href="#"><span data-sp="de">🔍 Auf der Startseite weitersuchen</span><span data-sp="en">🔍 Search on the home page</span></a>
+    <a class="knopf neben" id="startKnopf" href="#"><span data-sp="de">🏠 Zur Startseite</span><span data-sp="en">🏠 To the home page</span></a>
   </div>
 </main>
-<footer><a id="impressum" href="#">Impressum &amp; Datenschutz</a></footer>
+<footer><a id="impressum" href="#"><span data-sp="de">Impressum &amp; Datenschutz</span><span data-sp="en">Legal notice &amp; privacy (in German)</span></a></footer>
 
 <script>
 const SEITEN = __SEITEN__;
@@ -2354,7 +2498,7 @@ if (treffer.length) {
     const a = document.createElement('a');
     a.className = 'vorschlag';
     a.href = url(e.rel);
-    const info = [e.s.y, e.s.kl ? 'Klasse ' + e.s.kl : ''].filter(Boolean).join(' · ');
+    const info = [e.s.y, e.s.kl ? SP('Klasse ', 'Grade ') + e.s.kl : ''].filter(Boolean).join(' · ');
     a.innerHTML = '<span class="v-icon"></span><span><span class="v-titel"></span><br><span class="v-info"></span></span>';
     a.querySelector('.v-icon').textContent = ICON[e.s.f] || '📄';
     a.querySelector('.v-titel').textContent = e.s.t;
@@ -2362,7 +2506,7 @@ if (treffer.length) {
     box.appendChild(a);
   });
 } else {
-  box.innerHTML = '<p class="leer">Leider kein passender Vorschlag. Die Suche auf der Startseite hilft weiter.</p>';
+  box.innerHTML = '<p class="leer">' + SP('Leider kein passender Vorschlag. Die Suche auf der Startseite hilft weiter.', 'Sorry, no matching suggestion. The search on the home page can help.') + '</p>';
 }
 
 const suchbegriffe = [...new Set(woerter.map(korrigiere).filter(Boolean))].slice(0, 3).map(original);
