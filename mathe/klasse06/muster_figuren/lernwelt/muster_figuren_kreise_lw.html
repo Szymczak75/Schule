@@ -254,6 +254,20 @@ input.lw-in.mini{width:4.5rem;}
 .lw-kterm{font-size:1.2rem;font-weight:700;min-width:6.5rem;}
 input.lw-in.r{border-color:var(--green);box-shadow:0 0 0 3px var(--green);}
 input.lw-in.f{border-color:var(--red);box-shadow:0 0 0 3px var(--red);}
+/* v1.4: Rechenbaum */
+.lw-baumbox{overflow-x:auto;margin:.5rem 0;padding:2px 0;-webkit-overflow-scrolling:touch;}
+.lw-baum{position:relative;}
+.lw-baum > svg{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;}
+.lw-baum > svg line{stroke:var(--ink);stroke-width:2;}
+.lw-baum .bk{position:absolute;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;}
+.lw-baum .bblatt{min-height:44px;min-width:52px;padding:6px 10px;border:2px solid var(--blue);border-radius:10px;background:#ffffff;color:var(--ink);
+  font-weight:800;font-size:1.15rem;display:flex;align-items:center;justify-content:center;white-space:nowrap;}
+.lw-baum .bop{width:36px;height:36px;border-radius:50%;background:var(--blue-dark);color:#ffffff;font-weight:800;font-size:1.25rem;line-height:36px;text-align:center;}
+.lw-baum .bwert{min-width:52px;padding:4px 8px;border:2px solid var(--amber);border-radius:10px;background:var(--amber-light);color:var(--ink);font-weight:800;font-size:1.1rem;text-align:center;}
+.lw-baum input.lw-in.bin{width:5rem;text-align:center;}
+.lw-baum.mini .bblatt{min-height:34px;min-width:40px;padding:2px 8px;font-size:1rem;}
+.lw-baum.mini .bop{width:30px;height:30px;line-height:30px;font-size:1.1rem;}
+.wahl > button .lw-baumbox{margin:0;}
 @media (max-width:700px){.lw-kopf h1{font-size:1.4rem;}}
 /* ===== ENDE BAUSTEIN-CSS: Lernwelt ===== */
 
@@ -1479,6 +1493,61 @@ var LW = (function(){
     return '<div class="lw-abspieler" data-op="' + op + '" data-z="' + z.join(',') + '"' + (titel ? ' data-titel="' + titel + '"' : '') + '></div>';
   }
 
+  /* =====================================================================
+     v1.4: Rechenbaum (nach der Übung „Rechenregeln rationale Zahlen“, Kl. 7)
+     Beschreibung: Zahl oder ['op', links, rechts] mit op aus '+', '−', '·', ':'.
+     Oben stehen die Zahlen, darunter die Rechenzeichen; ganz unten die letzte Rechnung.
+     ===================================================================== */
+  var BOPS = { '+':function(a, b){ return a + b; }, '−':function(a, b){ return a - b; }, '·':function(a, b){ return a * b; }, ':':function(a, b){ return a / b; } };
+  function baumBau(spec){
+    var blaetter = [];
+    function rek(s){
+      if (!Array.isArray(s)) { var n = { blatt:true, t:String(s), wert:+s, zeile:0 }; blaetter.push(n); return n; }
+      var L = rek(s[1]), R = rek(s[2]);
+      return { op:s[0], l:L, r:R, zeile:1 + Math.max(L.zeile, R.zeile), wert:BOPS[s[0]](L.wert, R.wert) };
+    }
+    var wurzel = rek(spec), N = blaetter.length;
+    blaetter.forEach(function(n, i){ n.x = (i + 0.5) / N * 100; });
+    (function px(n){ if (n.blatt) return n.x; n.x = (px(n.l) + px(n.r)) / 2; return n.x; })(wurzel);
+    var knoten = [];
+    (function lauf(n){ if (!n.blatt) { lauf(n.l); lauf(n.r); } knoten.push(n); })(wurzel);   /* von oben nach unten rechenbar */
+    return { wurzel:wurzel, blaetter:blaetter, knoten:knoten, H:wurzel.zeile };
+  }
+  function baumTerm(spec){
+    var P = { '+':1, '−':1, '·':2, ':':2 };
+    function rek(s){
+      if (!Array.isArray(s)) return { t:zahlText(+s), p:3, k:0 };
+      var L = rek(s[1]), R = rek(s[2]), p = P[s[0]];
+      function hulle(x, noetig){ if (!noetig) return x.t; return x.k ? '[' + x.t + ']' : '(' + x.t + ')'; }
+      var lk = L.p < p, rk = R.p < p || (R.p === p && (s[0] === '−' || s[0] === ':'));
+      return { t:hulle(L, lk) + ' ' + s[0] + ' ' + hulle(R, rk), p:p, k:Math.max(lk ? L.k + 1 : L.k, rk ? R.k + 1 : R.k) };
+    }
+    return rek(spec).t;
+  }
+  /* o.mini: klein (für Auswahl); o.werte: Ergebnisse an den Rechenzeichen zeigen; o.felder: Eingabefelder (data-node) */
+  function baumHTML(spec, o){
+    o = o || {};
+    var T = baumBau(spec), N = T.blaetter.length, R = o.mini ? 64 : 104, Hpx = T.H * R + (o.mini ? 44 : (o.felder || o.werte ? 96 : 56));
+    function cy(n){ return n.zeile * R + (n.blatt ? (o.mini ? 18 : 22) : (o.mini ? 15 : 18)); }
+    var linien = '';
+    T.knoten.forEach(function(n){ if (!n.blatt) [n.l, n.r].forEach(function(c){ linien += '<line x1="' + c.x + '" y1="' + cy(c) + '" x2="' + n.x + '" y2="' + cy(n) + '" vector-effect="non-scaling-stroke"/>'; }); });
+    var h = '<div class="lw-baumbox"><div class="lw-baum' + (o.mini ? ' mini' : '') + '" style="height:' + Hpx + 'px;min-width:' + (N * (o.mini ? 56 : 92)) + 'px">' +
+      '<svg viewBox="0 0 100 ' + Hpx + '" preserveAspectRatio="none" aria-hidden="true">' + linien + '</svg>';
+    T.knoten.forEach(function(n, i){
+      var pos = 'left:' + n.x + '%;top:' + (n.zeile * R) + 'px';
+      if (n.blatt) h += '<div class="bk" style="' + pos + '"><div class="bblatt">' + zahlText(n.wert) + '</div></div>';
+      else h += '<div class="bk" style="' + pos + '"><div class="bop">' + n.op + '</div>' +
+        (o.felder ? '<input class="lw-in bin" type="text" inputmode="numeric" autocomplete="off" data-node="' + i + '" aria-label="Ergebnis an diesem Rechenzeichen">'
+          : (o.werte ? '<div class="bwert">' + zahlText(n.wert) + '</div>' : '')) + '</div>';
+    });
+    return { html:h + '</div></div>', knoten:T.knoten };
+  }
+  function baumLoesung(spec){
+    var B = baumBau(spec), s = '<p>Rechne von oben nach unten – immer dort, wo beide Zahlen schon feststehen:</p><ol class="lw-liste">';
+    B.knoten.forEach(function(n){ if (!n.blatt) s += '<li>' + zahlText(n.l.wert) + ' ' + n.op + ' ' + zahlText(n.r.wert) + ' = ' + zahlText(n.wert) + '</li>'; });
+    return s + '</ol><p><b>Ergebnis:</b> ' + baumTerm(spec) + ' = ' + zahlText(B.wurzel.wert) + '</p>';
+  }
+
   function init(welt){ W = welt; ST = ladeStand(); }
 
   /* =====================================================================
@@ -1907,6 +1976,46 @@ var LW = (function(){
       bau();
     }
 
+    /* ---------- v1.4: Rechenbaum ausfüllen ---------- */
+    function aufgBaum(a, box, melde){
+      var s = zustand(a), inn = el('div'); box.appendChild(inn);
+      if (!s.b) { s.b = a.baum || a.neu(); speichere(); }
+      function bau(){
+        inn.innerHTML = '';
+        s.w = s.w || {};
+        if (a.zeigeTerm !== false) inn.appendChild(el('div', 'lw-rechen', baumTerm(s.b)));
+        var R = baumHTML(s.b, { felder:true }); inn.insertAdjacentHTML('beforeend', R.html);
+        inn.appendChild(el('p', 'lw-hinweis', 'Trage an jedem Rechenzeichen das Ergebnis ein. Beginne oben.'));
+        var felder = [].slice.call(inn.querySelectorAll('input.bin')).map(function(e){
+          var i = +e.getAttribute('data-node'); e.value = s.w[i] || '';
+          e.addEventListener('input', function(){ s.w[i] = e.value.replace(/\s/g, ''); speichere(); });
+          return { e:e, i:i, soll:R.knoten[i].wert };
+        });
+        var pr = knopf('Prüfen', 'blau'), le = knopf('Falsche leeren', 'leeren'), nz = a.neu ? knopf('🎲 Neuer Baum', 'hell') : null, fb = el('div', 'fb');
+        inn.appendChild(pr); inn.appendChild(le); if (nz) inn.appendChild(nz); inn.appendChild(fb);
+        var hi = hilfen({ id:a.id, tipps:(a.tipps || []).concat([baumLoesung(s.b)]) }, inn);
+        function richtig(f){ var v = s.w[f.i]; return v != null && /^\d+$/.test(v) && +v === f.soll; }
+        function male(){
+          felder.forEach(function(f){ f.e.readOnly = !!s.gp; f.e.classList.toggle('zu', !!s.gp); f.e.classList.toggle('r', !!s.gp && richtig(f)); f.e.classList.toggle('f', !!s.gp && !richtig(f)); });
+          pr.style.display = s.gp ? 'none' : ''; le.style.display = s.gp && !s.ok ? '' : 'none';
+          if (s.gp) {
+            var n = felder.filter(richtig).length;
+            fb.className = 'fb ' + (s.ok ? 'ok' : 'nok');
+            fb.innerHTML = s.ok ? '✔ ' + (a.lob || 'Der ganze Baum stimmt!') : '✘ ' + n + ' von ' + felder.length + ' Feldern richtig. Die rot markierten stimmen noch nicht.' + a.ls;
+          } else fb.className = 'fb';
+          if (s.gp && !s.ok) hi.an(); else hi.aus();
+        }
+        pr.addEventListener('click', function(){
+          if (felder.some(function(f){ return !s.w[f.i]; })) { fb.className = 'fb nok'; fb.innerHTML = 'Fülle zuerst alle Felder im Rechenbaum aus.'; return; }
+          s.gp = true; s.ok = felder.every(richtig); if (s.ok) s.jeOk = true; speichere(); male(); melde();
+        });
+        le.addEventListener('click', function(){ felder.forEach(function(f){ if (!richtig(f)) s.w[f.i] = ''; }); s.gp = false; s.ok = false; speichere(); bau(); melde(); });
+        if (nz) nz.addEventListener('click', function(){ s.b = a.neu(); s.w = {}; s.gp = false; s.ok = false; s.tipp = 0; speichere(); bau(); melde(); });
+        male();
+      }
+      bau();
+    }
+
     /* ---------- Stationen ---------- */
     G.stufen.forEach(function(st){
       var ohneAbschluss = !st.abschluss;                            /* v1.2: Trainingsstufe ohne Häkchen */
@@ -1963,6 +2072,7 @@ var LW = (function(){
         else if (a.typ === 'zeichnen') aufgZeichnen(a, box, aenderung);
         else if (a.typ === 'rechnen') aufgRechnen(a, box, aenderung);       /* v1.4 */
         else if (a.typ === 'kopf') aufgKopf(a, box, aenderung);             /* v1.4 */
+        else if (a.typ === 'baum') aufgBaum(a, box, aenderung);             /* v1.4 */
       });
 
       if (st.forscher) {
@@ -2080,7 +2190,8 @@ var LW = (function(){
            uebernimm:uebernimm, normNick:normNick, atelierRest:atelierRest, nickKarte:nickKarte, nickAnzeige:nickAnzeige, codeKarte:codeKarte,
            kopiere:kopiere, stand:function(){ return ST; }, welt:function(){ return W; }, satz:satz, el:el, knopf:knopf,
            beiAenderung:function(f){ hoerer.push(f); }, version:'v1',
-           abspieler:abspieler, abspielerEinbauen:abspielerEinbauen, abspielerHTML:abspielerHTML, zahlText:zahlText, ergebnis:ergebnis };
+           abspieler:abspieler, abspielerEinbauen:abspielerEinbauen, abspielerHTML:abspielerHTML, zahlText:zahlText, ergebnis:ergebnis,
+           baumHTML:function(spec, o){ return baumHTML(spec, o).html; }, baumTerm:baumTerm };
 })();
 /* ============ ENDE BAUSTEIN Lernwelt-Engine ============ */
 
