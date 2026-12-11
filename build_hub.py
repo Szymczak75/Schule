@@ -1783,6 +1783,7 @@ def build_spiele_uebersichten(root, files, metas, heute):
               # <meta name="uebersicht" content="nein">: nicht auf storys.html/adventskalender.html
               and metas[rel].get("uebersicht", "").strip().lower() not in ("nein", "aus")]
 
+    full_von = dict(storys)
     # storys.html: Klasse → Fach
     nach_klasse = defaultdict(lambda: defaultdict(list))
     for rel, full in storys:
@@ -1792,9 +1793,13 @@ def build_spiele_uebersichten(root, files, metas, heute):
     for kl in sorted(nach_klasse, key=spiele_klasse_sortkey):
         gruppen = []
         for fach in sorted(nach_klasse[kl], key=spiele_fach_sortkey):
+            # Adventskalender zuerst, neuestes Jahr oben, mit Jahr auf der Kachel (seit 08.12.2026)
+            aj = {r: (advent_jahr(full_von[r], metas[r]) if ist_adventskalender(r, metas[r]) else "")
+                  for r in nach_klasse[kl][fach]}
             rels = sorted(nach_klasse[kl][fach],
-                          key=lambda r: (not ist_adventskalender(r, metas[r]), link_title(metas[r], r).lower()))
-            gruppen.append((spiele_fach_label(fach), [spiele_karte(r, metas[r]) for r in rels]))
+                          key=lambda r: (not ist_adventskalender(r, metas[r]),
+                                         -int(aj[r]) if aj[r] else 0, link_title(metas[r], r).lower()))
+            gruppen.append((spiele_fach_label(fach), [spiele_karte(r, metas[r], aj[r]) for r in rels]))
         abschnitte.append((spiele_klasse_label(kl), gruppen))
     with open(os.path.join(root, "storys.html"), "w", encoding="utf-8") as f:
         f.write(spiele_seite("🗝️ Escape Rooms & Storys",
