@@ -1065,7 +1065,13 @@ function mountZeichenfeld(container, optionen){ return ZF.feld(container, option
 </div>
 <script>
 /* =============================================================================
-   BAUSTEIN: Lernwelt-Engine  (v1.4, 11.12.2026) – unverändert übernehmen
+   BAUSTEIN: Lernwelt-Engine  (v2, 11.12.2026) – unverändert übernehmen
+   v2: zweisprachig (TEIL 3.9). Steht baustein_sprache.html in der Seite und ist Englisch gewählt, spricht die
+       Engine Englisch (TX(de, en)) und legt WELT.en über WELT und GEGEND.en über GEGEND (mische aus dem Sprach-Baustein:
+       Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere Listen ganz). In en nur Texte:
+       namen, Titel, einstieg, lernteil, aufgaben[{ titel, frage, tipps, optionen:[{ t }], label, lob, hinweis … }],
+       abschluss.fragen … – nie id, bits, voraus, ok, soll, schluessel. Dezimalzahlen im Englischen mit Punkt;
+       Eingaben nehmen Komma und Punkt.
    Gepflegt im Wartungs-Projekt (Plan: _wartung/plan/plan_lernwelt_muster_figuren.md).
    Eine Lernwelt = Basislager (Startseite) + eine Seite je Gegend. Alle Seiten teilen
    einen Stand im sessionStorage (Schlüssel WELT.schluessel = aszym:<Basislager-Datei>:stand),
@@ -1090,6 +1096,10 @@ var LW = (function(){
   "use strict";
   var ALPH = 'ABCDEFGHJKMNPQRSTUVWXYZ';
   var W = null, ST = null, hoerer = [], codeMeldung = '';
+  /* v2: Sprache – Deutsch, solange der Sprach-Baustein fehlt */
+  var EN = !!(window.SPRACHE && window.SPRACHE.en);
+  function TX(de, en){ return EN && en != null ? en : de; }
+  function inSprache(o){ return EN && o && o.en && window.SPRACHE.mische ? window.SPRACHE.mische(o, o.en) : o; }
 
   function sGet(k){ try { return sessionStorage.getItem(k); } catch (e) { return null; } }
   function sSet(k, v){ try { sessionStorage.setItem(k, v); } catch (e) {} }
@@ -1138,21 +1148,22 @@ var LW = (function(){
   }
   function liesCode(text, nick){
     var t = String(text || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (t.indexOf(W.kurz) !== 0) return { fehler:'Der Code beginnt mit ' + W.kurz + '.' };
+    if (t.indexOf(W.kurz) !== 0) return { fehler:TX('Der Code beginnt mit ', 'The code starts with ') + W.kurz + '.' };
     t = t.slice(W.kurz.length);
     var n = stellen(), m = t.length - 2;                              /* kürzere Codes von früher gelten weiter */
-    if (m < 5 || m > n) return { fehler:'Der Code hat nach ' + W.kurz + ' ' + (n === 5 ? 'genau 7' : '7 bis ' + (n + 2)) + ' Zeichen.' };
+    if (m < 5 || m > n) return { fehler:TX('Der Code hat nach ' + W.kurz + ' ' + (n === 5 ? 'genau 7' : '7 bis ' + (n + 2)) + ' Zeichen.',
+      'After ' + W.kurz + ' the code has ' + (n === 5 ? 'exactly 7' : '7 to ' + (n + 2)) + ' characters.') };
     var v = 0;
-    for (var i = 0; i < m; i++) { var k = ALPH.indexOf(t.charAt(i)); if (k < 0) return { fehler:'Im Code kommen I, L, O und Ziffern nicht vor – prüfe die Zeichen.' }; v = v * 23 + k; }
+    for (var i = 0; i < m; i++) { var k = ALPH.indexOf(t.charAt(i)); if (k < 0) return { fehler:TX('Im Code kommen I, L, O und Ziffern nicht vor – prüfe die Zeichen.', 'The code never contains I, L, O or digits – check the characters.') }; v = v * 23 + k; }
     var a = ALPH.indexOf(t.charAt(m)), b = ALPH.indexOf(t.charAt(m + 1));
-    if (a < 0 || b < 0) return { fehler:'Im Code kommen I, L, O und Ziffern nicht vor – prüfe die Zeichen.' };
+    if (a < 0 || b < 0) return { fehler:TX('Im Code kommen I, L, O und Ziffern nicht vor – prüfe die Zeichen.', 'The code never contains I, L, O or digits – check the characters.') };
     if (v >= Math.pow(2, W.bits.length) || a * 23 + b !== pruefZahl(normNick(nick), v))
-      return { fehler:'Dieser Code gehört nicht zu deinem Nickname – oder ein Zeichen ist vertippt.' };
+      return { fehler:TX('Dieser Code gehört nicht zu deinem Nickname – oder ein Zeichen ist vertippt.', 'This code does not belong to your nickname – or a character is mistyped.') };
     return { wert:v };
   }
   function uebernimm(text, nick){
     var n = normNick(nick);
-    if (!n) return 'Gib zuerst deinen Nickname ein.';
+    if (!n) return TX('Gib zuerst deinen Nickname ein.', 'Enter your nickname first.');
     var r = liesCode(text, n);
     if (r.fehler) return r.fehler;
     ST.nick = n;
@@ -1177,7 +1188,7 @@ var LW = (function(){
 
   /* ---------- Bausteine der Oberfläche ---------- */
   function kopiere(text, knopfEl){
-    function ok(){ var alt = knopfEl.innerHTML; knopfEl.innerHTML = '✔ kopiert'; setTimeout(function(){ knopfEl.innerHTML = alt; }, 1600); }
+    function ok(){ var alt = knopfEl.innerHTML; knopfEl.innerHTML = TX('✔ kopiert', '✔ copied'); setTimeout(function(){ knopfEl.innerHTML = alt; }, 1600); }
     function notfall(){
       var t = el('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.position = 'absolute'; t.style.left = '-9999px';
       document.body.appendChild(t); t.select();
@@ -1190,17 +1201,19 @@ var LW = (function(){
   /* Nickname-Karte: setzt ST.nick */
   function nickKarte(box){
     box.innerHTML = '';
-    var h = el('h2', '', '🧭 Dein Forscher-Name');
-    var p = el('p', '', ST.nick ? 'Du bist unterwegs als <span class="lw-nick">' + ST.nick + '</span>.'
-      : 'Wähle einen <b>Nickname</b>, den deine Lehrkraft kennt (ohne Leerzeichen, z. B. dein Vorname mit einer Zahl). Er gehört zu deinem Code.');
+    var h = el('h2', '', TX('🧭 Dein Forscher-Name', '🧭 Your explorer name'));
+    var p = el('p', '', ST.nick ? TX('Du bist unterwegs als ', 'You are travelling as ') + '<span class="lw-nick">' + ST.nick + '</span>.'
+      : TX('Wähle einen <b>Nickname</b>, den deine Lehrkraft kennt (ohne Leerzeichen, z. B. dein Vorname mit einer Zahl). Er gehört zu deinem Code.',
+           'Choose a <b>nickname</b> your teacher knows (no spaces, e.g. your first name with a number). It belongs to your code.'));
     var zeile = el('div', 'zeile');
-    var inp = el('input', 'lw-in breit'); inp.type = 'text'; inp.setAttribute('aria-label', 'Nickname'); inp.autocomplete = 'off'; inp.value = ST.nick;
+    var inp = el('input', 'lw-in breit'); inp.type = 'text'; inp.setAttribute('aria-label', TX('Nickname', 'Nickname')); inp.autocomplete = 'off'; inp.value = ST.nick;
     var fb = el('div', 'fb');
-    var b = knopf(ST.nick ? 'Nickname ändern' : 'Nickname speichern', '', function(){
+    var b = knopf(ST.nick ? TX('Nickname ändern', 'Change nickname') : TX('Nickname speichern', 'Save nickname'), '', function(){
       var n = normNick(inp.value);
-      if (!n) { fb.className = 'fb nok'; fb.innerHTML = 'Gib mindestens einen Buchstaben oder eine Ziffer ein.'; return; }
+      if (!n) { fb.className = 'fb nok'; fb.innerHTML = TX('Gib mindestens einen Buchstaben oder eine Ziffer ein.', 'Enter at least one letter or digit.'); return; }
       if (ST.nick && n !== ST.nick && Object.keys(ST.bits).length) {
-        if (!window.confirm('Dein Code gehört zu ' + ST.nick + '. Mit einem neuen Nickname ändert sich dein Code. Trotzdem ändern?')) return;
+        if (!window.confirm(TX('Dein Code gehört zu ' + ST.nick + '. Mit einem neuen Nickname ändert sich dein Code. Trotzdem ändern?',
+          'Your code belongs to ' + ST.nick + '. A new nickname changes your code. Change it anyway?'))) return;
       }
       ST.nick = n; sichere(); nickKarte(box);
     });
@@ -1210,35 +1223,40 @@ var LW = (function(){
   /* Gegend-Seiten (v1.1): Namen nur anzeigen – ändern geht nur im Basislager */
   function nickAnzeige(box){
     box.innerHTML = '';
-    var bl = '<a href=\'' + W.basislager + '\'>Basislager</a>';
-    box.appendChild(el('p', 'lw-nickzeile', ST.nick ? '🧭 Du bist unterwegs als <span class="lw-nick">' + ST.nick + '</span>. Deinen Namen änderst du im ' + bl + '.'
-      : '🧭 Du hast noch keinen Forscher-Namen. Lege ihn zuerst im ' + bl + ' fest – er gehört zu deinem Code.'));
+    var bl = '<a href=\'' + W.basislager + '\'>' + TX('Basislager', 'base camp') + '</a>';
+    box.appendChild(el('p', 'lw-nickzeile', ST.nick
+      ? TX('🧭 Du bist unterwegs als <span class="lw-nick">' + ST.nick + '</span>. Deinen Namen änderst du im ' + bl + '.',
+           '🧭 You are travelling as <span class="lw-nick">' + ST.nick + '</span>. You can change your name at the ' + bl + '.')
+      : TX('🧭 Du hast noch keinen Forscher-Namen. Lege ihn zuerst im ' + bl + ' fest – er gehört zu deinem Code.',
+           '🧭 You do not have an explorer name yet. Set it at the ' + bl + ' first – it belongs to your code.')));
   }
   /* Code-Karte: Code anzeigen, Abgabezeile kopieren, Code eingeben */
   function codeKarte(box, mitEingabe){
     box.innerHTML = '';
-    box.appendChild(el('h2', '', '🔑 Dein Expeditions-Code'));
-    if (!ST.nick) { box.appendChild(el('p', 'lw-hinweis', 'Speichere zuerst deinen Nickname – dann bekommst du hier deinen Code.')); }
+    box.appendChild(el('h2', '', TX('🔑 Dein Expeditions-Code', '🔑 Your expedition code')));
+    if (!ST.nick) { box.appendChild(el('p', 'lw-hinweis', TX('Speichere zuerst deinen Nickname – dann bekommst du hier deinen Code.', 'Save your nickname first – then you get your code here.'))); }
     else {
-      box.appendChild(el('p', '', 'Dein Code: <span class="lw-code">' + code() + '</span>'));
-      box.appendChild(el('p', '', 'Am Ende jeder Doppelstunde: Kopiere diese Zeile und schicke sie deiner Lehrkraft (Teams-Chat oder OneNote).'));
+      box.appendChild(el('p', '', TX('Dein Code: ', 'Your code: ') + '<span class="lw-code">' + code() + '</span>'));
+      box.appendChild(el('p', '', TX('Am Ende jeder Doppelstunde: Kopiere diese Zeile und schicke sie deiner Lehrkraft (Teams-Chat oder OneNote).',
+        'At the end of every double lesson: copy this line and send it to your teacher (Teams chat or OneNote).')));
       var zeile = nickZeile();
       var ab = el('span', 'lw-abgabe', zeile); box.appendChild(ab);
-      var kb = knopf('📋 Zeile kopieren', 'blau'); kb.addEventListener('click', function(){ kopiere(nickZeile(), kb); }); box.appendChild(kb);
-      box.appendChild(el('p', 'lw-hinweis', 'Schreib den Code auch in dein Forscherbuch. Damit holst du deinen Stand auf jedem iPad zurück.'));
+      var kb = knopf(TX('📋 Zeile kopieren', '📋 Copy line'), 'blau'); kb.addEventListener('click', function(){ kopiere(nickZeile(), kb); }); box.appendChild(kb);
+      box.appendChild(el('p', 'lw-hinweis', TX('Schreib den Code auch in dein Forscherbuch. Damit holst du deinen Stand auf jedem iPad zurück.',
+        'Also write the code in your explorer book. With it you can get your progress back on any iPad.')));
     }
     if (mitEingabe) {
       var d = el('details', 'umweg');
-      d.innerHTML = '<summary>🔁 Stand verloren? Code eingeben</summary>';
+      d.innerHTML = '<summary>' + TX('🔁 Stand verloren? Code eingeben', '🔁 Lost your progress? Enter your code') + '</summary>';
       var inn = el('div');
-      inn.appendChild(el('p', '', 'Gib deinen Nickname und deinen letzten Code ein. Geschaffte Stufen kommen zurück.'));
+      inn.appendChild(el('p', '', TX('Gib deinen Nickname und deinen letzten Code ein. Geschaffte Stufen kommen zurück.', 'Enter your nickname and your last code. Completed levels come back.')));
       var n = el('input', 'lw-in breit'); n.type = 'text'; n.placeholder = 'Nickname'; n.value = ST.nick; n.setAttribute('aria-label', 'Nickname');
       var c = el('input', 'lw-in breit'); c.type = 'text'; c.placeholder = W.kurz + '-…'; c.setAttribute('aria-label', 'Code'); c.autocomplete = 'off';
       var fb = el('div', 'fb');
-      var b = knopf('Code übernehmen', 'blau', function(){
+      var b = knopf(TX('Code übernehmen', 'Use code'), 'blau', function(){
         var f = uebernimm(c.value, n.value);
         if (f) { fb.className = 'fb nok'; fb.innerHTML = f; return; }
-        codeMeldung = '✔ Stand übernommen.'; codeKarte(box, true);
+        codeMeldung = TX('✔ Stand übernommen.', '✔ Progress restored.'); codeKarte(box, true);
       });
       [n, c].forEach(function(x){ var z = el('div', 'zeile'); z.appendChild(x); inn.appendChild(z); });
       inn.appendChild(b); inn.appendChild(fb); d.appendChild(inn); box.appendChild(d);
@@ -1253,8 +1271,12 @@ var LW = (function(){
      Abziehen (Übertrag in die nächste Stelle), Multiplizieren mit versetzten Teilprodukten,
      Dividieren mit Rest (Teilen – Zurückmultiplizieren – Abziehen und herunterholen).
      ===================================================================== */
-  var STELLE = ['Einer', 'Zehner', 'Hunderter', 'Tausender', 'Zehntausender', 'Hunderttausender', 'Millionen', 'Zehnmillionen', 'Hundertmillionen'];
-  var OPZ = { '+':'+', '-':'−', '·':'·', ':':':' };
+  var STELLE = EN ? ['ones', 'tens', 'hundreds', 'thousands', 'ten thousands', 'hundred thousands', 'millions', 'ten millions', 'hundred millions']
+    : ['Einer', 'Zehner', 'Hunderter', 'Tausender', 'Zehntausender', 'Hunderttausender', 'Millionen', 'Zehnmillionen', 'Hundertmillionen'];
+  var OPZ = { '+':'+', '-':'−', '·':EN ? '×' : '·', ':':EN ? '÷' : ':' };
+  var MAL = EN ? ' × ' : ' · ', GETEILT = EN ? ' ÷ ' : ' : ', REST = EN ? ' remainder ' : ' Rest ';
+  function US(){ return TX(' (Übertrag)', ' (carried)'); }
+  function SCHREIB(d){ return TX(' → schreibe ', ' → write ') + d; }
   function zahlText(n){                                          /* ab 10 000 mit schmalem Abstand: 41 396 */
     var s = String(n);
     if (s.length < 5) return s;
@@ -1262,7 +1284,7 @@ var LW = (function(){
   }
   function zif(n){ return String(n).split(''); }
   function zAn(n, p){ var s = String(n); return p < s.length ? +s.charAt(s.length - 1 - p) : null; }   /* Ziffer an Stelle p (0 = Einer) */
-  function stelle(p){ return STELLE[p] || (p + 1) + '. Stelle'; }
+  function stelle(p){ return STELLE[p] || TX((p + 1) + '. Stelle', 'place ' + (p + 1)); }
 
   /* Ein Layout = Zellen {r, c, t, k (Schritt), cls} + Schritte {l, t}; Zeilen mit Strich darüber in strich[r] */
   function lay(){ return { z:[], s:[], strich:{}, unter:{} }; }
@@ -1278,20 +1300,21 @@ var LW = (function(){
     });
     var rU = zahlen.length, rE = rU + 1;
     L.strich[rE] = true;
-    L.s.push({ l:'Untereinander schreiben', t:'Schreibe die Zahlen stellengerecht untereinander: Einer unter Einer, Zehner unter Zehner, Hunderter unter Hunderter. Dann rechnest du von rechts nach links.' });
+    L.s.push({ l:TX('Untereinander schreiben', 'Write in columns'), t:TX('Schreibe die Zahlen stellengerecht untereinander: Einer unter Einer, Zehner unter Zehner, Hunderter unter Hunderter. Dann rechnest du von rechts nach links.',
+      'Write the numbers in columns by place value: ones under ones, tens under tens, hundreds under hundreds. Then work from right to left.') });
     var ue = 0, p = 0, maxL = Math.max.apply(null, zahlen.map(function(x){ return String(x).length; }));
     while (p < maxL || ue > 0) {
       var teile = [], sum = ue;
       zahlen.forEach(function(x){ var d = zAn(x, p); if (d != null) { teile.push(String(d)); sum += d; } });
       var k = L.s.length, txt = teile.join(' + ');
-      if (ue) txt += (teile.length ? ' + ' : '') + ue + ' (Übertrag)';
+      if (ue) txt += (teile.length ? ' + ' : '') + ue + US();
       var d = sum % 10, neu = Math.floor(sum / 10);
       setz(L, rE, col(p), d, k, 'erg');
       if (neu) setz(L, rU, col(p + 1), neu, k, 'ue');
-      L.s.push({ l:stelle(p), t:txt + ' = ' + sum + (neu ? ' → schreibe ' + d + ', übertrage ' + neu + ' in die ' + stelle(p + 1) + '-Spalte.' : ' → schreibe ' + d + '.') });
+      L.s.push({ l:EN ? stelle(p).charAt(0).toUpperCase() + stelle(p).slice(1) : stelle(p), t:txt + ' = ' + sum + (neu ? SCHREIB(d) + TX(', übertrage ' + neu + ' in die ' + stelle(p + 1) + '-Spalte.', ', carry ' + neu + ' into the ' + stelle(p + 1) + ' column.') : SCHREIB(d) + '.') });
       ue = neu; p++;
     }
-    L.s.push({ l:'Ergebnis', t:zahlen.map(zahlText).join(' + ') + ' = ' + zahlText(S) });
+    L.s.push({ l:TX('Ergebnis', 'Result'), t:zahlen.map(zahlText).join(' + ') + ' = ' + zahlText(S) });
     L.ende = S;
     return L;
   }
@@ -1306,26 +1329,29 @@ var LW = (function(){
     });
     var rU = zahlen.length, rE = rU + 1;
     L.strich[rE] = true;
-    L.s.push({ l:'Untereinander schreiben', t:'Schreibe die Zahlen stellengerecht untereinander. Du rechnest von rechts nach links und ziehst in jeder Spalte die unteren Ziffern von der oberen ab.' });
+    L.s.push({ l:TX('Untereinander schreiben', 'Write in columns'), t:TX('Schreibe die Zahlen stellengerecht untereinander. Du rechnest von rechts nach links und ziehst in jeder Spalte die unteren Ziffern von der oberen ab.',
+      'Write the numbers in columns by place value. Work from right to left and in every column subtract the lower digits from the top one.') });
     var ue = 0;
     for (var p = 0; p < w; p++) {
       var m = zAn(M, p), ab = [], need = ue;
       subs.forEach(function(x){ var d = zAn(x, p); if (d != null) { ab.push(d); need += d; } });
-      var teil = ab.map(function(d){ return ' − ' + d; }).join('') + (ue ? ' − ' + ue + ' (Übertrag)' : '');
+      var teil = ab.map(function(d){ return ' − ' + d; }).join('') + (ue ? ' − ' + ue + US() : '');
       var k = L.s.length, txt, r, neu = 0;
-      if (!ab.length && !ue) { r = m; txt = 'Hier ist nichts abzuziehen → schreibe ' + m + '.'; }
-      else if (m >= need) { r = m - need; txt = m + teil + ' = ' + r + ' → schreibe ' + r + '.'; }
+      if (!ab.length && !ue) { r = m; txt = TX('Hier ist nichts abzuziehen', 'Nothing to subtract here') + SCHREIB(m) + '.'; }
+      else if (m >= need) { r = m - need; txt = m + teil + ' = ' + r + SCHREIB(r) + '.'; }
       else {
         neu = Math.ceil((need - m) / 10); r = m + 10 * neu - need;
-        txt = m + teil + ' geht nicht. Übertrage ' + neu + ' in die ' + stelle(p + 1) + '-Spalte und rechne ' + (m + 10 * neu) + teil + ' = ' + r + ' → schreibe ' + r + '.';
+        txt = TX(m + teil + ' geht nicht. Übertrage ' + neu + ' in die ' + stelle(p + 1) + '-Spalte und rechne ',
+                 m + teil + ' does not work. Carry ' + neu + ' into the ' + stelle(p + 1) + ' column and work out ') + (m + 10 * neu) + teil + ' = ' + r + SCHREIB(r) + '.';
         setz(L, rU, col(p + 1), neu, k, 'ue');
       }
-      if (p >= lD) txt = txt.replace(/ → schreibe 0\.$/, '. Eine 0 ganz vorne schreibt man nicht.');
+      if (p >= lD) txt = txt.replace(/ → (schreibe|write) 0\.$/, TX('. Eine 0 ganz vorne schreibt man nicht.', '. You do not write a 0 at the very front.'));
       else setz(L, rE, col(p), r, k, 'erg');
       L.s.push({ l:stelle(p), t:txt });
       ue = neu;
     }
-    L.s.push({ l:'Ergebnis', t:zahlen.map(zahlText).join(' − ') + ' = ' + zahlText(D) + '. Probe: Addiere das Ergebnis und die abgezogenen Zahlen – du musst ' + zahlText(M) + ' erhalten.' });
+    L.s.push({ l:TX('Ergebnis', 'Result'), t:zahlen.map(zahlText).join(' − ') + ' = ' + zahlText(D) + TX('. Probe: Addiere das Ergebnis und die abgezogenen Zahlen – du musst ' + zahlText(M) + ' erhalten.',
+      '. Check: add the result and the numbers you subtracted – you must get ' + zahlText(M) + '.') });
     L.ende = D;
     return L;
   }
@@ -1337,7 +1363,8 @@ var LW = (function(){
     setz(L, 0, 1 + n, '·', 0, 'op');
     B.forEach(function(d, j){ setz(L, 0, cB(j), d, 0, 'zahl'); });
     L.unter[0] = [1, cB(m - 1)];
-    L.s.push({ l:'Aufschreiben', t:'Schreibe beide Zahlen nebeneinander. Du multiplizierst die erste Zahl nacheinander mit jeder Ziffer der zweiten Zahl, von links nach rechts.' });
+    L.s.push({ l:TX('Aufschreiben', 'Set out'), t:TX('Schreibe beide Zahlen nebeneinander. Du multiplizierst die erste Zahl nacheinander mit jeder Ziffer der zweiten Zahl, von links nach rechts.',
+      'Write both numbers next to each other. Multiply the first number by each digit of the second number in turn, from left to right.') });
     var teile = [];
     B.forEach(function(dj, j){
       var bj = +dj, t = a * bj, k = L.s.length, r = 1 + j;
@@ -1346,35 +1373,35 @@ var LW = (function(){
       T.forEach(function(d, i){ setz(L, r, cB(j) - (T.length - 1 - i), d, k, 'erg'); });
       teile.push({ wert:t, end:cB(j) });
       var txt;
-      if (bj === 0) txt = zahlText(a) + ' · 0 = 0 → schreibe 0 genau unter die 0.';
+      if (bj === 0) txt = zahlText(a) + MAL + '0 = 0' + TX(' → schreibe 0 genau unter die 0.', ' → write 0 exactly under the 0.');
       else {
         var ue = 0, w = [];
         for (var i = n - 1; i >= 0; i--) {
           var pr = +A[i] * bj, s = pr + ue;
-          w.push(A[i] + ' · ' + bj + ' = ' + pr + (ue ? ', + ' + ue + ' = ' + s : '') + (i ? ' → schreibe ' + (s % 10) + (Math.floor(s / 10) ? ', merke ' + Math.floor(s / 10) : '') : ' → schreibe ' + s));
+          w.push(A[i] + MAL + bj + ' = ' + pr + (ue ? ', + ' + ue + ' = ' + s : '') + (i ? SCHREIB(s % 10) + (Math.floor(s / 10) ? TX(', merke ', ', carry ') + Math.floor(s / 10) : '') : SCHREIB(s)));
           ue = i ? Math.floor(s / 10) : 0;
         }
-        txt = zahlText(a) + ' · ' + bj + ' = ' + zahlText(t) + ' (' + w.join('; ') + '). Die letzte Ziffer steht genau unter der ' + bj + '.';
+        txt = zahlText(a) + MAL + bj + ' = ' + zahlText(t) + ' (' + w.join('; ') + TX('). Die letzte Ziffer steht genau unter der ' + bj + '.', '). The last digit goes exactly under the ' + bj + '.');
       }
-      L.s.push({ l:'Mal ' + bj, t:txt });
+      L.s.push({ l:TX('Mal ', 'Times ') + bj, t:txt });
     });
     var rU = m + 1, rE = m + 2, cE = cB(m - 1);
     L.strich[rE] = true;
-    if (m === 1) { L.s.push({ l:'Ergebnis', t:zahlText(a) + ' · ' + zahlText(b) + ' = ' + zahlText(P) }); L.ende = P; L.ohneSumme = true; return L; }
-    L.s.push({ l:'Addieren', t:'Jetzt addierst du die Teilergebnisse – wie beim schriftlichen Addieren von rechts nach links.' });
+    if (m === 1) { L.s.push({ l:TX('Ergebnis', 'Result'), t:zahlText(a) + MAL + zahlText(b) + ' = ' + zahlText(P) }); L.ende = P; L.ohneSumme = true; return L; }
+    L.s.push({ l:TX('Addieren', 'Add'), t:TX('Jetzt addierst du die Teilergebnisse – wie beim schriftlichen Addieren von rechts nach links.', 'Now add the partial results – as in column addition, from right to left.') });
     var ue = 0, p = 0, maxP = String(P).length;
     while (p < maxP || ue > 0) {
       var c = cE - p, tl = [], sum = ue;
       teile.forEach(function(tt){ var q = tt.end - c; var d = q >= 0 ? zAn(tt.wert, q) : null; if (d != null) { tl.push(String(d)); sum += d; } });
       var k2 = L.s.length, txt2 = tl.join(' + ');
-      if (ue) txt2 += (tl.length ? ' + ' : '') + ue + ' (Übertrag)';
+      if (ue) txt2 += (tl.length ? ' + ' : '') + ue + US();
       var d2 = sum % 10, neu = Math.floor(sum / 10);
       if (p < maxP) setz(L, rE, c, d2, k2, 'erg');
       if (neu) setz(L, rU, c - 1, neu, k2, 'ue');
-      L.s.push({ l:'Spalte ' + (p + 1) + ' von rechts', t:(tl.length === 1 && !ue ? 'Nur eine Ziffer: ' + d2 + ' → schreibe ' + d2 + '.' : txt2 + ' = ' + sum + (neu ? ' → schreibe ' + d2 + ', übertrage ' + neu + '.' : ' → schreibe ' + d2 + '.')) });
+      L.s.push({ l:TX('Spalte ' + (p + 1) + ' von rechts', 'Column ' + (p + 1) + ' from the right'), t:(tl.length === 1 && !ue ? TX('Nur eine Ziffer: ', 'Only one digit: ') + d2 + SCHREIB(d2) + '.' : txt2 + ' = ' + sum + (neu ? SCHREIB(d2) + TX(', übertrage ', ', carry ') + neu + '.' : SCHREIB(d2) + '.')) });
       ue = neu; p++;
     }
-    L.s.push({ l:'Ergebnis', t:zahlText(a) + ' · ' + zahlText(b) + ' = ' + zahlText(P) });
+    L.s.push({ l:TX('Ergebnis', 'Result'), t:zahlText(a) + MAL + zahlText(b) + ' = ' + zahlText(P) });
     L.ende = P;
     return L;
   }
@@ -1383,13 +1410,14 @@ var LW = (function(){
     var a = zahlen[0], b = zahlen[1], A = zif(a), n = A.length, q = Math.floor(a / b), rest = a % b, Q = zif(q);
     var L = lay(), cQ = n + 1 + String(b).length + 2;              /* Spalte der ersten Ergebnisziffer */
     A.forEach(function(d, i){ setz(L, 0, 1 + i, d, 0, 'zahl'); });
-    setz(L, 0, n + 1, ':', 0, 'op');
+    setz(L, 0, n + 1, OPZ[':'], 0, 'op');
     zif(b).forEach(function(d, j){ setz(L, 0, n + 2 + j, d, 0, 'zahl'); });
     setz(L, 0, cQ - 1, '=', 0, 'op');
-    L.s.push({ l:'Aufschreiben', t:'Du teilst ' + zahlText(a) + ' durch ' + b + '. Du arbeitest von links nach rechts und wiederholst immer drei Schritte: Teilen – Zurückmultiplizieren – Abziehen und herunterholen.' });
+    L.s.push({ l:TX('Aufschreiben', 'Set out'), t:TX('Du teilst ' + zahlText(a) + ' durch ' + b + '. Du arbeitest von links nach rechts und wiederholst immer drei Schritte: Teilen – Zurückmultiplizieren – Abziehen und herunterholen.',
+      'You divide ' + zahlText(a) + ' by ' + b + '. Work from left to right and repeat three steps: divide – multiply back – subtract and bring down.') });
     if (a < b) {
-      setz(L, 0, cQ, '0', 1, 'erg'); L.rest = { c:cQ + 1, t:'Rest ' + rest, k:1 };
-      L.s.push({ l:'Rest ' + rest, t:b + ' passt in ' + a + ' nullmal. Also ' + a + ' : ' + b + ' = 0 Rest ' + rest + '.' });
+      setz(L, 0, cQ, '0', 1, 'erg'); L.rest = { c:cQ + 1, t:TX('Rest ', 'R ') + rest, k:1 };
+      L.s.push({ l:TX('Rest ', 'Remainder ') + rest, t:TX(b + ' passt in ' + a + ' nullmal. Also ', b + ' goes into ' + a + ' zero times. So ') + a + GETEILT + b + ' = 0' + REST + rest + '.' });
       L.ende = [0, rest]; return L;
     }
     var pos = 0, cur = +A[0];
@@ -1398,29 +1426,33 @@ var LW = (function(){
     while (true) {
       var qd = Math.floor(cur / b), pr = qd * b, df = cur - pr, k = L.s.length;
       setz(L, 0, cQ + qi, qd, k, 'erg');
-      L.s.push({ l:'Teilen', t:(erst ? b + ' passt nicht in ' + A.slice(0, pos).join('') + ', also nimmst du ' + cur + '. ' : '') +
-        cur + ' : ' + b + ' = ' + qd + ', denn ' + qd + ' · ' + b + ' = ' + pr + (qd < 9 ? ' passt und ' + (qd + 1) + ' · ' + b + ' = ' + ((qd + 1) * b) + ' wäre zu viel.' : '.') + ' Schreibe ' + qd + ' ins Ergebnis.' });
+      L.s.push({ l:TX('Teilen', 'Divide'), t:(erst ? TX(b + ' passt nicht in ' + A.slice(0, pos).join('') + ', also nimmst du ' + cur + '. ',
+          b + ' does not go into ' + A.slice(0, pos).join('') + ', so you take ' + cur + '. ') : '') +
+        cur + GETEILT + b + ' = ' + qd + TX(', denn ', ', because ') + qd + MAL + b + ' = ' + pr +
+        (qd < 9 ? TX(' passt und ', ' fits and ') + (qd + 1) + MAL + b + ' = ' + ((qd + 1) * b) + TX(' wäre zu viel.', ' would be too much.') : '.') +
+        TX(' Schreibe ' + qd + ' ins Ergebnis.', ' Write ' + qd + ' in the result.') });
       erst = false;
       k = L.s.length;
       setz(L, row, 0, '−', k, 'op');
       zif(pr).forEach(function(d, i, ar){ setz(L, row, pos + 1 - (ar.length - 1 - i), d, k, 'zahl'); });
       L.unter[row] = [pos + 1 - Math.max(String(pr).length, String(cur).length) + 1, pos + 1];
-      L.s.push({ l:'Zurückmultiplizieren', t:qd + ' · ' + b + ' = ' + pr + '. Schreibe ' + pr + ' unter die ' + cur + '.' });
+      L.s.push({ l:TX('Zurückmultiplizieren', 'Multiply back'), t:qd + MAL + b + ' = ' + pr + TX('. Schreibe ' + pr + ' unter die ' + cur + '.', '. Write ' + pr + ' under the ' + cur + '.') });
       row++; k = L.s.length;
       zif(df).forEach(function(d, i, ar){ setz(L, row, pos + 1 - (ar.length - 1 - i), d, k, pos === n - 1 ? 'rest' : 'zahl'); });
       if (pos < n - 1) {
         pos++; setz(L, row, pos + 1, '↓' + A[pos], k, 'runter');
         var neu = df * 10 + +A[pos];
-        L.s.push({ l:'Abziehen und herunterholen', t:cur + ' − ' + pr + ' = ' + df + '. Hole die nächste Ziffer ' + A[pos] + ' herunter → ' + neu + '.' });
+        L.s.push({ l:TX('Abziehen und herunterholen', 'Subtract and bring down'), t:cur + ' − ' + pr + ' = ' + df + TX('. Hole die nächste Ziffer ' + A[pos] + ' herunter → ', '. Bring down the next digit ' + A[pos] + ' → ') + neu + '.' });
         cur = neu; row++; qi++;
       } else {
-        L.s.push({ l:'Abziehen', t:cur + ' − ' + pr + ' = ' + df + '. Es gibt keine Ziffer mehr zum Herunterholen.' });
+        L.s.push({ l:TX('Abziehen', 'Subtract'), t:cur + ' − ' + pr + ' = ' + df + TX('. Es gibt keine Ziffer mehr zum Herunterholen.', '. There is no digit left to bring down.') });
         break;
       }
     }
-    L.rest = { c:cQ + Q.length, t:'Rest ' + rest, k:L.s.length };
-    L.s.push({ l:'Rest ' + rest, t:rest === 0 ? 'Die Division geht auf: ' + zahlText(a) + ' : ' + b + ' = ' + zahlText(q) + ' Rest 0.'
-      : rest + ' ist kleiner als ' + b + ', es geht nicht weiter. Also ' + zahlText(a) + ' : ' + b + ' = ' + zahlText(q) + ' Rest ' + rest + '. Probe: ' + zahlText(q) + ' · ' + b + ' + ' + rest + ' = ' + zahlText(a) + '.' });
+    L.rest = { c:cQ + Q.length, t:TX('Rest ', 'R ') + rest, k:L.s.length };
+    L.s.push({ l:TX('Rest ', 'Remainder ') + rest, t:rest === 0 ? TX('Die Division geht auf: ', 'The division works out exactly: ') + zahlText(a) + GETEILT + b + ' = ' + zahlText(q) + REST + '0.'
+      : TX(rest + ' ist kleiner als ' + b + ', es geht nicht weiter. Also ', rest + ' is smaller than ' + b + ', so you cannot go on. So ') + zahlText(a) + GETEILT + b + ' = ' + zahlText(q) + REST + rest +
+        TX('. Probe: ', '. Check: ') + zahlText(q) + MAL + b + ' + ' + rest + ' = ' + zahlText(a) + '.' });
     L.ende = [q, rest];
     return L;
   }
@@ -1466,13 +1498,13 @@ var LW = (function(){
     if (titel) box.appendChild(el('p', '', '<b>' + titel + '</b>'));
     var tab = el('div', 'lw-rgbox'), txt = el('div', 'lw-rgtext'), kn = el('div', 'zeile');
     box.appendChild(tab); box.appendChild(txt); box.appendChild(kn);
-    var vor = knopf('▶ Ersten Schritt zeigen', 'hell'), fertig = knopf('✓ Fertig', 'hell'), neu = knopf('↺ Von vorn', 'hell');
+    var vor = knopf(TX('▶ Ersten Schritt zeigen', '▶ Show first step'), 'hell'), fertig = knopf(TX('✓ Fertig', '✓ Done'), 'hell'), neu = knopf(TX('↺ Von vorn', '↺ Start again'), 'hell');
     kn.appendChild(vor); kn.appendChild(fertig); kn.appendChild(neu);
     function male(){
       tab.innerHTML = rgTabelle(L, k);
       var s = L.s[k];
-      txt.innerHTML = '<b>' + s.l + ':</b> ' + s.t + (k ? ' <span class="lw-hinweis">(Schritt ' + k + ' von ' + n + ')</span>' : '');
-      vor.innerHTML = k ? '▶ Nächster Schritt' : '▶ Ersten Schritt zeigen';
+      txt.innerHTML = '<b>' + s.l + ':</b> ' + s.t + (k ? ' <span class="lw-hinweis">(' + TX('Schritt ', 'Step ') + k + TX(' von ', ' of ') + n + ')</span>' : '');
+      vor.innerHTML = k ? TX('▶ Nächster Schritt', '▶ Next step') : TX('▶ Ersten Schritt zeigen', '▶ Show first step');
       vor.style.display = k < n ? '' : 'none'; fertig.style.display = k < n ? '' : 'none'; neu.style.display = k ? '' : 'none';
     }
     vor.addEventListener('click', function(){ if (k < n) { k++; male(); } });
@@ -1513,6 +1545,7 @@ var LW = (function(){
     (function lauf(n){ if (!n.blatt) { lauf(n.l); lauf(n.r); } knoten.push(n); })(wurzel);   /* von oben nach unten rechenbar */
     return { wurzel:wurzel, blaetter:blaetter, knoten:knoten, H:wurzel.zeile };
   }
+  function opAnz(o){ return EN ? (o === '·' ? '×' : o === ':' ? '÷' : o) : o; }   /* v2: Anzeige der Rechenzeichen */
   function baumTerm(spec){
     var P = { '+':1, '−':1, '·':2, ':':2 };
     function rek(s){
@@ -1520,7 +1553,7 @@ var LW = (function(){
       var L = rek(s[1]), R = rek(s[2]), p = P[s[0]];
       function hulle(x, noetig){ if (!noetig) return x.t; return x.k ? '[' + x.t + ']' : '(' + x.t + ')'; }
       var lk = L.p < p, rk = R.p < p || (R.p === p && (s[0] === '−' || s[0] === ':'));
-      return { t:hulle(L, lk) + ' ' + s[0] + ' ' + hulle(R, rk), p:p, k:Math.max(lk ? L.k + 1 : L.k, rk ? R.k + 1 : R.k) };
+      return { t:hulle(L, lk) + ' ' + opAnz(s[0]) + ' ' + hulle(R, rk), p:p, k:Math.max(lk ? L.k + 1 : L.k, rk ? R.k + 1 : R.k) };
     }
     return rek(spec).t;
   }
@@ -1536,24 +1569,25 @@ var LW = (function(){
     T.knoten.forEach(function(n, i){
       var pos = 'left:' + n.x + '%;top:' + (n.zeile * R) + 'px';
       if (n.blatt) h += '<div class="bk" style="' + pos + '"><div class="bblatt">' + zahlText(n.wert) + '</div></div>';
-      else h += '<div class="bk" style="' + pos + '"><div class="bop">' + n.op + '</div>' +
-        (o.felder ? '<input class="lw-in bin" type="text" inputmode="numeric" autocomplete="off" data-node="' + i + '" aria-label="Ergebnis an diesem Rechenzeichen">'
+      else h += '<div class="bk" style="' + pos + '"><div class="bop">' + opAnz(n.op) + '</div>' +
+        (o.felder ? '<input class="lw-in bin" type="text" inputmode="numeric" autocomplete="off" data-node="' + i + '" aria-label="' + TX('Ergebnis an diesem Rechenzeichen', 'Result at this operation sign') + '">'
           : (o.werte ? '<div class="bwert">' + zahlText(n.wert) + '</div>' : '')) + '</div>';
     });
     return { html:h + '</div></div>', knoten:T.knoten };
   }
   function baumLoesung(spec){
-    var B = baumBau(spec), s = '<p>Rechne von oben nach unten – immer dort, wo beide Zahlen schon feststehen:</p><ol class="lw-liste">';
-    B.knoten.forEach(function(n){ if (!n.blatt) s += '<li>' + zahlText(n.l.wert) + ' ' + n.op + ' ' + zahlText(n.r.wert) + ' = ' + zahlText(n.wert) + '</li>'; });
-    return s + '</ol><p><b>Ergebnis:</b> ' + baumTerm(spec) + ' = ' + zahlText(B.wurzel.wert) + '</p>';
+    var B = baumBau(spec), s = '<p>' + TX('Rechne von oben nach unten – immer dort, wo beide Zahlen schon feststehen:', 'Work from the top down – always where both numbers are already known:') + '</p><ol class="lw-liste">';
+    B.knoten.forEach(function(n){ if (!n.blatt) s += '<li>' + zahlText(n.l.wert) + ' ' + opAnz(n.op) + ' ' + zahlText(n.r.wert) + ' = ' + zahlText(n.wert) + '</li>'; });
+    return s + '</ol><p><b>' + TX('Ergebnis:', 'Result:') + '</b> ' + baumTerm(spec) + ' = ' + zahlText(B.wurzel.wert) + '</p>';
   }
 
-  function init(welt){ W = welt; ST = ladeStand(); }
+  function init(welt){ W = inSprache(welt); ST = ladeStand(); }
 
   /* =====================================================================
      Gegend-Seite: Reiter, Stationen, Aufgaben, Abschluss
      ===================================================================== */
   function gegend(G){
+    G = inSprache(G);
     var KEY = G.schluessel, PS;
     try { PS = JSON.parse(sGet(KEY) || 'null'); } catch (e) { PS = null; }
     if (!PS || typeof PS !== 'object') PS = {};
@@ -1593,11 +1627,11 @@ var LW = (function(){
         var tipps = a.tipps || [];
         h.innerHTML = '';
         for (var i = 0; i < Math.min(n, tipps.length); i++) {
-          var t = el('div', 'tipp', '<b>' + (i === tipps.length - 1 ? 'Lösungsweg' : 'Tipp ' + (i + 1)) + ':</b> ' + tipps[i]);
+          var t = el('div', 'tipp', '<b>' + (i === tipps.length - 1 ? TX('Lösungsweg', 'Solution') : TX('Tipp ', 'Hint ') + (i + 1)) + ':</b> ' + tipps[i]);
           h.appendChild(t);
         }
         if (n < tipps.length) {
-          var b = knopf(n === tipps.length - 1 ? '💡 Lösungsweg zeigen' : '💡 Tipp ' + (n + 1), 'tippk', function(){
+          var b = knopf(n === tipps.length - 1 ? TX('💡 Lösungsweg zeigen', '💡 Show solution') : TX('💡 Tipp ', '💡 Hint ') + (n + 1), 'tippk', function(){
             var s = PS.a[a.id]; s.tipp = n + 1; speichere(); zeige(n + 1);
           });
           h.appendChild(b);
@@ -1612,7 +1646,7 @@ var LW = (function(){
     }
     function zustand(a){ return PS.a[a.id] || (PS.a[a.id] = {}); }
     var lsAkt = null;                                              /* Lernseite der Station, die gerade aufgebaut wird */
-    function lsHinweis(){ return lsAkt ? '<br><a class=\'fblink\' href=\'' + lsAkt.url + '\'>📘 Lies auf der ' + lsAkt.t + ' nach</a>' : ''; }
+    function lsHinweis(){ return lsAkt ? '<br><a class=\'fblink\' href=\'' + lsAkt.url + '\'>' + TX('📘 Lies auf der ' + lsAkt.t + ' nach', '📘 Read it up: ' + lsAkt.t) + '</a>' : ''; }
 
     function aufgMC(a, box, melde){
       var s = zustand(a);
@@ -1624,7 +1658,7 @@ var LW = (function(){
         w.appendChild(b); bt.push(b);
       });
       box.appendChild(w);
-      var pr = knopf('Prüfen', 'blau'), le = knopf('Leeren', 'leeren'), fb = el('div', 'fb');
+      var pr = knopf(TX('Prüfen', 'Check'), 'blau'), le = knopf(TX('Leeren', 'Clear'), 'leeren'), fb = el('div', 'fb');
       box.appendChild(pr); box.appendChild(le); box.appendChild(fb);
       var hi = hilfen(a, box);
       bt.forEach(function(b){ b.addEventListener('click', function(){ if (s.gp) return; s.sel = +b.getAttribute('data-i'); speichere(); male(); }); });
@@ -1637,12 +1671,12 @@ var LW = (function(){
         w.classList.toggle('zu', !!s.gp);
         pr.style.display = s.gp ? 'none' : '';
         le.style.display = s.gp && !s.ok ? '' : 'none';
-        if (s.gp) { fb.className = 'fb ' + (s.ok ? 'ok' : 'nok'); fb.innerHTML = s.ok ? '✔ ' + (a.lob || 'Richtig!') : '✘ ' + (a.hinweis || 'Noch nicht. Schau dir die Tipps an.') + a.ls; satz(fb); }
+        if (s.gp) { fb.className = 'fb ' + (s.ok ? 'ok' : 'nok'); fb.innerHTML = s.ok ? '✔ ' + (a.lob || TX('Richtig!', 'Correct!')) : '✘ ' + (a.hinweis || TX('Noch nicht. Schau dir die Tipps an.', 'Not yet. Have a look at the hints.')) + a.ls; satz(fb); }
         else fb.className = 'fb';
         if (s.gp && !s.ok) hi.an(); else hi.aus();
       }
       pr.addEventListener('click', function(){
-        if (s.sel == null) { fb.className = 'fb nok'; fb.innerHTML = 'Wähle zuerst eine Antwort aus.'; return; }
+        if (s.sel == null) { fb.className = 'fb nok'; fb.innerHTML = TX('Wähle zuerst eine Antwort aus.', 'Choose an answer first.'); return; }
         s.gp = true; s.ok = !!a.optionen[s.sel].ok; if (s.ok) s.jeOk = true; speichere(); male(); melde();
       });
       le.addEventListener('click', function(){ s.gp = false; s.ok = false; s.sel = null; speichere(); male(); melde(); });
@@ -1654,7 +1688,7 @@ var LW = (function(){
       if (!s.ord || s.ord.length !== a.teile.length) { s.ord = mische(a.teile.map(function(_, i){ return i; })); speichere(); }
       s.pos = s.pos || {};
       var vorrat = el('div', 'vorrat'), ziele = el('div', 'ziele'), zbox = {}, tk = {}, gewaehlt = null;
-      box.appendChild(el('p', 'lw-hinweis', 'Tippe ein Teil an und dann das passende Feld. Nochmal antippen schickt es zurück.'));
+      box.appendChild(el('p', 'lw-hinweis', TX('Tippe ein Teil an und dann das passende Feld. Nochmal antippen schickt es zurück.', 'Tap a piece and then the matching box. Tap it again to send it back.')));
       box.appendChild(vorrat); box.appendChild(ziele);
       a.ziele.forEach(function(z){
         var d = el('div', 'ziel'); d.appendChild(el('div', 'zname', z.t));
@@ -1674,7 +1708,7 @@ var LW = (function(){
           gewaehlt = gewaehlt === t.id ? null : t.id; lege();
         });
       });
-      var pr = knopf('Prüfen', 'blau'), le = knopf('Leeren', 'leeren'), fb = el('div', 'fb');
+      var pr = knopf(TX('Prüfen', 'Check'), 'blau'), le = knopf(TX('Leeren', 'Clear'), 'leeren'), fb = el('div', 'fb');
       box.appendChild(pr); box.appendChild(le); box.appendChild(fb);
       var hi = hilfen(a, box);
       function lege(){
@@ -1685,13 +1719,13 @@ var LW = (function(){
         });
         box.classList.toggle('zu', !!s.gp);
         pr.style.display = s.gp ? 'none' : ''; le.style.display = s.gp && !s.ok ? '' : 'none';
-        if (s.gp) { fb.className = 'fb ' + (s.ok ? 'ok' : 'nok'); fb.innerHTML = s.ok ? '✔ ' + (a.lob || 'Alles richtig zugeordnet!') : '✘ ' + (a.hinweis || 'Die rot umrandeten Teile stehen noch falsch.') + a.ls; satz(fb); }
+        if (s.gp) { fb.className = 'fb ' + (s.ok ? 'ok' : 'nok'); fb.innerHTML = s.ok ? '✔ ' + (a.lob || TX('Alles richtig zugeordnet!', 'All matched correctly!')) : '✘ ' + (a.hinweis || TX('Die rot umrandeten Teile stehen noch falsch.', 'The pieces with a red border are still in the wrong place.')) + a.ls; satz(fb); }
         else fb.className = 'fb';
         if (s.gp && !s.ok) hi.an(); else hi.aus();
       }
       pr.addEventListener('click', function(){
         var alle = a.teile.every(function(t){ return !!s.pos[t.id]; });
-        if (!alle) { fb.className = 'fb nok'; fb.innerHTML = 'Ordne zuerst alle Teile zu.'; return; }
+        if (!alle) { fb.className = 'fb nok'; fb.innerHTML = TX('Ordne zuerst alle Teile zu.', 'Match all the pieces first.'); return; }
         s.gp = true; s.ok = a.teile.every(function(t){ return s.pos[t.id] === t.ziel; }); if (s.ok) s.jeOk = true;
         gewaehlt = null; speichere(); lege(); melde();
       });
@@ -1710,17 +1744,17 @@ var LW = (function(){
       }
       var sIn = null;
       if (a.schaetzen) {
-        var z1 = el('div', 'zeile', '<label>Deine Schätzung: </label>');
-        sIn = el('input', 'lw-in'); sIn.type = 'text'; sIn.inputMode = 'decimal'; sIn.value = s.sv || ''; sIn.setAttribute('aria-label', 'Schätzung');
+        var z1 = el('div', 'zeile', '<label>' + TX('Deine Schätzung: ', 'Your estimate: ') + '</label>');
+        sIn = el('input', 'lw-in'); sIn.type = 'text'; sIn.inputMode = 'decimal'; sIn.value = s.sv || ''; sIn.setAttribute('aria-label', TX('Schätzung', 'Estimate'));
         z1.appendChild(sIn); z1.appendChild(document.createTextNode(' ' + (a.einheit || ''))); box.appendChild(z1);
         sIn.addEventListener('input', function(){ s.sv = sIn.value; speichere(); });
       }
-      var lab = a.label || 'Deine Antwort';
+      var lab = a.label || TX('Deine Antwort', 'Your answer');
       var z2 = el('div', 'zeile', '<label>' + lab + (/=$/.test(lab) ? ' ' : ': ') + '</label>');
-      var inp = el('input', 'lw-in'); inp.type = 'text'; inp.inputMode = 'decimal'; inp.value = s.v || ''; inp.setAttribute('aria-label', a.label || 'Antwort');
+      var inp = el('input', 'lw-in'); inp.type = 'text'; inp.inputMode = 'decimal'; inp.value = s.v || ''; inp.setAttribute('aria-label', a.label || TX('Antwort', 'Answer'));
       z2.appendChild(inp); z2.appendChild(document.createTextNode(' ' + (a.einheit || ''))); box.appendChild(z2);
       inp.addEventListener('input', function(){ s.v = inp.value; speichere(); });
-      var pr = knopf('Prüfen', 'blau'), le = knopf('Leeren', 'leeren'), fb = el('div', 'fb');
+      var pr = knopf(TX('Prüfen', 'Check'), 'blau'), le = knopf(TX('Leeren', 'Clear'), 'leeren'), fb = el('div', 'fb');
       box.appendChild(pr); box.appendChild(le); box.appendChild(fb);
       var hi = hilfen(a, box);
       function male(){
@@ -1730,10 +1764,10 @@ var LW = (function(){
         if (s.gp) {
           var v = zahlLesen(s.v), txt;
           if (s.ok) {
-            txt = '✔ ' + (a.lob || 'Richtig!');
-            if (a.schaetzen && zahlLesen(s.sv) != null) txt += ' Deine Schätzung lag ' + Math.round(Math.abs(zahlLesen(s.sv) - a.soll)) + '° daneben.';
+            txt = '✔ ' + (a.lob || TX('Richtig!', 'Correct!'));
+            if (a.schaetzen && zahlLesen(s.sv) != null) txt += TX(' Deine Schätzung lag ' + Math.round(Math.abs(zahlLesen(s.sv) - a.soll)) + '° daneben.', ' Your estimate was ' + Math.round(Math.abs(zahlLesen(s.sv) - a.soll)) + '° off.');
           } else {
-            txt = '✘ ' + (a.hinweis || 'Noch nicht. Schau dir die Tipps an.');
+            txt = '✘ ' + (a.hinweis || TX('Noch nicht. Schau dir die Tipps an.', 'Not yet. Have a look at the hints.'));
             (a.fehler || []).forEach(function(f){ if (v != null && Math.abs(v - f.wenn) <= (f.tol != null ? f.tol : a.tol)) txt = '✘ ' + f.t; });
           }
           fb.className = 'fb ' + (s.ok ? 'ok' : 'nok'); fb.innerHTML = txt + (s.ok ? '' : a.ls); satz(fb);
@@ -1741,9 +1775,9 @@ var LW = (function(){
         if (s.gp && (!s.ok || a.immerLoesung)) hi.an(); else hi.aus();
       }
       pr.addEventListener('click', function(){
-        if (a.schaetzen && zahlLesen(s.sv) == null) { fb.className = 'fb nok'; fb.innerHTML = 'Schätze zuerst und trage deine Schätzung ein.'; return; }
+        if (a.schaetzen && zahlLesen(s.sv) == null) { fb.className = 'fb nok'; fb.innerHTML = TX('Schätze zuerst und trage deine Schätzung ein.', 'Estimate first and enter your estimate.'); return; }
         var v = zahlLesen(s.v);
-        if (v == null) { fb.className = 'fb nok'; fb.innerHTML = 'Trage zuerst eine Zahl ein.'; return; }
+        if (v == null) { fb.className = 'fb nok'; fb.innerHTML = TX('Trage zuerst eine Zahl ein.', 'Enter a number first.'); return; }
         s.gp = true; s.ok = Math.abs(v - a.soll) <= (a.tol || 0); if (s.ok) s.jeOk = true; speichere(); male(); melde();
       });
       le.addEventListener('click', function(){ s.gp = false; s.ok = false; s.v = ''; inp.value = ''; speichere(); male(); melde(); });
@@ -1752,7 +1786,7 @@ var LW = (function(){
 
     function aufgZeichnen(a, box, melde){
       var s = zustand(a), fd = el('div'); box.appendChild(fd);
-      if (!window.ZF) { box.appendChild(el('p', 'lw-hinweis', 'Das Zeichenfeld konnte nicht geladen werden.')); return; }
+      if (!window.ZF) { box.appendChild(el('p', 'lw-hinweis', TX('Das Zeichenfeld konnte nicht geladen werden.', 'The drawing area could not be loaded.'))); return; }
       var o = {}; for (var k in a.zf) o[k] = a.zf[k];
       o.speicher = KEY + ':zf:' + a.id;
       o.beiAenderung = function(d){
@@ -1774,7 +1808,7 @@ var LW = (function(){
     function zelleIn(s, key, cls, richtung){
       var e = el('input', 'rgin' + (cls ? ' ' + cls : ''));
       e.type = 'text'; e.inputMode = 'numeric'; e.maxLength = 1; e.autocomplete = 'off'; e.setAttribute('autocorrect', 'off');
-      e.setAttribute('aria-label', 'Kästchen'); e.setAttribute('data-k', key); if (richtung) e.setAttribute('data-dir', String(richtung));
+      e.setAttribute('aria-label', TX('Kästchen', 'Box')); e.setAttribute('data-k', key); if (richtung) e.setAttribute('data-dir', String(richtung));
       e.value = (s.g && s.g[key]) || '';
       return e;
     }
@@ -1820,9 +1854,9 @@ var LW = (function(){
         var tr = el('tr', ue[r] ? 'ue' : ''); tb.appendChild(tr);
         for (var c = 0; c <= C; c++) {
           if (r === 0 && rest != null && c === rest) {
-            var td0 = el('td', 'rgrest', 'Rest '); td0.colSpan = C - c + 2;
+            var td0 = el('td', 'rgrest', TX('Rest ', 'R ')); td0.colSpan = C - c + 2;
             var ri = el('input', 'lw-in rgrestin'); ri.type = 'text'; ri.inputMode = 'numeric'; ri.autocomplete = 'off';
-            ri.setAttribute('aria-label', 'Rest'); ri.value = (s.g && s.g.rest) || ''; ri.setAttribute('data-k', 'rest');
+            ri.setAttribute('aria-label', TX('Rest', 'Remainder')); ri.value = (s.g && s.g.rest) || ''; ri.setAttribute('data-k', 'rest');
             td0.appendChild(ri); tr.appendChild(td0); felder.rest = ri; break;
           }
           var x = zl && zl[c], td = el('td', (strich[r] ? 'st ' : '') + (x && x.cls ? x.cls : ''));
@@ -1832,8 +1866,8 @@ var LW = (function(){
         }
       });
       if (rest != null && !felder.rest) {                          /* falls die Kopfzeile kürzer ist */
-        var tr0 = tb.firstChild, td1 = el('td', 'rgrest', 'Rest '), ri2 = el('input', 'lw-in rgrestin');
-        ri2.type = 'text'; ri2.inputMode = 'numeric'; ri2.setAttribute('aria-label', 'Rest'); ri2.setAttribute('data-k', 'rest'); ri2.value = (s.g && s.g.rest) || '';
+        var tr0 = tb.firstChild, td1 = el('td', 'rgrest', TX('Rest ', 'R ')), ri2 = el('input', 'lw-in rgrestin');
+        ri2.type = 'text'; ri2.inputMode = 'numeric'; ri2.setAttribute('aria-label', TX('Rest', 'Remainder')); ri2.setAttribute('data-k', 'rest'); ri2.value = (s.g && s.g.rest) || '';
         td1.appendChild(ri2); tr0.appendChild(td1); felder.rest = ri2;
       }
       return {
@@ -1857,8 +1891,9 @@ var LW = (function(){
         if (gitter) {
           G2 = gitterBauen(op, z, s);
           var gb = el('div', 'lw-rgbox'); gb.appendChild(G2.tab); inn.appendChild(gb);
-          inn.appendChild(el('p', 'lw-hinweis', op === ':' ? 'Ergebnis von links nach rechts in die Kästchen hinter „=“, den Rest ins Feld (bei Rest 0 darf es leer bleiben). Die Kästchen darunter sind dein Rechenpapier.'
-            : 'Schreibe von rechts nach links. Die kleinen Kästchen sind für die Überträge (freiwillig).'));
+          inn.appendChild(el('p', 'lw-hinweis', op === ':' ? TX('Ergebnis von links nach rechts in die Kästchen hinter „=“, den Rest ins Feld (bei Rest 0 darf es leer bleiben). Die Kästchen darunter sind dein Rechenpapier.',
+              'Write the result from left to right in the boxes after “=”, the remainder in its box (it may stay empty if the remainder is 0). The boxes below are your rough paper.')
+            : TX('Schreibe von rechts nach links. Die kleinen Kästchen sind für die Überträge (freiwillig).', 'Write from right to left. The small boxes are for carried digits (optional).')));
           Object.keys(G2.felder).forEach(function(k){
             var f = G2.felder[k];
             f.addEventListener('input', function(){
@@ -1874,20 +1909,20 @@ var LW = (function(){
           });
         } else {
           var zl = el('div', 'zeile');
-          eIn = el('input', 'lw-in'); eIn.type = 'text'; eIn.inputMode = 'numeric'; eIn.autocomplete = 'off'; eIn.value = s.v || ''; eIn.setAttribute('aria-label', 'Ergebnis');
+          eIn = el('input', 'lw-in'); eIn.type = 'text'; eIn.inputMode = 'numeric'; eIn.autocomplete = 'off'; eIn.value = s.v || ''; eIn.setAttribute('aria-label', TX('Ergebnis', 'Result'));
           zl.appendChild(el('label', '', 'Ergebnis: ')); zl.appendChild(eIn);
           eIn.addEventListener('input', function(){ s.v = eIn.value; speichere(); });
           if (op === ':') {
-            rIn = el('input', 'lw-in kurz'); rIn.type = 'text'; rIn.inputMode = 'numeric'; rIn.autocomplete = 'off'; rIn.value = s.r || ''; rIn.setAttribute('aria-label', 'Rest');
-            zl.appendChild(document.createTextNode(' Rest ')); zl.appendChild(rIn);
+            rIn = el('input', 'lw-in kurz'); rIn.type = 'text'; rIn.inputMode = 'numeric'; rIn.autocomplete = 'off'; rIn.value = s.r || ''; rIn.setAttribute('aria-label', TX('Rest', 'Remainder'));
+            zl.appendChild(document.createTextNode(TX(' Rest ', ' remainder '))); zl.appendChild(rIn);
             rIn.addEventListener('input', function(){ s.r = rIn.value; speichere(); });
           }
           inn.appendChild(zl);
-          if (a.heft !== false) inn.appendChild(el('p', 'lw-hinweis', 'Rechne schriftlich im Heft und trage nur das Ergebnis ein.'));
+          if (a.heft !== false) inn.appendChild(el('p', 'lw-hinweis', TX('Rechne schriftlich im Heft und trage nur das Ergebnis ein.', 'Work it out in writing in your exercise book and enter only the result.')));
         }
-        var pr = knopf('Prüfen', 'blau'), le = knopf('Leeren', 'leeren'), nz = a.neu ? knopf('🎲 Neue Zahlen', 'hell') : null, fb = el('div', 'fb');
+        var pr = knopf(TX('Prüfen', 'Check'), 'blau'), le = knopf(TX('Leeren', 'Clear'), 'leeren'), nz = a.neu ? knopf(TX('🎲 Neue Zahlen', '🎲 New numbers'), 'hell') : null, fb = el('div', 'fb');
         inn.appendChild(pr); inn.appendChild(le); if (nz) inn.appendChild(nz); inn.appendChild(fb);
-        var a2 = { id:a.id, tipps:(a.tipps || []).concat([abspielerHTML(op, z, 'Lösungsweg Schritt für Schritt')]) };
+        var a2 = { id:a.id, tipps:(a.tipps || []).concat([abspielerHTML(op, z, TX('Lösungsweg Schritt für Schritt', 'Solution step by step'))]) };
         var hi = hilfen(a2, inn);
         function lies(){
           if (gitter) return G2.lesen();
@@ -1900,22 +1935,22 @@ var LW = (function(){
           pr.style.display = zu ? 'none' : ''; le.style.display = zu && !s.ok ? '' : 'none';
           if (s.gp) {
             fb.className = 'fb ' + (s.ok ? 'ok' : 'nok');
-            fb.innerHTML = s.ok ? '✔ ' + (a.lob || 'Richtig gerechnet!') : '✘ ' + (s.msg || a.hinweis || 'Noch nicht. Mach einen Überschlag und prüfe Spalte für Spalte.') + a.ls;
+            fb.innerHTML = s.ok ? '✔ ' + (a.lob || TX('Richtig gerechnet!', 'Correctly worked out!')) : '✘ ' + (s.msg || a.hinweis || TX('Noch nicht. Mach einen Überschlag und prüfe Spalte für Spalte.', 'Not yet. Make a rough estimate and check column by column.')) + a.ls;
           } else fb.className = 'fb';
           if (s.gp && !s.ok) hi.an(); else hi.aus();
         }
         pr.addEventListener('click', function(){
           var v = lies();
           if (op === ':') {
-            if (v[0] === '') { fb.className = 'fb nok'; fb.innerHTML = 'Trage zuerst das Ergebnis ein.'; return; }
+            if (v[0] === '') { fb.className = 'fb nok'; fb.innerHTML = TX('Trage zuerst das Ergebnis ein.', 'Enter the result first.'); return; }
             if (v[1] === '') v[1] = 0;                                 /* leeres Rest-Feld = Rest 0 */
-            if (isNaN(v[0]) || isNaN(v[1])) { fb.className = 'fb nok'; fb.innerHTML = 'Zwischen deinen Ziffern ist ein leeres Kästchen – oder es steht keine Zahl im Feld.'; return; }
+            if (isNaN(v[0]) || isNaN(v[1])) { fb.className = 'fb nok'; fb.innerHTML = TX('Zwischen deinen Ziffern ist ein leeres Kästchen – oder es steht keine Zahl im Feld.', 'There is an empty box between your digits – or the box does not contain a number.'); return; }
             s.ok = v[0] === soll[0] && v[1] === soll[1];
-            s.msg = v[1] >= z[1] ? 'Der Rest muss kleiner sein als ' + z[1] + ' – sonst passt ' + z[1] + ' noch einmal hinein.'
-              : (v[0] === soll[0] ? 'Das Ergebnis stimmt, aber der Rest nicht. Mach die Probe: Ergebnis · ' + z[1] + ' + Rest.' : '');
+            s.msg = v[1] >= z[1] ? TX('Der Rest muss kleiner sein als ' + z[1] + ' – sonst passt ' + z[1] + ' noch einmal hinein.', 'The remainder must be smaller than ' + z[1] + ' – otherwise ' + z[1] + ' goes in once more.')
+              : (v[0] === soll[0] ? TX('Das Ergebnis stimmt, aber der Rest nicht. Mach die Probe: Ergebnis · ' + z[1] + ' + Rest.', 'The result is right, but the remainder is not. Check: result × ' + z[1] + ' + remainder.') : '');
           } else {
-            if (v === '') { fb.className = 'fb nok'; fb.innerHTML = 'Trage zuerst dein Ergebnis ein.'; return; }
-            if (isNaN(v)) { fb.className = 'fb nok'; fb.innerHTML = 'Zwischen deinen Ziffern ist ein leeres Kästchen.'; return; }
+            if (v === '') { fb.className = 'fb nok'; fb.innerHTML = TX('Trage zuerst dein Ergebnis ein.', 'Enter your result first.'); return; }
+            if (isNaN(v)) { fb.className = 'fb nok'; fb.innerHTML = TX('Zwischen deinen Ziffern ist ein leeres Kästchen.', 'There is an empty box between your digits.'); return; }
             s.ok = v === soll; s.msg = '';
           }
           s.gp = true; if (s.ok) s.jeOk = true; speichere(); male(); melde();
@@ -1936,18 +1971,18 @@ var LW = (function(){
         var gr = el('div', 'lw-kopfrechnen'), felder = [];
         s.p.forEach(function(p, i){
           var z = el('div', 'lw-kposten'); z.appendChild(el('span', 'lw-kterm', p.t + ' ='));
-          var e = el('input', 'lw-in kurz'); e.type = 'text'; e.inputMode = 'numeric'; e.autocomplete = 'off'; e.value = s.w[i + 'e'] || ''; e.setAttribute('aria-label', p.t + ' Ergebnis');
+          var e = el('input', 'lw-in kurz'); e.type = 'text'; e.inputMode = 'numeric'; e.autocomplete = 'off'; e.value = s.w[i + 'e'] || ''; e.setAttribute('aria-label', p.t + TX(' Ergebnis', ' result'));
           z.appendChild(e); felder.push({ i:i, k:'e', e:e, soll:p.soll });
           if (p.rest != null) {
-            z.appendChild(document.createTextNode(' Rest '));
-            var r = el('input', 'lw-in mini'); r.type = 'text'; r.inputMode = 'numeric'; r.autocomplete = 'off'; r.value = s.w[i + 'r'] || ''; r.setAttribute('aria-label', p.t + ' Rest');
+            z.appendChild(document.createTextNode(TX(' Rest ', ' remainder ')));
+            var r = el('input', 'lw-in mini'); r.type = 'text'; r.inputMode = 'numeric'; r.autocomplete = 'off'; r.value = s.w[i + 'r'] || ''; r.setAttribute('aria-label', p.t + TX(' Rest', ' remainder'));
             z.appendChild(r); felder.push({ i:i, k:'r', e:r, soll:p.rest });
           }
           gr.appendChild(z);
         });
         inn.appendChild(gr);
         felder.forEach(function(f){ f.e.addEventListener('input', function(){ s.w[f.i + f.k] = f.e.value.replace(/\s/g, ''); speichere(); }); });
-        var pr = knopf('Prüfen', 'blau'), le = knopf('Falsche leeren', 'leeren'), nz = a.neu ? knopf('🎲 Neue Zahlen', 'hell') : null, fb = el('div', 'fb');
+        var pr = knopf(TX('Prüfen', 'Check'), 'blau'), le = knopf(TX('Falsche leeren', 'Clear wrong ones'), 'leeren'), nz = a.neu ? knopf(TX('🎲 Neue Zahlen', '🎲 New numbers'), 'hell') : null, fb = el('div', 'fb');
         inn.appendChild(pr); inn.appendChild(le); if (nz) inn.appendChild(nz); inn.appendChild(fb);
         var hi = hilfen(a, inn);
         function richtig(f){ var v = s.w[f.i + f.k]; if (f.k === 'r' && (v === undefined || v === '')) return f.soll === 0;   /* leeres Rest-Feld = Rest 0 */
@@ -1961,12 +1996,12 @@ var LW = (function(){
           if (s.gp) {
             var n = s.p.filter(function(_, i){ return felder.filter(function(f){ return f.i === i; }).every(richtig); }).length;
             fb.className = 'fb ' + (s.ok ? 'ok' : 'nok');
-            fb.innerHTML = s.ok ? '✔ ' + (a.lob || 'Alle richtig!') : '✘ ' + n + ' von ' + s.p.length + ' richtig. Die rot markierten Felder stimmen noch nicht.' + a.ls;
+            fb.innerHTML = s.ok ? '✔ ' + (a.lob || TX('Alle richtig!', 'All correct!')) : '✘ ' + TX(n + ' von ' + s.p.length + ' richtig. Die rot markierten Felder stimmen noch nicht.', n + ' of ' + s.p.length + ' correct. The boxes marked in red are not right yet.') + a.ls;
           } else fb.className = 'fb';
           if (s.gp && !s.ok) hi.an(); else hi.aus();
         }
         pr.addEventListener('click', function(){
-          if (felder.some(function(f){ return f.k !== 'r' && !s.w[f.i + f.k]; })) { fb.className = 'fb nok'; fb.innerHTML = 'Trage zuerst alle Ergebnisse ein.'; return; }
+          if (felder.some(function(f){ return f.k !== 'r' && !s.w[f.i + f.k]; })) { fb.className = 'fb nok'; fb.innerHTML = TX('Trage zuerst alle Ergebnisse ein.', 'Enter all the results first.'); return; }
           s.gp = true; s.ok = felder.every(richtig); if (s.ok) s.jeOk = true; speichere(); male(); melde();
         });
         le.addEventListener('click', function(){ felder.forEach(function(f){ if (!richtig(f)) s.w[f.i + f.k] = ''; }); s.gp = false; s.ok = false; speichere(); bau(); melde(); });
@@ -1985,13 +2020,13 @@ var LW = (function(){
         s.w = s.w || {};
         if (a.zeigeTerm !== false) inn.appendChild(el('div', 'lw-rechen', baumTerm(s.b)));
         var R = baumHTML(s.b, { felder:true }); inn.insertAdjacentHTML('beforeend', R.html);
-        inn.appendChild(el('p', 'lw-hinweis', 'Trage an jedem Rechenzeichen das Ergebnis ein. Beginne oben.'));
+        inn.appendChild(el('p', 'lw-hinweis', TX('Trage an jedem Rechenzeichen das Ergebnis ein. Beginne oben.', 'Enter the result at every operation sign. Start at the top.')));
         var felder = [].slice.call(inn.querySelectorAll('input.bin')).map(function(e){
           var i = +e.getAttribute('data-node'); e.value = s.w[i] || '';
           e.addEventListener('input', function(){ s.w[i] = e.value.replace(/\s/g, ''); speichere(); });
           return { e:e, i:i, soll:R.knoten[i].wert };
         });
-        var pr = knopf('Prüfen', 'blau'), le = knopf('Falsche leeren', 'leeren'), nz = a.neu ? knopf('🎲 Neuer Baum', 'hell') : null, fb = el('div', 'fb');
+        var pr = knopf(TX('Prüfen', 'Check'), 'blau'), le = knopf(TX('Falsche leeren', 'Clear wrong ones'), 'leeren'), nz = a.neu ? knopf(TX('🎲 Neuer Baum', '🎲 New tree'), 'hell') : null, fb = el('div', 'fb');
         inn.appendChild(pr); inn.appendChild(le); if (nz) inn.appendChild(nz); inn.appendChild(fb);
         var hi = hilfen({ id:a.id, tipps:(a.tipps || []).concat([baumLoesung(s.b)]) }, inn);
         function richtig(f){ var v = s.w[f.i]; return v != null && /^\d+$/.test(v) && +v === f.soll; }
@@ -2001,12 +2036,12 @@ var LW = (function(){
           if (s.gp) {
             var n = felder.filter(richtig).length;
             fb.className = 'fb ' + (s.ok ? 'ok' : 'nok');
-            fb.innerHTML = s.ok ? '✔ ' + (a.lob || 'Der ganze Baum stimmt!') : '✘ ' + n + ' von ' + felder.length + ' Feldern richtig. Die rot markierten stimmen noch nicht.' + a.ls;
+            fb.innerHTML = s.ok ? '✔ ' + (a.lob || TX('Der ganze Baum stimmt!', 'The whole tree is correct!')) : '✘ ' + TX(n + ' von ' + felder.length + ' Feldern richtig. Die rot markierten stimmen noch nicht.', n + ' of ' + felder.length + ' boxes correct. The ones marked in red are not right yet.') + a.ls;
           } else fb.className = 'fb';
           if (s.gp && !s.ok) hi.an(); else hi.aus();
         }
         pr.addEventListener('click', function(){
-          if (felder.some(function(f){ return !s.w[f.i]; })) { fb.className = 'fb nok'; fb.innerHTML = 'Fülle zuerst alle Felder im Rechenbaum aus.'; return; }
+          if (felder.some(function(f){ return !s.w[f.i]; })) { fb.className = 'fb nok'; fb.innerHTML = TX('Fülle zuerst alle Felder im Rechenbaum aus.', 'Fill in all the boxes in the calculation tree first.'); return; }
           s.gp = true; s.ok = felder.every(richtig); if (s.ok) s.jeOk = true; speichere(); male(); melde();
         });
         le.addEventListener('click', function(){ felder.forEach(function(f){ if (!richtig(f)) s.w[f.i] = ''; }); s.gp = false; s.ok = false; speichere(); bau(); melde(); });
@@ -2032,38 +2067,40 @@ var LW = (function(){
       var geschafft = el('div', 'lw-geschafft'); geschafft.style.display = 'none';
 
       if (st.einstieg) kopf.appendChild(el('div', 'lw-erzaehl', st.einstieg));
-      if (st.material) kopf.appendChild(el('div', 'material', '📦 <b>Material:</b> ' + st.material));
+      if (st.material) kopf.appendChild(el('div', 'material', '📦 <b>' + TX('Material:', 'Materials:') + '</b> ' + st.material));
       var lsLinks = (st.lernseite || []).map(function(x){ return '<a href=\'' + x.url + '\'>' + x.t + '</a>'; });
-      if (lsLinks.length) kopf.appendChild(el('div', 'merk', '📘 <b>Erst lesen oder nachschlagen:</b> ' + lsLinks.join(' · ')));
+      if (lsLinks.length) kopf.appendChild(el('div', 'merk', '📘 <b>' + TX('Erst lesen oder nachschlagen:', 'Read or look it up first:') + '</b> ' + lsLinks.join(' · ')));
       if (st.bezug) {
         var bz = el('div', 'lw-hinweis'); kopf.appendChild(bz);
         var zeigeBezug = function(){
           var g = W.gegenden.filter(function(x){ return x.stufen.indexOf(st.bezug) >= 0; })[0];
           bz.style.display = ST.bits[st.bezug] ? 'none' : '';
-          bz.innerHTML = '🧭 Hast du „' + (W.namen[st.bezug] || st.bezug) + '“ schon gemacht? Diese Übungen setzen die Stufe voraus.' +
-            (g && g.seite ? ' <a href=\'' + g.seite + '\'>Zur Stufe</a>' : '');
+          bz.innerHTML = TX('🧭 Hast du „' + (W.namen[st.bezug] || st.bezug) + '“ schon gemacht? Diese Übungen setzen die Stufe voraus.',
+              '🧭 Have you done “' + (W.namen[st.bezug] || st.bezug) + '” yet? These exercises need that level.') +
+            (g && g.seite ? ' <a href=\'' + g.seite + '\'>' + TX('Zur Stufe', 'Go to the level') + '</a>' : '');
         };
         zeigeBezug(); hoerer.push(zeigeBezug);
       }
 
-      if (st.lernteil) { var lt = el('div', 'karte'); lt.innerHTML = '<h3>🔍 Das musst du wissen</h3>' + st.lernteil; inhalt.appendChild(lt); }
-      if (st.umweg) { var uw = el('details', 'umweg'); uw.innerHTML = '<summary>🪜 Umweg: noch unsicher? Hier gibt es Hilfe</summary><div>' + st.umweg + '</div>'; inhalt.appendChild(uw); }
+      if (st.lernteil) { var lt = el('div', 'karte'); lt.innerHTML = '<h3>' + TX('🔍 Das musst du wissen', '🔍 What you need to know') + '</h3>' + st.lernteil; inhalt.appendChild(lt); }
+      if (st.umweg) { var uw = el('details', 'umweg'); uw.innerHTML = '<summary>' + TX('🪜 Umweg: noch unsicher? Hier gibt es Hilfe', '🪜 Detour: still unsure? Get help here') + '</summary><div>' + st.umweg + '</div>'; inhalt.appendChild(uw); }
 
-      var ak = el('div', 'karte'); ak.innerHTML = '<h3>🧩 Aufgaben</h3>'; inhalt.appendChild(ak);
+      var ak = el('div', 'karte'); ak.innerHTML = '<h3>' + TX('🧩 Aufgaben', '🧩 Tasks') + '</h3>'; inhalt.appendChild(ak);
       var ziel = Math.ceil(W.quote * st.aufgaben.length - 1e-9);
       function anzahl(){ return st.aufgaben.filter(function(a){ return !!(PS.a[a.id] && PS.a[a.id].jeOk); }).length; }
       function standText(){
         var n = anzahl(), ab = PS.ab[st.id] || {};
-        standZ.innerHTML = ohneAbschluss ? 'Aufgaben richtig: ' + n + ' von ' + st.aufgaben.length :
-          'Aufgaben richtig: ' + n + ' von ' + st.aufgaben.length + ' (nötig: ' + ziel + ') · Abschlussfragen: ' +
-          (ST.bits[st.id] ? '✅ bestanden' : (ab.gp ? 'noch nicht bestanden' : 'offen'));
+        var nv = TX('Aufgaben richtig: ', 'Tasks correct: ') + n + TX(' von ', ' of ') + st.aufgaben.length;
+        standZ.innerHTML = ohneAbschluss ? nv :
+          nv + TX(' (nötig: ', ' (needed: ') + ziel + TX(') · Abschlussfragen: ', ') · Final questions: ') +
+          (ST.bits[st.id] ? TX('✅ bestanden', '✅ passed') : (ab.gp ? TX('noch nicht bestanden', 'not passed yet') : TX('offen', 'open')));
       }
       function aenderung(){ standText(); abschlussStand(); }
       lsAkt = (st.lernseite || [])[0] || null;
       st.aufgaben.forEach(function(a, i){
         a.ls = lsHinweis();
         var box = el('div', 'aufg');
-        box.innerHTML = '<h4>Aufgabe ' + (i + 1) + ': ' + a.titel + '</h4>' + (a.sf ? '<span class="sf">' + a.sf + '</span>' : '') +
+        box.innerHTML = '<h4>' + TX('Aufgabe ', 'Task ') + (i + 1) + ': ' + a.titel + '</h4>' + (a.sf ? '<span class="sf">' + a.sf + '</span>' : '') +
           (a.bild ? '<div class="fig">' + a.bild + '</div>' : '') + '<div>' + a.frage + '</div>';
         ak.appendChild(box);
         if (a.typ === 'mc') aufgMC(a, box, aenderung);
@@ -2076,29 +2113,31 @@ var LW = (function(){
       });
 
       if (st.forscher) {
-        var fk = el('div', 'karte'); fk.innerHTML = '<h3>🧪 Forscherauftrag – ihr entscheidet: allein, zu zweit oder im Team</h3>' + st.forscher;
+        var fk = el('div', 'karte'); fk.innerHTML = '<h3>' + TX('🧪 Forscherauftrag – ihr entscheidet: allein, zu zweit oder im Team', '🧪 Research task – you decide: alone, in pairs or as a team') + '</h3>' + st.forscher;
         inhalt.appendChild(fk);
       }
-      if (st.forscherbuch) { var fbk = el('div', 'karte'); fbk.innerHTML = '<h3>📓 Forscherbuch (ins Heft)</h3>' + st.forscherbuch; inhalt.appendChild(fbk); }
+      if (st.forscherbuch) { var fbk = el('div', 'karte'); fbk.innerHTML = '<h3>' + TX('📓 Forscherbuch (ins Heft)', '📓 Explorer book (in your exercise book)') + '</h3>' + st.forscherbuch; inhalt.appendChild(fbk); }
       if (st.bericht) {
         var bk = el('div', 'karte');
-        bk.innerHTML = '<h3>🎤 Expeditionsbericht (höchstens 2 Minuten)</h3><p>Stellt eure Ergebnisse vor – der Klasse oder einer anderen Gruppe. Diese Fragen helfen:</p>' +
+        bk.innerHTML = '<h3>' + TX('🎤 Expeditionsbericht (höchstens 2 Minuten)', '🎤 Expedition report (2 minutes at most)') + '</h3><p>' +
+          TX('Stellt eure Ergebnisse vor – der Klasse oder einer anderen Gruppe. Diese Fragen helfen:', 'Present your results – to the class or to another group. These questions help:') + '</p>' +
           '<ol class="lw-liste">' + st.bericht.map(function(q){ return '<li>' + q + '</li>'; }).join('') + '</ol>';
         inhalt.appendChild(bk);
       }
-      if (st.profi) { var pf = el('details', 'profi'); pf.innerHTML = '<summary>🚀 Profi-Material: noch mehr erforschen</summary><div>' + st.profi + '</div>'; inhalt.appendChild(pf); }
+      if (st.profi) { var pf = el('details', 'profi'); pf.innerHTML = '<summary>' + TX('🚀 Profi-Material: noch mehr erforschen', '🚀 Pro material: explore even more') + '</summary><div>' + st.profi + '</div>'; inhalt.appendChild(pf); }
 
       /* Abschlussfragen */
       var abk = el('div', 'karte'); inhalt.appendChild(abk);
       if (ohneAbschluss) abk.style.display = 'none';
-      abk.innerHTML = '<h3>🏁 Abschlussfragen</h3><p>Wenn mindestens ' + ziel + ' Aufgaben richtig sind, kannst du die Stufe abschließen. ' +
-        'Dafür brauchst du ' + st.abschluss.noetig + ' von ' + st.abschluss.fragen.length + ' Fragen richtig. Du darfst es wiederholen.</p>';
+      abk.innerHTML = '<h3>' + TX('🏁 Abschlussfragen', '🏁 Final questions') + '</h3><p>' +
+        TX('Wenn mindestens ' + ziel + ' Aufgaben richtig sind, kannst du die Stufe abschließen. Dafür brauchst du ' + st.abschluss.noetig + ' von ' + st.abschluss.fragen.length + ' Fragen richtig. Du darfst es wiederholen.',
+           'When at least ' + ziel + ' tasks are correct, you can complete the level. You need ' + st.abschluss.noetig + ' of ' + st.abschluss.fragen.length + ' questions right. You may try again.') + '</p>';
       var as = PS.ab[st.id] || (PS.ab[st.id] = {});
       as.ord = as.ord || {}; as.sel = as.sel || {};
       var fragBt = [];
       st.abschluss.fragen.forEach(function(q, qi){
         if (!as.ord[qi] || as.ord[qi].length !== q.optionen.length) as.ord[qi] = mische(q.optionen.map(function(_, i){ return i; }));
-        var qb = el('div', 'aufg', '<h4>Frage ' + (qi + 1) + '</h4>' + (q.bild ? '<div class="fig">' + q.bild + '</div>' : '') + '<div>' + q.frage + '</div>');
+        var qb = el('div', 'aufg', '<h4>' + TX('Frage ', 'Question ') + (qi + 1) + '</h4>' + (q.bild ? '<div class="fig">' + q.bild + '</div>' : '') + '<div>' + q.frage + '</div>');
         var w = el('div', 'wahl'), liste = [];
         as.ord[qi].forEach(function(i){
           var b = el('button', '', q.optionen[i].t); b.type = 'button';
@@ -2109,7 +2148,7 @@ var LW = (function(){
         qb.appendChild(w); abk.appendChild(qb); fragBt.push({ w:w, liste:liste });
       });
       speichere();
-      var apr = knopf('Abschluss prüfen', 'blau'), ale = knopf('Nochmal versuchen', 'leeren'), afb = el('div', 'fb');
+      var apr = knopf(TX('Abschluss prüfen', 'Check final questions'), 'blau'), ale = knopf(TX('Nochmal versuchen', 'Try again'), 'leeren'), afb = el('div', 'fb');
       abk.appendChild(apr); abk.appendChild(ale); abk.appendChild(afb);
       abk.appendChild(geschafft);
       function abschlussStand(){
@@ -2127,26 +2166,28 @@ var LW = (function(){
         ale.style.display = as.gp && !as.ok ? '' : 'none';
         if (as.gp) {
           afb.className = 'fb ' + (as.ok ? 'ok' : 'nok');
-          afb.innerHTML = as.ok ? '✔ ' + richtig + ' von ' + st.abschluss.fragen.length + ' richtig – Stufe geschafft!'
-            : '✘ ' + richtig + ' von ' + st.abschluss.fragen.length + ' richtig. Nötig sind ' + st.abschluss.noetig + '. Lies oben im Erklärteil nach und versuche es nochmal.' + lsHinweis();
+          afb.innerHTML = as.ok ? '✔ ' + TX(richtig + ' von ' + st.abschluss.fragen.length + ' richtig – Stufe geschafft!', richtig + ' of ' + st.abschluss.fragen.length + ' correct – level completed!')
+            : '✘ ' + TX(richtig + ' von ' + st.abschluss.fragen.length + ' richtig. Nötig sind ' + st.abschluss.noetig + '. Lies oben im Erklärteil nach und versuche es nochmal.',
+                        richtig + ' of ' + st.abschluss.fragen.length + ' correct. You need ' + st.abschluss.noetig + '. Read the explanation above again and try once more.') + lsHinweis();
         } else if (afb.className.indexOf('nok') < 0) afb.className = 'fb';
         if (ST.bits[st.id]) {
           geschafft.style.display = '';
-          geschafft.innerHTML = '<b>🎉 Stufe „' + st.tab + '“ geschafft!</b>' +
-            (ST.nick ? '<p>Dein neuer Code: <span class="lw-code">' + code() + '</span></p><span class="lw-abgabe">' + nickZeile() + '</span>' : '<p>Speichere oben deinen Nickname, dann bekommst du deinen Code.</p>') +
+          geschafft.innerHTML = '<b>' + TX('🎉 Stufe „' + st.tab + '“ geschafft!', '🎉 Level “' + st.tab + '” completed!') + '</b>' +
+            (ST.nick ? '<p>' + TX('Dein neuer Code: ', 'Your new code: ') + '<span class="lw-code">' + code() + '</span></p><span class="lw-abgabe">' + nickZeile() + '</span>'
+              : '<p>' + TX('Speichere oben deinen Nickname, dann bekommst du deinen Code.', 'Save your nickname above, then you get your code.') + '</p>') +
             '<p class=\'weiter\'></p>' +
-            (W.atelierBei.indexOf(st.id) >= 0 ? '<p>🎨 Das Atelier ist jetzt ' + W.atelierMin + ' Minuten für dich offen.</p>' : '') +
-            '<p><a class="knopf hell" href=\'' + W.basislager + '\'>⛺ Zurück ins Basislager</a></p>';
+            (W.atelierBei.indexOf(st.id) >= 0 ? '<p>' + TX('🎨 Das Atelier ist jetzt ' + W.atelierMin + ' Minuten für dich offen.', '🎨 The studio is now open for you for ' + W.atelierMin + ' minutes.') + '</p>' : '') +
+            '<p><a class="knopf hell" href=\'' + W.basislager + '\'>' + TX('⛺ Zurück ins Basislager', '⛺ Back to base camp') + '</a></p>';
           var wz = geschafft.querySelector('.weiter');
           G.stufen.filter(function(x){ return x.id !== st.id && !ST.bits[x.id] && frei(x.id); }).forEach(function(x){
-            wz.appendChild(knopf('➜ Weiter mit: ' + x.tab, 'hell', function(){ waehle(x.id); stationen[x.id].sek.scrollIntoView({ behavior:'smooth', block:'start' }); }));
+            wz.appendChild(knopf(TX('➜ Weiter mit: ', '➜ Continue with: ') + x.tab, 'hell', function(){ waehle(x.id); stationen[x.id].sek.scrollIntoView({ behavior:'smooth', block:'start' }); }));
           });
         } else geschafft.style.display = 'none';
         satz(abk);
       }
       apr.addEventListener('click', function(){
-        if (anzahl() < ziel) { afb.className = 'fb nok'; afb.innerHTML = 'Löse zuerst mindestens ' + ziel + ' Aufgaben richtig (bisher ' + anzahl() + ').'; return; }
-        if (st.abschluss.fragen.some(function(_, qi){ return as.sel[qi] == null; })) { afb.className = 'fb nok'; afb.innerHTML = 'Beantworte zuerst alle Abschlussfragen.'; return; }
+        if (anzahl() < ziel) { afb.className = 'fb nok'; afb.innerHTML = TX('Löse zuerst mindestens ' + ziel + ' Aufgaben richtig (bisher ' + anzahl() + ').', 'First get at least ' + ziel + ' tasks right (so far ' + anzahl() + ').'); return; }
+        if (st.abschluss.fragen.some(function(_, qi){ return as.sel[qi] == null; })) { afb.className = 'fb nok'; afb.innerHTML = TX('Beantworte zuerst alle Abschlussfragen.', 'Answer all the final questions first.'); return; }
         var r = st.abschluss.fragen.filter(function(q, qi){ return q.optionen[as.sel[qi]].ok; }).length;
         as.gp = true; as.ok = r >= st.abschluss.noetig; speichere();
         if (as.ok) melde(st.id);
@@ -2156,7 +2197,7 @@ var LW = (function(){
 
       if (st.bibliothek && st.bibliothek.length) {
         var bb = el('details', 'bibo');
-        bb.innerHTML = '<summary>📚 Forscherbibliothek: zum Nachlesen und Üben</summary><div><ul class="lw-liste">' +
+        bb.innerHTML = '<summary>' + TX('📚 Forscherbibliothek: zum Nachlesen und Üben', '📚 Explorer library: to read up and practise') + '</summary><div><ul class="lw-liste">' +
           st.bibliothek.map(function(x){ return '<li><a href=\'' + x.url + '\'>' + x.t + '</a></li>'; }).join('') + '</ul></div>';
         inhalt.appendChild(bb);
       }
@@ -2167,11 +2208,12 @@ var LW = (function(){
         inhalt.style.display = offen ? '' : 'none';
         if (!offen) {
           var fehlt = (W.voraus[st.id] || []).filter(function(oder){ return !oder.some(function(x){ return !!ST.bits[x]; }); })
-            .map(function(oder){ return oder.map(function(x){ return W.namen[x] || x; }).join(' oder '); });
-          schloss.innerHTML = '<h3>🔒 Noch nicht freigeschaltet</h3><p>Zuerst: ' + fehlt.join(' und ') + '.</p>' +
-            '<p>Hast du das schon geschafft, aber dein Stand ist weg? Gib im Basislager deinen Code ein – oder öffne die Stufe trotzdem.</p>';
-          schloss.appendChild(knopf('Trotzdem öffnen', 'hell', function(){ PS.over[st.id] = true; speichere(); zeigeSchloss(); }));
-          var a = el('a', 'knopf blau', '⛺ Zum Basislager'); a.href = W.basislager; schloss.appendChild(a);
+            .map(function(oder){ return oder.map(function(x){ return W.namen[x] || x; }).join(TX(' oder ', ' or ')); });
+          schloss.innerHTML = '<h3>' + TX('🔒 Noch nicht freigeschaltet', '🔒 Not unlocked yet') + '</h3><p>' + TX('Zuerst: ', 'First: ') + fehlt.join(TX(' und ', ' and ')) + '.</p>' +
+            '<p>' + TX('Hast du das schon geschafft, aber dein Stand ist weg? Gib im Basislager deinen Code ein – oder öffne die Stufe trotzdem.',
+                       'Have you already done it, but your progress is gone? Enter your code at the base camp – or open the level anyway.') + '</p>';
+          schloss.appendChild(knopf(TX('Trotzdem öffnen', 'Open anyway'), 'hell', function(){ PS.over[st.id] = true; speichere(); zeigeSchloss(); }));
+          var a = el('a', 'knopf blau', TX('⛺ Zum Basislager', '⛺ To base camp')); a.href = W.basislager; schloss.appendChild(a);
         }
       }
       abspielerEinbauen(inhalt); abspielerEinbauen(kopf);          /* v1.4: Abspieler in Lernteil, Umweg, Forscherauftrag */
@@ -2189,7 +2231,7 @@ var LW = (function(){
   return { init:init, gegend:gegend, frei:frei, melde:melde, code:code, nickZeile:nickZeile, liesCode:liesCode,
            uebernimm:uebernimm, normNick:normNick, atelierRest:atelierRest, nickKarte:nickKarte, nickAnzeige:nickAnzeige, codeKarte:codeKarte,
            kopiere:kopiere, stand:function(){ return ST; }, welt:function(){ return W; }, satz:satz, el:el, knopf:knopf,
-           beiAenderung:function(f){ hoerer.push(f); }, version:'v1',
+           beiAenderung:function(f){ hoerer.push(f); }, version:'v2', en:EN, TX:TX, inSprache:inSprache,
            abspieler:abspieler, abspielerEinbauen:abspielerEinbauen, abspielerHTML:abspielerHTML, zahlText:zahlText, ergebnis:ergebnis,
            baumHTML:function(spec, o){ return baumHTML(spec, o).html; }, baumTerm:baumTerm };
 })();
@@ -2771,8 +2813,13 @@ LW.gegend(GEGEND);
 
 </script>
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Navigationsleiste  (v8, 11.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -2860,6 +2907,14 @@ LW.gegend(GEGEND);
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -2871,58 +2926,136 @@ LW.gegend(GEGEND);
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -2946,8 +3079,12 @@ LW.gegend(GEGEND);
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -3110,7 +3247,7 @@ LW.gegend(GEGEND);
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -3161,6 +3298,8 @@ LW.gegend(GEGEND);
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -3179,13 +3318,13 @@ LW.gegend(GEGEND);
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -3202,7 +3341,7 @@ LW.gegend(GEGEND);
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -3212,11 +3351,11 @@ LW.gegend(GEGEND);
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });
