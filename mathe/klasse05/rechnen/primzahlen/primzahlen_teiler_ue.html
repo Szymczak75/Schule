@@ -1,0 +1,2159 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<!-- ============================================================
+     BAUSTEIN: Dauer-Speicher  (v1, 07.12.2026)
+     Lernseiten-Anweisung TEIL 6.2. Einfügen: UNVERÄNDERT direkt nach
+     <meta charset="UTF-8"> im <head> – vor jedem anderen Skript.
+     Nie in EXAM-Seiten (_exam) einsetzen.
+
+     Wozu: Das iPad beendet Safari im Hintergrund, wenn ein Kind länger
+     in anderen Apps ist. Dabei geht der sessionStorage verloren. Dieser
+     Baustein legt von jedem sessionStorage-Eintrag der Seite eine Kopie
+     im localStorage des Geräts ab (Schlüssel "aszym7|…", mit Zeitstempel)
+     und holt sie beim nächsten Öffnen in den sessionStorage zurück.
+
+     - Eine Kopie verfällt 7 Tage nach der letzten Änderung und wird beim
+       nächsten Seitenaufruf gelöscht. Nichts geht an einen Server.
+     - Die Seiten selbst arbeiten unverändert nur mit sessionStorage.
+       Der Leeren-Knopf (removeItem/setItem) wirkt auch auf die Kopie.
+     - Speicher voll: die ältesten Kopien weichen. Speicher blockiert:
+       die Seite läuft normal weiter (alles in try/catch).
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var P = 'aszym7|', DAUER = 7 * 24 * 3600 * 1000;
+  var ls, ss, proto, set0, rem0, clr0;
+  try {
+    ls = window.localStorage; ss = window.sessionStorage;
+    proto = window.Storage && Storage.prototype;
+    if (!ls || !ss || !proto) return;
+    set0 = proto.setItem; rem0 = proto.removeItem; clr0 = proto.clear;
+  } catch (e) { return; }
+
+  function kopien(){
+    var out = [];
+    try {
+      for (var i = 0; i < ls.length; i++){
+        var k = ls.key(i);
+        if (k && k.indexOf(P) === 0) out.push(k);
+      }
+    } catch (e) {}
+    return out;
+  }
+  function lies(k){
+    try { var e = JSON.parse(ls.getItem(k)); if (e && typeof e.t === 'number') return e; } catch (x) {}
+    return null;
+  }
+
+  /* 1. Beim Laden: Abgelaufenes löschen, Fehlendes zurückholen */
+  var jetzt = Date.now();
+  kopien().forEach(function(k){
+    var e = lies(k);
+    try {
+      if (!e || typeof e.v !== 'string' || jetzt - e.t > DAUER) { rem0.call(ls, k); return; }
+      var name = k.slice(P.length);
+      if (ss.getItem(name) === null) set0.call(ss, name, e.v);
+    } catch (x) {}
+  });
+
+  /* 2. Jede Änderung am sessionStorage mitschreiben */
+  function platz(){
+    var alt = kopien().map(function(k){ var e = lies(k); return { k: k, t: e ? e.t : 0 }; })
+                      .sort(function(a, b){ return a.t - b.t; });
+    for (var i = 0; i < Math.max(1, Math.ceil(alt.length / 4)); i++){
+      try { rem0.call(ls, alt[i].k); } catch (e) {}
+    }
+  }
+  function sichere(name, wert){
+    var roh = JSON.stringify({ t: Date.now(), v: wert });
+    try { set0.call(ls, P + name, roh); }
+    catch (e) { platz(); try { set0.call(ls, P + name, roh); } catch (x) {} }
+  }
+  try {
+    proto.setItem = function(k, v){
+      set0.call(this, k, v);
+      if (this === ss) sichere(String(k), String(v));
+    };
+    proto.removeItem = function(k){
+      rem0.call(this, k);
+      if (this === ss) { try { rem0.call(ls, P + String(k)); } catch (e) {} }
+    };
+    proto.clear = function(){
+      if (this === ss) kopien().forEach(function(k){ try { rem0.call(ls, k); } catch (e) {} });
+      clr0.call(this);
+    };
+  } catch (e) {}
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Primzahlen und Teiler (Übung)</title>
+<meta name="titel-en" content="Prime numbers and factors – practice">
+<meta name="description" content="Übung für Klasse 5 in drei Niveaustufen: Primzahlen erkennen, Zahlen im Faktorbaum in Primfaktoren zerlegen und in Potenzschreibweise angeben, mit der Teiler-Tabelle alle Teiler ermitteln, Knobelkarte zu Primzahlzwillingen; Wiederholung Teilbarkeitsregeln und Auswertung.">
+<meta name="description-en" content="Year 5 practice in three levels: recognise primes, split numbers into prime factors with a factor tree and index form, find all factors with a factor table, puzzle card on twin primes; review of divisibility rules and results.">
+<meta name="keywords" content="Primzahlen, Primfaktorzerlegung, Faktorbaum, Teiler, Teilermenge, Sieb des Eratosthenes, Primzahlzwillinge, Klasse 5">
+<meta name="typ" content="Übung">
+<meta name="klasse" content="5">
+<meta name="fach" content="mathe">
+<meta name="oberthema" content="Rechnen">
+<meta name="thema" content="Primzahlen und Primfaktorzerlegung">
+<meta name="anzeigename" content="Primzahlen und Teiler – Übung">
+<meta name="kernkompetenzen" content="passend: K5-5">
+<script>
+  MathJax = {
+    tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] },
+    svg: { fontCache: 'global' }
+  };
+</script>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+<style>
+:root{
+  --ink:#22303f; --card:#ffffff; --green:#1e7d32; --red:#c1272d;
+  --amber:#b8860b; --amber-light:#fdf3d9; --amber-dark:#96690a;
+  --blue:#2f5fa6; --blue-dark:#1f4680; --blue-light:#e6eefb;
+  --bg:#f6f8fb; --line:#dbe3ee;
+  --h:var(--blue); --hd:var(--blue-dark); --hl:var(--blue-light);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  font-size:1.05rem;line-height:1.6;-webkit-tap-highlight-color:transparent}
+.wrap{max-width:1000px;margin:0 auto;padding:12px 14px 90px}
+h1,h2,h3,h4{line-height:1.3}
+p{margin:0 0 10px}
+button{font-family:inherit;-webkit-tap-highlight-color:transparent}
+button:active{transform:scale(0.98)}
+
+.kopf{background:var(--hl);border:2px solid var(--h);border-radius:14px;padding:14px 16px;margin-bottom:12px}
+.kopf h1{margin:0 0 6px;font-size:1.5rem;color:var(--hd)}
+.kopf .sub{margin:0 0 6px;font-size:1rem}
+.kopf .badge{display:inline-block;background:#fff;border:2px solid var(--h);color:var(--hd);border-radius:999px;padding:4px 12px;font-size:1rem;font-weight:700}
+
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.tab{flex:1 1 150px;min-height:52px;padding:10px 12px;font-size:1rem;font-weight:700;
+  border:2px solid var(--h);background:#fff;color:var(--hd);border-radius:10px;cursor:pointer}
+.tab.aktiv{background:var(--h);color:#fff}
+
+.karte{background:var(--card);border:1px solid var(--line);border-left:7px solid var(--h);
+  border-radius:12px;padding:16px;margin-bottom:14px;display:none}
+.karte.aktiv{display:block}
+.karte h2{margin:0 0 10px;font-size:1.3rem;color:var(--hd)}
+.karte h3{margin:22px 0 8px;font-size:1.12rem}
+.info{background:var(--hl);border:1px solid var(--h);border-radius:10px;padding:12px 14px;margin:12px 0}
+.stand{background:#fff;border:2px dashed var(--h);border-radius:10px;padding:10px 14px;margin:0 0 12px}
+.merk{background:#fff;border:3px solid var(--h);border-radius:12px;padding:12px 16px;margin:14px 0}
+.merk h4,.info h4{margin:0 0 6px;font-size:1.1rem;color:var(--hd)}
+.merk p:last-child,.info p:last-child,.stand p:last-child{margin-bottom:0}
+.info ol,.info ul,.merk ul,.merk ol{margin:4px 0 0;padding-left:24px}
+.aufgabe{border-top:2px dashed var(--line);margin-top:18px;padding-top:6px}
+.sf{display:inline-block;border:2px solid var(--h);border-radius:999px;padding:1px 10px;margin-left:6px;
+  font-size:1rem;font-weight:700;color:var(--hd);background:#fff;vertical-align:middle}
+.kontext{background:var(--hl);border:1px solid var(--h);border-radius:10px;padding:12px 14px;margin:12px 0}
+.kontext h4{margin:0 0 6px;font-size:1.1rem;color:var(--hd)}
+.kontext p:last-child{margin-bottom:0}
+.heftbox{background:#fff;border:2px dashed var(--hd);border-radius:12px;padding:10px 14px;margin:14px 0}
+.heftbox h4{margin:0 0 4px;color:var(--hd);font-size:1.05rem}
+.heftbox p:last-child{margin-bottom:0}
+.beispiel{background:#fff;border:2px solid var(--line);border-radius:12px;padding:10px 14px;margin:12px 0}
+.beispiel h4{margin:0 0 6px;font-size:1.05rem;color:var(--hd)}
+.fertig{background:#fff;border:3px solid var(--hd);border-radius:12px;padding:10px 14px;margin:16px 0}
+.fertig h4{margin:0 0 4px;color:var(--hd);font-size:1.1rem}
+
+.btn{min-height:48px;padding:12px 18px;font-size:1rem;font-weight:700;
+  border-radius:10px;border:2px solid var(--hd);background:var(--h);color:#fff;cursor:pointer}
+.btn.sek{background:#fff;color:var(--hd)}
+.btn.leeren{display:none;background:#fff;color:var(--hd)}
+.btn.leeren.zeig{display:inline-block}
+.btn:disabled{opacity:.6;cursor:default}
+.btnzeile{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+
+.fb{display:none;margin-top:12px;padding:12px 14px;border-radius:10px;font-size:1rem;font-weight:600;color:#fff}
+.fb.ok{display:block;background:var(--green)}
+.fb.bad{display:block;background:var(--red)}
+
+.hilfe{display:none;margin-top:12px}
+.hilfe.frei{display:block}
+details.amber{background:var(--amber-light);border:2px solid var(--amber);border-radius:10px;padding:2px 12px;margin-top:8px}
+details.amber summary{cursor:pointer;font-weight:700;color:var(--amber-dark);font-size:1rem;padding:12px 2px;min-height:44px;list-style:none}
+details.amber summary::-webkit-details-marker{display:none}
+details.amber summary::before{content:"\25B8  "}
+details.amber[open] summary::before{content:"\25BE  "}
+details.amber .inhalt{padding:0 2px 12px;font-size:1rem}
+
+.rliste{display:grid;gap:10px;margin-top:8px}
+.rzeile{border:1px solid var(--line);border-radius:10px;background:#fff;padding:8px 12px}
+.rfrage{margin-bottom:6px}
+.reingabe{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+input[type=text]{font-size:1.1rem;font-family:inherit;color:var(--ink);
+  border:2px solid var(--line);border-radius:8px;padding:8px 10px;min-height:48px;background:#fff}
+input.zahl{width:150px}
+input.ok{border-color:var(--green);border-width:3px}
+input.bad{border-color:var(--red);border-width:3px}
+input.zu{background:#fff;color:var(--ink);opacity:1;cursor:default}
+.mark{display:none;min-width:44px;min-height:44px;border-radius:8px;color:#fff;font-weight:700;font-size:1.1rem;text-align:center;line-height:44px}
+.mark.ok{display:inline-block;background:var(--green)}
+.mark.bad{display:inline-block;background:var(--red)}
+
+.mc{display:grid;gap:8px;margin-top:8px}
+.mcbtn{min-height:48px;padding:12px 14px;font-size:1rem;text-align:left;
+  border:2px solid var(--hd);background:#fff;color:var(--ink);border-radius:10px;cursor:pointer}
+.mcbtn.sel{background:var(--hl);border-width:3px}
+.mcbtn.ok{background:var(--green);color:#fff;border-color:var(--green)}
+.mcbtn.bad{background:var(--red);color:#fff;border-color:var(--red)}
+.mcbtn:disabled{cursor:default;opacity:1}
+.mfwahl{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.mfbtn{min-width:56px;min-height:52px;padding:8px 14px;font-size:1.1rem;font-weight:700;
+  border:2px solid var(--hd);background:#fff;color:var(--ink);border-radius:10px;cursor:pointer}
+.mfbtn.breit{flex:1 1 200px;text-align:left;font-weight:600;font-size:1rem}
+.mfbtn.sel{background:var(--hl);border-width:3px}
+.mfbtn.ok{background:var(--green);border-color:var(--green);color:#fff}
+.mfbtn.bad{background:var(--red);border-color:var(--red);color:#fff}
+.mfbtn:disabled{cursor:default}
+
+.wfliste{display:grid;gap:10px;margin-top:8px}
+.wfzeile{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff}
+.wfzeile .aussage{margin-bottom:8px}
+.wfknoepfe{display:flex;gap:10px;flex-wrap:wrap}
+.wfbtn{flex:1 1 120px;min-height:48px;font-size:1rem;font-weight:700;border:2px solid var(--hd);background:#fff;color:var(--hd);border-radius:10px;cursor:pointer}
+.wfbtn.sel{background:var(--h);color:#fff}
+.wfbtn.ok{background:var(--green);border-color:var(--green);color:#fff}
+.wfbtn.bad{background:var(--red);border-color:var(--red);color:#fff}
+.wfbtn:disabled{cursor:default}
+
+/* Kategorien (Antippen-Prinzip) */
+.katvorrat{display:flex;flex-wrap:wrap;gap:8px;min-height:64px;padding:8px;border:2px dashed var(--line);border-radius:10px;background:#fff;margin-top:8px}
+.katfelder{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+@media(max-width:600px){ .katfelder{grid-template-columns:1fr} }
+.katfeld{border:3px solid var(--h);border-radius:12px;background:var(--hl);padding:8px 10px;min-height:110px;cursor:pointer}
+.katfeld .kattitel{font-weight:700;color:var(--hd);margin-bottom:6px}
+.katinhalt{display:flex;flex-wrap:wrap;gap:8px}
+.katitem{min-width:56px;min-height:48px;padding:6px 14px;font-size:1.15rem;font-weight:700;border:2px solid var(--hd);
+  background:#fff;color:var(--ink);border-radius:10px;cursor:pointer}
+.katitem.sel{outline:4px solid var(--h);outline-offset:2px}
+.katitem.ok{background:var(--green);border-color:var(--green);color:#fff}
+.katitem.bad{background:var(--red);border-color:var(--red);color:#fff}
+.katitem.zu{cursor:default}
+
+/* Rechteck-Werkzeug */
+.rwahl{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
+.rbtn{min-width:52px;min-height:48px;padding:6px 12px;font-size:1.1rem;font-weight:700;border:2px solid var(--h);background:#fff;color:var(--hd);border-radius:10px;cursor:pointer}
+.rbtn.aktiv{background:var(--h);color:#fff}
+.rfeld{overflow-x:auto;padding:8px 0}
+.rgitter{display:inline-grid;gap:3px}
+.rgitter > span{width:30px;height:30px;border-radius:4px;background:var(--hl);border:2px solid var(--hd)}
+.rgitter > span.rest{background:#fff;border:2px dashed var(--red)}
+.rtext{font-weight:600;margin:6px 0}
+.rfunde{margin:6px 0 0}
+
+/* Sieb des Eratosthenes */
+.siebmodus{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.sieb{display:grid;grid-template-columns:repeat(10,minmax(44px,1fr));gap:4px;max-width:620px;margin-top:8px}
+.sz{min-height:46px;font-size:1.05rem;font-weight:700;border:2px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;cursor:pointer;padding:0;position:relative}
+.sz.weg{color:#6b7686;background:#eef0f3;text-decoration:line-through;text-decoration-thickness:3px}
+.sz.eins{cursor:default}
+.sz.ok{border:3px solid var(--green)}
+.sz.prim.ok{background:var(--green);color:#fff;border-color:var(--green)}
+.sz.bad{background:var(--red);color:#fff;border-color:var(--red)}
+
+/* Faktorbaum */
+.fbwrap{overflow-x:auto;padding:6px 0 10px}
+.fbk{display:flex;flex-direction:column;align-items:center;min-width:96px}
+.fbbox{display:inline-block;min-width:64px;min-height:48px;padding:8px 12px;border:2px solid var(--hd);border-radius:10px;background:#fff;
+  font-size:1.2rem;font-weight:700;text-align:center;line-height:1.5}
+.fbbox.kreis{border-radius:999px;border:3px solid var(--hd);background:var(--hl)}
+.fbbox.ok{border-color:var(--green);border-width:3px}
+.fbbox.bad{border-color:var(--red);border-width:3px;background:#fff}
+.fbsteuer{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;margin-top:6px;max-width:260px}
+.fbsteuer input.zahl{width:84px;text-align:center}
+.fbsteuer .btn{min-height:48px;padding:8px 12px}
+.fbmeld{font-size:1rem;color:var(--red);font-weight:600;text-align:center;max-width:240px;margin-top:4px}
+.fbkinder{display:flex;justify-content:center;gap:10px;margin-top:10px;padding-top:12px;border-top:3px solid var(--hd);position:relative}
+.fbkinder > .fbk{position:relative}
+.fbkinder > .fbk::before{content:"";position:absolute;top:-12px;left:50%;height:12px;border-left:3px solid var(--hd)}
+.fbstamm{height:10px;border-left:3px solid var(--hd);margin-top:4px}
+
+/* Primfaktorzerlegung in Potenzschreibweise */
+.pfzzeile{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+.pfzfeld{display:flex;align-items:flex-start;gap:2px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:#fff}
+.pfzbasis{font-size:1.5rem;font-weight:700;line-height:2.4}
+.pfzfeld input.exp{width:58px;min-height:44px;font-size:1.05rem;text-align:center;padding:4px}
+.pfzvorschau{margin-top:10px;font-size:1.25rem;font-weight:700}
+.pfzvorschau sup{font-size:1rem}
+
+/* Teiler-Tabelle */
+.ttwrap{overflow-x:auto;margin-top:8px}
+table.ttab{border-collapse:collapse;background:#fff}
+table.ttab th,table.ttab td{border:2px solid var(--line);padding:4px;text-align:center;min-width:72px;height:56px;font-size:1.1rem}
+table.ttab th{background:var(--hl);color:var(--hd)}
+table.ttab th.ecke{background:#fff;font-size:1.3rem}
+table.ttab input{width:68px;min-height:44px;text-align:center;font-size:1.1rem;padding:4px}
+
+/* Dreierpäckchen */
+.reihen{display:grid;gap:8px;margin-top:8px}
+.reihe{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:#fff}
+.reihe .rname{min-width:40px;font-weight:700;color:var(--hd)}
+
+.erow{border-radius:10px;padding:10px 14px;margin-top:8px;font-size:1rem;font-weight:600}
+.erow.ok{background:var(--green);color:#fff}
+.erow.bad{background:var(--red);color:#fff}
+.erow.neutral{background:#fff;border:2px solid var(--line)}
+
+details.plan{background:#fff;border:2px solid var(--h);border-radius:10px;padding:2px 12px;margin:0 0 12px}
+details.plan > summary{cursor:pointer;font-weight:700;color:var(--hd);font-size:1.05rem;padding:12px 2px;min-height:48px}
+details.plan .planinhalt{padding:.2rem 0 .6rem}
+.tabwrap{overflow-x:auto}
+table.plantab{border-collapse:collapse;width:100%;margin:0 0 12px}
+table.plantab th,table.plantab td{border:1px solid var(--line);padding:6px 8px;text-align:left;font-size:1rem;vertical-align:top}
+table.plantab th{background:var(--hl)}
+
+details.sozbox{background:#fff;border:3px solid var(--h);border-radius:12px;margin:12px 0}
+details.sozbox > summary{min-height:48px;padding:10px 14px;font-size:1.05rem;font-weight:700;color:var(--hd);cursor:pointer;list-style-position:inside}
+details.sozbox[open] > summary{border-bottom:1px solid var(--line)}
+.dinhalt{padding:8px 14px 12px}
+.dinhalt ul,.dinhalt ol{margin:4px 0 0;padding-left:24px}
+.sozbox-fest{background:#fff;border:3px solid var(--h);border-radius:12px;padding:10px 14px;margin:10px 0}
+.sozbox-fest h4{margin:0 0 6px;font-size:1.1rem;color:var(--hd)}
+details.umweg,details.abkuerzung,details.profi{border:2px solid var(--h);border-radius:12px;background:#fff;margin:14px 0}
+details.umweg > summary,details.abkuerzung > summary,details.profi > summary{min-height:48px;padding:10px 14px;font-size:1.05rem;font-weight:700;color:var(--hd);cursor:pointer;list-style-position:inside}
+details.umweg[open] > summary,details.abkuerzung[open] > summary,details.profi[open] > summary{border-bottom:1px solid var(--line)}
+.tps{display:none}
+body.sf-ga.gr-3 .tps-3,body.sf-ga.gr-4 .tps-4,body.sf-ga.gr-5 .tps-5,body.sf-ga.gr-6 .tps-6,body.sf-ga.gr-7 .tps-7{display:block}
+.trio-hinweis{display:none;margin:8px 0 0;border-top:1px dashed var(--line);padding-top:8px}
+body.sf-ga.gr-3 .trio-hinweis,body.sf-ga.gr-5 .trio-hinweis,body.sf-ga.gr-7 .trio-hinweis{display:block}
+.springen{margin:8px 0 0}
+
+.frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;margin:0 .2em;line-height:1.15;}
+.frac > span{display:block;padding:0 .35em;}
+.frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+.frac > span:last-child{padding-top:.1em;}
+
+footer{margin-top:20px;font-size:1rem}
+.stufen{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
+.stufenbtn{flex:1 1 160px;min-height:48px;padding:10px 12px;font-size:1rem;font-weight:700;border:2px solid var(--h);background:#fff;color:var(--hd);border-radius:10px;cursor:pointer}
+.stufenbtn.aktiv{background:var(--h);color:#fff}
+.stufe{display:none}
+.stufenhinweis{margin:12px 0 0;font-weight:700;color:var(--hd)}
+.stufenhinweis.weg{display:none}
+.stufe.aktiv{display:block}
+.gesamt{margin-top:12px;background:var(--hl);border:3px solid var(--hd);border-radius:12px;padding:14px 16px;font-size:1.2rem;font-weight:700}
+mjx-container{max-width:100%;overflow-x:auto}
+/* ---- Baustein Dino (CSS) ---- */
+  .trex{position:fixed;right:.7rem;bottom:.7rem;cursor:pointer;z-index:50;user-select:none;}
+  .trex .dino-ikon{display:block;width:72px;height:72px;-webkit-user-drag:none;}
+  .trex .bubble{
+    position:absolute;right:calc(100% + 6px);bottom:26px;white-space:nowrap;
+    background:var(--ink,#1f2937);color:#fff;padding:.3rem .6rem;border-radius:.5rem;
+    font-size:1rem;opacity:0;pointer-events:none;transition:opacity .2s;
+  }
+  .trex:hover .bubble,.trex.zeig .bubble{opacity:1;}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="kopf">
+  <h1><span data-sp="de">Primzahlen und Teiler &ndash; Übung</span><span data-sp="en">Prime numbers and factors &ndash; practice</span></h1>
+  <p class="sub" data-sp="de">Primzahlen erkennen, in Primfaktoren zerlegen, alle Teiler finden &ndash; in drei Stufen. Wähle auf jeder Karte deine Stufe.</p>
+  <p class="sub" data-sp="en">Recognise primes, split numbers into prime factors, find all factors &ndash; in three levels. Choose your level on each card.</p>
+  <p class="badge"><span data-sp="de">Übung &middot; Mathematik &middot; Klasse 5</span><span data-sp="en">Practice &middot; Maths &middot; Year 5</span></p>
+</header>
+<nav class="tabs" id="tabs">
+  <button type="button" class="tab aktiv" data-ziel="k0"><span data-sp="de">Überblick</span><span data-sp="en">Overview</span></button>
+  <button type="button" class="tab" data-ziel="k1">1 &middot; <span data-sp="de">Primzahlen</span><span data-sp="en">Prime numbers</span></button>
+  <button type="button" class="tab" data-ziel="k2">2 &middot; <span data-sp="de">Primfaktorzerlegung</span><span data-sp="en">Prime factorisation</span></button>
+  <button type="button" class="tab" data-ziel="k3">3 &middot; <span data-sp="de">Alle Teiler</span><span data-sp="en">All factors</span></button>
+  <button type="button" class="tab" data-ziel="k4">4 &middot; <span data-sp="de">Knobeln: Zwillinge</span><span data-sp="en">Puzzle: twin primes</span></button>
+  <button type="button" class="tab" data-ziel="k5">5 &middot; <span data-sp="de">Wiederholung &middot; Teilbarkeitsregeln</span><span data-sp="en">Review &middot; divisibility rules</span></button>
+  <button type="button" class="tab" data-ziel="k6">6 &middot; <span data-sp="de">Auswertung</span><span data-sp="en">Results</span></button>
+</nav>
+<main>
+<section class="karte aktiv" id="k0">
+  <h2><span data-sp="de">Überblick: Das brauchst du</span><span data-sp="en">Overview: what you need</span></h2>
+  <div class="info"><h4><span data-sp="de">So übst du</span><span data-sp="en">How to practise</span></h4><ul data-sp="de"><li>Auf jeder Karte wählst du eine Stufe: <b>Grundlagen</b>, <b>Fortgeschritten</b> oder <b>Profi</b>. Eine Karte ist geschafft, wenn eine Stufe ganz richtig ist.</li><li>Bei einem Fehler erscheinen Tipps und ein Lösungsweg. Mit &bdquo;Leeren und neu versuchen&ldquo; rechnest du noch einmal.</li><li>Die <b>Auswertung</b> (Karte 6) zeigt dir, was schon sitzt.</li></ul><ul data-sp="en"><li>On each card you choose a level: <b>Basic</b>, <b>Advanced</b> or <b>Expert</b>. A card is done when one level is completely right.</li><li>If you make a mistake, hints and a solution appear. With &ldquo;Clear and try again&rdquo; you work it out again.</li><li>The <b>results</b> (card 6) show you what you already know well.</li></ul></div>
+  <div class="merk"><h4><span data-sp="de">Primzahlen und Teiler</span><span data-sp="en">Prime numbers and factors</span></h4><ol data-sp="de">
+    <li><b>Primzahl:</b> eine natürliche Zahl mit genau zwei Teilern, der 1 und sich selbst. Die 1 ist keine Primzahl.</li>
+    <li><b>Primfaktorzerlegung:</b> Im Faktorbaum zerlegst du, bis nur Primzahlen übrig sind. Gleiche Faktoren schreibst du als Potenz: \(90 = 2 \cdot 3^2 \cdot 5\).</li>
+    <li><b>Alle Teiler:</b> In der Teiler-Tabelle stehen am Rand 1 und die Potenzen der Primfaktoren, in den Feldern die Produkte. Beispiel \(20 = 2^2 \cdot 5\): Zeilen 1, 2, 4 &middot; Spalten 1, 5 &rarr; 6 Teiler.</li>
+    <li><b>Primzahlzwillinge:</b> zwei Primzahlen mit Abstand 2, zum Beispiel 101 und 103.</li></ol><ol data-sp="en">
+    <li><b>Prime number:</b> a natural number with exactly two factors, 1 and itself. 1 is not a prime.</li>
+    <li><b>Prime factorisation:</b> in a factor tree you split until only primes are left. Write equal factors as a power: \(90 = 2 \cdot 3^2 \cdot 5\).</li>
+    <li><b>All factors:</b> the factor table has 1 and the powers of the prime factors as headings and the products in the boxes. Example \(20 = 2^2 \cdot 5\): rows 1, 2, 4 &middot; columns 1, 5 &rarr; 6 factors.</li>
+    <li><b>Twin primes:</b> two primes with a gap of 2, for example 101 and 103.</li></ol></div>
+  <div class="info"><h4><span data-sp="de">Eingabe der Primfaktorzerlegung</span><span data-sp="en">Entering a prime factorisation</span></h4><p data-sp="de">Bei jeder Primzahl trägst du die Hochzahl ein &ndash; also wie oft sie vorkommt. Kommt sie einmal vor, trägst du 1 ein; leer heißt: kommt nicht vor. Darunter siehst du deine Zerlegung.</p><p data-sp="en">For each prime, enter the index &ndash; how often it occurs. If it occurs once, enter 1; empty means it does not occur. Below you can see your factorisation.</p></div>
+</section>
+<section class="karte" id="k1">
+<h2>1 &middot; <span data-sp="de">Primzahlen erkennen</span><span data-sp="en">Recognising prime numbers</span></h2>
+<p class="stufenhinweis">&#128071; <span data-sp="de">Wähle die Schwierigkeitsstufe.</span><span data-sp="en">Choose your level.</span></p><div class="stufen"><button type="button" class="stufenbtn" data-stufe="s1g"><span data-sp="de">Grundlagen</span><span data-sp="en">Basic</span></button><button type="button" class="stufenbtn" data-stufe="s1f"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button><button type="button" class="stufenbtn" data-stufe="s1p"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button></div>
+<div class="stufe" id="s1g" data-name-de="Grundlagen" data-name-en="Basic">
+<div class="aufgabe"><h3><span data-sp="de">Sortieren</span><span data-sp="en">Sorting</span></h3><p data-sp="de">Ordne jede Zahl zu: Tippe zuerst eine Zahl an, dann das passende Feld.</p><p data-sp="en">Sort each number: first tap a number, then the right box.</p><div id="p1g1"></div></div><div class="aufgabe"><h3><span data-sp="de">Wahr oder falsch?</span><span data-sp="en">True or false?</span></h3><p data-sp="de">Entscheide bei jeder Aussage.</p><p data-sp="en">Decide for each statement.</p><div id="p1g2"></div></div>
+</div>
+<div class="stufe" id="s1f" data-name-de="Fortgeschritten" data-name-en="Advanced">
+<div class="aufgabe"><h3><span data-sp="de">Primzahlen zwischen 60 und 80</span><span data-sp="en">Primes between 60 and 80</span></h3><p data-sp="de">Wähle alle Primzahlen aus.</p><p data-sp="en">Select all primes.</p><div id="p1f1"></div></div><div class="aufgabe"><h3><span data-sp="de">Muffins auf dem Blech</span><span data-sp="en">Muffins on the tray</span></h3><div class="kontext"><p data-sp="de">Lea hat 47 Muffins gebacken. Sie will sie auf einem großen Blech in gleich vollen Reihen anordnen &ndash; mit mehr als einer Reihe und mehr als einem Muffin pro Reihe.</p><p data-sp="en">Lea has baked 47 muffins. She wants to arrange them on a big tray in equally full rows &ndash; with more than one row and more than one muffin per row.</p></div><p data-sp="de">Entscheide, was stimmt.</p><p data-sp="en">Decide what is true.</p><div id="p1f2"></div></div>
+</div>
+<div class="stufe" id="s1p" data-name-de="Profi" data-name-en="Expert">
+<div class="aufgabe"><h3><span data-sp="de">Über 100</span><span data-sp="en">Above 100</span></h3><p data-sp="de">Gib die Primzahlen an.</p><p data-sp="en">Give the primes.</p><div id="p1p1"></div></div><div class="aufgabe"><h3><span data-sp="de">Klassenfoto</span><span data-sp="en">Class photo</span></h3><div class="kontext"><p data-sp="de">Für ein Schulfoto stellt sich eine Gruppe von 30 bis 40 Kindern in gleich langen Reihen auf. Es sollen mindestens 2 Reihen und mindestens 2 Kinder pro Reihe sein.</p><p data-sp="en">For a school photo, a group of 30 to 40 children stands in rows of equal length. There must be at least 2 rows and at least 2 children per row.</p></div><p data-sp="de">Wähle alle Kinderzahlen aus, bei denen das nicht geht.</p><p data-sp="en">Select all numbers of children for which this is impossible.</p><div id="p1p2"></div></div>
+</div>
+</section>
+<section class="karte" id="k2">
+<h2>2 &middot; <span data-sp="de">Primfaktorzerlegung</span><span data-sp="en">Prime factorisation</span></h2>
+<div class="info"><p data-sp="de">Im Faktorbaum: Teiler eintippen und &bdquo;zerlegen&ldquo;; Primzahlen mit &bdquo;&#11093; Primzahl&ldquo; einkreisen; &bdquo;&#8617;&ldquo; macht eine Zerlegung rückgängig.</p><p data-sp="en">In the factor tree: type a factor and tap &ldquo;split&rdquo;; circle primes with &ldquo;&#11093; prime&rdquo;; &ldquo;&#8617;&rdquo; undoes a split.</p></div>
+<p class="stufenhinweis">&#128071; <span data-sp="de">Wähle die Schwierigkeitsstufe.</span><span data-sp="en">Choose your level.</span></p><div class="stufen"><button type="button" class="stufenbtn" data-stufe="s2g"><span data-sp="de">Grundlagen</span><span data-sp="en">Basic</span></button><button type="button" class="stufenbtn" data-stufe="s2f"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button><button type="button" class="stufenbtn" data-stufe="s2p"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button></div>
+<div class="stufe" id="s2g" data-name-de="Grundlagen" data-name-en="Basic">
+<div class="aufgabe"><h3><span data-sp="de">Faktorbaum zu 40</span><span data-sp="en">Factor tree for 40</span></h3><p data-sp="de">Zerlege 40 im Faktorbaum, bis nur noch Primzahlen übrig sind.</p><p data-sp="en">Split 40 in a factor tree until only primes are left.</p><div id="p2g1"></div></div><div class="aufgabe"><h3><span data-sp="de">40 in Potenzschreibweise</span><span data-sp="en">40 in index form</span></h3><p data-sp="de">Gib die Primfaktorzerlegung von 40 in Potenzschreibweise an.</p><p data-sp="en">Give the prime factorisation of 40 in index form.</p><div id="p2g2"></div></div><div class="aufgabe"><h3><span data-sp="de">45 in Potenzschreibweise</span><span data-sp="en">45 in index form</span></h3><p data-sp="de">Gib die Primfaktorzerlegung von 45 in Potenzschreibweise an.</p><p data-sp="en">Give the prime factorisation of 45 in index form.</p><div id="p2g3"></div></div>
+</div>
+<div class="stufe" id="s2f" data-name-de="Fortgeschritten" data-name-en="Advanced">
+<div class="aufgabe"><h3><span data-sp="de">84 in Potenzschreibweise</span><span data-sp="en">84 in index form</span></h3><p data-sp="de">Gib die Primfaktorzerlegung von 84 in Potenzschreibweise an. Zeichne den Faktorbaum im Heft.</p><p data-sp="en">Give the prime factorisation of 84 in index form. Draw the factor tree in your book.</p><div id="p2f1"></div></div><div class="aufgabe"><h3><span data-sp="de">126 in Potenzschreibweise</span><span data-sp="en">126 in index form</span></h3><p data-sp="de">Gib die Primfaktorzerlegung von 126 in Potenzschreibweise an.</p><p data-sp="en">Give the prime factorisation of 126 in index form.</p><div id="p2f2"></div></div><div class="aufgabe"><h3><span data-sp="de">Welche ist es?</span><span data-sp="en">Which one is it?</span></h3><p data-sp="de">Entscheide, welche Darstellung die Primfaktorzerlegung von 100 ist.</p><p data-sp="en">Decide which one is the prime factorisation of 100.</p><div id="p2f3"></div></div>
+</div>
+<div class="stufe" id="s2p" data-name-de="Profi" data-name-en="Expert">
+<div class="aufgabe"><h3><span data-sp="de">360 in Potenzschreibweise</span><span data-sp="en">360 in index form</span></h3><p data-sp="de">Gib die Primfaktorzerlegung von 360 in Potenzschreibweise an.</p><p data-sp="en">Give the prime factorisation of 360 in index form.</p><div id="p2p1"></div></div><div class="aufgabe"><h3><span data-sp="de">1001 in Potenzschreibweise</span><span data-sp="en">1001 in index form</span></h3><p data-sp="de">Gib die Primfaktorzerlegung von 1001 in Potenzschreibweise an.</p><p data-sp="en">Give the prime factorisation of 1001 in index form.</p><div id="p2p2"></div></div><div class="aufgabe"><h3><span data-sp="de">Rückwärts</span><span data-sp="en">Backwards</span></h3><p data-sp="de">Berechne die Zahlen.</p><p data-sp="en">Calculate the numbers.</p><div id="p2p3"></div></div>
+</div>
+</section>
+<section class="karte" id="k3">
+<h2>3 &middot; <span data-sp="de">Alle Teiler ermitteln</span><span data-sp="en">Finding all factors</span></h2>
+<p class="stufenhinweis">&#128071; <span data-sp="de">Wähle die Schwierigkeitsstufe.</span><span data-sp="en">Choose your level.</span></p><div class="stufen"><button type="button" class="stufenbtn" data-stufe="s3g"><span data-sp="de">Grundlagen</span><span data-sp="en">Basic</span></button><button type="button" class="stufenbtn" data-stufe="s3f"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button><button type="button" class="stufenbtn" data-stufe="s3p"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button></div>
+<div class="stufe" id="s3g" data-name-de="Grundlagen" data-name-en="Basic">
+<div class="aufgabe"><h3><span data-sp="de">Teiler-Tabelle zu \(18 = 2 \cdot 3^2\)</span><span data-sp="en">Factor table for \(18 = 2 \cdot 3^2\)</span></h3><p data-sp="de">Fülle die Teiler-Tabelle aus.</p><p data-sp="en">Fill in the factor table.</p><div id="p3g1"></div></div><div class="aufgabe"><h3><span data-sp="de">Wie viele Teiler?</span><span data-sp="en">How many factors?</span></h3><p data-sp="de">Gib an, wie viele Teiler die 18 hat.</p><p data-sp="en">State how many factors 18 has.</p><div id="p3g2"></div></div>
+</div>
+<div class="stufe" id="s3f" data-name-de="Fortgeschritten" data-name-en="Advanced">
+<div class="aufgabe"><h3><span data-sp="de">Teiler-Tabelle zu \(40 = 2^3 \cdot 5\)</span><span data-sp="en">Factor table for \(40 = 2^3 \cdot 5\)</span></h3><p data-sp="de">Fülle die Tabelle aus &ndash; auch die Ränder, der Größe nach.</p><p data-sp="en">Fill in the table &ndash; the headings too, in order of size.</p><div id="p3f1"></div></div><div class="aufgabe"><h3><span data-sp="de">Teiler von \(120 = 2^3 \cdot 3 \cdot 5\)?</span><span data-sp="en">Factors of \(120 = 2^3 \cdot 3 \cdot 5\)?</span></h3><p data-sp="de">Entscheide mit der Primfaktorzerlegung, ohne zu dividieren.</p><p data-sp="en">Decide using the prime factorisation, without dividing.</p><div id="p3f2"></div></div><div class="aufgabe"><h3><span data-sp="de">Stühle in der Aula</span><span data-sp="en">Chairs in the hall</span></h3><div class="kontext"><p data-sp="de">Für die Theateraufführung stellt die 5c 48 Stühle in gleich langen Reihen auf. Jede Reihe soll mindestens 4 Stühle haben, und es sollen mindestens 4 Reihen sein. Es gilt \(48 = 2^4 \cdot 3\).</p><p data-sp="en">For the school play, class 5c sets out 48 chairs in rows of equal length. Each row must have at least 4 chairs, and there must be at least 4 rows. \(48 = 2^4 \cdot 3\).</p></div><p data-sp="de">Gib die Anzahl der Möglichkeiten an.</p><p data-sp="en">State the number of possibilities.</p><div id="p3f3"></div></div>
+</div>
+<div class="stufe" id="s3p" data-name-de="Profi" data-name-en="Expert">
+<div class="aufgabe"><h3><span data-sp="de">Teiler zählen</span><span data-sp="en">Counting factors</span></h3><p data-sp="de">Ermittle die Anzahl der Teiler.</p><p data-sp="en">Determine the number of factors.</p><div id="p3p1"></div></div><div class="aufgabe"><h3><span data-sp="de">Genau 5 Teiler</span><span data-sp="en">Exactly 5 factors</span></h3><p data-sp="de">Entscheide, welche Zahl genau 5 Teiler hat.</p><p data-sp="en">Decide which number has exactly 5 factors.</p><div id="p3p2"></div></div>
+</div>
+</section>
+<section class="karte" id="k4">
+<h2>4 &middot; <span data-sp="de">Knobelkarte: Primzahlzwillinge</span><span data-sp="en">Puzzle card: twin primes</span></h2>
+<div class="merk"><p data-sp="de"><b>Zur Erinnerung:</b> Primzahlzwillinge sind zwei Primzahlen mit Abstand 2. Außer 3, 5, 7 gibt es keine Primzahldrillinge. Und: Die Summe eines Primzahlzwillings ist durch 12 teilbar &ndash; außer bei 3 und 5.</p><p data-sp="en"><b>Remember:</b> twin primes are two primes with a gap of 2. Apart from 3, 5, 7 there are no prime triplets. And: the sum of twin primes is divisible by 12 &ndash; except for 3 and 5.</p></div>
+<p class="stufenhinweis">&#128071; <span data-sp="de">Wähle die Schwierigkeitsstufe.</span><span data-sp="en">Choose your level.</span></p><div class="stufen"><button type="button" class="stufenbtn" data-stufe="s4g"><span data-sp="de">Grundlagen</span><span data-sp="en">Basic</span></button><button type="button" class="stufenbtn" data-stufe="s4f"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button><button type="button" class="stufenbtn" data-stufe="s4p"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button></div>
+<div class="stufe" id="s4g" data-name-de="Grundlagen" data-name-en="Basic">
+<div class="aufgabe"><h3><span data-sp="de">Zwillinge erkennen</span><span data-sp="en">Spotting twins</span></h3><p data-sp="de">Wähle alle Paare aus, die Primzahlzwillinge sind.</p><p data-sp="en">Select all pairs that are twin primes.</p><div id="p4g1"></div></div><div class="aufgabe"><h3><span data-sp="de">Summen</span><span data-sp="en">Sums</span></h3><p data-sp="de">Berechne die Summen.</p><p data-sp="en">Calculate the sums.</p><div id="p4g2"></div></div>
+</div>
+<div class="stufe" id="s4f" data-name-de="Fortgeschritten" data-name-en="Advanced">
+<div class="aufgabe"><h3><span data-sp="de">Wahr oder falsch?</span><span data-sp="en">True or false?</span></h3><p data-sp="de">Entscheide bei jeder Aussage.</p><p data-sp="en">Decide for each statement.</p><div id="p4f1"></div></div>
+</div>
+<div class="stufe" id="s4p" data-name-de="Profi" data-name-en="Expert">
+<div class="aufgabe"><h3><span data-sp="de">Rückwärts denken</span><span data-sp="en">Thinking backwards</span></h3><p data-sp="de">Gib jeweils die kleinere Zahl des Zwillings an.</p><p data-sp="en">Give the smaller number of the twin pair each time.</p><div id="p4p1"></div></div><div class="aufgabe"><h3><span data-sp="de">Summe 100?</span><span data-sp="en">Sum 100?</span></h3><p data-sp="de">Entscheide, was stimmt.</p><p data-sp="en">Decide what is true.</p><div id="p4p2"></div></div>
+</div>
+</section>
+<section class="karte" id="k5">
+<h2>5 &middot; <span data-sp="de">Wiederholung &middot; Teilbarkeitsregeln</span><span data-sp="en">Review &middot; divisibility rules</span></h2>
+<div class="stand"><p data-sp="de"><b>Wo wir gerade stehen:</b> Für Primzahlen und Primfaktoren brauchst du die Teilbarkeitsregeln ständig. Hier frischst du sie auf.</p><p data-sp="en"><b>Where we are:</b> You need the divisibility rules all the time for primes and prime factors. Here you refresh them.</p></div>
+<div class="merk"><h4><span data-sp="de">Teilbarkeitsregeln</span><span data-sp="en">Divisibility rules</span></h4><ul data-sp="de"><li>durch 2: letzte Ziffer gerade &middot; durch 5: letzte Ziffer 0 oder 5 &middot; durch 10: letzte Ziffer 0</li><li>durch 4: die Zahl aus den letzten beiden Ziffern ist durch 4 teilbar</li><li>durch 3: Quersumme durch 3 teilbar &middot; durch 9: Quersumme durch 9 teilbar</li><li>durch 6: durch 2 und durch 3 teilbar</li></ul><ul data-sp="en"><li>by 2: last digit even &middot; by 5: last digit 0 or 5 &middot; by 10: last digit 0</li><li>by 4: the number made by the last two digits is divisible by 4</li><li>by 3: digit sum divisible by 3 &middot; by 9: digit sum divisible by 9</li><li>by 6: divisible by 2 and by 3</li></ul></div>
+<p class="stufenhinweis">&#128071; <span data-sp="de">Wähle die Schwierigkeitsstufe.</span><span data-sp="en">Choose your level.</span></p><div class="stufen"><button type="button" class="stufenbtn" data-stufe="s5g"><span data-sp="de">Grundlagen</span><span data-sp="en">Basic</span></button><button type="button" class="stufenbtn" data-stufe="s5f"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button><button type="button" class="stufenbtn" data-stufe="s5p"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button></div>
+<div class="stufe" id="s5g" data-name-de="Grundlagen" data-name-en="Basic">
+<div class="aufgabe"><h3><span data-sp="de">Teilbar?</span><span data-sp="en">Divisible?</span></h3><p data-sp="de">Entscheide bei jeder Aussage.</p><p data-sp="en">Decide for each statement.</p><div id="p5g1"></div></div>
+</div>
+<div class="stufe" id="s5f" data-name-de="Fortgeschritten" data-name-en="Advanced">
+<div class="aufgabe"><h3><span data-sp="de">Alle Teiler aus der Liste</span><span data-sp="en">All divisors from the list</span></h3><p data-sp="de">Wähle alle Zahlen aus, durch die 1530 teilbar ist.</p><p data-sp="en">Select all numbers that 1530 is divisible by.</p><div id="p5f1"></div></div>
+</div>
+<div class="stufe" id="s5p" data-name-de="Profi" data-name-en="Expert">
+<div class="aufgabe"><h3><span data-sp="de">Ziffer gesucht</span><span data-sp="en">Missing digit</span></h3><p data-sp="de">In der Zahl 4&#9633;2 fehlt die mittlere Ziffer. Die Zahl soll durch 6 teilbar sein. Gib die Ziffern an.</p><p data-sp="en">The middle digit of 4&#9633;2 is missing. The number must be divisible by 6. Give the digits.</p><div id="p5p1"></div></div>
+</div>
+</section>
+<section class="karte" id="k6">
+<h2>6 &middot; <span data-sp="de">Auswertung</span><span data-sp="en">Results</span></h2>
+<div id="auswertung"></div>
+</section>
+</main>
+<footer><p data-sp="de">Mathematik Klasse 5 &middot; Rechnen mit natürlichen Zahlen &middot; Übung: Primzahlen und Teiler</p><p data-sp="en">Maths Year 5 &middot; Calculating with natural numbers &middot; Practice: prime numbers and factors</p></footer>
+</div>
+
+<!-- ============================================================
+     BAUSTEIN: Navigationsleiste  (v8.1, 11.12.2026)
+     Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
+     Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
+     - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
+     - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
+       QR-Code mit der Adresse dieser Seite (ohne #…), dazu Titel und Adresse;
+       Antippen schließt ihn. Eigener Encoder (dinoQr), keine Bibliothek, kein Dienst.
+     - v7.1: QR-Code 30 % kleiner, damit Überschrift und Adresse auf dem iPad ganz sichtbar sind.
+     - v7.2: schwebender Knopf ↺ rechts neben QR: „Seite neu beginnen“. Erscheint, sobald die Seite
+       etwas gespeichert hat. Nach kurzer Nachfrage löscht er die gespeicherten Stände NUR dieser Seite
+       (sessionStorage-Schlüssel aszym:<Dateiname>… und ggf. gc|<GRUPPE.key>; die 7-Tage-Kopie des
+       Dauer-Speichers fällt dabei mit weg) und lädt die Seite frisch von oben. Andere Seiten und die
+       Sprachwahl bleiben. Nie auf EXAM-Seiten.
+     - 🏠 Startseite: feste Adresse, funktioniert aus jedem Unterordner.
+     - 📚 Alles für …: liest <meta name="klasse"> und hängt ?klasse=… an.
+       Fehlt das Meta-Tag, bleibt der Knopf unsichtbar.
+     - Seit v6: Texte im Feedback-Fenster ohne Anrede (passt zu Sek I „du"
+       und Oberstufe „Sie", anweisung_lernseiten.txt 3.7).
+     - Seit v5: Alle drei Links (🏠, Startseite, Alles für …) hängen zusätzlich
+       start=<fach> an (aus <meta name="fach">, sonst aus dem Ordner bio/mathe/…).
+       Die Startseite öffnet dann zuerst den Reiter dieses Fachs; die anderen
+       Fächer bleiben als Reiter erreichbar.
+     - ✉️ Feedback: Fenster mit Art (Fehler/Idee/Lob) und Textfeld.
+       "Mail öffnen" startet das eigene Mailprogramm; Seitentitel und
+       Seitenadresse stehen automatisch drin. Kein fremder Dienst.
+       Empfänger: NUR in FB_NAME/FB_DOMAIN unten ändern.
+     - Impressum & Datenschutz: feste Adresse, seit v4 freigeschaltet
+       (impressum.html im Repo-Root existiert).
+     - Eigene Klassen mit Präfix "dino-", Systemschrift,
+       eigener Speicher nur zum Löschen (v7.2), Schrift ≥ 1rem, Tipp-Ziele ≥ 44 px.
+     - Die Kommentarzeilen BAUSTEIN/ENDE BAUSTEIN bleiben stehen –
+       pruefe.py und das Nachrüst-Skript erkennen den Block daran.
+     ============================================================ -->
+<style>
+.dino-nav{max-width:1024px;margin:2.5rem auto 5rem;padding:0 1rem;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;}
+.dino-nav-innen{display:flex;flex-wrap:wrap;gap:.6rem;justify-content:center;
+  border-top:2px solid #e4dcd0;padding-top:1.1rem;}
+.dino-nav a,.dino-nav button{display:inline-flex;align-items:center;gap:.4rem;
+  min-height:44px;padding:.5rem 1.1rem;border:2px solid #22303f;border-radius:.6rem;
+  background:#fff;color:#22303f;text-decoration:none;cursor:pointer;
+  font-family:inherit;font-size:1rem;font-weight:700;line-height:1.2;
+  width:auto;margin:0;box-sizing:border-box;
+  -webkit-tap-highlight-color:transparent;}
+.dino-nav a:active,.dino-nav button:active{transform:scale(.97);}
+.dino-nav a.dino-nav-start{background:#22303f;color:#fff;}
+.dino-nav a[hidden]{display:none;}
+.dino-fb{width:min(32rem,calc(100vw - 2rem));border:2px solid #22303f;border-radius:.9rem;
+  padding:1.2rem;color:#22303f;background:#fff;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;}
+.dino-fb::backdrop{background:rgba(34,48,63,.45);}
+.dino-fb h2{margin:0 0 .3rem;font-size:1.2rem;}
+.dino-fb p{margin:.4rem 0;font-size:1rem;line-height:1.45;}
+.dino-fb-seite{font-weight:700;}
+.dino-fb-arten{display:flex;flex-wrap:wrap;gap:.5rem;margin:.7rem 0;border:0;padding:0;}
+.dino-fb-arten legend{font-weight:700;margin-bottom:.4rem;font-size:1rem;}
+.dino-fb-arten label{display:inline-flex;align-items:center;gap:.35rem;min-height:44px;
+  padding:.4rem .9rem;border:2px solid #e4dcd0;border-radius:.6rem;cursor:pointer;font-size:1rem;}
+.dino-fb-arten input{width:1.1rem;height:1.1rem;margin:0;}
+.dino-fb-arten label:has(input:checked){border-color:#22303f;background:#eef0f3;}
+.dino-fb textarea{width:100%;box-sizing:border-box;min-height:7rem;padding:.6rem;
+  border:2px solid #e4dcd0;border-radius:.6rem;font-family:inherit;font-size:1rem;color:#22303f;}
+.dino-fb textarea:focus{outline:none;border-color:#22303f;}
+.dino-fb-knoepfe{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.8rem;}
+.dino-fb-knoepfe button{min-height:44px;padding:.5rem 1rem;border-radius:.6rem;
+  border:2px solid #22303f;background:#fff;color:#22303f;font-family:inherit;
+  font-size:1rem;font-weight:700;cursor:pointer;width:auto;margin:0;}
+.dino-fb-knoepfe .dino-fb-senden{background:#22303f;color:#fff;}
+.dino-fb-meldung{min-height:1.4rem;font-weight:700;}
+.dino-fb-meldung.ok{color:#1e7d32;}
+.dino-fb-meldung.nok{color:#c1272d;}
+.dino-home{position:fixed;left:.7rem;bottom:.7rem;z-index:49;width:44px;height:44px;
+  display:flex;align-items:center;justify-content:center;border-radius:50%;
+  background:#fff;border:2px solid #22303f;text-decoration:none;font-size:1.3rem;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-home:active{transform:scale(.93);}
+.dino-qr{position:fixed;left:calc(.7rem + 52px);bottom:.7rem;z-index:49;width:44px;height:44px;
+  display:flex;align-items:center;justify-content:center;border-radius:50%;margin:0;padding:0;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-qr:active{transform:scale(.93);}
+.dino-neu{position:fixed;left:calc(.7rem + 104px);bottom:.7rem;z-index:49;width:44px;height:44px;
+  display:flex;align-items:center;justify-content:center;border-radius:50%;margin:0;padding:0;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1.4rem;font-weight:800;line-height:1;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-neu[hidden]{display:none;}
+.dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
+.dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
+.dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
+  width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
+  border-radius:1rem;padding:1rem;background:#fff;color:#22303f;text-align:center;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;}
+.dino-qrfenster::backdrop{background:rgba(34,48,63,.6);}
+.dino-qrfenster h2{margin:0 0 .3rem;font-size:1.3rem;line-height:1.3;}
+.dino-qrfenster p{margin:.3rem 0;font-size:1rem;line-height:1.4;}
+.dino-qr-adresse{word-break:break-all;color:#6b7686;}
+.dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
+.dino-qr-bild > svg{display:block;width:100%;height:auto;}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
+</style>
+<a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
+<button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
+<button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
+<dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <div class="dino-fb-knoepfe">
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
+  </div>
+</dialog>
+<dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
+  <h2 id="dino-qr-titel"></h2>
+  <div class="dino-qr-bild" id="dino-qr-bild"></div>
+  <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
+</dialog>
+<nav class="dino-nav" aria-label="Seitennavigation">
+  <div class="dino-nav-innen">
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
+    <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
+  </div>
+</nav>
+<dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <fieldset class="dino-fb-arten">
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
+  </fieldset>
+  <textarea id="dino-fb-text" aria-label="Nachricht"
+    placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
+  <div class="dino-fb-knoepfe">
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
+  </div>
+  <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
+</dialog>
+<script>
+(function(){
+  /* Empfänger – nur hier ändern */
+  var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
+  var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function fahnen(){
+      if (!document.getElementById('trex') || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
+
+  /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
+  var FAECHER = ['mathe', 'bio', 'kompass'];
+  var mf = document.querySelector('meta[name="fach"]');
+  var fach = mf ? (mf.getAttribute('content') || '').trim().toLowerCase() : '';
+  if (FAECHER.indexOf(fach) < 0) {
+    var teile = location.pathname.split('/');
+    fach = '';
+    for (var i = 0; i < teile.length; i++) {
+      var t = teile[i].toLowerCase();
+      if (FAECHER.indexOf(t) >= 0) { fach = t; break; }
+    }
+  }
+  var startUrl = fach ? START + '?start=' + fach : START;
+  var heim = document.querySelectorAll('.dino-home, .dino-nav-start');
+  for (var j = 0; j < heim.length; j++) heim[j].href = startUrl;
+
+  /* 📚 Alles für … */
+  var m = document.querySelector('meta[name="klasse"]');
+  var k = m ? (m.getAttribute('content') || '').trim() : '';
+  var a = document.getElementById('dino-nav-klasse');
+  if (k && a) {
+    a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
+    a.hidden = false;
+  }
+
+  /* 📱 QR-Code dieser Seite – eigener Encoder (Byte-Modus, Fehlerkorrektur M),
+     keine Bibliothek, kein fremder Dienst. Aufbau nach ISO/IEC 18004. */
+  function dinoQr(text){
+    var ECC = [0,10,16,26,18,24,16,18,22,22,26,30,22,22,24,24,28,28,26,26,26,26,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28];
+    var BLK = [0,1,1,1,2,2,4,4,4,5,5,5,8,9,9,10,10,11,13,14,16,17,17,18,20,21,23,25,26,28,29,31,33,35,37,38,40,43,45,47,49];
+    var daten = [], i, j, v;
+    var u = unescape(encodeURIComponent(text));                     // UTF-8-Bytes
+    for (i = 0; i < u.length; i++) daten.push(u.charCodeAt(i));
+    function roh(v){ var r = (16*v + 128)*v + 64;
+      if (v >= 2){ var n = Math.floor(v/7) + 2; r -= (25*n - 10)*n - 55; if (v >= 7) r -= 36; } return r; }
+    function nutz(v){ return Math.floor(roh(v)/8) - ECC[v]*BLK[v]; }
+    for (v = 1; v <= 40; v++) if (4 + (v < 10 ? 8 : 16) + 8*daten.length <= nutz(v)*8) break;
+    if (v > 40) return null;
+    // Bitstrom
+    var bits = [];
+    function put(w, n){ for (var k = n - 1; k >= 0; k--) bits.push((w >>> k) & 1); }
+    put(4, 4); put(daten.length, v < 10 ? 8 : 16);
+    daten.forEach(function(b){ put(b, 8); });
+    var kap = nutz(v)*8;
+    put(0, Math.min(4, kap - bits.length));
+    put(0, (8 - bits.length % 8) % 8);
+    for (var pad = 0xEC; bits.length < kap; pad ^= 0xEC ^ 0x11) put(pad, 8);
+    var cw = [];
+    for (i = 0; i < bits.length; i += 8){ var b = 0; for (j = 0; j < 8; j++) b = (b << 1) | bits[i+j]; cw.push(b); }
+    // Reed-Solomon
+    function mul(x, y){ var z = 0; for (var k = 7; k >= 0; k--){ z = (z << 1) ^ ((z >>> 7)*0x11D); z ^= ((y >>> k) & 1)*x; } return z; }
+    var grad = ECC[v], div = [], wurzel = 1;
+    for (i = 0; i < grad - 1; i++) div.push(0); div.push(1);
+    for (i = 0; i < grad; i++){
+      for (j = 0; j < grad; j++){ div[j] = mul(div[j], wurzel); if (j + 1 < grad) div[j] ^= div[j+1]; }
+      wurzel = mul(wurzel, 2);
+    }
+    function rest(d){ var r = div.map(function(){ return 0; });
+      d.forEach(function(b){ var f = b ^ r.shift(); r.push(0); div.forEach(function(c, k){ r[k] ^= mul(c, f); }); });
+      return r; }
+    var nb = BLK[v], rohCw = Math.floor(roh(v)/8), kurz = nb - rohCw % nb, kl = Math.floor(rohCw/nb), bloecke = [], pos = 0;
+    for (i = 0; i < nb; i++){
+      var d = cw.slice(pos, pos + kl - grad + (i < kurz ? 0 : 1)); pos += d.length;
+      var e = rest(d); if (i < kurz) d.push(0); bloecke.push(d.concat(e));
+    }
+    var folge = [];
+    for (i = 0; i < bloecke[0].length; i++)
+      for (j = 0; j < nb; j++) if (i !== kl - grad || j >= kurz) folge.push(bloecke[j][i]);
+    // Matrix
+    var n = 4*v + 17, M = [], F = [];
+    for (i = 0; i < n; i++){ M.push([]); F.push([]); for (j = 0; j < n; j++){ M[i].push(false); F[i].push(false); } }
+    function setz(x, y, d){ M[y][x] = d; F[y][x] = true; }
+    for (i = 0; i < n; i++){ setz(6, i, i % 2 === 0); setz(i, 6, i % 2 === 0); }
+    [[3,3],[n-4,3],[3,n-4]].forEach(function(p){
+      for (var dy = -4; dy <= 4; dy++) for (var dx = -4; dx <= 4; dx++){
+        var x = p[0]+dx, y = p[1]+dy, dist = Math.max(Math.abs(dx), Math.abs(dy));
+        if (x >= 0 && x < n && y >= 0 && y < n) setz(x, y, dist !== 2 && dist !== 4);
+      }
+    });
+    var ap = [];
+    if (v > 1){
+      var na = Math.floor(v/7) + 2, schritt = v === 32 ? 26 : Math.ceil((4*v + 4)/(2*na - 2))*2;
+      ap = [6]; for (var p2 = n - 7; ap.length < na; p2 -= schritt) ap.splice(1, 0, p2);
+    }
+    ap.forEach(function(ax, ia){ ap.forEach(function(ay, ib){
+      var letzt = ap.length - 1;
+      if ((ia === 0 && ib === 0) || (ia === 0 && ib === letzt) || (ia === letzt && ib === 0)) return;
+      for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++)
+        setz(ax+dx, ay+dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+    }); });
+    function format(maske){
+      var dat = maske, r = dat;                                    // Stufe M = 00
+      for (var k = 0; k < 10; k++) r = (r << 1) ^ ((r >>> 9)*0x537);
+      var fb = ((dat << 10) | r) ^ 0x5412;
+      function bit(k){ return ((fb >>> k) & 1) !== 0; }
+      for (k = 0; k <= 5; k++) setz(8, k, bit(k));
+      setz(8, 7, bit(6)); setz(8, 8, bit(7)); setz(7, 8, bit(8));
+      for (k = 9; k < 15; k++) setz(14 - k, 8, bit(k));
+      for (k = 0; k < 8; k++) setz(n - 1 - k, 8, bit(k));
+      for (k = 8; k < 15; k++) setz(8, n - 15 + k, bit(k));
+      setz(8, n - 8, true);
+    }
+    format(0);
+    if (v >= 7){
+      var r = v;
+      for (i = 0; i < 12; i++) r = (r << 1) ^ ((r >>> 11)*0x1F25);
+      var vb = (v << 12) | r;
+      for (i = 0; i < 18; i++){
+        var bt = ((vb >>> i) & 1) !== 0, a = n - 11 + i % 3, bb = Math.floor(i/3);
+        setz(a, bb, bt); setz(bb, a, bt);
+      }
+    }
+    var z = 0;
+    for (var rechts = n - 1; rechts >= 1; rechts -= 2){
+      if (rechts === 6) rechts = 5;
+      for (var vert = 0; vert < n; vert++) for (j = 0; j < 2; j++){
+        var x = rechts - j, hoch = ((rechts + 1) & 2) === 0, y = hoch ? n - 1 - vert : vert;
+        if (!F[y][x] && z < folge.length*8){ M[y][x] = ((folge[z >>> 3] >>> (7 - (z & 7))) & 1) !== 0; z++; }
+      }
+    }
+    function maskiere(m){
+      for (var y = 0; y < n; y++) for (var x = 0; x < n; x++){
+        if (F[y][x]) continue;
+        var t;
+        switch (m){
+          case 0: t = (x + y) % 2 === 0; break;
+          case 1: t = y % 2 === 0; break;
+          case 2: t = x % 3 === 0; break;
+          case 3: t = (x + y) % 3 === 0; break;
+          case 4: t = (Math.floor(x/3) + Math.floor(y/2)) % 2 === 0; break;
+          case 5: t = x*y % 2 + x*y % 3 === 0; break;
+          case 6: t = (x*y % 2 + x*y % 3) % 2 === 0; break;
+          default: t = ((x + y) % 2 + x*y % 3) % 2 === 0;
+        }
+        if (t) M[y][x] = !M[y][x];
+      }
+    }
+    function strafe(){
+      var s = 0, dunkel = 0, x, y, k;
+      function zeile(get){
+        var lauf = 1;
+        for (k = 1; k <= n; k++){
+          if (k < n && get(k) === get(k-1)) lauf++;
+          else { if (lauf >= 5) s += lauf - 2; lauf = 1; }
+        }
+        for (k = 0; k + 7 <= n; k++){
+          if (get(k) && !get(k+1) && get(k+2) && get(k+3) && get(k+4) && !get(k+5) && get(k+6)){
+            var vor = true, nach = true;
+            for (var q = 1; q <= 4; q++){ if (k - q >= 0 && get(k - q)) vor = false; if (k + 6 + q < n && get(k + 6 + q)) nach = false; }
+            if (vor || nach) s += 40;
+          }
+        }
+      }
+      for (y = 0; y < n; y++) zeile(function(k){ return M[y][k]; });
+      for (x = 0; x < n; x++) zeile(function(k){ return M[k][x]; });
+      for (y = 0; y < n - 1; y++) for (x = 0; x < n - 1; x++)
+        if (M[y][x] === M[y][x+1] && M[y][x] === M[y+1][x] && M[y][x] === M[y+1][x+1]) s += 3;
+      for (y = 0; y < n; y++) for (x = 0; x < n; x++) if (M[y][x]) dunkel++;
+      s += Math.floor(Math.abs(dunkel*20 - n*n*10) / (n*n)) * 10;
+      return s;
+    }
+    var beste = 0, min = Infinity;
+    for (var m = 0; m < 8; m++){
+      maskiere(m); format(m); var st = strafe();
+      if (st < min){ min = st; beste = m; }
+      maskiere(m);
+    }
+    maskiere(beste); format(beste);
+    var pfad = '';
+    for (var yy = 0; yy < n; yy++) for (var xx = 0; xx < n; xx++)
+      if (M[yy][xx]) pfad += 'M' + (xx + 4) + ' ' + (yy + 4) + 'h1v1h-1z';
+    return '<svg viewBox="0 0 ' + (n + 8) + ' ' + (n + 8) + '" role="img" aria-label="QR-Code mit der Adresse dieser Seite" shape-rendering="crispEdges">' +
+           '<rect width="100%" height="100%" fill="#fff"/><path d="' + pfad + '" fill="#22303f"/></svg>';
+  }
+
+  var qrKnopf = document.getElementById('dino-qr');
+  var qrFenster = document.getElementById('dino-qrfenster');
+  if (qrKnopf && qrFenster) {
+    var qrFertig = false;
+    qrKnopf.addEventListener('click', function(){
+      if (!qrFertig) {
+        var ziel = location.href.split('#')[0];
+        var svg = null;
+        try { svg = dinoQr(ziel); } catch (e) {}
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
+        document.getElementById('dino-qr-titel').textContent =
+          (document.title || '').trim() || location.pathname.split('/').pop();
+        document.getElementById('dino-qr-adresse').textContent = ziel;
+        qrFertig = true;
+      }
+      if (typeof qrFenster.showModal === 'function') qrFenster.showModal(); else qrFenster.setAttribute('open', '');
+    });
+    qrFenster.addEventListener('click', function(){
+      if (typeof qrFenster.close === 'function') qrFenster.close(); else qrFenster.removeAttribute('open');
+    });
+  }
+
+  /* ↺ Seite neu beginnen (v7.2): löscht nur die gespeicherten Stände DIESER Seite */
+  (function(){
+    var knopf = document.getElementById('dino-neu'), fenster = document.getElementById('dino-neufenster');
+    if (!knopf || !fenster || /\/EXAM\/|_exam\.html?$/i.test(location.pathname)) return;
+    var datei = (location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, ''), gesperrt = false, ss = null;
+    try { ss = window.sessionStorage; } catch (e) { return; }
+    function eigen(k){
+      k = String(k); var p = 'aszym:' + datei;
+      if (k === p || k.indexOf(p + ':') === 0) return true;
+      try { if (window.GRUPPE && window.GRUPPE.key && k === 'gc|' + window.GRUPPE.key) return true; } catch (e) {}
+      return false;
+    }
+    function schluessel(){
+      var L = [];
+      try { for (var i = 0; i < ss.length; i++) { var k = ss.key(i); if (k && eigen(k)) L.push(k); } } catch (e) {}
+      return L;
+    }
+    try {                                     /* Knopf zeigen, sobald die Seite etwas speichert; nach dem Löschen nichts mehr sichern */
+      var P = window.Storage && Storage.prototype, setz = P && P.setItem;
+      if (setz) P.setItem = function(k, v){
+        if (this === ss && eigen(k)) { if (gesperrt) return; knopf.hidden = false; }
+        return setz.apply(this, arguments);
+      };
+    } catch (e) {}
+    knopf.hidden = !schluessel().length;
+    function zu(){ if (typeof fenster.close === 'function') fenster.close(); else fenster.removeAttribute('open'); }
+    knopf.addEventListener('click', function(){
+      if (typeof fenster.showModal === 'function') fenster.showModal(); else fenster.setAttribute('open', '');
+    });
+    document.getElementById('dino-neu-nein').addEventListener('click', zu);
+    document.getElementById('dino-neu-ja').addEventListener('click', function(){
+      gesperrt = true;
+      schluessel().forEach(function(k){ try { ss.removeItem(k); } catch (e) {} });   /* Dauer-Speicher löscht die Kopie mit */
+      try { history.scrollRestoration = 'manual'; } catch (e) {}
+      location.replace(location.href.split('#')[0]);
+    });
+  })();
+
+  texte();
+
+  /* ✉️ Feedback */
+  var dlg = document.getElementById('dino-fb');
+  var fbBtn = document.getElementById('dino-nav-fb');
+  if (!dlg || !fbBtn) return;
+  var adresse = FB_NAME + '@' + FB_DOMAIN;
+  var titel = (document.title || '').trim() || location.pathname.split('/').pop();
+  var url = location.href.split('#')[0];
+  var text = document.getElementById('dino-fb-text');
+  var meldung = document.getElementById('dino-fb-meldung');
+  document.getElementById('dino-fb-seite').textContent = titel;
+  document.getElementById('dino-fb-adresse').textContent = adresse;
+
+  function art(){
+    var r = dlg.querySelector('input[name="dino-fb-art"]:checked');
+    return r ? r.value : 'Feedback';
+  }
+  function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
+  function inhalt(){
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
+           '\n\n' + text.value.trim() + '\n';
+  }
+  function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
+  function leer(){
+    if (text.value.trim()) return false;
+    melde(tx('leer'), false);
+    text.focus();
+    return true;
+  }
+
+  fbBtn.addEventListener('click', function(){
+    melde('', true);
+    if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
+    text.focus();
+  });
+  document.getElementById('dino-fb-zu').addEventListener('click', function(){
+    if (typeof dlg.close === 'function') dlg.close(); else dlg.removeAttribute('open');
+  });
+  document.getElementById('dino-fb-senden').addEventListener('click', function(){
+    if (leer()) return;
+    location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
+                    '&body=' + encodeURIComponent(inhalt());
+    melde(tx('offen'), true);
+  });
+  document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
+    if (leer()) return;
+    var ganz = 'Betreff: ' + betreff() + '\n' + inhalt();
+    function ersatz(){
+      var t = document.createElement('textarea');
+      t.value = ganz; document.body.appendChild(t); t.select();
+      var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(t);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(ganz).then(function(){
+        melde(tx('kopiert'), true);
+      }, ersatz);
+    } else ersatz();
+  });
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Navigationsleiste ============ -->
+
+<div class="trex" id="trex"><img class="dino-ikon" src="data:image/webp;base64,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" alt="Dino" width="72" height="72" draggable="false"><span class="bubble">Made by ASzym</span></div>
+
+<script>
+var SEITE = {
+  key: "aszym:primzahlen_teiler_ue:v1"
+};
+
+(function(){
+  "use strict";
+  /* ================= Zustand (TEIL 6: sessionStorage) ================= */
+  var KEY = SEITE.key;
+  function ladeStand(){
+    try { var r = sessionStorage.getItem(KEY); var o = r ? JSON.parse(r) : null; return (o && typeof o === 'object') ? o : null; }
+    catch (e) { return null; }
+  }
+  function speichere(){
+    try { sessionStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+  }
+  var S = ladeStand() || {};
+  S.t = S.t || {};
+  S.karte = S.karte || 'k0';
+
+  /* ================= Hilfsfunktionen ================= */
+  function el(tag, cls, html){ var e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; }
+  function knopf(cls, html){ var b = el('button', cls, html); b.type = 'button'; return b; }
+  function tex(e){
+    if (window.MathJax && MathJax.typesetPromise) {
+      try { MathJax.typesetPromise([e]).catch(function(){}); } catch (err) {}
+    }
+  }
+  /* Fisher-Yates: mischt einmal; die Reihenfolge wird im Zustand gespeichert */
+  function mische(a){
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var x = a[i]; a[i] = a[j]; a[j] = x; }
+    return a;
+  }
+  function liesGanz(s){
+    s = String(s).trim();
+    if (/^\d{1,3}([ .  ]\d{3})+$/.test(s)) s = s.replace(/[ .  ]/g, '');
+    if (/^\d+$/.test(s)) return parseInt(s, 10);
+    return NaN;
+  }
+  function sperreFeld(inp, b){ inp.readOnly = b; inp.classList.toggle('zu', b); }
+  function istPrim(n){ if (n < 2) return false; for (var d = 2; d * d <= n; d++) if (n % d === 0) return false; return true; }
+  function zahlFeld(aria){
+    var inp = el('input', 'zahl');
+    inp.type = 'text'; inp.setAttribute('inputmode', 'numeric'); inp.setAttribute('autocomplete', 'off');
+    inp.setAttribute('aria-label', aria);
+    return inp;
+  }
+
+  /* ================= Aufgaben-Rahmen ================= */
+  var TASKS = {};
+  var TYPEN = {};
+
+  function aufgabe(id, cfg){
+    var host = document.getElementById(id);
+    if (!host) return null;
+    var st = S.t[id] || (S.t[id] = {});
+    var T = { id:id, cfg:cfg, st:st, host:host, gesperrt:false };
+    var koerper = el('div', '');
+    host.appendChild(koerper);
+    T.k = koerper;
+    TYPEN[cfg.typ].bau(T, koerper);
+    var bz = el('div', 'btnzeile');
+    T.bp = knopf('btn btn-pruefen', SP('Prüfen', 'Check'));
+    T.bl = knopf('btn leeren btn-leeren', SP('Leeren und neu versuchen', 'Clear and try again'));
+    bz.appendChild(T.bp); bz.appendChild(T.bl); host.appendChild(bz);
+    T.fb = el('div', 'fb'); host.appendChild(T.fb);
+    if ((cfg.tipps && cfg.tipps.length) || cfg.muster) {
+      T.hilfe = el('div', 'hilfe');
+      T.details = [];
+      var liste = (cfg.tipps || []).map(function(tp, i){ return { s:SP('Tipp ', 'Hint ') + (i + 1), h:tp }; });
+      if (cfg.muster) liste.push({ s:SP('Lösungsweg', 'Solution'), h:cfg.muster });
+      liste.forEach(function(it, i){
+        var d = el('details', 'amber');
+        d.appendChild(el('summary', '', it.s));
+        d.appendChild(el('div', 'inhalt', it.h));
+        d.addEventListener('toggle', function(){
+          st.tips = st.tips || [];
+          st.tips[i] = d.open ? 1 : 0;
+          speichere();
+        });
+        T.details.push(d);
+        T.hilfe.appendChild(d);
+      });
+      host.appendChild(T.hilfe);
+    }
+    T.bp.addEventListener('click', function(){ pruefe(T, true); });
+    T.bl.addEventListener('click', function(){ leere(T); });
+    TASKS[id] = T;
+    TYPEN[cfg.typ].herstellen(T);
+    if (st.geprueft) pruefe(T, false);
+    if (st.tips && T.details) {
+      st.tips.forEach(function(o, i){ if (o && T.details[i]) T.details[i].open = true; });
+    }
+    return T;
+  }
+
+  function setFb(T, klasse, html){ T.fb.className = 'fb ' + klasse; T.fb.innerHTML = html; tex(T.fb); }
+
+  function pruefe(T, neu){
+    if (T.gesperrt) return;
+    var typ = TYPEN[T.cfg.typ];
+    var fehlt = typ.fehlt(T);
+    if (fehlt) { if (neu) setFb(T, 'bad', '&#10007; ' + fehlt); return; }
+    var r = typ.auswerten(T);
+    typ.sperren(T, true);
+    T.gesperrt = true;
+    T.st.geprueft = true;
+    T.st.res = { r:r.r, g:r.g };
+    if (neu && T.cfg.gc && window.GC) GC.melde(T.cfg.gc, r.r === r.g);   /* Gruppen-Check: erster Versuch zählt */
+    if (r.r === r.g) {
+      setFb(T, 'ok', '&#10004; ' + (r.g > 1 ? SP('Alles richtig!', 'All correct!') : SP('Richtig!', 'Correct!')) + (T.cfg.lob ? ' ' + T.cfg.lob : ''));
+      T.bl.classList.remove('zeig');
+    } else {
+      var txt = '&#10007; ' + (r.g > 1 ? SP(r.r + ' von ' + r.g + ' richtig. ', r.r + ' of ' + r.g + ' correct. ') : SP('Das stimmt noch nicht. ', 'Not quite yet. '));
+      txt += (r.hinweis || T.cfg.hinweis || SP('Schau dir die Tipps an und versuche es noch einmal.', 'Look at the hints and try again.'));
+      setFb(T, 'bad', txt);
+      T.bl.classList.add('zeig');
+      if (T.hilfe) T.hilfe.classList.add('frei');
+    }
+    if (neu) speichere();
+  }
+
+  function leere(T){
+    var typ = TYPEN[T.cfg.typ];
+    typ.leeren(T);
+    typ.sperren(T, false);
+    T.gesperrt = false;
+    T.st.geprueft = false;
+    T.st.res = null;
+    T.st.tips = [];
+    T.fb.className = 'fb'; T.fb.innerHTML = '';
+    T.bl.classList.remove('zeig');
+    if (T.hilfe) { T.hilfe.classList.remove('frei'); T.details.forEach(function(d){ d.open = false; }); }
+    speichere();
+  }
+
+  /* ---------- Zahlenfelder (natürliche Zahlen) ---------- */
+  TYPEN.zahlen = {
+    bau: function(T, k){
+      T.felder = [];
+      var liste = el('div', 'rliste');
+      T.cfg.items.forEach(function(it, i){
+        var z = el('div', 'rzeile');
+        z.appendChild(el('div', 'rfrage', it.h));
+        var ein = el('div', 'reingabe');
+        var inp = zahlFeld(it.aria || SP('Eingabe ', 'Answer ') + (i + 1));
+        inp.addEventListener('input', function(){ T.st.v = T.st.v || []; T.st.v[i] = inp.value; speichere(); });
+        ein.appendChild(inp);
+        var mark = el('span', 'mark');
+        ein.appendChild(mark);
+        z.appendChild(ein);
+        liste.appendChild(z);
+        T.felder.push({ inp:inp, loes:it.loes, mark:mark });
+      });
+      k.appendChild(liste);
+    },
+    herstellen: function(T){ var v = T.st.v || []; T.felder.forEach(function(f, i){ if (v[i] !== undefined && v[i] !== null) f.inp.value = v[i]; }); },
+    fehlt: function(T){
+      for (var i = 0; i < T.felder.length; i++) {
+        var s = T.felder[i].inp.value.trim();
+        if (s === '') return T.felder.length > 1 ? SP('Fülle zuerst alle Felder aus.', 'Fill in all boxes first.') : SP('Trage zuerst dein Ergebnis ein.', 'Enter your answer first.');
+        if (isNaN(liesGanz(s))) return SP('Gib eine natürliche Zahl ein &ndash; nur Ziffern.', 'Enter a whole number &ndash; digits only.');
+      }
+      return '';
+    },
+    auswerten: function(T){
+      var r = 0;
+      T.felder.forEach(function(f){
+        var ok = liesGanz(f.inp.value) === f.loes;
+        if (ok) r++;
+        f.inp.classList.remove('ok', 'bad'); f.inp.classList.add(ok ? 'ok' : 'bad');
+        f.mark.className = 'mark ' + (ok ? 'ok' : 'bad'); f.mark.innerHTML = ok ? '&#10004;' : '&#10007;';
+      });
+      return { r:r, g:T.felder.length };
+    },
+    sperren: function(T, b){ T.felder.forEach(function(f){ sperreFeld(f.inp, b); }); },
+    leeren: function(T){
+      T.felder.forEach(function(f){ f.inp.value = ''; f.inp.classList.remove('ok', 'bad'); f.mark.className = 'mark'; f.mark.innerHTML = ''; });
+      T.st.v = [];
+    }
+  };
+
+  /* ---------- Multiple Choice ---------- */
+  TYPEN.mc = {
+    bau: function(T, k){
+      var opts = T.cfg.opts;
+      if (!T.st.order || T.st.order.length !== opts.length) {
+        T.st.order = mische(opts.map(function(o, i){ return i; }));     /* 1. mischen ... */
+        speichere();
+      }
+      var box = el('div', 'mc');
+      T.knoepfe = T.st.order.map(function(i){
+        var b = knopf('mcbtn', opts[i].h);
+        b.setAttribute('data-ok', opts[i].ok ? '1' : '0');
+        b.setAttribute('data-i', String(i));
+        box.appendChild(b);
+        return b;
+      });
+      T.knoepfe.forEach(function(b){                                       /* 2. ... dann binden */
+        b.addEventListener('click', function(){
+          if (T.gesperrt) return;
+          T.knoepfe.forEach(function(x){ x.classList.remove('sel'); });
+          b.classList.add('sel');
+          T.st.sel = +b.getAttribute('data-i');
+          speichere();
+        });
+      });
+      k.appendChild(box);
+    },
+    herstellen: function(T){
+      if (T.st.sel === undefined || T.st.sel === null) return;
+      T.knoepfe.forEach(function(b){ if (+b.getAttribute('data-i') === T.st.sel) b.classList.add('sel'); });
+    },
+    fehlt: function(T){ return T.host.querySelector('.mcbtn.sel') ? '' : SP('Wähle zuerst eine Antwort aus.', 'Choose an answer first.'); },
+    auswerten: function(T){
+      var g = T.host.querySelector('.mcbtn.sel');
+      var ok = g.getAttribute('data-ok') === '1';
+      g.classList.add(ok ? 'ok' : 'bad');
+      return { r:ok ? 1 : 0, g:1 };
+    },
+    sperren: function(T, b){ T.knoepfe.forEach(function(x){ x.disabled = b; }); },
+    leeren: function(T){ T.knoepfe.forEach(function(x){ x.classList.remove('sel', 'ok', 'bad'); }); T.st.sel = null; }
+  };
+
+  /* ---------- Mehrfachauswahl ---------- */
+  TYPEN.mf = {
+    bau: function(T, k){
+      var opts = T.cfg.opts;
+      var reihenfolge = opts.map(function(o, i){ return i; });
+      if (T.cfg.mischen) {
+        if (!T.st.order || T.st.order.length !== opts.length) { T.st.order = mische(reihenfolge.slice()); speichere(); }
+        reihenfolge = T.st.order;
+      }
+      T.st.s = T.st.s || {};
+      var box = el('div', 'mfwahl');
+      T.knoepfe = reihenfolge.map(function(i){
+        var b = knopf('mfbtn' + (T.cfg.breit ? ' breit' : ''), opts[i].h);
+        b.setAttribute('data-ok', opts[i].ok ? '1' : '0');
+        b.setAttribute('data-i', String(i));
+        box.appendChild(b);
+        return b;
+      });
+      T.knoepfe.forEach(function(b){
+        b.addEventListener('click', function(){
+          if (T.gesperrt) return;
+          var i = b.getAttribute('data-i');
+          if (T.st.s[i]) delete T.st.s[i]; else T.st.s[i] = 1;
+          b.classList.toggle('sel', !!T.st.s[i]);
+          speichere();
+        });
+      });
+      k.appendChild(box);
+    },
+    herstellen: function(T){ T.knoepfe.forEach(function(b){ b.classList.toggle('sel', !!T.st.s[b.getAttribute('data-i')]); }); },
+    fehlt: function(T){ return Object.keys(T.st.s).length ? '' : SP('Wähle mindestens eine Antwort aus.', 'Choose at least one answer.'); },
+    auswerten: function(T){
+      var r = 0, falsch = 0, fehlen = 0;
+      T.knoepfe.forEach(function(b){
+        var gew = !!T.st.s[b.getAttribute('data-i')], ok = b.getAttribute('data-ok') === '1';
+        if (gew === ok) r++;
+        if (gew) b.classList.add(ok ? 'ok' : 'bad');
+        if (gew && !ok) falsch++;
+        if (!gew && ok) fehlen++;
+      });
+      var h = falsch ? SP('Mindestens eine Auswahl ist falsch (rot).', 'At least one choice is wrong (red).') : '';
+      if (fehlen) h += (h ? ' ' : '') + SP('Es fehlen noch richtige Antworten.', 'Some correct answers are still missing.');
+      return { r:r, g:T.knoepfe.length, hinweis:h };
+    },
+    sperren: function(T, b){ T.knoepfe.forEach(function(x){ x.disabled = b; }); },
+    leeren: function(T){ T.knoepfe.forEach(function(x){ x.classList.remove('sel', 'ok', 'bad'); }); T.st.s = {}; }
+  };
+
+  /* ---------- Wahr / Falsch ---------- */
+  TYPEN.wf = {
+    bau: function(T, k){
+      var it = T.cfg.items;
+      if (!T.st.order || T.st.order.length !== it.length) { T.st.order = mische(it.map(function(o, i){ return i; })); speichere(); }
+      T.st.w = T.st.w || {};
+      var box = el('div', 'wfliste');
+      T.zeilen = T.st.order.map(function(i){
+        var z = el('div', 'wfzeile');
+        z.setAttribute('data-w', it[i].w ? '1' : '0');
+        z.appendChild(el('div', 'aussage', it[i].h));
+        var kn = el('div', 'wfknoepfe');
+        var bw = knopf('wfbtn', SP('Wahr', 'True')), bf = knopf('wfbtn', SP('Falsch', 'False'));
+        bw.setAttribute('data-v', '1'); bf.setAttribute('data-v', '0');
+        kn.appendChild(bw); kn.appendChild(bf); z.appendChild(kn); box.appendChild(z);
+        return { i:i, z:z, bw:bw, bf:bf };
+      });
+      T.zeilen.forEach(function(zs){
+        [ zs.bw, zs.bf ].forEach(function(b){
+          b.addEventListener('click', function(){
+            if (T.gesperrt) return;
+            zs.bw.classList.remove('sel'); zs.bf.classList.remove('sel'); b.classList.add('sel');
+            T.st.w[zs.i] = b.getAttribute('data-v'); speichere();
+          });
+        });
+      });
+      k.appendChild(box);
+    },
+    herstellen: function(T){
+      T.zeilen.forEach(function(zs){ var v = T.st.w[zs.i]; if (v === '1') zs.bw.classList.add('sel'); if (v === '0') zs.bf.classList.add('sel'); });
+    },
+    fehlt: function(T){ return T.zeilen.every(function(zs){ return zs.z.querySelector('.wfbtn.sel'); }) ? '' : SP('Entscheide bei jeder Zeile.', 'Decide for every line.'); },
+    auswerten: function(T){
+      var r = 0;
+      T.zeilen.forEach(function(zs){
+        var w = zs.z.querySelector('.wfbtn.sel');
+        var ok = w.getAttribute('data-v') === zs.z.getAttribute('data-w');
+        if (ok) r++;
+        w.classList.add(ok ? 'ok' : 'bad');
+      });
+      return { r:r, g:T.zeilen.length };
+    },
+    sperren: function(T, b){ T.zeilen.forEach(function(zs){ zs.bw.disabled = b; zs.bf.disabled = b; }); },
+    leeren: function(T){ T.zeilen.forEach(function(zs){ [ zs.bw, zs.bf ].forEach(function(x){ x.classList.remove('sel', 'ok', 'bad'); }); }); T.st.w = {}; }
+  };
+
+  /* ---------- Kategorien (Antippen-Prinzip, TEIL 4.2 / 5.5) ---------- */
+  TYPEN.kat = {
+    bau: function(T, k){
+      var it = T.cfg.items;
+      if (!T.st.order || T.st.order.length !== it.length) { T.st.order = mische(it.map(function(o, i){ return i; })); speichere(); }
+      T.st.p = T.st.p || {};
+      T.sel = null;
+      T.vorrat = el('div', 'katvorrat');
+      k.appendChild(T.vorrat);
+      var felder = el('div', 'katfelder');
+      T.kfelder = T.cfg.kats.map(function(kt, j){
+        var f = el('div', 'katfeld');
+        f.setAttribute('role', 'button'); f.setAttribute('tabindex', '0');
+        f.appendChild(el('div', 'kattitel', kt));
+        var inh = el('div', 'katinhalt');
+        f.appendChild(inh);
+        f.addEventListener('click', function(ev){
+          if (T.gesperrt || T.sel === null) return;
+          T.st.p[T.sel] = j;
+          var b = T.items[T.sel];
+          b.classList.remove('sel'); inh.appendChild(b);
+          T.sel = null; speichere();
+        });
+        felder.appendChild(f);
+        return { f:f, inh:inh };
+      });
+      k.appendChild(felder);
+      T.items = {};
+      T.st.order.forEach(function(i){
+        var b = knopf('katitem', it[i].h);
+        b.setAttribute('data-i', String(i));
+        T.items[i] = b;
+        T.vorrat.appendChild(b);
+        b.addEventListener('click', function(){
+          if (T.gesperrt) return;
+          if (T.st.p[i] !== undefined && T.sel !== null) return;   /* Auswahl offen: Feld nimmt sie auf */
+          if (T.st.p[i] !== undefined) {                 /* zugeordnet: zurück in den Vorrat */
+            delete T.st.p[i]; T.vorrat.appendChild(b); speichere(); return;
+          }
+          Object.keys(T.items).forEach(function(x){ T.items[x].classList.remove('sel'); });
+          if (T.sel === i) { T.sel = null; return; }
+          T.sel = i; b.classList.add('sel');
+        });
+      });
+    },
+    herstellen: function(T){
+      Object.keys(T.st.p).forEach(function(i){ var j = T.st.p[i]; if (T.kfelder[j]) T.kfelder[j].inh.appendChild(T.items[i]); });
+    },
+    fehlt: function(T){ return Object.keys(T.st.p).length === T.cfg.items.length ? '' : SP('Ordne zuerst alle Zahlen zu.', 'Sort all numbers first.'); },
+    auswerten: function(T){
+      var r = 0;
+      Object.keys(T.items).forEach(function(i){
+        var ok = T.st.p[i] === T.cfg.items[i].k;
+        if (ok) r++;
+        T.items[i].classList.remove('sel');
+        T.items[i].classList.add(ok ? 'ok' : 'bad');
+      });
+      return { r:r, g:T.cfg.items.length };
+    },
+    sperren: function(T, b){ Object.keys(T.items).forEach(function(i){ T.items[i].classList.toggle('zu', b); }); },
+    leeren: function(T){
+      T.st.order.forEach(function(i){ var b = T.items[i]; b.classList.remove('ok', 'bad', 'sel'); T.vorrat.appendChild(b); });
+      T.st.p = {}; T.sel = null;
+    }
+  };
+
+  /* ---------- Sieb des Eratosthenes ---------- */
+  TYPEN.sieb = {
+    bau: function(T, k){
+      T.st.x = T.st.x || {};
+      T.st.m = T.st.m || 'v';
+      var modus = el('div', 'siebmodus');
+      T.bv = knopf('rbtn', SP('&#128290; Vielfache streichen', '&#128290; Cross out multiples'));
+      T.be = knopf('rbtn', SP('&#9999;&#65039; Einzeln streichen', '&#9999;&#65039; Cross out one'));
+      modus.appendChild(T.bv); modus.appendChild(T.be);
+      k.appendChild(modus);
+      function modusZeig(){ T.bv.classList.toggle('aktiv', T.st.m === 'v'); T.be.classList.toggle('aktiv', T.st.m === 'e'); }
+      T.modusZeig = modusZeig;
+      T.bv.addEventListener('click', function(){ if (T.gesperrt) return; T.st.m = 'v'; modusZeig(); speichere(); });
+      T.be.addEventListener('click', function(){ if (T.gesperrt) return; T.st.m = 'e'; modusZeig(); speichere(); });
+      T.meld = el('p', 'rtext', '');
+      var gitter = el('div', 'sieb');
+      T.zellen = {};
+      for (var n = 1; n <= 100; n++) (function(n){
+        var b = knopf('sz', String(n));
+        if (n === 1) { b.className = 'sz eins weg'; b.setAttribute('aria-label', SP('1 ist schon gestrichen', '1 is already crossed out')); }
+        b.addEventListener('click', function(){
+          if (T.gesperrt || n === 1) return;
+          if (T.st.m === 'e') {
+            if (T.st.x[n]) delete T.st.x[n]; else T.st.x[n] = 1;
+            T.meld.innerHTML = '';
+          } else {
+            var z = 0;
+            for (var v = 2 * n; v <= 100; v += n) { if (!T.st.x[v]) z++; T.st.x[v] = 1; }
+            T.meld.innerHTML = SP('Vielfache von ' + n + ' gestrichen (' + z + ' neu).', 'Multiples of ' + n + ' crossed out (' + z + ' new).');
+          }
+          TYPEN.sieb.zeig(T); speichere();
+        });
+        T.zellen[n] = b; gitter.appendChild(b);
+      })(n);
+      k.appendChild(gitter);
+      k.appendChild(T.meld);
+      modusZeig();
+    },
+    zeig: function(T){ for (var n = 2; n <= 100; n++) T.zellen[n].classList.toggle('weg', !!T.st.x[n]); },
+    herstellen: function(T){ TYPEN.sieb.zeig(T); },
+    fehlt: function(T){ return Object.keys(T.st.x).length ? '' : SP('Streiche zuerst die Vielfachen.', 'Cross out the multiples first.'); },
+    auswerten: function(T){
+      var r = 0;
+      for (var n = 2; n <= 100; n++) {
+        var p = istPrim(n), ok = (!!T.st.x[n]) === !p, z = T.zellen[n];
+        z.classList.remove('ok', 'bad', 'prim');
+        if (ok) { r++; if (p) z.classList.add('prim', 'ok'); }
+        else z.classList.add('bad');
+      }
+      return { r:r, g:99, hinweis:SP('Rot markierte Zahlen stimmen noch nicht: gestrichen, obwohl sie eine Primzahl ist &ndash; oder nicht gestrichen, obwohl sie noch einen anderen Teiler hat.', 'Numbers marked red are not right yet: crossed out although prime &ndash; or not crossed out although they have another factor.') };
+    },
+    sperren: function(T, b){ T.bv.disabled = b; T.be.disabled = b; },
+    leeren: function(T){
+      T.st.x = {}; T.meld.innerHTML = '';
+      for (var n = 2; n <= 100; n++) T.zellen[n].classList.remove('ok', 'bad', 'prim');
+      TYPEN.sieb.zeig(T);
+    }
+  };
+
+  /* ---------- Faktorbaum ---------- */
+  function blaetter(kn, pfad, liste){
+    if (kn.l) { blaetter(kn.l, pfad + 'l', liste); blaetter(kn.r, pfad + 'r', liste); }
+    else liste.push({ kn:kn, pfad:pfad });
+    return liste;
+  }
+  TYPEN.baum = {
+    bau: function(T, k){
+      if (!T.st.b) T.st.b = { n:T.cfg.n };
+      T.wrap = el('div', 'fbwrap');
+      k.appendChild(T.wrap);
+    },
+    zeichne: function(T){
+      T.wrap.innerHTML = '';
+      T.wrap.appendChild(TYPEN.baum.knoten(T, T.st.b, ''));
+    },
+    knoten: function(T, kn, pfad){
+      var d = el('div', 'fbk');
+      var box = el('span', 'fbbox' + (kn.k ? ' kreis' : ''), String(kn.n));
+      box.setAttribute('data-pfad', pfad);
+      d.appendChild(box);
+      if (!T.gesperrt) {
+        var st = el('div', 'fbsteuer');
+        if (kn.l) {
+          var zur = knopf('btn sek', '&#8617;');
+          zur.setAttribute('aria-label', SP('Zerlegung von ' + kn.n + ' rückgängig machen', 'Undo the split of ' + kn.n));
+          zur.addEventListener('click', function(){ delete kn.l; delete kn.r; delete kn.a; TYPEN.baum.zeichne(T); speichere(); });
+          st.appendChild(zur);
+        } else if (kn.k) {
+          var weg = knopf('btn sek', SP('&#11093; Primzahl &ndash; zurücknehmen', '&#11093; prime &ndash; undo'));
+          weg.addEventListener('click', function(){ kn.k = false; TYPEN.baum.zeichne(T); speichere(); });
+          st.appendChild(weg);
+        } else {
+          var inp = zahlFeld(SP('Teiler von ' + kn.n, 'Factor of ' + kn.n));
+          var meld = el('div', 'fbmeld', '');
+          var teile = knopf('btn', SP('zerlegen', 'split'));
+          var prim = knopf('btn sek', SP('&#11093; Primzahl', '&#11093; prime'));
+          function zerlege(){
+            var a = liesGanz(inp.value);
+            if (isNaN(a)) { meld.innerHTML = SP('Tippe zuerst einen Teiler ein.', 'Type in a factor first.'); return; }
+            if (a <= 1 || a >= kn.n) { meld.innerHTML = SP('Mit 1 oder ' + kn.n + ' selbst wird nichts zerlegt.', 'Using 1 or ' + kn.n + ' itself splits nothing.'); return; }
+            if (kn.n % a !== 0) { meld.innerHTML = SP(a + ' ist kein Teiler von ' + kn.n + '.', a + ' is not a factor of ' + kn.n + '.'); return; }
+            kn.a = a; kn.l = { n:a }; kn.r = { n:kn.n / a };
+            TYPEN.baum.zeichne(T); speichere();
+          }
+          teile.addEventListener('click', zerlege);
+          inp.addEventListener('keydown', function(ev){ if (ev.key === 'Enter') zerlege(); });
+          prim.addEventListener('click', function(){ kn.k = true; TYPEN.baum.zeichne(T); speichere(); });
+          st.appendChild(inp); st.appendChild(teile); st.appendChild(prim);
+          d.appendChild(st); d.appendChild(meld);
+          return d;
+        }
+        d.appendChild(st);
+      }
+      if (kn.l) {
+        d.appendChild(el('div', 'fbstamm'));
+        var kinder = el('div', 'fbkinder');
+        kinder.appendChild(TYPEN.baum.knoten(T, kn.l, pfad + 'l'));
+        kinder.appendChild(TYPEN.baum.knoten(T, kn.r, pfad + 'r'));
+        d.appendChild(kinder);
+      }
+      return d;
+    },
+    herstellen: function(T){ TYPEN.baum.zeichne(T); },
+    fehlt: function(T){
+      var bl = blaetter(T.st.b, '', []);
+      if (bl.length === 1 && !bl[0].kn.k) return SP('Zerlege zuerst die Zahl.', 'Split the number first.');
+      return bl.every(function(x){ return x.kn.k; }) ? '' : SP('Jede Zahl ganz unten muss entweder weiter zerlegt oder als Primzahl eingekreist sein.', 'Every number at the bottom must either be split further or circled as a prime.');
+    },
+    auswerten: function(T){
+      var bl = blaetter(T.st.b, '', []), r = 0;
+      bl.forEach(function(x){
+        var ok = istPrim(x.kn.n);
+        if (ok) r++;
+        var box = T.wrap.querySelector('.fbbox[data-pfad="' + x.pfad + '"]');
+        if (box) box.classList.add(ok ? 'ok' : 'bad');
+      });
+      return { r:r, g:bl.length, hinweis:SP('Mindestens eine eingekreiste Zahl (rot) ist keine Primzahl &ndash; sie lässt sich noch weiter zerlegen.', 'At least one circled number (red) is not a prime &ndash; it can still be split further.') };
+    },
+    sperren: function(T, b){
+      if (b) T.wrap.querySelectorAll('.fbsteuer,.fbmeld').forEach(function(x){ x.style.display = 'none'; });
+      else { T.gesperrt = false; TYPEN.baum.zeichne(T); }
+    },
+    leeren: function(T){ T.st.b = { n:T.cfg.n }; }
+  };
+
+  /* ---------- Primfaktorzerlegung in Potenzschreibweise ---------- */
+  var BASEN = [ 2, 3, 5, 7, 11, 13 ];
+  function potenzText(n, ex){
+    var teile = [];
+    BASEN.forEach(function(p){ var e = ex[p] || 0; if (e === 1) teile.push(String(p)); else if (e > 1) teile.push(p + '<sup>' + e + '</sup>'); });
+    return n + ' = ' + (teile.length ? teile.join(' &middot; ') : '&hellip;');
+  }
+  TYPEN.pfz = {
+    bau: function(T, k){
+      T.st.v = T.st.v || {};
+      var zeile = el('div', 'pfzzeile');
+      T.felder = {};
+      BASEN.forEach(function(p){
+        var f = el('div', 'pfzfeld');
+        f.appendChild(el('span', 'pfzbasis', String(p)));
+        var inp = el('input', 'exp');
+        inp.type = 'text'; inp.setAttribute('inputmode', 'numeric'); inp.setAttribute('autocomplete', 'off');
+        inp.setAttribute('aria-label', SP('Hochzahl bei ' + p, 'Index of ' + p));
+        inp.addEventListener('input', function(){ T.st.v[p] = inp.value; speichere(); TYPEN.pfz.vorschau(T); });
+        f.appendChild(inp);
+        zeile.appendChild(f);
+        T.felder[p] = inp;
+      });
+      k.appendChild(zeile);
+      T.vor = el('p', 'pfzvorschau', '');
+      k.appendChild(T.vor);
+    },
+    exps: function(T){
+      var ex = {}, gut = true;
+      BASEN.forEach(function(p){
+        var s = String(T.felder[p].value).trim();
+        if (s === '') { ex[p] = 0; return; }
+        var e = liesGanz(s);
+        if (isNaN(e) || e > 20) { gut = false; ex[p] = 0; } else ex[p] = e;
+      });
+      return gut ? ex : null;
+    },
+    vorschau: function(T){ var ex = TYPEN.pfz.exps(T); T.vor.innerHTML = ex ? SP('Deine Zerlegung: ', 'Your factorisation: ') + potenzText(T.cfg.n, ex) : ''; },
+    herstellen: function(T){ BASEN.forEach(function(p){ if (T.st.v[p] !== undefined) T.felder[p].value = T.st.v[p]; }); TYPEN.pfz.vorschau(T); },
+    fehlt: function(T){
+      var ex = TYPEN.pfz.exps(T);
+      if (!ex) return SP('Trage als Hochzahl nur natürliche Zahlen ein.', 'Only enter whole numbers as indices.');
+      return BASEN.some(function(p){ return ex[p] > 0; }) ? '' : SP('Trage mindestens eine Hochzahl ein.', 'Enter at least one index.');
+    },
+    auswerten: function(T){
+      var ex = TYPEN.pfz.exps(T), r = 0, prod = 1;
+      BASEN.forEach(function(p){
+        var ok = (ex[p] || 0) === (T.cfg.soll[p] || 0);
+        if (ok) r++;
+        prod *= Math.pow(p, ex[p] || 0);
+        T.felder[p].classList.remove('ok', 'bad');
+        if (ex[p] || T.cfg.soll[p]) T.felder[p].classList.add(ok ? 'ok' : 'bad');
+      });
+      var h = prod !== T.cfg.n ? SP('Probe: Dein Produkt ergibt ' + prod + ', nicht ' + T.cfg.n + '.', 'Test: your product is ' + prod + ', not ' + T.cfg.n + '.') : '';
+      return { r:r === BASEN.length ? 1 : 0, g:1, hinweis:h };
+    },
+    sperren: function(T, b){ BASEN.forEach(function(p){ sperreFeld(T.felder[p], b); }); },
+    leeren: function(T){ BASEN.forEach(function(p){ T.felder[p].value = ''; T.felder[p].classList.remove('ok', 'bad'); }); T.st.v = {}; TYPEN.pfz.vorschau(T); }
+  };
+
+  /* ---------- Teiler-Tabelle ---------- */
+  TYPEN.ttab = {
+    bau: function(T, k){
+      var c = T.cfg;
+      T.st.v = T.st.v || {};
+      T.felder = [];
+      var wrap = el('div', 'ttwrap'), tab = el('table', 'ttab');
+      function feld(key, aria, soll){
+        var inp = zahlFeld(aria);
+        inp.addEventListener('input', function(){ T.st.v[key] = inp.value; speichere(); });
+        T.felder.push({ key:key, inp:inp, soll:soll });
+        return inp;
+      }
+      var kz = el('tr', '');
+      kz.appendChild(el('th', 'ecke', '&middot;'));
+      c.cols.forEach(function(s, j){
+        var th = el('th', '');
+        if (c.kopf) th.appendChild(feld('c' + j, SP('Spaltenrand ' + (j + 1), 'Column heading ' + (j + 1)), s)); else th.textContent = s;
+        kz.appendChild(th);
+      });
+      tab.appendChild(kz);
+      c.rows.forEach(function(rz, i){
+        var tr = el('tr', '');
+        var th = el('th', '');
+        if (c.kopf) th.appendChild(feld('r' + i, SP('Zeilenrand ' + (i + 1), 'Row heading ' + (i + 1)), rz)); else th.textContent = rz;
+        tr.appendChild(th);
+        c.cols.forEach(function(s, j){
+          var td = el('td', '');
+          td.appendChild(feld('x' + i + '_' + j, SP('Feld Zeile ' + (i + 1) + ', Spalte ' + (j + 1), 'Box row ' + (i + 1) + ', column ' + (j + 1)), rz * s));
+          tr.appendChild(td);
+        });
+        tab.appendChild(tr);
+      });
+      wrap.appendChild(tab); k.appendChild(wrap);
+    },
+    herstellen: function(T){ T.felder.forEach(function(f){ if (T.st.v[f.key] !== undefined) f.inp.value = T.st.v[f.key]; }); },
+    fehlt: function(T){
+      for (var i = 0; i < T.felder.length; i++) {
+        var s = T.felder[i].inp.value.trim();
+        if (s === '') return SP('Fülle zuerst alle Felder aus.', 'Fill in all boxes first.');
+        if (isNaN(liesGanz(s))) return SP('Gib natürliche Zahlen ein &ndash; nur Ziffern.', 'Enter whole numbers &ndash; digits only.');
+      }
+      return '';
+    },
+    auswerten: function(T){
+      var r = 0;
+      T.felder.forEach(function(f){
+        var ok = liesGanz(f.inp.value) === f.soll;
+        if (ok) r++;
+        f.inp.classList.remove('ok', 'bad'); f.inp.classList.add(ok ? 'ok' : 'bad');
+      });
+      return { r:r, g:T.felder.length };
+    },
+    sperren: function(T, b){ T.felder.forEach(function(f){ sperreFeld(f.inp, b); }); },
+    leeren: function(T){ T.felder.forEach(function(f){ f.inp.value = ''; f.inp.classList.remove('ok', 'bad'); }); T.st.v = {}; }
+  };
+
+  /* ---------- Je Reihe eine Zahl antippen ---------- */
+  TYPEN.reihen = {
+    bau: function(T, k){
+      T.st.s = T.st.s || {};
+      var box = el('div', 'reihen');
+      T.zeilen = T.cfg.items.map(function(it, i){
+        var z = el('div', 'reihe');
+        z.appendChild(el('span', 'rname', (i + 1) + '.'));
+        var bs = it.z.map(function(zahl, j){
+          var b = knopf('mfbtn', String(zahl));
+          b.setAttribute('data-ok', j === it.ok ? '1' : '0');
+          b.addEventListener('click', function(){
+            if (T.gesperrt) return;
+            T.st.s[i] = j;
+            bs.forEach(function(x, m){ x.classList.toggle('sel', m === j); });
+            speichere();
+          });
+          z.appendChild(b);
+          return b;
+        });
+        box.appendChild(z);
+        return bs;
+      });
+      k.appendChild(box);
+    },
+    herstellen: function(T){ Object.keys(T.st.s).forEach(function(i){ var bs = T.zeilen[i]; if (bs && bs[T.st.s[i]]) bs[T.st.s[i]].classList.add('sel'); }); },
+    fehlt: function(T){ return Object.keys(T.st.s).length === T.cfg.items.length ? '' : SP('Tippe in jeder Reihe eine Zahl an.', 'Tap one number in every row.'); },
+    auswerten: function(T){
+      var r = 0;
+      T.zeilen.forEach(function(bs, i){
+        var b = bs[T.st.s[i]], ok = b.getAttribute('data-ok') === '1';
+        if (ok) r++;
+        b.classList.add(ok ? 'ok' : 'bad');
+      });
+      return { r:r, g:T.zeilen.length };
+    },
+    sperren: function(T, b){ T.zeilen.forEach(function(bs){ bs.forEach(function(x){ x.disabled = b; }); }); },
+    leeren: function(T){ T.zeilen.forEach(function(bs){ bs.forEach(function(x){ x.classList.remove('sel', 'ok', 'bad'); }); }); T.st.s = {}; }
+  };
+
+  function m(t){ return '\\(' + t + '\\)'; }
+  var TIPPS_PFZ = [ SP('Zerlege im Heft mit dem Faktorbaum. Zähle dann, wie oft jede Primzahl vorkommt &ndash; das ist ihre Hochzahl.', 'Split it in your book with a factor tree. Then count how often each prime occurs &ndash; that is its index.'),
+                    SP('Probe: Nimm alle Potenzen mal &ndash; es muss die Startzahl herauskommen.', 'Test: multiply all the powers &ndash; you must get the starting number.') ];
+  var TIPPS_BAUM = [ SP('Suche einen Teiler mit den Teilbarkeitsregeln &ndash; zum Beispiel: Ist die Zahl gerade?', 'Find a factor with the divisibility rules &ndash; for example: is the number even?'),
+                     SP('Zerlege jede Zahl weiter, die noch einen anderen Teiler als 1 und sich selbst hat. Kreise nur Zahlen mit genau zwei Teilern ein.', 'Keep splitting every number that has a factor other than 1 and itself. Only circle numbers with exactly two factors.') ];
+
+  /* ----- Karte 1: Primzahlen erkennen ----- */
+  aufgabe('p1g1', { typ:'kat', titel:SP('Sortieren', 'Sorting'),
+    kats:[ SP('Primzahl', 'Prime'), SP('keine Primzahl', 'Not prime') ],
+    items:[13, 19, 27, 31, 35, 37, 39, 41].map(function(z){ return { h:String(z), k:istPrim(z) ? 0 : 1 }; }),
+    tipps:[ SP('Prüfe mit den Teilbarkeitsregeln für 3 und 5, ob die Zahl noch einen Teiler hat.', 'Use the divisibility rules for 3 and 5 to check whether the number has another factor.') ],
+    muster:SP('27 = 3 &middot; 9, 35 = 5 &middot; 7, 39 = 3 &middot; 13 &ndash; keine Primzahlen. 13, 19, 31, 37 und 41 haben nur die Teiler 1 und sich selbst.', '27 = 3 &middot; 9, 35 = 5 &middot; 7, 39 = 3 &middot; 13 &ndash; not prime. 13, 19, 31, 37 and 41 only have 1 and themselves as factors.') });
+  aufgabe('p1g2', { typ:'wf', titel:SP('Wahr oder falsch?', 'True or false?'),
+    items:[ { h:SP('Die kleinste Primzahl ist 2.', 'The smallest prime is 2.'), w:true },
+            { h:SP('51 ist eine Primzahl.', '51 is a prime.'), w:false },
+            { h:SP('Eine Primzahl hat genau zwei Teiler.', 'A prime has exactly two factors.'), w:true },
+            { h:SP('Jede Zahl, die auf 7 endet, ist eine Primzahl.', 'Every number that ends in 7 is a prime.'), w:false } ],
+    tipps:[ SP('Für &bdquo;falsch&ldquo; reicht ein Gegenbeispiel. Prüfe 51 mit der Quersumme.', 'For &ldquo;false&rdquo; one counterexample is enough. Check 51 with its digit sum.') ],
+    muster:SP('1 ist keine Primzahl, also ist 2 die kleinste &ndash; wahr. 51 = 3 &middot; 17 &ndash; falsch. Genau zwei Teiler ist die Definition &ndash; wahr. 27 endet auf 7, ist aber 3 &middot; 9 &ndash; falsch.', '1 is not prime, so 2 is the smallest &ndash; true. 51 = 3 &middot; 17 &ndash; false. Exactly two factors is the definition &ndash; true. 27 ends in 7 but is 3 &middot; 9 &ndash; false.') });
+  aufgabe('p1f1', { typ:'mf', titel:SP('Primzahlen zwischen 60 und 80', 'Primes between 60 and 80'),
+    opts:[61, 63, 65, 67, 69, 71, 73, 75, 77, 79].map(function(z){ return { h:String(z), ok:istPrim(z) }; }),
+    tipps:[ SP('Die geraden Zahlen sind schon weggelassen. Prüfe die Teiler 3, 5 und 7.', 'The even numbers have already been left out. Check the factors 3, 5 and 7.') ],
+    muster:SP('63 = 7 &middot; 9, 65 = 5 &middot; 13, 69 = 3 &middot; 23, 75 = 3 &middot; 25, 77 = 7 &middot; 11. Primzahlen: 61, 67, 71, 73, 79.', '63 = 7 &middot; 9, 65 = 5 &middot; 13, 69 = 3 &middot; 23, 75 = 3 &middot; 25, 77 = 7 &middot; 11. Primes: 61, 67, 71, 73, 79.') });
+  aufgabe('p1f2', { typ:'mc', titel:SP('Muffins auf dem Blech', 'Muffins on the tray'),
+    opts:[ { h:SP('Das geht nicht, weil 47 eine Primzahl ist.', 'It is impossible because 47 is a prime.'), ok:true },
+           { h:SP('Das geht mit 7 Reihen zu je 7 Muffins.', 'It works with 7 rows of 7 muffins.'), ok:false },
+           { h:SP('Das geht mit 3 Reihen zu je 16 Muffins.', 'It works with 3 rows of 16 muffins.'), ok:false },
+           { h:SP('Das geht mit 4 Reihen zu je 12 Muffins.', 'It works with 4 rows of 12 muffins.'), ok:false } ],
+    tipps:[ SP('Rechne bei jeder Möglichkeit nach, wie viele Muffins es zusammen sind.', 'For each option, work out how many muffins that is altogether.') ],
+    muster:SP('7 &middot; 7 = 49, 3 &middot; 16 = 48, 4 &middot; 12 = 48 &ndash; nie genau 47. 47 hat nur die Teiler 1 und 47, deshalb gibt es nur eine einzige Reihe.', '7 &middot; 7 = 49, 3 &middot; 16 = 48, 4 &middot; 12 = 48 &ndash; never exactly 47. 47 only has the factors 1 and 47, so there can only be a single row.') });
+  aufgabe('p1p1', { typ:'zahlen', titel:SP('Über 100', 'Above 100'),
+    items:[ { h:SP('Die kleinste Primzahl, die größer als 100 ist:', 'The smallest prime bigger than 100:'), loes:101, aria:SP('kleinste Primzahl über 100', 'smallest prime above 100') },
+            { h:SP('Die größte Primzahl, die kleiner als 120 ist:', 'The biggest prime smaller than 120:'), loes:113, aria:SP('größte Primzahl unter 120', 'biggest prime below 120') } ],
+    tipps:[ SP('Prüfe der Reihe nach mit 2, 3, 5 und 7. Größere Teiler musst du nicht testen, denn 11 &middot; 11 = 121.', 'Check in order with 2, 3, 5 and 7. You do not need to test bigger factors, because 11 &middot; 11 = 121.') ],
+    muster:SP('101 ist durch 2, 3, 5 und 7 nicht teilbar &ndash; Primzahl. Unter 120: 119 = 7 &middot; 17, 117 = 9 &middot; 13, 115 = 5 &middot; 23, 113 ist durch 2, 3, 5, 7 nicht teilbar &ndash; Primzahl.', '101 is not divisible by 2, 3, 5 or 7 &ndash; prime. Below 120: 119 = 7 &middot; 17, 117 = 9 &middot; 13, 115 = 5 &middot; 23, 113 is not divisible by 2, 3, 5 or 7 &ndash; prime.') });
+  aufgabe('p1p2', { typ:'mf', titel:SP('Klassenfoto', 'Class photo'),
+    opts:[30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40].map(function(z){ return { h:String(z), ok:istPrim(z) }; }),
+    tipps:[ SP('Es geht genau dann nicht, wenn es keine Reihenlänge außer 1 und der Zahl selbst gibt.', 'It is impossible exactly when there is no row length apart from 1 and the number itself.') ],
+    muster:SP('Nur bei Primzahlen geht es nicht: 31 und 37. Alle anderen Zahlen von 30 bis 40 haben einen weiteren Teiler, z.&nbsp;B. 33 = 3 &middot; 11 oder 35 = 5 &middot; 7.', 'It is only impossible for primes: 31 and 37. All other numbers from 30 to 40 have another factor, e.g. 33 = 3 &middot; 11 or 35 = 5 &middot; 7.') });
+
+  /* ----- Karte 2: Primfaktorzerlegung ----- */
+  aufgabe('p2g1', { typ:'baum', titel:SP('Faktorbaum zu 40', 'Factor tree for 40'), n:40, tipps:TIPPS_BAUM,
+    muster:SP('Zum Beispiel 40 = 4 &middot; 10, 4 = 2 &middot; 2, 10 = 2 &middot; 5. Eingekreist: 2, 2, 2, 5.', 'For example 40 = 4 &middot; 10, 4 = 2 &middot; 2, 10 = 2 &middot; 5. Circled: 2, 2, 2, 5.') });
+  aufgabe('p2g2', { typ:'pfz', titel:SP('40 in Potenzschreibweise', '40 in index form'), n:40, soll:{2:3, 5:1}, tipps:TIPPS_PFZ,
+    muster:SP(m('40 = 2 \\cdot 2 \\cdot 2 \\cdot 5 = 2^3 \\cdot 5'), m('40 = 2 \\cdot 2 \\cdot 2 \\cdot 5 = 2^3 \\cdot 5')) });
+  aufgabe('p2g3', { typ:'pfz', titel:SP('45 in Potenzschreibweise', '45 in index form'), n:45, soll:{3:2, 5:1}, tipps:TIPPS_PFZ,
+    muster:SP('45 = 5 &middot; 9 = 5 &middot; 3 &middot; 3, also ' + m('45 = 3^2 \\cdot 5') + '.', '45 = 5 &middot; 9 = 5 &middot; 3 &middot; 3, so ' + m('45 = 3^2 \\cdot 5') + '.') });
+  aufgabe('p2f1', { typ:'pfz', titel:SP('84 in Potenzschreibweise', '84 in index form'), n:84, soll:{2:2, 3:1, 7:1}, tipps:TIPPS_PFZ,
+    muster:SP('84 = 4 &middot; 21 = 2 &middot; 2 &middot; 3 &middot; 7, also ' + m('84 = 2^2 \\cdot 3 \\cdot 7') + '.', '84 = 4 &middot; 21 = 2 &middot; 2 &middot; 3 &middot; 7, so ' + m('84 = 2^2 \\cdot 3 \\cdot 7') + '.') });
+  aufgabe('p2f2', { typ:'pfz', titel:SP('126 in Potenzschreibweise', '126 in index form'), n:126, soll:{2:1, 3:2, 7:1}, tipps:TIPPS_PFZ,
+    muster:SP('126 = 2 &middot; 63 = 2 &middot; 9 &middot; 7 = 2 &middot; 3 &middot; 3 &middot; 7, also ' + m('126 = 2 \\cdot 3^2 \\cdot 7') + '.', '126 = 2 &middot; 63 = 2 &middot; 9 &middot; 7 = 2 &middot; 3 &middot; 3 &middot; 7, so ' + m('126 = 2 \\cdot 3^2 \\cdot 7') + '.') });
+  aufgabe('p2f3', { typ:'mc', titel:SP('Welche ist es?', 'Which one is it?'),
+    opts:[ { h:m('10^2'), ok:false }, { h:m('2^2 \\cdot 25'), ok:false }, { h:m('2^2 \\cdot 5^2'), ok:true }, { h:m('4 \\cdot 5^2'), ok:false } ],
+    tipps:[ SP('Alle vier ergeben 100. Als Grundzahlen dürfen nur Primzahlen vorkommen.', 'All four make 100. Only primes may appear as bases.') ],
+    muster:SP('10, 25 und 4 sind keine Primzahlen. Nur ' + m('2^2 \\cdot 5^2') + ' besteht aus Primfaktoren.', '10, 25 and 4 are not primes. Only ' + m('2^2 \\cdot 5^2') + ' consists of prime factors.') });
+  aufgabe('p2p1', { typ:'pfz', titel:SP('360 in Potenzschreibweise', '360 in index form'), n:360, soll:{2:3, 3:2, 5:1}, tipps:TIPPS_PFZ,
+    muster:SP('360 = 36 &middot; 10 = 2 &middot; 2 &middot; 3 &middot; 3 &middot; 2 &middot; 5, also ' + m('360 = 2^3 \\cdot 3^2 \\cdot 5') + '.', '360 = 36 &middot; 10 = 2 &middot; 2 &middot; 3 &middot; 3 &middot; 2 &middot; 5, so ' + m('360 = 2^3 \\cdot 3^2 \\cdot 5') + '.') });
+  aufgabe('p2p2', { typ:'pfz', titel:SP('1001 in Potenzschreibweise', '1001 in index form'), n:1001, soll:{7:1, 11:1, 13:1},
+    tipps:[ SP('1001 ist ungerade, die Quersumme ist 2 und die Endziffer 1. Probiere 7.', '1001 is odd, its digit sum is 2 and its last digit is 1. Try 7.'), TIPPS_PFZ[1] ],
+    muster:SP('1001 : 7 = 143 und 143 = 11 &middot; 13. Also ' + m('1001 = 7 \\cdot 11 \\cdot 13') + '.', '1001 : 7 = 143 and 143 = 11 &middot; 13. So ' + m('1001 = 7 \\cdot 11 \\cdot 13') + '.') });
+  aufgabe('p2p3', { typ:'zahlen', titel:SP('Rückwärts', 'Backwards'),
+    items:[ { h:m('2^4 \\cdot 3 \\cdot 5 ='), loes:240, aria:SP('Wert von 2 hoch 4 mal 3 mal 5', 'Value of 2 to the 4 times 3 times 5') },
+            { h:SP('Eine Zahl zwischen 50 und 70 hat genau die Primfaktoren 2, 3 und 5 (jeden mindestens einmal). Die Zahl heißt:', 'A number between 50 and 70 has exactly the prime factors 2, 3 and 5 (each at least once). The number is:'), loes:60, aria:SP('gesuchte Zahl', 'number you are looking for') } ],
+    tipps:[ SP('Rechne Potenzen zuerst aus: ' + m('2^4') + ' heißt 2 &middot; 2 &middot; 2 &middot; 2.', 'Work out powers first: ' + m('2^4') + ' means 2 &middot; 2 &middot; 2 &middot; 2.'),
+            SP('Die kleinste Zahl mit den Primfaktoren 2, 3 und 5 ist 2 &middot; 3 &middot; 5. Verdopple oder verdreifache einen Faktor und prüfe, ob du zwischen 50 und 70 landest.', 'The smallest number with the prime factors 2, 3 and 5 is 2 &middot; 3 &middot; 5. Double or triple one factor and check whether you land between 50 and 70.') ],
+    muster:SP('16 &middot; 3 &middot; 5 = 16 &middot; 15 = 240. 2 &middot; 3 &middot; 5 = 30 ist zu klein; ' + m('2^2 \\cdot 3 \\cdot 5') + ' = 60 passt; ' + m('2 \\cdot 3^2 \\cdot 5') + ' = 90 ist schon zu groß.', '16 &middot; 3 &middot; 5 = 16 &middot; 15 = 240. 2 &middot; 3 &middot; 5 = 30 is too small; ' + m('2^2 \\cdot 3 \\cdot 5') + ' = 60 fits; ' + m('2 \\cdot 3^2 \\cdot 5') + ' = 90 is already too big.') });
+
+  /* ----- Karte 3: Alle Teiler ----- */
+  aufgabe('p3g1', { typ:'ttab', titel:SP('Teiler-Tabelle 18', 'Factor table 18'), rows:[1, 2], cols:[1, 3, 9],
+    tipps:[ SP('In jedes Feld kommt: Zahl am Zeilenrand mal Zahl am Spaltenrand.', 'Each box gets: row heading times column heading.') ],
+    muster:SP('Zeile 1: 1, 3, 9. Zeile 2: 2, 6, 18.', 'Row 1: 1, 3, 9. Row 2: 2, 6, 18.') });
+  aufgabe('p3g2', { typ:'zahlen', titel:SP('Anzahl der Teiler von 18', 'Number of factors of 18'),
+    items:[ { h:SP('Anzahl der Teiler von 18:', 'Number of factors of 18:'), loes:6, aria:SP('Anzahl der Teiler', 'Number of factors') } ],
+    tipps:[ SP('Jedes Feld der Tabelle ist ein Teiler. Zähle die Felder.', 'Each box of the table is a factor. Count the boxes.') ],
+    muster:SP('2 Zeilen &middot; 3 Spalten = 6 Teiler: 1, 2, 3, 6, 9, 18.', '2 rows &middot; 3 columns = 6 factors: 1, 2, 3, 6, 9, 18.') });
+  aufgabe('p3f1', { typ:'ttab', titel:SP('Teiler-Tabelle 40', 'Factor table 40'), rows:[1, 2, 4, 8], cols:[1, 5], kopf:true,
+    tipps:[ SP('Zeilen: 1 und die Potenzen von 2 bis zur Hochzahl 3. Spalten: 1 und 5.', 'Rows: 1 and the powers of 2 up to index 3. Columns: 1 and 5.') ],
+    muster:SP('Zeilen 1, 2, 4, 8; Spalten 1, 5. Felder: 1, 5 | 2, 10 | 4, 20 | 8, 40.', 'Rows 1, 2, 4, 8; columns 1, 5. Boxes: 1, 5 | 2, 10 | 4, 20 | 8, 40.') });
+  aufgabe('p3f2', { typ:'wf', titel:SP('Teiler von 120?', 'Factors of 120?'),
+    items:[ { h:SP('8 ist ein Teiler von 120.', '8 is a factor of 120.'), w:true },
+            { h:SP('9 ist ein Teiler von 120.', '9 is a factor of 120.'), w:false },
+            { h:SP('15 ist ein Teiler von 120.', '15 is a factor of 120.'), w:true },
+            { h:SP('14 ist ein Teiler von 120.', '14 is a factor of 120.'), w:false } ],
+    tipps:[ SP('Zerlege die mögliche Teiler-Zahl in Primfaktoren. Steckt jeder davon oft genug in ' + m('2^3 \\cdot 3 \\cdot 5') + '?', 'Split the possible factor into primes. Is each of them in ' + m('2^3 \\cdot 3 \\cdot 5') + ' often enough?') ],
+    muster:SP(m('8 = 2^3') + ' &ndash; ja. ' + m('9 = 3^2') + ', aber 3 kommt nur einmal vor &ndash; nein. 15 = 3 &middot; 5 &ndash; ja. 14 = 2 &middot; 7, die 7 fehlt &ndash; nein.', m('8 = 2^3') + ' &ndash; yes. ' + m('9 = 3^2') + ', but 3 occurs only once &ndash; no. 15 = 3 &middot; 5 &ndash; yes. 14 = 2 &middot; 7, 7 is missing &ndash; no.') });
+  aufgabe('p3f3', { typ:'zahlen', titel:SP('Stühle in der Aula', 'Chairs in the hall'),
+    items:[ { h:SP('Anzahl der möglichen Aufstellungen:', 'Number of possible arrangements:'), loes:4, aria:SP('Anzahl der Aufstellungen', 'Number of arrangements') } ],
+    tipps:[ SP('Ermittle alle Teiler von 48 mit der Teiler-Tabelle. Welche Reihenlängen sind mindestens 4 &ndash; und lassen trotzdem mindestens 4 Reihen übrig?', 'Find all factors of 48 with the factor table. Which row lengths are at least 4 &ndash; and still leave at least 4 rows?') ],
+    muster:SP('Teiler von 48: 1, 2, 3, 4, 6, 8, 12, 16, 24, 48. Mindestens 4 Stühle und mindestens 4 Reihen: 4 &middot; 12, 6 &middot; 8, 8 &middot; 6, 12 &middot; 4 (Stühle pro Reihe &middot; Reihen). Das sind 4 Möglichkeiten.', 'Factors of 48: 1, 2, 3, 4, 6, 8, 12, 16, 24, 48. At least 4 chairs and at least 4 rows: 4 &middot; 12, 6 &middot; 8, 8 &middot; 6, 12 &middot; 4 (chairs per row &middot; rows). That is 4 possibilities.') });
+  aufgabe('p3p1', { typ:'zahlen', titel:SP('Teiler zählen', 'Counting factors'),
+    items:[ { h:SP('Anzahl der Teiler von ' + m('96 = 2^5 \\cdot 3') + ':', 'Number of factors of ' + m('96 = 2^5 \\cdot 3') + ':'), loes:12, aria:SP('Teiler von 96', 'factors of 96') },
+            { h:SP('Anzahl der Teiler von ' + m('180 = 2^2 \\cdot 3^2 \\cdot 5') + ':', 'Number of factors of ' + m('180 = 2^2 \\cdot 3^2 \\cdot 5') + ':'), loes:18, aria:SP('Teiler von 180', 'factors of 180') } ],
+    tipps:[ SP('Bei 96: Wie viele Zeilen (Hochzahl plus 1) und wie viele Spalten hätte die Tabelle?', 'For 96: how many rows (index plus 1) and how many columns would the table have?'),
+            SP('Bei 180 gibt es drei Primfaktoren: Bilde erst die Tabelle für ' + m('2^2 \\cdot 3^2') + ' und überlege, was die 5 dazu beiträgt.', 'For 180 there are three prime factors: first make the table for ' + m('2^2 \\cdot 3^2') + ' and think about what the 5 adds.') ],
+    muster:SP('96: (5 + 1) &middot; (1 + 1) = 6 &middot; 2 = 12. 180: Zu den 9 Teilern von 36 kommt jeder noch einmal mal 5 dazu: 9 &middot; 2 = 18.', '96: (5 + 1) &middot; (1 + 1) = 6 &middot; 2 = 12. 180: each of the 9 factors of 36 appears again times 5: 9 &middot; 2 = 18.') });
+  aufgabe('p3p2', { typ:'mc', titel:SP('Genau 5 Teiler', 'Exactly 5 factors'),
+    opts:[ { h:'16', ok:true }, { h:'10', ok:false }, { h:'12', ok:false }, { h:'30', ok:false } ],
+    tipps:[ SP('Zerlege jede Zahl in Primfaktoren und zähle die Felder der Teiler-Tabelle.', 'Split each number into primes and count the boxes in the factor table.') ],
+    muster:SP(m('16 = 2^4') + ': 1, 2, 4, 8, 16 &ndash; genau 5. 10 hat 4 Teiler, 12 hat 6, 30 hat 8.', m('16 = 2^4') + ': 1, 2, 4, 8, 16 &ndash; exactly 5. 10 has 4 factors, 12 has 6, 30 has 8.') });
+
+  /* ----- Karte 4: Knobelkarte Zwillinge ----- */
+  aufgabe('p4g1', { typ:'mf', mischen:true, breit:true, titel:SP('Zwillinge erkennen', 'Spotting twins'),
+    opts:[[59, 61], [61, 63], [71, 73], [77, 79], [101, 103], [87, 89]].map(function(p){ return { h:SP(p[0] + ' und ' + p[1], p[0] + ' and ' + p[1]), ok:istPrim(p[0]) && istPrim(p[1]) }; }),
+    tipps:[ SP('Beide Zahlen müssen Primzahlen sein. Prüfe mit 3 und 7.', 'Both numbers must be primes. Check with 3 and 7.') ],
+    muster:SP('Zwillinge: 59 und 61, 71 und 73, 101 und 103. Nicht: 63 = 7 &middot; 9, 77 = 7 &middot; 11, 87 = 3 &middot; 29.', 'Twins: 59 and 61, 71 and 73, 101 and 103. Not: 63 = 7 &middot; 9, 77 = 7 &middot; 11, 87 = 3 &middot; 29.') });
+  aufgabe('p4g2', { typ:'zahlen', titel:SP('Summen', 'Sums'),
+    items:[ { h:'17 + 19 =', loes:36, aria:SP('Summe von 17 und 19', 'Sum of 17 and 19') }, { h:'41 + 43 =', loes:84, aria:SP('Summe von 41 und 43', 'Sum of 41 and 43') } ],
+    tipps:[ SP('Addiere erst die Zehner, dann die Einer. Probe: Ist das Ergebnis durch 12 teilbar?', 'Add the tens first, then the ones. Test: is the result divisible by 12?') ],
+    muster:'17 + 19 = 36 = 3 &middot; 12; 41 + 43 = 84 = 7 &middot; 12.' });
+  aufgabe('p4f1', { typ:'wf', titel:SP('Wahr oder falsch?', 'True or false?'),
+    items:[ { h:SP('107 und 109 sind Zwillinge. Ihre Summe ist durch 12 teilbar.', '107 and 109 are twins. Their sum is divisible by 12.'), w:true },
+            { h:SP('Zwischen zwei Primzahlzwillingen (außer 3 und 5) liegt immer eine Zahl, die durch 6 teilbar ist.', 'Between two twin primes (except 3 and 5) there is always a number divisible by 6.'), w:true },
+            { h:SP('Die Summe eines Primzahlzwillings ist immer durch 24 teilbar.', 'The sum of twin primes is always divisible by 24.'), w:false },
+            { h:SP('Es gibt einen Primzahldrilling, der größer als 10 ist.', 'There is a prime triplet bigger than 10.'), w:false } ],
+    tipps:[ SP('Rechne Beispiele aus und suche Gegenbeispiele: 17 + 19 = ?', 'Work out examples and look for counterexamples: 17 + 19 = ?') ],
+    muster:SP('107 + 109 = 216 = 18 &middot; 12 &ndash; wahr. Die Mitte ist gerade und durch 3 teilbar &ndash; wahr. 17 + 19 = 36 ist nicht durch 24 teilbar &ndash; falsch. Nur 3, 5, 7 ist ein Drilling &ndash; falsch.', '107 + 109 = 216 = 18 &middot; 12 &ndash; true. The middle is even and divisible by 3 &ndash; true. 17 + 19 = 36 is not divisible by 24 &ndash; false. Only 3, 5, 7 is a triplet &ndash; false.') });
+  aufgabe('p4p1', { typ:'zahlen', titel:SP('Rückwärts denken', 'Thinking backwards'),
+    items:[ { h:SP('Die Summe eines Zwillings ist 120. Die kleinere Zahl:', 'The sum of a twin pair is 120. The smaller number:'), loes:59, aria:SP('kleinere Zahl bei Summe 120', 'smaller number for sum 120') },
+            { h:SP('Die Summe eines Zwillings ist 144. Die kleinere Zahl:', 'The sum of a twin pair is 144. The smaller number:'), loes:71, aria:SP('kleinere Zahl bei Summe 144', 'smaller number for sum 144') } ],
+    tipps:[ SP('Die Summe ist das Doppelte der Mitte. Halbiere die Summe.', 'The sum is double the middle. Halve the sum.') ],
+    muster:SP('120 : 2 = 60, also 59 und 61. 144 : 2 = 72, also 71 und 73. Beide Paare sind Primzahlen.', '120 : 2 = 60, so 59 and 61. 144 : 2 = 72, so 71 and 73. Both pairs are primes.') });
+  aufgabe('p4p2', { typ:'mc', titel:SP('Summe 100?', 'Sum 100?'),
+    opts:[ { h:SP('Es gibt keinen solchen Zwilling, denn 100 ist nicht durch 12 teilbar.', 'There is no such twin pair, because 100 is not divisible by 12.'), ok:true },
+           { h:SP('Es gibt einen: 49 und 51.', 'There is one: 49 and 51.'), ok:false },
+           { h:SP('Es gibt einen: 47 und 53.', 'There is one: 47 and 53.'), ok:false },
+           { h:SP('Es gibt einen: 43 und 57.', 'There is one: 43 and 57.'), ok:false } ],
+    tipps:[ SP('Prüfe bei jedem Paar: Sind beide Primzahlen? Ist der Abstand 2?', 'Check each pair: are both primes? Is the gap 2?') ],
+    muster:SP('49 = 7 &middot; 7 und 51 = 3 &middot; 17; 47 und 53 haben Abstand 6; 57 = 3 &middot; 19. Und allgemein: Die Summe eines Zwillings (außer 3, 5) ist durch 12 teilbar, 100 aber nicht.', '49 = 7 &middot; 7 and 51 = 3 &middot; 17; 47 and 53 have a gap of 6; 57 = 3 &middot; 19. And in general: the sum of twin primes (except 3, 5) is divisible by 12, but 100 is not.') });
+
+  /* ----- Karte 5: Wiederholung Teilbarkeitsregeln (K5-5) ----- */
+  aufgabe('p5g1', { typ:'wf', titel:SP('Teilbar?', 'Divisible?'),
+    items:[ { h:SP('354 ist durch 3 teilbar.', '354 is divisible by 3.'), w:true },
+            { h:SP('1235 ist durch 5 teilbar.', '1235 is divisible by 5.'), w:true },
+            { h:SP('418 ist durch 4 teilbar.', '418 is divisible by 4.'), w:false },
+            { h:SP('726 ist durch 9 teilbar.', '726 is divisible by 9.'), w:false } ],
+    tipps:[ SP('Schau in den Merkkasten: Welche Regel gehört zu welcher Zahl?', 'Look at the summary box: which rule belongs to which number?') ],
+    muster:SP('354: Quersumme 12 &ndash; durch 3 teilbar. 1235 endet auf 5 &ndash; ja. 418: 18 ist nicht durch 4 teilbar &ndash; nein. 726: Quersumme 15 ist nicht durch 9 teilbar &ndash; nein.', '354: digit sum 12 &ndash; divisible by 3. 1235 ends in 5 &ndash; yes. 418: 18 is not divisible by 4 &ndash; no. 726: digit sum 15 is not divisible by 9 &ndash; no.') });
+  aufgabe('p5f1', { typ:'mf', titel:SP('Teiler von 1530', 'Divisors of 1530'),
+    opts:[2, 3, 4, 5, 6, 9, 10].map(function(t){ return { h:String(t), ok:1530 % t === 0 }; }),
+    tipps:[ SP('Quersumme von 1530 bilden; für die 4 auf die letzten beiden Ziffern schauen.', 'Work out the digit sum of 1530; for 4, look at the last two digits.') ],
+    muster:SP('1530 endet auf 0: durch 2, 5, 10 teilbar. Quersumme 9: durch 3 und 9, also auch durch 6. 30 ist nicht durch 4 teilbar &ndash; 4 nicht.', '1530 ends in 0: divisible by 2, 5, 10. Digit sum 9: divisible by 3 and 9, so also by 6. 30 is not divisible by 4 &ndash; so not 4.') });
+  aufgabe('p5p1', { typ:'zahlen', titel:SP('Ziffer gesucht', 'Missing digit'),
+    items:[ { h:SP('Die kleinste passende Ziffer:', 'The smallest digit that works:'), loes:0, aria:SP('kleinste Ziffer', 'smallest digit') },
+            { h:SP('Die größte passende Ziffer:', 'The biggest digit that works:'), loes:9, aria:SP('größte Ziffer', 'biggest digit') } ],
+    tipps:[ SP('Durch 6 heißt: durch 2 und durch 3. Gerade ist die Zahl schon. Wann ist die Quersumme 4 + &#9633; + 2 durch 3 teilbar?', 'Divisible by 6 means: by 2 and by 3. The number is already even. When is the digit sum 4 + &#9633; + 2 divisible by 3?') ],
+    muster:SP('Die Zahl endet auf 2, ist also gerade. Quersumme 6 + &#9633; muss durch 3 teilbar sein: &#9633; = 0, 3, 6 oder 9. Kleinste Ziffer 0 (402), größte 9 (492).', 'The number ends in 2, so it is even. Digit sum 6 + &#9633; must be divisible by 3: &#9633; = 0, 3, 6 or 9. Smallest digit 0 (402), biggest 9 (492).') });
+
+  /* ================= Niveaustufen (TEIL 2.3) ================= */
+  S.stufe = S.stufe || {};
+  function zeigeStufe(gruppe, id){
+    gruppe.querySelectorAll('.stufenbtn').forEach(function(b){ b.classList.toggle('aktiv', b.getAttribute('data-stufe') === id); });
+    var karte = gruppe.closest('.karte');
+    karte.querySelectorAll('.stufe').forEach(function(p){ p.classList.toggle('aktiv', p.id === id); });
+    var hw = karte.querySelector('.stufenhinweis'); if (hw) hw.classList.add('weg');
+    S.stufe[karte.id] = id; speichere();
+  }
+  document.querySelectorAll('.stufen').forEach(function(gr){
+    gr.querySelectorAll('.stufenbtn').forEach(function(b){
+      b.addEventListener('click', function(){ zeigeStufe(gr, b.getAttribute('data-stufe')); });
+    });
+    var karte = gr.closest('.karte');
+    if (S.stufe[karte.id]) zeigeStufe(gr, S.stufe[karte.id]);   /* keine Stufe vorausgewählt (TEIL 2.3) */
+  });
+
+  /* ================= Auswertungskarte (TEIL 2.5) ================= */
+  function zeigeAuswertung(){
+    var box = document.getElementById('auswertung');
+    if (!box) return;
+    var html = '', sr = 0, sg = 0, n = 0;
+    document.querySelectorAll('main > .karte').forEach(function(k){
+      var ids = Object.keys(TASKS).filter(function(id){ return TASKS[id].host.closest('.karte') === k; });
+      if (!ids.length) return;
+      var tab = document.querySelector('#tabs .tab[data-ziel="' + k.id + '"]');
+      var zeilen = '', geschafft = false;
+      ids.forEach(function(id){
+        var T = TASKS[id], st = T.st, stufe = T.host.closest('.stufe');
+        if (!st.res) return;
+        var name = (stufe ? SP(stufe.getAttribute('data-name-de'), stufe.getAttribute('data-name-en')) + ': ' : '') + (T.cfg.titel || id);
+        n++; sr += st.res.r; sg += st.res.g;
+        var ok = st.res.r === st.res.g;
+        zeilen += '<div class="erow ' + (ok ? 'ok' : 'bad') + '">' + (ok ? '&#10004; ' : '&#10007; ') + name + ' &ndash; ' + SP(st.res.r + ' von ' + st.res.g + ' richtig', st.res.r + ' of ' + st.res.g + ' correct') + '</div>';
+      });
+      if (stufenGeschafft(k)) geschafft = true;
+      html += '<h3>' + (tab ? tab.innerHTML : k.id) + (geschafft ? ' &#127942;' : '') + '</h3>' + (zeilen || '<div class="erow neutral">' + SP('Auf dieser Karte hast du noch nichts geprüft.', 'You have not checked anything on this card yet.') + '</div>');
+    });
+    var p = sg ? Math.round(100 * sr / sg) : 0;
+    box.innerHTML = (n ? '<div class="gesamt">' + SP('Geprüft: ' + n + ' Aufgaben &middot; ' + sr + ' von ' + sg + ' Teilen richtig (' + p + '&nbsp;%)', 'Checked: ' + n + ' tasks &middot; ' + sr + ' of ' + sg + ' parts correct (' + p + '&nbsp;%)') + '</div>' : '<div class="erow neutral">' + SP('Du hast noch keine Aufgabe geprüft.', 'You have not checked any task yet.') + '</div>') + html +
+      '<p style="margin-top:14px">' + SP('&#127942; = auf dieser Karte ist eine Stufe ganz richtig. Bei roten Zeilen: Geh zur Aufgabe zurück, schau dir die Tipps an, tippe auf &bdquo;Leeren und neu versuchen&ldquo; und rechne noch einmal.', '&#127942; = one level on this card is completely right. For red lines: go back to the task, look at the hints, tap &ldquo;Clear and try again&rdquo; and work it out again.') + '</p>';
+    tex(box);
+  }
+  function stufenGeschafft(k){
+    var stufen = k.querySelectorAll('.stufe');
+    if (!stufen.length) return false;
+    return Array.prototype.some.call(stufen, function(s){
+      var ids = Object.keys(TASKS).filter(function(id){ return TASKS[id].host.closest('.stufe') === s; });
+      return ids.length && ids.every(function(id){ var r = TASKS[id].st.res; return r && r.r === r.g; });
+    });
+  }
+
+  /* ================= Karten (Reiter) ================= */
+  function zeigeKarte(id, scroll){
+    document.querySelectorAll('#tabs .tab').forEach(function(t){ t.classList.toggle('aktiv', t.getAttribute('data-ziel') === id); });
+    document.querySelectorAll('main > .karte').forEach(function(k){ k.classList.toggle('aktiv', k.id === id); });
+    S.karte = id; speichere();
+    if (id === 'k6') zeigeAuswertung();
+    if (scroll) { var t = document.getElementById('tabs'); if (t && t.scrollIntoView) t.scrollIntoView({ behavior:'smooth', block:'start' }); }
+  }
+  document.querySelectorAll('#tabs .tab').forEach(function(t){
+    t.addEventListener('click', function(){ zeigeKarte(t.getAttribute('data-ziel'), true); });
+  });
+
+  /* ================= Start ================= */
+  zeigeKarte(document.getElementById(S.karte) ? S.karte : 'k0', false);
+  speichere();
+})();
+
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
+(function(){
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
+
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
+    }
+    return null;
+  }
+
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
+          }
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
+        }
+      }
+      aus += t.charAt(i); i++;
+    }
+    return aus;
+  }
+
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
+  }
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
+})();
+</script>
+<script>
+(function(){
+  var trex = document.getElementById('trex');
+  if (!trex) return;
+  trex.addEventListener('click', function(){
+    trex.classList.add('zeig');
+    setTimeout(function(){ trex.classList.remove('zeig'); }, 1800);
+  });
+})();
+</script>
+</body>
+</html>
