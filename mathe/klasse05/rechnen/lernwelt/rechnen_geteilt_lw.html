@@ -254,6 +254,20 @@ input.lw-in.mini{width:4.5rem;}
 .lw-kterm{font-size:1.2rem;font-weight:700;min-width:6.5rem;}
 input.lw-in.r{border-color:var(--green);box-shadow:0 0 0 3px var(--green);}
 input.lw-in.f{border-color:var(--red);box-shadow:0 0 0 3px var(--red);}
+/* v1.4: Rechenbaum */
+.lw-baumbox{overflow-x:auto;margin:.5rem 0;padding:2px 0;-webkit-overflow-scrolling:touch;}
+.lw-baum{position:relative;}
+.lw-baum > svg{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;}
+.lw-baum > svg line{stroke:var(--ink);stroke-width:2;}
+.lw-baum .bk{position:absolute;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;}
+.lw-baum .bblatt{min-height:44px;min-width:52px;padding:6px 10px;border:2px solid var(--blue);border-radius:10px;background:#ffffff;color:var(--ink);
+  font-weight:800;font-size:1.15rem;display:flex;align-items:center;justify-content:center;white-space:nowrap;}
+.lw-baum .bop{width:36px;height:36px;border-radius:50%;background:var(--blue-dark);color:#ffffff;font-weight:800;font-size:1.25rem;line-height:36px;text-align:center;}
+.lw-baum .bwert{min-width:52px;padding:4px 8px;border:2px solid var(--amber);border-radius:10px;background:var(--amber-light);color:var(--ink);font-weight:800;font-size:1.1rem;text-align:center;}
+.lw-baum input.lw-in.bin{width:5rem;text-align:center;}
+.lw-baum.mini .bblatt{min-height:34px;min-width:40px;padding:2px 8px;font-size:1rem;}
+.lw-baum.mini .bop{width:30px;height:30px;line-height:30px;font-size:1.1rem;}
+.wahl > button .lw-baumbox{margin:0;}
 @media (max-width:700px){.lw-kopf h1{font-size:1.4rem;}}
 /* ===== ENDE BAUSTEIN-CSS: Lernwelt ===== */
 
@@ -711,6 +725,61 @@ var LW = (function(){
     return '<div class="lw-abspieler" data-op="' + op + '" data-z="' + z.join(',') + '"' + (titel ? ' data-titel="' + titel + '"' : '') + '></div>';
   }
 
+  /* =====================================================================
+     v1.4: Rechenbaum (nach der Übung „Rechenregeln rationale Zahlen“, Kl. 7)
+     Beschreibung: Zahl oder ['op', links, rechts] mit op aus '+', '−', '·', ':'.
+     Oben stehen die Zahlen, darunter die Rechenzeichen; ganz unten die letzte Rechnung.
+     ===================================================================== */
+  var BOPS = { '+':function(a, b){ return a + b; }, '−':function(a, b){ return a - b; }, '·':function(a, b){ return a * b; }, ':':function(a, b){ return a / b; } };
+  function baumBau(spec){
+    var blaetter = [];
+    function rek(s){
+      if (!Array.isArray(s)) { var n = { blatt:true, t:String(s), wert:+s, zeile:0 }; blaetter.push(n); return n; }
+      var L = rek(s[1]), R = rek(s[2]);
+      return { op:s[0], l:L, r:R, zeile:1 + Math.max(L.zeile, R.zeile), wert:BOPS[s[0]](L.wert, R.wert) };
+    }
+    var wurzel = rek(spec), N = blaetter.length;
+    blaetter.forEach(function(n, i){ n.x = (i + 0.5) / N * 100; });
+    (function px(n){ if (n.blatt) return n.x; n.x = (px(n.l) + px(n.r)) / 2; return n.x; })(wurzel);
+    var knoten = [];
+    (function lauf(n){ if (!n.blatt) { lauf(n.l); lauf(n.r); } knoten.push(n); })(wurzel);   /* von oben nach unten rechenbar */
+    return { wurzel:wurzel, blaetter:blaetter, knoten:knoten, H:wurzel.zeile };
+  }
+  function baumTerm(spec){
+    var P = { '+':1, '−':1, '·':2, ':':2 };
+    function rek(s){
+      if (!Array.isArray(s)) return { t:zahlText(+s), p:3, k:0 };
+      var L = rek(s[1]), R = rek(s[2]), p = P[s[0]];
+      function hulle(x, noetig){ if (!noetig) return x.t; return x.k ? '[' + x.t + ']' : '(' + x.t + ')'; }
+      var lk = L.p < p, rk = R.p < p || (R.p === p && (s[0] === '−' || s[0] === ':'));
+      return { t:hulle(L, lk) + ' ' + s[0] + ' ' + hulle(R, rk), p:p, k:Math.max(lk ? L.k + 1 : L.k, rk ? R.k + 1 : R.k) };
+    }
+    return rek(spec).t;
+  }
+  /* o.mini: klein (für Auswahl); o.werte: Ergebnisse an den Rechenzeichen zeigen; o.felder: Eingabefelder (data-node) */
+  function baumHTML(spec, o){
+    o = o || {};
+    var T = baumBau(spec), N = T.blaetter.length, R = o.mini ? 64 : 104, Hpx = T.H * R + (o.mini ? 44 : (o.felder || o.werte ? 96 : 56));
+    function cy(n){ return n.zeile * R + (n.blatt ? (o.mini ? 18 : 22) : (o.mini ? 15 : 18)); }
+    var linien = '';
+    T.knoten.forEach(function(n){ if (!n.blatt) [n.l, n.r].forEach(function(c){ linien += '<line x1="' + c.x + '" y1="' + cy(c) + '" x2="' + n.x + '" y2="' + cy(n) + '" vector-effect="non-scaling-stroke"/>'; }); });
+    var h = '<div class="lw-baumbox"><div class="lw-baum' + (o.mini ? ' mini' : '') + '" style="height:' + Hpx + 'px;min-width:' + (N * (o.mini ? 56 : 92)) + 'px">' +
+      '<svg viewBox="0 0 100 ' + Hpx + '" preserveAspectRatio="none" aria-hidden="true">' + linien + '</svg>';
+    T.knoten.forEach(function(n, i){
+      var pos = 'left:' + n.x + '%;top:' + (n.zeile * R) + 'px';
+      if (n.blatt) h += '<div class="bk" style="' + pos + '"><div class="bblatt">' + zahlText(n.wert) + '</div></div>';
+      else h += '<div class="bk" style="' + pos + '"><div class="bop">' + n.op + '</div>' +
+        (o.felder ? '<input class="lw-in bin" type="text" inputmode="numeric" autocomplete="off" data-node="' + i + '" aria-label="Ergebnis an diesem Rechenzeichen">'
+          : (o.werte ? '<div class="bwert">' + zahlText(n.wert) + '</div>' : '')) + '</div>';
+    });
+    return { html:h + '</div></div>', knoten:T.knoten };
+  }
+  function baumLoesung(spec){
+    var B = baumBau(spec), s = '<p>Rechne von oben nach unten – immer dort, wo beide Zahlen schon feststehen:</p><ol class="lw-liste">';
+    B.knoten.forEach(function(n){ if (!n.blatt) s += '<li>' + zahlText(n.l.wert) + ' ' + n.op + ' ' + zahlText(n.r.wert) + ' = ' + zahlText(n.wert) + '</li>'; });
+    return s + '</ol><p><b>Ergebnis:</b> ' + baumTerm(spec) + ' = ' + zahlText(B.wurzel.wert) + '</p>';
+  }
+
   function init(welt){ W = welt; ST = ladeStand(); }
 
   /* =====================================================================
@@ -1139,6 +1208,46 @@ var LW = (function(){
       bau();
     }
 
+    /* ---------- v1.4: Rechenbaum ausfüllen ---------- */
+    function aufgBaum(a, box, melde){
+      var s = zustand(a), inn = el('div'); box.appendChild(inn);
+      if (!s.b) { s.b = a.baum || a.neu(); speichere(); }
+      function bau(){
+        inn.innerHTML = '';
+        s.w = s.w || {};
+        if (a.zeigeTerm !== false) inn.appendChild(el('div', 'lw-rechen', baumTerm(s.b)));
+        var R = baumHTML(s.b, { felder:true }); inn.insertAdjacentHTML('beforeend', R.html);
+        inn.appendChild(el('p', 'lw-hinweis', 'Trage an jedem Rechenzeichen das Ergebnis ein. Beginne oben.'));
+        var felder = [].slice.call(inn.querySelectorAll('input.bin')).map(function(e){
+          var i = +e.getAttribute('data-node'); e.value = s.w[i] || '';
+          e.addEventListener('input', function(){ s.w[i] = e.value.replace(/\s/g, ''); speichere(); });
+          return { e:e, i:i, soll:R.knoten[i].wert };
+        });
+        var pr = knopf('Prüfen', 'blau'), le = knopf('Falsche leeren', 'leeren'), nz = a.neu ? knopf('🎲 Neuer Baum', 'hell') : null, fb = el('div', 'fb');
+        inn.appendChild(pr); inn.appendChild(le); if (nz) inn.appendChild(nz); inn.appendChild(fb);
+        var hi = hilfen({ id:a.id, tipps:(a.tipps || []).concat([baumLoesung(s.b)]) }, inn);
+        function richtig(f){ var v = s.w[f.i]; return v != null && /^\d+$/.test(v) && +v === f.soll; }
+        function male(){
+          felder.forEach(function(f){ f.e.readOnly = !!s.gp; f.e.classList.toggle('zu', !!s.gp); f.e.classList.toggle('r', !!s.gp && richtig(f)); f.e.classList.toggle('f', !!s.gp && !richtig(f)); });
+          pr.style.display = s.gp ? 'none' : ''; le.style.display = s.gp && !s.ok ? '' : 'none';
+          if (s.gp) {
+            var n = felder.filter(richtig).length;
+            fb.className = 'fb ' + (s.ok ? 'ok' : 'nok');
+            fb.innerHTML = s.ok ? '✔ ' + (a.lob || 'Der ganze Baum stimmt!') : '✘ ' + n + ' von ' + felder.length + ' Feldern richtig. Die rot markierten stimmen noch nicht.' + a.ls;
+          } else fb.className = 'fb';
+          if (s.gp && !s.ok) hi.an(); else hi.aus();
+        }
+        pr.addEventListener('click', function(){
+          if (felder.some(function(f){ return !s.w[f.i]; })) { fb.className = 'fb nok'; fb.innerHTML = 'Fülle zuerst alle Felder im Rechenbaum aus.'; return; }
+          s.gp = true; s.ok = felder.every(richtig); if (s.ok) s.jeOk = true; speichere(); male(); melde();
+        });
+        le.addEventListener('click', function(){ felder.forEach(function(f){ if (!richtig(f)) s.w[f.i] = ''; }); s.gp = false; s.ok = false; speichere(); bau(); melde(); });
+        if (nz) nz.addEventListener('click', function(){ s.b = a.neu(); s.w = {}; s.gp = false; s.ok = false; s.tipp = 0; speichere(); bau(); melde(); });
+        male();
+      }
+      bau();
+    }
+
     /* ---------- Stationen ---------- */
     G.stufen.forEach(function(st){
       var ohneAbschluss = !st.abschluss;                            /* v1.2: Trainingsstufe ohne Häkchen */
@@ -1195,6 +1304,7 @@ var LW = (function(){
         else if (a.typ === 'zeichnen') aufgZeichnen(a, box, aenderung);
         else if (a.typ === 'rechnen') aufgRechnen(a, box, aenderung);       /* v1.4 */
         else if (a.typ === 'kopf') aufgKopf(a, box, aenderung);             /* v1.4 */
+        else if (a.typ === 'baum') aufgBaum(a, box, aenderung);             /* v1.4 */
       });
 
       if (st.forscher) {
@@ -1312,7 +1422,8 @@ var LW = (function(){
            uebernimm:uebernimm, normNick:normNick, atelierRest:atelierRest, nickKarte:nickKarte, nickAnzeige:nickAnzeige, codeKarte:codeKarte,
            kopiere:kopiere, stand:function(){ return ST; }, welt:function(){ return W; }, satz:satz, el:el, knopf:knopf,
            beiAenderung:function(f){ hoerer.push(f); }, version:'v1',
-           abspieler:abspieler, abspielerEinbauen:abspielerEinbauen, abspielerHTML:abspielerHTML, zahlText:zahlText, ergebnis:ergebnis };
+           abspieler:abspieler, abspielerEinbauen:abspielerEinbauen, abspielerHTML:abspielerHTML, zahlText:zahlText, ergebnis:ergebnis,
+           baumHTML:function(spec, o){ return baumHTML(spec, o).html; }, baumTerm:baumTerm };
 })();
 /* ============ ENDE BAUSTEIN Lernwelt-Engine ============ */
 
@@ -1357,29 +1468,54 @@ var WELT = {
   },
   atelierBei: ['PL-F', 'MI-F', 'MA-FA', 'MA-FB', 'TE-FA', 'TE-FB', 'RR-F'],
   gegenden: [
-    { id:'PL', name:'Sammelfluss', icon:'➕', bild:'plus', seite:'', stufen:['PL-G', 'PL-F', 'PL-P'] },
-    { id:'MI', name:'Schlucht', icon:'➖', bild:'minus', seite:'', stufen:['MI-G', 'MI-F', 'MI-P'] },
-    { id:'MA', name:'Plantagenwald', icon:'✖️', bild:'mal', seite:'', stufen:['MA-G', 'MA-FA', 'MA-FB', 'MA-P'] },
+    { id:'PL', name:'Sammelfluss', icon:'➕', bild:'plus', seite:'rechnen_plus_lw.html', stufen:['PL-G', 'PL-F', 'PL-P'] },
+    { id:'MI', name:'Schlucht', icon:'➖', bild:'minus', seite:'rechnen_minus_lw.html', stufen:['MI-G', 'MI-F', 'MI-P'] },
+    { id:'MA', name:'Plantagenwald', icon:'✖️', bild:'mal', seite:'rechnen_mal_lw.html', stufen:['MA-G', 'MA-FA', 'MA-FB', 'MA-P'] },
     { id:'TE', name:'Flussdelta', icon:'➗', bild:'geteilt', seite:'rechnen_geteilt_lw.html', stufen:['TE-G', 'TE-FA', 'TE-FB', 'TE-P'] },
-    { id:'RR', name:'Tempel der Regeln', icon:'🏛️', bild:'regeln', seite:'', stufen:['RR-G', 'RR-F', 'RR-P'] }
+    { id:'RR', name:'Tempel der Regeln', icon:'🏛️', bild:'regeln', seite:'rechnen_regeln_lw.html', stufen:['RR-G', 'RR-F', 'RR-P'] }
   ],
   orte: [
-    { id:'training', name:'Trainingslager', icon:'🏋️', bild:'training', seite:'', text:'Übungsaufgaben mit immer neuen Zahlen – jederzeit offen.' },
-    { id:'atelier', name:'Forscher-Atelier', icon:'🎨', bild:'atelier', seite:'', text:'Nach jedem geschafften Fortgeschritten-Zweig 20 Minuten offen.' },
-    { id:'experten', name:'Expertenhöhle', icon:'💎', bild:'experten', seite:'', text:'Quadratzahlen und Bonusrätsel – öffnet nach den Potenzen.' },
-    { id:'gipfel', name:'Gipfel', icon:'🏔️', bild:'gipfel', seite:'', text:'Rückblick und Abschlusstest der Expedition.' }
+    { id:'training', name:'Trainingslager', icon:'🏋️', bild:'training', seite:'rechnen_training_lw.html', text:'Übungsaufgaben mit immer neuen Zahlen – jederzeit offen.' },
+    { id:'atelier', name:'Forscher-Atelier', icon:'🎨', bild:'atelier', seite:'rechnen_atelier_lw.html', text:'Nach jedem geschafften Fortgeschritten-Zweig 20 Minuten offen.' },
+    { id:'experten', name:'Expertenhöhle', icon:'💎', bild:'experten', seite:'rechnen_experten_lw.html', text:'Quadratzahlen und Bonusrätsel – öffnet nach den Potenzen.' },
+    { id:'gipfel', name:'Gipfel', icon:'🏔️', bild:'gipfel', seite:'rechnen_gipfel_lw.html', text:'Rückblick und Abschlusstest der Expedition.' }
   ]
 };
 
-/* ===== ANPASSEN: Gegend „Flussdelta“ (Geteilt) – Lernwelt Expedition Rechenland ===== */
-/* Teilen immer mit Rest (Festlegung der Lehrkraft). Zufallszahlen nur nach den Zahlregeln des Plans. */
+/* ===== Gemeinsame Helfer der Lernwelt „Expedition Rechenland“ (vor jeder Gegend eingebunden) ===== */
+/* Zahlregeln (Plan): nur natürliche Zahlen, keine negativen Zwischenergebnisse, Divisionen in Termen gehen auf. */
 function tz(a, b){ return a + Math.floor(Math.random() * (b - a + 1)); }
 function tZ(n){ return LW.zahlText(n); }
 function tAbsp(op, z, titel){ return LW.abspielerHTML(op, z, titel); }
-/* Kopfrechen-Posten mit Rest */
-function tPosten(n, f){ var p = [], gesehen = {}; while (p.length < n) { var x = f(); if (gesehen[x.t]) continue; gesehen[x.t] = 1; p.push(x); } return p; }
+/* n verschiedene Kopfrechen-Posten aus einem Erzeuger */
+function tPosten(n, f){ var p = [], gesehen = {}, schutz = 0; while (p.length < n && schutz++ < 500) { var x = f(); if (!x || gesehen[x.t]) continue; gesehen[x.t] = 1; p.push(x); } return p; }
 function tDiv(a, d){ return { t:tZ(a) + ' : ' + d, soll:Math.floor(a / d), rest:a % d }; }
+/* Hochzahlen als Zeichen: 3⁴ */
+var T_HOCH = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+function tHoch(n){ return String(n).split('').map(function(d){ return T_HOCH.charAt(+d); }).join(''); }
+/* Zahlenmauer: unten = Liste der Grundsteine, zeigen(r, i) → Text oder '?' ; jeder Stein = Summe der beiden darunter */
+function tMauer(unten, zeige){
+  var reihen = [unten.slice()];
+  while (reihen[reihen.length - 1].length > 1) { var u = reihen[reihen.length - 1], o = []; for (var i = 0; i < u.length - 1; i++) o.push(u[i] + u[i + 1]); reihen.push(o); }
+  var B = 120, H = 46, n = unten.length, W = n * B + 20, Ht = reihen.length * H + 20, s = '';
+  reihen.forEach(function(r, ri){
+    var y = Ht - 10 - (ri + 1) * H, x0 = 10 + ri * B / 2;
+    r.forEach(function(v, i){
+      var x = x0 + i * B, t = zeige(ri, i, v);
+      s += '<rect x="' + x + '" y="' + y + '" width="' + B + '" height="' + H + '" fill="' + (t === '?' ? '#fdf3d9' : '#fbeee0') + '" stroke="#a5611e" stroke-width="2"/>' +
+        '<text x="' + (x + B / 2) + '" y="' + (y + H / 2 + 7) + '" font-size="20" text-anchor="middle" fill="#22303f" font-weight="700">' + t + '</text>';
+    });
+  });
+  return '<svg viewBox="0 0 ' + W + ' ' + Ht + '" width="' + W + '" role="img" aria-label="Zahlenmauer">' + s + '</svg>';
+}
+function tMauerWerte(unten){ var r = [unten.slice()]; while (r[r.length - 1].length > 1) { var u = r[r.length - 1], o = []; for (var i = 0; i < u.length - 1; i++) o.push(u[i] + u[i + 1]); r.push(o); } return r; }
 
+/* Forscherbibliothek: Seiten auf der Website (Klasse 5, Rechnen) */
+var RB = 'https://szymczak75.github.io/Schule/mathe/klasse05/rechnen/';
+function rbS(name, wie){ return { t:wie, url:RB + 'schriftliches_rechnen/' + name }; }
+function rbR(name, wie){ return { t:wie, url:RB + 'rechenregeln/' + name }; }
+/* ===== ANPASSEN: Gegend „Flussdelta“ (Geteilt) – Lernwelt Expedition Rechenland ===== */
+/* Teilen immer mit Rest (Festlegung der Lehrkraft). Zufallszahlen nur nach den Zahlregeln des Plans. */
 var GEGEND = {
   wurzel: 'lw-gegend',
   schluessel: 'aszym:rechnen_geteilt_lw:v1',
@@ -1503,6 +1639,7 @@ var GEGEND = {
     forscherbuch:'<ol class="lw-liste"><li>Überschrift „Schriftlich dividieren“.</li><li>Schreibe die drei Schritte als Merksatz auf.</li>' +
       '<li>Rechne 5 387 : 6 ab: Überschlag, Rechnung, Ergebnis mit Rest und Probe.</li><li>Schreibe dazu: „Passt der Divisor nicht, schreibe ich eine 0 ins Ergebnis.“</li></ol>',
     bericht:['Welche drei Schritte wiederholen sich beim schriftlichen Dividieren?', 'Woran merkst du, dass eine 0 ins Ergebnis muss?', 'Wie hilft dir der Überschlag beim Kontrollieren?'],
+    bibliothek:[rbS('schriftlich_dividieren_ls.html', 'Schriftlich dividieren – Lernseite'), rbS('schriftlich_dividieren_sfs.html', 'Schriftlich dividieren – Schritt für Schritt'), rbS('schriftlich_dividieren_ue.html', 'Schriftlich dividieren – Übung')],
     abschluss:{ noetig:3, fragen:[
       { frage:'<p>Gib den ersten Schritt bei 3 624 : 6 an.</p>', optionen:[{ t:'36 : 6 = 6', ok:true }, { t:'3 : 6 = 0 Rest 3' }, { t:'24 : 6 = 4' }, { t:'362 : 6 = 60' }] },
       { frage:'<p>Entscheide, welches Ergebnis von 4 218 : 7 stimmt.</p>', optionen:[{ t:'602 Rest 4', ok:true }, { t:'62 Rest 4' }, { t:'603 Rest 3' }, { t:'600 Rest 18' }] },
@@ -1600,12 +1737,12 @@ var GEGEND = {
       { id:'p4', typ:'zahl', titel:'Busse bestellen', sf:'👤 allein', soll:12, tol:0, einheit:'Busse', label:'Anzahl der Busse',
         frage:'<p>Bestimme, wie viele Busse man mindestens braucht: Für ein Fest kommen 247 Personen, ein Bus hat 22 Plätze. Notiere deine Rechnung im Heft.</p>',
         fehler:[{ wenn:11, tol:0, t:'Mit 11 Bussen haben nur 242 Personen Platz – 5 Personen müssten zu Hause bleiben.' }],
-        tipps:['Rechne 247 : 22 mit Rest.', '247 : 22 = 11 Rest 5. Was bedeutet der Rest hier?',
+        tipps:['Rechne 247 : 22 mit Rest.', 'Was bedeutet der Rest hier: Sitzen die übrigen Personen schon in einem Bus?',
                '11 volle Busse bringen 242 Personen. Für die übrigen 5 Personen braucht man noch einen Bus: 12 Busse.'] },
       { id:'p5', typ:'zahl', titel:'Eierkartons', sf:'👤 allein', soll:55, tol:0, einheit:'Kartons', label:'Volle Kartons',
         frage:'<p>Bestimme, wie viele Kartons voll werden: Ein Hof hat 1 000 Eier gesammelt, in einen Karton passen 18 Eier. Notiere deine Rechnung im Heft.</p>',
         fehler:[{ wenn:56, tol:0, t:'Der 56. Karton wird nicht voll – dafür reichen die Eier nicht.' }],
-        tipps:['Rechne 1 000 : 18 mit Rest.', '1 000 : 18 = 55 Rest 10. Gefragt ist nach <b>vollen</b> Kartons.',
+        tipps:['Rechne 1 000 : 18 mit Rest.', 'Gefragt ist nach <b>vollen</b> Kartons – was passiert mit dem Rest?',
                '55 Kartons werden voll (55 · 18 = 990), 10 Eier bleiben übrig. Antwort: 55 volle Kartons.'] }
     ],
     forscher:'<p><span class="sf">👤 allein</span> Schreibe zwei eigene Sachaufgaben zu 500 : 24: eine, bei der man aufrunden muss, und eine, bei der man nicht aufrundet.</p>' +
@@ -1614,6 +1751,7 @@ var GEGEND = {
     forscherbuch:'<ol class="lw-liste"><li>Überschrift „Durch zweistellige Zahlen teilen“.</li><li>Rechne 9 480 : 23 ab und schreibe die Reihe von 23 daneben.</li>' +
       '<li>Merksatz: „Schätzen – prüfen – anpassen.“</li><li>Notiere beide Beispiele zum Rest im Sachzusammenhang (Busse, Kisten) mit Antwortsatz.</li></ol>',
     bericht:['Wie findest du bei einem zweistelligen Divisor die richtige Ergebnisziffer?', 'Woran merkst du, dass du eine Ziffer zu groß geschätzt hast?', 'Wann rundest du in einer Sachaufgabe auf, wann nicht?'],
+    bibliothek:[rbS('schriftlich_dividieren_ue.html', 'Schriftlich dividieren – Übung')],
     abschluss:{ noetig:2, fragen:[
       { frage:'<p>Berechne 917 : 13.</p>', optionen:[{ t:'70 Rest 7', ok:true }, { t:'7 Rest 7' }, { t:'71 Rest 6' }, { t:'70 Rest 13' }] },
       { frage:'<p>Gib die erste Ergebnisziffer bei 1 564 : 23 an.</p>', optionen:[{ t:'6', ok:true }, { t:'7' }, { t:'5' }, { t:'1' }] },
