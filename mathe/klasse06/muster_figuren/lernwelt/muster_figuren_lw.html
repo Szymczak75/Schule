@@ -272,16 +272,19 @@ mjx-container{max-width:100%;overflow-x:auto;}
 </div>
 <script>
 /* =============================================================================
-   BAUSTEIN: Lernwelt-Engine  (v1.2, 10.12.2026) – unverändert übernehmen
+   BAUSTEIN: Lernwelt-Engine  (v1.3, 11.12.2026) – unverändert übernehmen
    Gepflegt im Wartungs-Projekt (Plan: _wartung/plan/plan_lernwelt_muster_figuren.md).
    Eine Lernwelt = Basislager (Startseite) + eine Seite je Gegend. Alle Seiten teilen
    einen Stand im sessionStorage (Schlüssel WELT.schluessel = aszym:<Basislager-Datei>:stand),
    der Dauer-Speicher sichert ihn 7 Tage. Kein Server, kein localStorage.
    - Fortschritt = Häkchen (Bits) in fester Reihenfolge WELT.bits (nie umsortieren).
    - Code  <kurz>-XXXXX-YY : XXXXX = Bits als Zahl zur Basis 23 (Alphabet ohne I, L, O),
-     YY = Prüfzeichen aus Nickname und Bits:
+     5 Zeichen bis 22 Bits, danach mitwachsend (n = kleinste Zahl ≥ 5 mit 23^n ≥ 2^Bits, höchstens 45 Bits);
+     kürzere Codes von früher gelten weiter. YY = Prüfzeichen aus Nickname und Zeichen:
        s = Summe (2·i+3)·Zeichencode(Nick[i])   (i ab 0, Nick nur A–Z, 0–9)
-       p = (37·s + 11·Wert + WELT.salz) mod 529 → YY = ALPH[p div 23] ALPH[p mod 23]
+       t = Summe 3^j · Ziffer_j  (j von rechts ab 0, 3^j mod 529)
+       p = (37·s + t + WELT.salz) mod 529 → YY = ALPH[p div 23] ALPH[p mod 23]
+       (WELT.alterCode: true = Rechnung bis v1.2 mit 11·Wert statt t – nur für Welten mit Codes im Umlauf)
      Dieselbe Rechnung steht in der Excel-Auswertung.
    - Freischalten: WELT.voraus[id] = [[a, b], [c]] heißt (a oder b) und c.
    - Gesperrte Stufen lassen sich mit Hinweis trotzdem öffnen (Stand verloren).
@@ -323,14 +326,20 @@ var LW = (function(){
       .replace(/[^A-Z0-9]/g, '').slice(0, 12);
   }
   function wertVon(bits){ var v = 0; W.bits.forEach(function(id, i){ if (bits[id]) v += Math.pow(2, i); }); return v; }
+  /* v1.3: Code wächst mit – 5 Zeichen bis 22 Häkchen, danach so viele, wie nötig (höchstens 45 Häkchen) */
+  function stellen(){ var n = 5; while (Math.pow(23, n) < Math.pow(2, W.bits.length)) n++; return n; }
   function pruefZahl(nick, v){
     var s = 0;
     for (var i = 0; i < nick.length; i++) s += (2 * i + 3) * nick.charCodeAt(i);
-    return (37 * s + 11 * v + W.salz) % 529;
+    if (W.alterCode) return (37 * s + 11 * v + W.salz) % 529;      /* nur für Codes aus v1.0–v1.2 */
+    /* v1.3: jedes Zeichen zählt mit eigenem Gewicht 3^j (j von rechts) – vorher hing YY nur an den letzten zwei Zeichen */
+    var t = 0, g = 1, x = v;
+    while (x > 0) { t += g * (x % 23); x = Math.floor(x / 23); g = (g * 3) % 529; }
+    return (37 * s + t + W.salz) % 529;
   }
   function code(){
-    var v = wertVon(ST.bits), x = v, p = '';
-    for (var i = 0; i < 5; i++) { p = ALPH.charAt(x % 23) + p; x = Math.floor(x / 23); }
+    var v = wertVon(ST.bits), x = v, p = '', n = stellen();
+    for (var i = 0; i < n; i++) { p = ALPH.charAt(x % 23) + p; x = Math.floor(x / 23); }
     var c = pruefZahl(ST.nick, v);
     return W.kurz + '-' + p + '-' + ALPH.charAt(Math.floor(c / 23)) + ALPH.charAt(c % 23);
   }
@@ -338,10 +347,11 @@ var LW = (function(){
     var t = String(text || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (t.indexOf(W.kurz) !== 0) return { fehler:'Der Code beginnt mit ' + W.kurz + '.' };
     t = t.slice(W.kurz.length);
-    if (t.length !== 7) return { fehler:'Der Code hat nach ' + W.kurz + ' genau 7 Zeichen (5 + 2).' };
+    var n = stellen(), m = t.length - 2;                              /* kürzere Codes von früher gelten weiter */
+    if (m < 5 || m > n) return { fehler:'Der Code hat nach ' + W.kurz + ' ' + (n === 5 ? 'genau 7' : '7 bis ' + (n + 2)) + ' Zeichen.' };
     var v = 0;
-    for (var i = 0; i < 5; i++) { var k = ALPH.indexOf(t.charAt(i)); if (k < 0) return { fehler:'Im Code kommen I, L, O und Ziffern nicht vor – prüfe die Zeichen.' }; v = v * 23 + k; }
-    var a = ALPH.indexOf(t.charAt(5)), b = ALPH.indexOf(t.charAt(6));
+    for (var i = 0; i < m; i++) { var k = ALPH.indexOf(t.charAt(i)); if (k < 0) return { fehler:'Im Code kommen I, L, O und Ziffern nicht vor – prüfe die Zeichen.' }; v = v * 23 + k; }
+    var a = ALPH.indexOf(t.charAt(m)), b = ALPH.indexOf(t.charAt(m + 1));
     if (a < 0 || b < 0) return { fehler:'Im Code kommen I, L, O und Ziffern nicht vor – prüfe die Zeichen.' };
     if (v >= Math.pow(2, W.bits.length) || a * 23 + b !== pruefZahl(normNick(nick), v))
       return { fehler:'Dieser Code gehört nicht zu deinem Nickname – oder ein Zeichen ist vertippt.' };
