@@ -1525,7 +1525,7 @@ var STORY = {
   party: true,   /* v11: Banner und Konfetti auf der Endkarte */
   art: 'advent',
   titel: 'Gnom Pippo und die 24 Sternenglöckchen',
-  untertitel: 'Ein Mathe-Adventskalender für Klasse 5',
+  untertitel: 'Ein Mathe-Adventskalender für Klasse 5 · 2026',
   intro: '<p>Tief im Winterwald, unter den Wurzeln einer riesigen Tanne, liegt das Gnomendorf Moosgrund. '
        + 'Jedes Jahr hängt der kleine Gnom Pippo am ersten Dezember 24 silberne Sternenglöckchen an die große Tanne. '
        + 'Am Heiligabend klingen sie so hell, dass der Weihnachtsmann mit seinem Schlitten den Weg durch den Schneesturm findet.</p>'
@@ -1533,7 +1533,7 @@ var STORY = {
        + 'fliegen davon! Jeden Tag kannst du Pippo helfen, eines davon wiederzufinden. Seine Freunde, die Eule Ottilie, '
        + 'das Eichhörnchen Nuss und der Zwerg Knurrbart, sind auch dabei.</p>'
        + '<p>Pippo hat noch einen Zettel an die Tanne gepinnt: „Die Bilder in diesem Kalender hat eine KI gemalt. Sie können fachlich falsch sein – zum Beispiel stimmen Anzahlen, Uhren oder Formen darin oft nicht. Verbindlich sind die Texte und Zeichnungen in den Rätseln. Du erkennst die KI-Bilder am kleinen „KI“ in der Ecke.“</p>',
-  zeitraum: { von: '2026-12-01', bis: '2026-12-24', proTag: true, nachEnde: 'offen' },
+  zeitraum: { von: '2026-12-01', bis: '2026-12-24', proTag: true, nachEnde: 'jaehrlich', offenBis: '01-10' },
   vorschau: 'Polarstern77',   /* LEHRERCODE (Vorschaucode): im Codewort-Feld der Startkarte eingeben oder ?vorschau=Polarstern77 – öffnet alle Karten */
   testcode: 'Testflocke25',
   kern: { 'K5-1': 'Rechnen mit Längenangaben', 'K5-6': 'Schriftliche Rechenverfahren' },
@@ -2101,7 +2101,7 @@ STORY.karten.forEach(function(k){ k.geschichte = bild(k.id, 'Bild zu Türchen ' 
 
 <script>
 /* ============================================================
-   BAUSTEIN: Story-Engine (v21, 30.11.2026) – unverändert übernehmen
+   BAUSTEIN: Story-Engine (v21, 30.11.2026) – unverändert übernehmen; Datumslogik aus v28.2 nachgetragen (11.12.2026)
    Baut aus dem Objekt STORY: Startkarte (Einleitung, Anleitung, Zeitraum, Einstieg per
    Codewort) → je Karte Geschichte + Rätsel → Endkarte mit Auswertung.
    Ablauf einer Karte:  Haupträtsel richtig → geschafft (direkter Weg).
@@ -2182,10 +2182,28 @@ function datumText(s){
   catch (e) { return s; }
 }
 var HEUTE = iso(new Date());
-function ab(i){ if (K[i].ab) return K[i].ab; if (!Z || !Z.von) return ''; return Z.proTag ? plusTage(Z.von, i) : Z.von; }
+/* v28.2 (aus baustein_story.html übernommen, 11.12.2026): nachEnde 'jaehrlich' – jedes Jahr derselbe Ablauf ab Tag
+   und Monat von „von“; offen bis „offenBis“ (MM-TT), dazwischen gesperrt */
+function plusJahre(s, n){ return s ? (+String(s).slice(0, 4) + n) + String(s).slice(4) : s; }
+function jaehrlich(){ return !!(Z && Z.von && Z.nachEnde === 'jaehrlich'); }
+var JV = (function(){   /* Jahre seit dem ersten Durchgang (0 = erster Durchgang bzw. nicht jährlich) */
+  if (!jaehrlich()) return 0;
+  var k = +HEUTE.slice(0, 4) - +Z.von.slice(0, 4);
+  if (k > 0 && HEUTE < plusJahre(Z.von, k)) k--;
+  return Math.max(0, k);
+})();
+function zv(s){ return plusJahre(s, JV); }
+function offenEnde(n){   /* letzter offener Tag des laufenden Durchgangs (n: anderer Durchgang) */
+  var b = plusJahre(Z.bis || Z.von, n == null ? JV : n);
+  if (!Z.offenBis) return b;
+  var e = b.slice(0, 4) + '-' + Z.offenBis;
+  return e < b ? plusJahre(e, 1) : e;
+}
+function ab(i){ if (K[i].ab) return zv(K[i].ab); if (!Z || !Z.von) return ''; return zv(Z.proTag ? plusTage(Z.von, i) : Z.von); }
 function phase(){
   if (S.vorschau || S.test || !Z) return 'laeuft';
-  if (Z.von && HEUTE < Z.von) return 'vor';
+  if (Z.von && HEUTE < zv(Z.von)) return 'vor';
+  if (jaehrlich()) return HEUTE > offenEnde() ? 'pause' : 'laeuft';
   if (Z.bis && HEUTE > Z.bis && Z.nachEnde !== 'offen') return 'nach';
   return 'laeuft';
 }
@@ -2208,6 +2226,8 @@ function sperre(i){
   var p = phase();
   if (p === 'vor') return T('Die Geschichte beginnt am ', 'Die Geschichte beginnt am ') + datumText(Z.von) + '.';
   if (p === 'nach') return 'Der Spielzeitraum ist vorbei.';
+  if (p === 'pause') return (STORY.art === 'advent' ? 'Der Adventskalender öffnet wieder am ' : 'Die Geschichte öffnet wieder am ')
+    + datumText(plusJahre(Z.von, JV + 1)) + '.';   /* v28.2 */
   if (!datumOffen(i)) return R.karte + ' ' + (i + 1) + ' öffnet am ' + datumText(ab(i)) + '.';
   if (i > 0 && !S.vorschau && !fertig(i - 1)) return T('Löse zuerst ', 'Lösen Sie zuerst ') + R.karte + ' ' + i + '.';
   return '';
@@ -4984,8 +5004,12 @@ function zeigeStart(){
   }
   b.appendChild(anl);
   if (Z && Z.von) {
-    var zt = '📅 Spielbar ' + (Z.bis ? 'vom ' + datumText(Z.von) + ' bis ' + datumText(Z.bis) : 'ab ' + datumText(Z.von)) + '.';
+    var jd = phase() === 'pause' ? JV + 1 : JV;   /* v28.2: im jährlichen Kalender die Daten dieses bzw. des nächsten Durchgangs */
+    var zvon = plusJahre(Z.von, jd), zbis = Z.bis ? plusJahre(Z.bis, jd) : '';
+    var zt = '📅 Spielbar ' + (zbis ? 'vom ' + datumText(zvon) + ' bis ' + datumText(zbis) : 'ab ' + datumText(zvon)) + '.';
     if (Z.proTag) zt += ' Jeden Tag öffnet sich ' + (R.karte === 'Türchen' ? 'ein neues Türchen' : 'eine neue Karte') + '.';
+    if (jaehrlich() && offenEnde(jd) > (zbis || zvon)) zt += T(' Nachholen kannst du bis ', ' Nachholen können Sie bis ') + datumText(offenEnde(jd)) + '.';
+    if (jaehrlich()) zt += ' Jedes Jahr geht es wieder von vorn los.';
     b.appendChild(neu('p', '', zt));
   }
   var p = phase();
