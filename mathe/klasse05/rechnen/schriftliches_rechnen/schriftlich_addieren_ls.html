@@ -159,7 +159,8 @@ button:active{transform:scale(0.98)}
 p.heft{font-weight:600}
 .beispiel{background:#fff;border:2px solid var(--line);border-radius:12px;padding:10px 14px;margin:12px 0}
 .beispiel h4{margin:0 0 6px;font-size:1.05rem;color:var(--hd)}
-.zweispaltig{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:start}
+.zweispaltig{display:grid;grid-template-columns:minmax(0,max-content) minmax(220px,1fr);gap:16px;align-items:start}
+.zweispaltig > div{min-width:0}
 @media(max-width:700px){ .zweispaltig{grid-template-columns:1fr} }
 
 .btn{min-height:48px;padding:12px 18px;font-size:1rem;font-weight:700;
@@ -281,6 +282,18 @@ table.karo tr.ueb input{font-size:1rem;border-style:dashed;color:var(--hd)}
 table.karo input.ok{border:3px solid var(--green)}
 table.karo input.bad{border:3px solid var(--red)}
 .karo-legende{margin:4px 0 0}
+table.karo td.st{border-top:3px solid var(--ink)}
+table.karo td.qz,table.karo tr.kopfd td{font-weight:600}
+table.karo td.runter{color:var(--hd)}
+.baumwrap{overflow-x:auto;margin:10px 0}
+.baum{position:relative;margin:0 auto}
+.baum > svg{position:absolute;left:0;top:0}
+.baumlinie{stroke:var(--hd);stroke-width:2.5}
+.bknoten{position:absolute;width:100px;height:54px;display:flex;align-items:center;justify-content:center;gap:4px;
+  background:#fff;border:2px solid var(--hd);border-radius:10px;font-size:1.2rem;font-weight:700}
+.bknoten.frei{border-style:dashed}
+.bknoten .bop{color:var(--hd);font-size:1.1rem}
+.bknoten input.zahl{width:66px;min-height:44px;height:44px;padding:2px 4px;text-align:center;font-size:1.1rem}
 
 footer{margin-top:20px;font-size:1rem}
 mjx-container{max-width:100%;overflow-x:auto}
@@ -1816,6 +1829,130 @@ var SEITE = {
       TYPEN.kaest.alle(T).forEach(function(x){ x.value = ''; x.classList.remove('ok', 'bad'); });
       T.st.v = {};
     }
+  };
+
+  /* ---------- Rechenkästchen allgemein (Subtraktion, Multiplikation, Division) ----------
+     cfg: { typ:'raster', rows:[{c:'', z:[Zelle…]}], gruppen:{g:'Name'}, fehlt:[{g, h}], hinw:{g:'Hinweis'}, legende:'' }
+     Zelle fest {t, cl} oder Eingabe {i, s:[[erlaubt Var.0],[erlaubt Var.1]], g, a, k, n, st}.
+     Mehrere Varianten (z. B. Multiplikation: höchste Stelle oder Einer zuerst): gewertet wird die passendste. */
+  TYPEN.raster = {
+    bau: function(T, k){
+      var c = T.cfg, st = T.st;
+      st.v = st.v || {};
+      T.ein = {}; T.liste = [];
+      var wrap = el('div', 'karowrap'), tab = el('table', 'karo');
+      c.rows.forEach(function(r){
+        var tr = el('tr', r.c || '');
+        r.z.forEach(function(z){
+          var td = el('td', ((z.cl || '') + (z.st ? ' st' : '')).trim());
+          if (z.i) {
+            var inp = el('input', z.k === 'u' ? 'u' : '');
+            inp.type = 'text'; inp.setAttribute('inputmode', 'numeric'); inp.setAttribute('autocomplete', 'off');
+            inp.setAttribute('maxlength', '1'); inp.setAttribute('aria-label', z.a || z.i);
+            if (st.v[z.i] !== undefined) inp.value = st.v[z.i];
+            inp.addEventListener('input', function(){
+              var v = inp.value.replace(/\D/g, '').slice(-1);
+              inp.value = v; st.v[z.i] = v; speichere();
+              if (v !== '' && z.n && T.ein[z.n] && !T.ein[z.n].inp.readOnly) { T.ein[z.n].inp.focus(); }
+            });
+            td.appendChild(inp);
+            T.ein[z.i] = { inp:inp, z:z };
+            T.liste.push(T.ein[z.i]);
+          } else {
+            td.innerHTML = z.t;
+          }
+          tr.appendChild(td);
+        });
+        tab.appendChild(tr);
+      });
+      wrap.appendChild(tab); k.appendChild(wrap);
+      if (c.legende) k.appendChild(el('p', 'karo-legende', c.legende));
+    },
+    herstellen: function(){},
+    fehlt: function(T){
+      var f = T.cfg.fehlt || [];
+      for (var i = 0; i < f.length; i++) {
+        var leer = T.liste.filter(function(e){ return e.z.g === f[i].g; }).every(function(e){ return e.inp.value === ''; });
+        if (leer) return f[i].h;
+      }
+      return '';
+    },
+    auswerten: function(T){
+      var c = T.cfg, nv = 1;
+      T.liste.forEach(function(e){ nv = Math.max(nv, e.z.s.length); });
+      var best = 0, bestN = -1;
+      for (var v = 0; v < nv; v++) {
+        var n = 0;
+        T.liste.forEach(function(e){ var s = e.z.s[Math.min(v, e.z.s.length - 1)]; if (s.indexOf(e.inp.value) >= 0) n++; });
+        if (n > bestN) { bestN = n; best = v; }
+      }
+      var gut = {}, hinweis = '';
+      Object.keys(c.gruppen).forEach(function(g){ gut[g] = true; });
+      T.liste.forEach(function(e){
+        var s = e.z.s[Math.min(best, e.z.s.length - 1)];
+        var ok = s.indexOf(e.inp.value) >= 0;
+        e.inp.classList.remove('ok', 'bad');
+        if (e.inp.value !== '' || !ok) e.inp.classList.add(ok ? 'ok' : 'bad');
+        if (!ok) gut[e.z.g] = false;
+      });
+      var r = 0, g = 0;
+      Object.keys(c.gruppen).forEach(function(k){
+        g++; if (gut[k]) r++;
+        else if (!hinweis && c.hinw && c.hinw[k]) hinweis = c.hinw[k];
+      });
+      return { r:r, g:g, hinweis:hinweis };
+    },
+    sperren: function(T, b){ T.liste.forEach(function(e){ sperreFeld(e.inp, b); }); },
+    leeren: function(T){ T.liste.forEach(function(e){ e.inp.value = ''; e.inp.classList.remove('ok', 'bad'); }); T.st.v = {}; }
+  };
+
+  /* ---------- Rechenbaum: Zahlen oben, unten das Ergebnis ----------
+     cfg: { typ:'baum', w, h, knoten:[{x, y, t (fest) | s (Lösung), op}], kanten:[[von, nach]] } */
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  TYPEN.baum = {
+    bau: function(T, k){
+      var c = T.cfg, st = T.st;
+      st.v = st.v || {};
+      var box = el('div', 'baum');
+      box.style.width = c.w + 'px'; box.style.height = c.h + 'px';
+      var svg = document.createElementNS(SVGNS, 'svg');
+      svg.setAttribute('viewBox', '0 0 ' + c.w + ' ' + c.h); svg.setAttribute('width', c.w); svg.setAttribute('height', c.h);
+      c.kanten.forEach(function(kn){
+        var a = c.knoten[kn[0]], b = c.knoten[kn[1]];
+        var l = document.createElementNS(SVGNS, 'line');
+        l.setAttribute('x1', a.x); l.setAttribute('y1', a.y + 27); l.setAttribute('x2', b.x); l.setAttribute('y2', b.y - 27);
+        l.setAttribute('class', 'baumlinie'); svg.appendChild(l);
+      });
+      box.appendChild(svg);
+      T.felder = [];
+      c.knoten.forEach(function(n, i){
+        var d = el('div', 'bknoten' + (n.s !== undefined ? ' frei' : ''));
+        d.style.left = (n.x - 50) + 'px'; d.style.top = (n.y - 27) + 'px';
+        if (n.op) d.appendChild(el('span', 'bop', n.op));
+        if (n.s !== undefined) {
+          var inp = el('input', 'zahl');
+          inp.type = 'text'; inp.setAttribute('inputmode', 'numeric'); inp.setAttribute('autocomplete', 'off');
+          inp.setAttribute('aria-label', n.a || ('Knoten ' + (i + 1)));
+          if (st.v[i] !== undefined) inp.value = st.v[i];
+          inp.addEventListener('input', function(){ st.v[i] = inp.value; speichere(); });
+          d.appendChild(inp);
+          T.felder.push({ inp:inp, loes:n.s });
+        } else {
+          d.appendChild(el('span', 'bwert', n.t));
+        }
+        box.appendChild(d);
+      });
+      var w = el('div', 'baumwrap'); w.appendChild(box); k.appendChild(w);
+    },
+    herstellen: function(){},
+    fehlt: function(T){ return T.felder.some(function(f){ return f.inp.value.trim() === ''; }) ? 'Fülle zuerst alle leeren Kästchen im Rechenbaum aus.' : ''; },
+    auswerten: function(T){
+      var r = 0;
+      T.felder.forEach(function(f){ var ok = liesGanz(f.inp.value) === f.loes; if (ok) r++; f.inp.classList.remove('ok', 'bad'); f.inp.classList.add(ok ? 'ok' : 'bad'); });
+      return { r:r, g:T.felder.length };
+    },
+    sperren: function(T, b){ T.felder.forEach(function(f){ sperreFeld(f.inp, b); }); },
+    leeren: function(T){ T.felder.forEach(function(f){ f.inp.value = ''; f.inp.classList.remove('ok', 'bad'); }); T.st.v = {}; }
   };
 
   aufgabe("a1", {"typ": "mc", "titel": "Toms Fehler", "opts": [{"h": "Er hat die Zahlen links bündig geschrieben. Die Einer stehen nicht unter den Einern.", "ok": 1}, {"h": "Er hat den Übertrag vergessen.", "ok": 0}, {"h": "Er hat von links nach rechts gerechnet.", "ok": 0}, {"h": "Man darf nur Zahlen mit gleich vielen Stellen untereinander schreiben.", "ok": 0}], "tipps": ["Lies die beiden Zahlen in Toms Rechnung so, wie sie in den Kästchen stehen. Welche Zahl steht unten wirklich?"], "muster": "Tom hat 362 ganz links angefangen. In den Kästchen steht unten deshalb 3620 statt 362 &ndash; die 2 (Einer) steht unter der 1 (Zehner). Richtig ist: Einer unter Einer, Zehner unter Zehner, Hunderter unter Hunderter. Man fängt rechts an."});
