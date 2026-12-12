@@ -2,9 +2,332 @@
 <html lang="de">
 <head>
 <meta charset="UTF-8">
+<!-- ============================================================
+     BAUSTEIN: Dauer-Speicher  (v1, 07.12.2026)
+     Lernseiten-Anweisung TEIL 6.2. Einfügen: UNVERÄNDERT direkt nach
+     <meta charset="UTF-8"> im <head> – vor jedem anderen Skript.
+     Nie in EXAM-Seiten (_exam) einsetzen.
+
+     Wozu: Das iPad beendet Safari im Hintergrund, wenn ein Kind länger
+     in anderen Apps ist. Dabei geht der sessionStorage verloren. Dieser
+     Baustein legt von jedem sessionStorage-Eintrag der Seite eine Kopie
+     im localStorage des Geräts ab (Schlüssel "aszym7|…", mit Zeitstempel)
+     und holt sie beim nächsten Öffnen in den sessionStorage zurück.
+
+     - Eine Kopie verfällt 7 Tage nach der letzten Änderung und wird beim
+       nächsten Seitenaufruf gelöscht. Nichts geht an einen Server.
+     - Die Seiten selbst arbeiten unverändert nur mit sessionStorage.
+       Der Leeren-Knopf (removeItem/setItem) wirkt auch auf die Kopie.
+     - Speicher voll: die ältesten Kopien weichen. Speicher blockiert:
+       die Seite läuft normal weiter (alles in try/catch).
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var P = 'aszym7|', DAUER = 7 * 24 * 3600 * 1000;
+  var ls, ss, proto, set0, rem0, clr0;
+  try {
+    ls = window.localStorage; ss = window.sessionStorage;
+    proto = window.Storage && Storage.prototype;
+    if (!ls || !ss || !proto) return;
+    set0 = proto.setItem; rem0 = proto.removeItem; clr0 = proto.clear;
+  } catch (e) { return; }
+
+  function kopien(){
+    var out = [];
+    try {
+      for (var i = 0; i < ls.length; i++){
+        var k = ls.key(i);
+        if (k && k.indexOf(P) === 0) out.push(k);
+      }
+    } catch (e) {}
+    return out;
+  }
+  function lies(k){
+    try { var e = JSON.parse(ls.getItem(k)); if (e && typeof e.t === 'number') return e; } catch (x) {}
+    return null;
+  }
+
+  /* 1. Beim Laden: Abgelaufenes löschen, Fehlendes zurückholen */
+  var jetzt = Date.now();
+  kopien().forEach(function(k){
+    var e = lies(k);
+    try {
+      if (!e || typeof e.v !== 'string' || jetzt - e.t > DAUER) { rem0.call(ls, k); return; }
+      var name = k.slice(P.length);
+      if (ss.getItem(name) === null) set0.call(ss, name, e.v);
+    } catch (x) {}
+  });
+
+  /* 2. Jede Änderung am sessionStorage mitschreiben */
+  function platz(){
+    var alt = kopien().map(function(k){ var e = lies(k); return { k: k, t: e ? e.t : 0 }; })
+                      .sort(function(a, b){ return a.t - b.t; });
+    for (var i = 0; i < Math.max(1, Math.ceil(alt.length / 4)); i++){
+      try { rem0.call(ls, alt[i].k); } catch (e) {}
+    }
+  }
+  function sichere(name, wert){
+    var roh = JSON.stringify({ t: Date.now(), v: wert });
+    try { set0.call(ls, P + name, roh); }
+    catch (e) { platz(); try { set0.call(ls, P + name, roh); } catch (x) {} }
+  }
+  try {
+    proto.setItem = function(k, v){
+      set0.call(this, k, v);
+      if (this === ss) sichere(String(k), String(v));
+    };
+    proto.removeItem = function(k){
+      rem0.call(this, k);
+      if (this === ss) { try { rem0.call(ls, P + String(k)); } catch (e) {} }
+    };
+    proto.clear = function(){
+      if (this === ss) kopien().forEach(function(k){ try { rem0.call(ls, k); } catch (e) {} });
+      clr0.call(this);
+    };
+  } catch (e) {}
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: 'Richtig!'  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KA-Vorbereitung – Flächen und Körper</title>
 <meta name="description" content="Vorbereitung auf die Klassenarbeit zu Flächen und Körpern: Einheiten umwandeln, mit Größen rechnen, Rechtecke, Quader, zusammengesetzte Figuren und Körper üben – mit direktem Feedback und zwei Niveaustufen.">
+<meta name="description-en" content="Preparation for the class test on areas and solids: converting units, calculating with quantities, practising rectangles, cuboids, composite shapes and solids – with instant feedback and two levels.">
 <meta name="keywords" content="Flächeneinheiten, Volumeneinheiten, Rechteck, Quader, Volumen, Oberflächeninhalt, zusammengesetzte Figuren, Grundkörper">
 <meta name="typ" content="KA-Vorbereitung">
 <meta name="klasse" content="5">
@@ -28,7 +351,7 @@
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;font-family:'Nunito',system-ui,sans-serif;font-size:1.1rem;line-height:1.5;color:var(--ink);background:var(--bg);-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:1.1rem;line-height:1.5;color:var(--ink);background:var(--bg);-webkit-tap-highlight-color:transparent}
 button,input,select{font-family:inherit;color:var(--ink)}
 header.top{background:var(--blue-light);border-bottom:4px solid var(--blue);padding:1rem 1rem .8rem}
 header.top h1{margin:0;font-size:1.6rem;color:var(--blue-dark)}
@@ -54,7 +377,7 @@ body.lv-g .pane-g, body.lv-f .pane-f{display:block}
 .figur{margin:.4rem 0 .8rem}
 .figur > svg{display:block;max-width:100%;height:auto}
 .figur.row-figs{display:flex;flex-wrap:wrap;gap:1rem}
-.figtext{font-size:16px;fill:var(--ink);font-family:'Nunito',sans-serif}
+.figtext{font-size:16px;fill:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 .fields{margin:.3rem 0 .6rem}
 .frow{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:.45rem 0}
 .frow .pre{min-width:11rem}
@@ -173,16 +496,16 @@ mjx-container[display="true"]{max-width:100%;overflow-x:auto}
 <body class="lv-g">
 <header class="top">
   <div class="wrap">
-    <h1>KA-Vorbereitung: Flächen und Körper</h1>
-    <p>Fit für die Klassenarbeit – übe alle Themen mit direkter Rückmeldung.</p>
+    <h1><span data-sp="de">KA-Vorbereitung: Flächen und Körper</span><span data-sp="en">Test preparation: areas and solids</span></h1>
+    <p><span data-sp="de">Fit für die Klassenarbeit – übe alle Themen mit direkter Rückmeldung.</span><span data-sp="en">Ready for the class test – practise all the topics with instant feedback.</span></p>
   </div>
 </header>
 <div class="wrap">
   <nav class="tabs" id="tabs"></nav>
   <div class="levelbar hide" id="levelbar">
-    <span class="lbl">Niveau:</span>
-    <button type="button" data-lv="g" class="on">Grundlagen</button>
-    <button type="button" data-lv="f">Fortgeschritten</button>
+    <span class="lbl"><span data-sp="de">Niveau:</span><span data-sp="en">Level:</span></span>
+    <button type="button" data-lv="g" class="on"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+    <button type="button" data-lv="f"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
   </div>
   <main id="main"></main>
 </div>
@@ -194,7 +517,7 @@ mjx-container[display="true"]{max-width:100%;overflow-x:auto}
    ========================================================= */
 const R = String.raw;
 function shuffle(a){ for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
-function typeset(el){ if(window.MathJax && MathJax.typesetPromise){ MathJax.typesetPromise([el]).catch(()=>{}); } }
+function typeset(el){ if(window.MathJax&&MathJax.typesetPromise){ MathJax.typesetPromise([el]).catch(()=>{}); } }
 function parseNum(s){
   s = String(s).trim().replace(/\s/g,'').replace(/ /g,'').replace(/'/g,'');
   if(s==='') return NaN;
@@ -207,38 +530,59 @@ function el(tag, cls, html){ const e=document.createElement(tag); if(cls) e.clas
 const F  = (pre, ans, post) => ({pre, ans, post});
 const FU = (pre, ans, units, unit) => ({pre, ans, units, unit});
 const UF = ['cm','cm²','cm³'];          // Einheiten-Auswahl für cm-Aufgaben
-const UNIT_MSG = 'Prüfe die Einheit: Ein Flächeninhalt bekommt eine Flächeneinheit (…²), ein Volumen eine Volumeneinheit (…³), ein Umfang oder eine Seitenlänge eine Längeneinheit.';
+const UNIT_MSG = SP('Prüfe die Einheit: Ein Flächeninhalt bekommt eine Flächeneinheit (…²), ein Volumen eine Volumeneinheit (…³), ein Umfang oder eine Seitenlänge eine Längeneinheit.', 'Check the unit: an area gets a unit of area (…²), a volume a unit of volume (…³), a perimeter or a side length a unit of length.');
 
 /* =========================================================
    Grafiken (eigene SVGs, klassenbasiert über .figur > svg)
    ========================================================= */
 const SVG = {
-  laeufer: `<svg viewBox="0 0 400 140" width="400" role="img" aria-label="Skizze Teppichläufer">
+  laeufer: SP(`<svg viewBox="0 0 400 140" width="400" role="img" aria-label="Skizze Teppichläufer">
     <rect x="30" y="20" width="300" height="60" fill="#e6eefb" stroke="#22303f" stroke-width="3"/>
     <text class="figtext" x="180" y="106" text-anchor="middle">3 m</text>
     <text class="figtext" x="340" y="56">40 cm</text>
-    <text class="figtext" x="330" y="132" text-anchor="end" font-style="italic">(nicht maßstabsgerecht)</text></svg>`,
-  lfig: `<svg viewBox="-20 0 360 220" width="360" role="img" aria-label="L-förmige Figur">
+    <text class="figtext" x="330" y="132" text-anchor="end" font-style="italic">(nicht maßstabsgerecht)</text></svg>`, `<svg viewBox="0 0 400 140" width="400" role="img" aria-label="Sketch of a rug runner">
+    <rect x="30" y="20" width="300" height="60" fill="#e6eefb" stroke="#22303f" stroke-width="3"/>
+    <text class="figtext" x="180" y="106" text-anchor="middle">3 m</text>
+    <text class="figtext" x="340" y="56">40 cm</text>
+    <text class="figtext" x="330" y="132" text-anchor="end" font-style="italic">(not to scale)</text></svg>`),
+  lfig: SP(`<svg viewBox="-20 0 360 220" width="360" role="img" aria-label="L-förmige Figur">
     <polygon points="50,30 200,30 200,90 290,90 290,180 50,180" fill="#e6eefb" stroke="#22303f" stroke-width="3"/>
     <text class="figtext" x="170" y="206" text-anchor="middle">8 cm</text>
     <text class="figtext" x="42" y="110" text-anchor="end">5 cm</text>
     <text class="figtext" x="245" y="80" text-anchor="middle">3 cm</text>
-    <text class="figtext" x="208" y="65">2 cm</text></svg>`,
-  diag: `<svg viewBox="-20 0 320 200" width="320" role="img" aria-label="Rechteck mit Diagonale">
+    <text class="figtext" x="208" y="65">2 cm</text></svg>`, `<svg viewBox="-20 0 360 220" width="360" role="img" aria-label="L-shaped figure">
+    <polygon points="50,30 200,30 200,90 290,90 290,180 50,180" fill="#e6eefb" stroke="#22303f" stroke-width="3"/>
+    <text class="figtext" x="170" y="206" text-anchor="middle">8 cm</text>
+    <text class="figtext" x="42" y="110" text-anchor="end">5 cm</text>
+    <text class="figtext" x="245" y="80" text-anchor="middle">3 cm</text>
+    <text class="figtext" x="208" y="65">2 cm</text></svg>`),
+  diag: SP(`<svg viewBox="-20 0 320 200" width="320" role="img" aria-label="Rechteck mit Diagonale">
     <rect x="50" y="25" width="210" height="140" fill="#fff" stroke="#22303f" stroke-width="3"/>
     <polygon points="50,165 260,165 260,25" fill="#e6eefb" stroke="none"/>
     <line x1="50" y1="165" x2="260" y2="25" stroke="#22303f" stroke-width="3"/>
     <rect x="50" y="25" width="210" height="140" fill="none" stroke="#22303f" stroke-width="3"/>
     <text class="figtext" x="155" y="190" text-anchor="middle">6 cm</text>
-    <text class="figtext" x="42" y="100" text-anchor="end">4 cm</text></svg>`,
-  tfig: `<svg viewBox="-30 0 370 262" width="370" role="img" aria-label="T-förmige Figur">
+    <text class="figtext" x="42" y="100" text-anchor="end">4 cm</text></svg>`, `<svg viewBox="-20 0 320 200" width="320" role="img" aria-label="Rectangle with a diagonal">
+    <rect x="50" y="25" width="210" height="140" fill="#fff" stroke="#22303f" stroke-width="3"/>
+    <polygon points="50,165 260,165 260,25" fill="#e6eefb" stroke="none"/>
+    <line x1="50" y1="165" x2="260" y2="25" stroke="#22303f" stroke-width="3"/>
+    <rect x="50" y="25" width="210" height="140" fill="none" stroke="#22303f" stroke-width="3"/>
+    <text class="figtext" x="155" y="190" text-anchor="middle">6 cm</text>
+    <text class="figtext" x="42" y="100" text-anchor="end">4 cm</text></svg>`),
+  tfig: SP(`<svg viewBox="-30 0 370 262" width="370" role="img" aria-label="T-förmige Figur">
     <polygon points="40,226 292,226 292,142 208,142 208,30 124,30 124,142 40,142" fill="#e6eefb" stroke="#22303f" stroke-width="3"/>
     <text class="figtext" x="166" y="250" text-anchor="middle">9 cm</text>
     <text class="figtext" x="32" y="190" text-anchor="end">3 cm</text>
     <text class="figtext" x="166" y="22" text-anchor="middle">3 cm</text>
     <text class="figtext" x="216" y="92">4 cm</text>
-    <text class="figtext" x="82" y="134" text-anchor="middle">3 cm</text></svg>`,
-  cut: `<svg viewBox="0 0 370 200" width="370" role="img" aria-label="Rechteck mit abgeschnittenem Dreieck">
+    <text class="figtext" x="82" y="134" text-anchor="middle">3 cm</text></svg>`, `<svg viewBox="-30 0 370 262" width="370" role="img" aria-label="T-shaped figure">
+    <polygon points="40,226 292,226 292,142 208,142 208,30 124,30 124,142 40,142" fill="#e6eefb" stroke="#22303f" stroke-width="3"/>
+    <text class="figtext" x="166" y="250" text-anchor="middle">9 cm</text>
+    <text class="figtext" x="32" y="190" text-anchor="end">3 cm</text>
+    <text class="figtext" x="166" y="22" text-anchor="middle">3 cm</text>
+    <text class="figtext" x="216" y="92">4 cm</text>
+    <text class="figtext" x="82" y="134" text-anchor="middle">3 cm</text></svg>`),
+  cut: SP(`<svg viewBox="0 0 370 200" width="370" role="img" aria-label="Rechteck mit abgeschnittenem Dreieck">
     <defs><pattern id="hatchA" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
       <line x1="0" y1="0" x2="0" y2="10" stroke="#22303f" stroke-width="1.5"/></pattern></defs>
     <polygon points="50,25 310,25 310,155 154,155" fill="#e6eefb" stroke="#22303f" stroke-width="3"/>
@@ -246,32 +590,50 @@ const SVG = {
     <line x1="50" y1="25" x2="154" y2="155" stroke="#22303f" stroke-width="3"/>
     <text class="figtext" x="180" y="17" text-anchor="middle">10 cm</text>
     <text class="figtext" x="318" y="95">5 cm</text>
-    <text class="figtext" x="102" y="177" text-anchor="middle">4 cm</text></svg>`,
-  stufe: `<svg viewBox="-30 0 350 270" width="350" role="img" aria-label="Aus Quadern zusammengesetzter Körper">
-    <polygon points="40,80 130,80 172,38 82,38" fill="#d4dff2" stroke="#22303f" stroke-width="2.5"/>
-    <polygon points="130,80 172,38 172,128 130,170" fill="#b9c8e2" stroke="#22303f" stroke-width="2.5"/>
-    <polygon points="130,170 220,170 262,128 172,128" fill="#d4dff2" stroke="#22303f" stroke-width="2.5"/>
-    <polygon points="220,230 220,170 262,128 262,188" fill="#b9c8e2" stroke="#22303f" stroke-width="2.5"/>
+    <text class="figtext" x="102" y="177" text-anchor="middle">4 cm</text></svg>`, `<svg viewBox="0 0 370 200" width="370" role="img" aria-label="Rectangle with a triangle cut off">
+    <defs><pattern id="hatchA" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="10" stroke="#22303f" stroke-width="1.5"/></pattern></defs>
+    <polygon points="50,25 310,25 310,155 154,155" fill="#e6eefb" stroke="#22303f" stroke-width="3"/>
+    <polygon points="50,25 50,155 154,155" fill="url(#hatchA)" stroke="#22303f" stroke-width="2" stroke-dasharray="7 5"/>
+    <line x1="50" y1="25" x2="154" y2="155" stroke="#22303f" stroke-width="3"/>
+    <text class="figtext" x="180" y="17" text-anchor="middle">10 cm</text>
+    <text class="figtext" x="318" y="95">5 cm</text>
+    <text class="figtext" x="102" y="177" text-anchor="middle">4 cm</text></svg>`),
+  stufe: SP(`<svg viewBox="-30 0 350 270" width="350" role="img" aria-label="Aus Quadern zusammengesetzter Körper">
+    <polygon points="40,80 130,80 172,38 82,38" fill="#e6eefb" stroke="#22303f" stroke-width="2.5"/>
+    <polygon points="130,80 172,38 172,128 130,170" fill="#dbe3ee" stroke="#22303f" stroke-width="2.5"/>
+    <polygon points="130,170 220,170 262,128 172,128" fill="#e6eefb" stroke="#22303f" stroke-width="2.5"/>
+    <polygon points="220,230 220,170 262,128 262,188" fill="#dbe3ee" stroke="#22303f" stroke-width="2.5"/>
     <polygon points="40,230 220,230 220,170 130,170 130,80 40,80" fill="#e6eefb" stroke="#22303f" stroke-width="2.5"/>
     <text class="figtext" x="130" y="254" text-anchor="middle">6 cm</text>
     <text class="figtext" x="32" y="160" text-anchor="end">5 cm</text>
     <text class="figtext" x="270" y="168">2 cm</text>
     <text class="figtext" x="127" y="30" text-anchor="middle">3 cm</text>
-    <text class="figtext" x="250" y="226">4 cm</text></svg>`,
+    <text class="figtext" x="250" y="226">4 cm</text></svg>`, `<svg viewBox="-30 0 350 270" width="350" role="img" aria-label="Solid made up of cuboids">
+    <polygon points="40,80 130,80 172,38 82,38" fill="#e6eefb" stroke="#22303f" stroke-width="2.5"/>
+    <polygon points="130,80 172,38 172,128 130,170" fill="#dbe3ee" stroke="#22303f" stroke-width="2.5"/>
+    <polygon points="130,170 220,170 262,128 172,128" fill="#e6eefb" stroke="#22303f" stroke-width="2.5"/>
+    <polygon points="220,230 220,170 262,128 262,188" fill="#dbe3ee" stroke="#22303f" stroke-width="2.5"/>
+    <polygon points="40,230 220,230 220,170 130,170 130,80 40,80" fill="#e6eefb" stroke="#22303f" stroke-width="2.5"/>
+    <text class="figtext" x="130" y="254" text-anchor="middle">6 cm</text>
+    <text class="figtext" x="32" y="160" text-anchor="end">5 cm</text>
+    <text class="figtext" x="270" y="168">2 cm</text>
+    <text class="figtext" x="127" y="30" text-anchor="middle">3 cm</text>
+    <text class="figtext" x="250" y="226">4 cm</text></svg>`),
   quader: `<svg viewBox="0 0 100 100" width="110" aria-hidden="true">
-    <polygon points="6,52 20,40 94,40 80,52" fill="#d4dff2" stroke="#22303f" stroke-width="2"/>
-    <polygon points="80,52 94,40 94,66 80,78" fill="#b9c8e2" stroke="#22303f" stroke-width="2"/>
+    <polygon points="6,52 20,40 94,40 80,52" fill="#e6eefb" stroke="#22303f" stroke-width="2"/>
+    <polygon points="80,52 94,40 94,66 80,78" fill="#dbe3ee" stroke="#22303f" stroke-width="2"/>
     <rect x="6" y="52" width="74" height="26" fill="#e6eefb" stroke="#22303f" stroke-width="2"/></svg>`,
   pyramide: `<svg viewBox="0 0 100 100" width="110" aria-hidden="true">
     <line x1="35" y1="72" x2="85" y2="72" stroke="#22303f" stroke-width="1.5" stroke-dasharray="4 3"/>
     <line x1="35" y1="72" x2="15" y2="88" stroke="#22303f" stroke-width="1.5" stroke-dasharray="4 3"/>
     <line x1="35" y1="72" x2="50" y2="10" stroke="#22303f" stroke-width="1.5" stroke-dasharray="4 3"/>
     <polygon points="50,10 15,88 65,88" fill="#e6eefb" stroke="#22303f" stroke-width="2"/>
-    <polygon points="50,10 65,88 85,72" fill="#b9c8e2" stroke="#22303f" stroke-width="2"/></svg>`,
+    <polygon points="50,10 65,88 85,72" fill="#dbe3ee" stroke="#22303f" stroke-width="2"/></svg>`,
   zylinder: `<svg viewBox="0 0 100 100" width="110" aria-hidden="true">
     <path d="M20,22 L20,82 A30,9 0 0 0 80,82 L80,22 Z" fill="#e6eefb" stroke="#22303f" stroke-width="2"/>
     <path d="M20,82 A30,9 0 0 1 80,82" fill="none" stroke="#22303f" stroke-width="1.5" stroke-dasharray="4 3"/>
-    <ellipse cx="50" cy="22" rx="30" ry="9" fill="#d4dff2" stroke="#22303f" stroke-width="2"/></svg>`,
+    <ellipse cx="50" cy="22" rx="30" ry="9" fill="#e6eefb" stroke="#22303f" stroke-width="2"/></svg>`,
   kegel: `<svg viewBox="0 0 100 100" width="110" aria-hidden="true">
     <path d="M50,10 L18,82 A32,9 0 0 0 82,82 Z" fill="#e6eefb" stroke="#22303f" stroke-width="2"/>
     <path d="M18,82 A32,9 0 0 1 82,82" fill="none" stroke="#22303f" stroke-width="1.5" stroke-dasharray="4 3"/></svg>`,
@@ -279,10 +641,10 @@ const SVG = {
     <circle cx="50" cy="52" r="36" fill="#e6eefb" stroke="#22303f" stroke-width="2"/>
     <path d="M14,52 A36,10 0 0 0 86,52" fill="none" stroke="#22303f" stroke-width="1.8"/>
     <path d="M14,52 A36,10 0 0 1 86,52" fill="none" stroke="#22303f" stroke-width="1.5" stroke-dasharray="4 3"/></svg>`,
-  saeule: `<svg viewBox="0 0 120 160" width="150" role="img" aria-label="Zusammengesetzter Körper">
+  saeule: `<svg viewBox="0 0 120 160" width="150" role="img" aria-label="${SP('Zusammengesetzter Körper', 'Composite solid')}">
     <path d="M35,70 L35,140 A25,7 0 0 0 85,140 L85,70 Z" fill="#e6eefb" stroke="#22303f" stroke-width="2"/>
     <path d="M35,140 A25,7 0 0 1 85,140" fill="none" stroke="#22303f" stroke-width="1.5" stroke-dasharray="4 3"/>
-    <ellipse cx="60" cy="70" rx="25" ry="7" fill="#d4dff2" stroke="#22303f" stroke-width="2"/>
+    <ellipse cx="60" cy="70" rx="25" ry="7" fill="#e6eefb" stroke="#22303f" stroke-width="2"/>
     <circle cx="60" cy="42" r="24" fill="#e6eefb" stroke="#22303f" stroke-width="2"/>
     <path d="M36,42 A24,7 0 0 0 84,42" fill="none" stroke="#22303f" stroke-width="1.5"/></svg>`
 };
@@ -291,15 +653,15 @@ const SVG = {
    Karten
    ========================================================= */
 const CARDS = [
-  {id:'start',     title:'Überblick',              levels:false},
-  {id:'einheiten', title:'1 Einheiten umwandeln',  levels:true},
-  {id:'rechnen',   title:'2 Rechnen mit Größen',   levels:true},
-  {id:'rechteck',  title:'3 Rechtecke',            levels:true},
-  {id:'quader',    title:'4 Quader',               levels:true},
-  {id:'figuren',   title:'5 Zusammengesetzte Figuren', levels:true},
-  {id:'koerper',   title:'6 Körper',               levels:true},
-  {id:'wdh',       title:'Wiederholung · Kernkompetenzen', levels:true},
-  {id:'auswertung',title:'Auswertung',             levels:false}
+  {id:'start',     title:SP('Überblick', 'Overview'),              levels:false},
+  {id:'einheiten', title:SP('1 Einheiten umwandeln', '1 Converting units'),  levels:true},
+  {id:'rechnen',   title:SP('2 Rechnen mit Größen', '2 Calculating with quantities'),   levels:true},
+  {id:'rechteck',  title:SP('3 Rechtecke', '3 Rectangles'),            levels:true},
+  {id:'quader',    title:SP('4 Quader', '4 Cuboids'),               levels:true},
+  {id:'figuren',   title:SP('5 Zusammengesetzte Figuren', '5 Composite shapes'), levels:true},
+  {id:'koerper',   title:SP('6 Körper', '6 Solids'),               levels:true},
+  {id:'wdh',       title:SP('Wiederholung · Kernkompetenzen', 'Revision · Core skills'), levels:true},
+  {id:'auswertung',title:SP('Auswertung', 'Results'),             levels:false}
 ];
 
 /* =========================================================
@@ -307,238 +669,238 @@ const CARDS = [
    ========================================================= */
 const TASKS = [
 /* ---------- 1 Einheiten ---------- */
-{id:'e1', card:'einheiten', lv:'g', type:'assign', mode:'cat', title:'Welche Art von Einheit?',
- q:'Tippe eine Einheit an und dann die passende Kategorie. Tippst du eine einsortierte Einheit an, springt sie zurück.',
- targets:[{id:'L',label:'Längeneinheit'},{id:'F',label:'Flächeneinheit'},{id:'V',label:'Volumeneinheit'}],
+{id:'e1', card:'einheiten', lv:'g', type:'assign', mode:'cat', title:SP('Welche Art von Einheit?', 'What kind of unit?'),
+ q:SP('Tippe eine Einheit an und dann die passende Kategorie. Tippst du eine einsortierte Einheit an, springt sie zurück.', 'Tap a unit and then the matching category. If you tap a unit that has already been sorted, it jumps back.'),
+ targets:[{id:'L',label:SP('Längeneinheit', 'Unit of length')},{id:'F',label:SP('Flächeneinheit', 'Unit of area')},{id:'V',label:SP('Volumeneinheit', 'Unit of volume')}],
  items:[{l:'mm',to:'L'},{l:'km',to:'L'},{l:'dm',to:'L'},{l:'cm²',to:'F'},{l:'ha',to:'F'},{l:'a',to:'F'},{l:'m³',to:'V'},{l:'l',to:'V'},{l:'ml',to:'V'}],
- hint:'Einige Einheiten sind noch falsch einsortiert.',
- tips:['Die Hochzahl verrät viel: ² steht für eine Fläche, ³ für ein Volumen.','Ar (a) und Hektar (ha) misst man bei Grundstücken. Liter (l) und Milliliter (ml) geben an, wie viel in ein Gefäß passt.'],
- sol:'<b>Richtige Zuordnung:</b><br>Längeneinheiten: mm, dm, km<br>Flächeneinheiten: cm², a, ha<br>Volumeneinheiten: m³, l, ml'},
-{id:'e2', card:'einheiten', lv:'g', type:'input', title:'Umwandeln',
- q:'Wandle in die angegebene Einheit um.',
+ hint:SP('Einige Einheiten sind noch falsch einsortiert.', 'Some units are still sorted wrongly.'),
+ tips:[SP('Die Hochzahl verrät viel: ² steht für eine Fläche, ³ für ein Volumen.', 'The power tells you a lot: ² stands for an area, ³ for a volume.'),SP('Ar (a) und Hektar (ha) misst man bei Grundstücken. Liter (l) und Milliliter (ml) geben an, wie viel in ein Gefäß passt.', 'Ares (a) and hectares (ha) are used for plots of land. Litres (l) and millilitres (ml) tell you how much fits into a container.')],
+ sol:SP('<b>Richtige Zuordnung:</b><br>Längeneinheiten: mm, dm, km<br>Flächeneinheiten: cm², a, ha<br>Volumeneinheiten: m³, l, ml', '<b>Correct sorting:</b><br>Units of length: mm, dm, km<br>Units of area: cm², a, ha<br>Units of volume: m³, l, ml')},
+{id:'e2', card:'einheiten', lv:'g', type:'input', title:SP('Umwandeln', 'Converting'),
+ q:SP('Wandle in die angegebene Einheit um.', 'Convert into the given unit.'),
  fields:[F('a) 9 m² =',900,'dm²'),F('b) 4 dm² =',400,'cm²'),F('c) 6 a =',600,'m²'),F('d) 5 dm³ =',5000,'cm³'),F('e) 3 l =',3000,'ml'),F('f) 24&nbsp;000 cm³ =',24,'dm³')],
- hint:'Prüfe die Umrechnungszahl und ob du multiplizieren oder dividieren musst.',
- tips:['Bei benachbarten Flächeneinheiten ist die Umrechnungszahl 100, bei benachbarten Volumeneinheiten 1000.','Von einer größeren in eine kleinere Einheit wird die Maßzahl größer – du multiplizierst. Umgekehrt dividierst du.','Liter kannst du wie Volumeneinheiten behandeln: 1 l = 1 dm³ und 1 ml = 1 cm³.'],
- sol:R`<b>Musterlösung</b><br>a) \(9 \cdot 100 = 900\), also 9 m² = 900 dm²<br>b) \(4 \cdot 100 = 400\), also 4 dm² = 400 cm²<br>c) \(6 \cdot 100 = 600\), also 6 a = 600 m²<br>d) \(5 \cdot 1000 = 5000\), also 5 dm³ = 5000 cm³<br>e) 3 l = 3 dm³ = 3000 cm³ = 3000 ml<br>f) \(24\,000 : 1000 = 24\), also 24&nbsp;000 cm³ = 24 dm³`},
-{id:'e3', card:'einheiten', lv:'g', type:'mc', title:'Liter',
- q:'Welche Aussage ist richtig?',
+ hint:SP('Prüfe die Umrechnungszahl und ob du multiplizieren oder dividieren musst.', 'Check the conversion number and whether you need to multiply or divide.'),
+ tips:[SP('Bei benachbarten Flächeneinheiten ist die Umrechnungszahl 100, bei benachbarten Volumeneinheiten 1000.', 'For neighbouring units of area the conversion number is 100, for neighbouring units of volume 1000.'),SP('Von einer größeren in eine kleinere Einheit wird die Maßzahl größer – du multiplizierst. Umgekehrt dividierst du.', 'From a larger into a smaller unit the number gets larger – you multiply. The other way round, you divide.'),SP('Liter kannst du wie Volumeneinheiten behandeln: 1 l = 1 dm³ und 1 ml = 1 cm³.', 'You can treat litres like units of volume: 1 l = 1 dm³ and 1 ml = 1 cm³.')],
+ sol:SP(R`<b>Musterlösung</b><br>a) \(9 \cdot 100 = 900\), also 9 m² = 900 dm²<br>b) \(4 \cdot 100 = 400\), also 4 dm² = 400 cm²<br>c) \(6 \cdot 100 = 600\), also 6 a = 600 m²<br>d) \(5 \cdot 1000 = 5000\), also 5 dm³ = 5000 cm³<br>e) 3 l = 3 dm³ = 3000 cm³ = 3000 ml<br>f) \(24\,000 : 1000 = 24\), also 24&nbsp;000 cm³ = 24 dm³`, R`<b>Model solution</b><br>a) \(9 \cdot 100 = 900\), so 9 m² = 900 dm²<br>b) \(4 \cdot 100 = 400\), so 4 dm² = 400 cm²<br>c) \(6 \cdot 100 = 600\), so 6 a = 600 m²<br>d) \(5 \cdot 1000 = 5000\), so 5 dm³ = 5000 cm³<br>e) 3 l = 3 dm³ = 3000 cm³ = 3000 ml<br>f) \(24\,000 : 1000 = 24\), so 24&nbsp;000 cm³ = 24 dm³`)},
+{id:'e3', card:'einheiten', lv:'g', type:'mc', title:SP('Liter', 'Litres'),
+ q:SP('Welche Aussage ist richtig?', 'Which statement is true?'),
  options:[{t:'1 l = 1 dm³',ok:1},{t:'1 l = 1 cm³'},{t:'1 l = 1 m³'},{t:'1 l = 10 dm³'}],
- hint:'Stell dir einen Würfel mit 10 cm Kantenlänge vor. Wie viel Wasser passt hinein?',
- sol:'<b>Lösung:</b> 1 l = 1 dm³. Ein Würfel mit 1 dm (= 10 cm) Kantenlänge fasst genau einen Liter. Außerdem gilt: 1 ml = 1 cm³.'},
-{id:'e4', card:'einheiten', lv:'f', type:'input', title:'Umwandeln – auch über mehrere Stufen',
- q:'Wandle in die angegebene Einheit um.',
+ hint:SP('Stell dir einen Würfel mit 10 cm Kantenlänge vor. Wie viel Wasser passt hinein?', 'Imagine a cube with an edge length of 10 cm. How much water fits into it?'),
+ sol:SP('<b>Lösung:</b> 1 l = 1 dm³. Ein Würfel mit 1 dm (= 10 cm) Kantenlänge fasst genau einen Liter. Außerdem gilt: 1 ml = 1 cm³.', '<b>Solution:</b> 1 l = 1 dm³. A cube with an edge length of 1 dm (= 10 cm) holds exactly one litre. Also: 1 ml = 1 cm³.')},
+{id:'e4', card:'einheiten', lv:'f', type:'input', title:SP('Umwandeln – auch über mehrere Stufen', 'Converting – also over several steps'),
+ q:SP('Wandle in die angegebene Einheit um.', 'Convert into the given unit.'),
  fields:[F('a) 3 m² 12 dm² =',312,'dm²'),F('b) 70&nbsp;000 m² =',7,'ha'),F('c) 5 km² =',500,'ha'),F('d) 4 dm³ 300 cm³ =',4300,'cm³'),F('e) 2 m³ =',2000000,'cm³'),F('f) 9&nbsp;000 ml =',9,'l')],
- hint:'Gehe Stufe für Stufe durch die Einheitentreppe und zähle, wie oft du umrechnen musst.',
- tips:['Bei gemischten Angaben (wie 3 m² 12 dm²) wandelst du zuerst den großen Teil um und addierst dann den Rest.','Die Flächen-Treppe lautet: km² → ha → a → m² → dm² → cm² → mm² (jeweils Faktor 100). Die Volumen-Treppe lautet: m³ → dm³ → cm³ → mm³ (jeweils Faktor 1000).'],
- sol:R`<b>Musterlösung</b><br>a) 3 m² = 300 dm², dann \(300 + 12 = 312\) → 312 dm²<br>b) 70&nbsp;000 m² = 700 a = 7 ha (zweimal durch 100)<br>c) \(5 \cdot 100 = 500\) → 5 km² = 500 ha<br>d) 4 dm³ = 4000 cm³, dann \(4000 + 300 = 4300\) → 4300 cm³<br>e) 2 m³ = 2000 dm³ = 2&nbsp;000&nbsp;000 cm³ (zweimal mal 1000)<br>f) 9000 ml = 9000 cm³ = 9 dm³ = 9 l`},
-{id:'e5', card:'einheiten', lv:'f', type:'mc', title:'Warum 100?',
- q:'Warum ist die Umrechnungszahl zwischen m² und dm² gleich 100?',
- options:[{t:'1 m² ist ein Quadrat mit 10 dm Seitenlänge – es passen 10 Reihen mit je 10 Quadraten zu 1 dm² hinein.',ok:1},
-          {t:'1 m² ist ein Quadrat mit 100 dm Seitenlänge – es passen 100 Quadrate zu 1 dm² hinein.'},
-          {t:'1 m² ist ein Quadrat mit 10 dm Seitenlänge – es passen 10 + 10 Quadrate zu 1 dm² hinein.'},
-          {t:'1 m² ist ein Quadrat mit 1 dm Seitenlänge – es passen 100 Quadrate zu 1 dm² hinein.'}],
- hint:'Wie viele Dezimeter ist 1 Meter lang? Und wie füllt man damit ein Quadrat?',
- sol:R`<b>Lösung:</b> 1 m = 10 dm. Ein Quadrat mit 1 m Seitenlänge lässt sich in 10 Reihen zu je 10 kleinen Quadraten (je 1 dm²) zerlegen: \(10 \cdot 10 = 100\).`},
-{id:'e6', card:'einheiten', lv:'f', type:'assign', mode:'pair', title:'Der Größe nach ordnen',
- q:'Ordne die Flächeninhalte der Größe nach. Tippe eine Größe an und dann den passenden Platz.',
- targets:[{id:'p1',label:'1. (kleinste)'},{id:'p2',label:'2.'},{id:'p3',label:'3.'},{id:'p4',label:'4. (größte)'}],
+ hint:SP('Gehe Stufe für Stufe durch die Einheitentreppe und zähle, wie oft du umrechnen musst.', 'Go step by step down the staircase of units and count how often you need to convert.'),
+ tips:[SP('Bei gemischten Angaben (wie 3 m² 12 dm²) wandelst du zuerst den großen Teil um und addierst dann den Rest.', 'With mixed quantities (like 3 m² 12 dm²) you first convert the large part and then add the rest.'),SP('Die Flächen-Treppe lautet: km² → ha → a → m² → dm² → cm² → mm² (jeweils Faktor 100). Die Volumen-Treppe lautet: m³ → dm³ → cm³ → mm³ (jeweils Faktor 1000).', 'The staircase for area is: km² → ha → a → m² → dm² → cm² → mm² (factor 100 each time). The staircase for volume is: m³ → dm³ → cm³ → mm³ (factor 1000 each time).')],
+ sol:SP(R`<b>Musterlösung</b><br>a) 3 m² = 300 dm², dann \(300 + 12 = 312\) → 312 dm²<br>b) 70&nbsp;000 m² = 700 a = 7 ha (zweimal durch 100)<br>c) \(5 \cdot 100 = 500\) → 5 km² = 500 ha<br>d) 4 dm³ = 4000 cm³, dann \(4000 + 300 = 4300\) → 4300 cm³<br>e) 2 m³ = 2000 dm³ = 2&nbsp;000&nbsp;000 cm³ (zweimal mal 1000)<br>f) 9000 ml = 9000 cm³ = 9 dm³ = 9 l`, R`<b>Model solution</b><br>a) 3 m² = 300 dm², then \(300 + 12 = 312\) → 312 dm²<br>b) 70&nbsp;000 m² = 700 a = 7 ha (divided by 100 twice)<br>c) \(5 \cdot 100 = 500\) → 5 km² = 500 ha<br>d) 4 dm³ = 4000 cm³, then \(4000 + 300 = 4300\) → 4300 cm³<br>e) 2 m³ = 2000 dm³ = 2&nbsp;000&nbsp;000 cm³ (multiplied by 1000 twice)<br>f) 9000 ml = 9000 cm³ = 9 dm³ = 9 l`)},
+{id:'e5', card:'einheiten', lv:'f', type:'mc', title:SP('Warum 100?', 'Why 100?'),
+ q:SP('Warum ist die Umrechnungszahl zwischen m² und dm² gleich 100?', 'Why is the conversion number between m² and dm² equal to 100?'),
+ options:[{t:SP('1 m² ist ein Quadrat mit 10 dm Seitenlänge – es passen 10 Reihen mit je 10 Quadraten zu 1 dm² hinein.', '1 m² is a square with a side length of 10 dm – 10 rows of 10 squares of 1 dm² each fit into it.'),ok:1},
+          {t:SP('1 m² ist ein Quadrat mit 100 dm Seitenlänge – es passen 100 Quadrate zu 1 dm² hinein.', '1 m² is a square with a side length of 100 dm – 100 squares of 1 dm² fit into it.')},
+          {t:SP('1 m² ist ein Quadrat mit 10 dm Seitenlänge – es passen 10 + 10 Quadrate zu 1 dm² hinein.', '1 m² is a square with a side length of 10 dm – 10 + 10 squares of 1 dm² fit into it.')},
+          {t:SP('1 m² ist ein Quadrat mit 1 dm Seitenlänge – es passen 100 Quadrate zu 1 dm² hinein.', '1 m² is a square with a side length of 1 dm – 100 squares of 1 dm² fit into it.')}],
+ hint:SP('Wie viele Dezimeter ist 1 Meter lang? Und wie füllt man damit ein Quadrat?', 'How many decimetres long is 1 metre? And how do you fill a square with them?'),
+ sol:SP(R`<b>Lösung:</b> 1 m = 10 dm. Ein Quadrat mit 1 m Seitenlänge lässt sich in 10 Reihen zu je 10 kleinen Quadraten (je 1 dm²) zerlegen: \(10 \cdot 10 = 100\).`, R`<b>Solution:</b> 1 m = 10 dm. A square with a side length of 1 m can be split into 10 rows of 10 small squares each (1 dm² each): \(10 \cdot 10 = 100\).`)},
+{id:'e6', card:'einheiten', lv:'f', type:'assign', mode:'pair', title:SP('Der Größe nach ordnen', 'Ordering by size'),
+ q:SP('Ordne die Flächeninhalte der Größe nach. Tippe eine Größe an und dann den passenden Platz.', 'Put the areas in order of size. Tap a quantity and then the matching place.'),
+ targets:[{id:'p1',label:'1. (kleinste)'},{id:'p2',label:'2.'},{id:'p3',label:'3.'},{id:'p4',label:SP('4. (größte)', '4th (largest)')}],
  items:[{l:'3 m²',to:'p2'},{l:'250 dm²',to:'p1'},{l:'40&nbsp;000 cm²',to:'p3'},{l:'1 a',to:'p4'}],
- hint:'Die Reihenfolge stimmt noch nicht.',
- tips:['Vergleichen kannst du nur, wenn alle Größen in derselben Einheit stehen.','Wandle alle Größen zum Beispiel in dm² um.'],
- sol:'<b>Musterlösung</b> (alles in dm²):<br>250 dm² = 250 dm²<br>3 m² = 300 dm²<br>40&nbsp;000 cm² = 400 dm²<br>1 a = 100 m² = 10&nbsp;000 dm²<br>Reihenfolge: 250 dm² &lt; 3 m² &lt; 40&nbsp;000 cm² &lt; 1 a'},
+ hint:SP('Die Reihenfolge stimmt noch nicht.', 'The order is not right yet.'),
+ tips:[SP('Vergleichen kannst du nur, wenn alle Größen in derselben Einheit stehen.', 'You can only compare when all quantities are in the same unit.'),SP('Wandle alle Größen zum Beispiel in dm² um.', 'Convert all the quantities into dm², for example.')],
+ sol:SP('<b>Musterlösung</b> (alles in dm²):<br>250 dm² = 250 dm²<br>3 m² = 300 dm²<br>40&nbsp;000 cm² = 400 dm²<br>1 a = 100 m² = 10&nbsp;000 dm²<br>Reihenfolge: 250 dm² &lt; 3 m² &lt; 40&nbsp;000 cm² &lt; 1 a', '<b>Model solution</b> (everything in dm²):<br>250 dm² = 250 dm²<br>3 m² = 300 dm²<br>40&nbsp;000 cm² = 400 dm²<br>1 a = 100 m² = 10&nbsp;000 dm²<br>Order: 250 dm² &lt; 3 m² &lt; 40&nbsp;000 cm² &lt; 1 a')},
 
 /* ---------- 2 Rechnen ---------- */
-{id:'r1', card:'rechnen', lv:'g', type:'input', title:'Berechne',
- q:'Berechne. Gib das Ergebnis in der angegebenen Einheit an.',
+{id:'r1', card:'rechnen', lv:'g', type:'input', title:SP('Berechne', 'Calculate'),
+ q:SP('Berechne. Gib das Ergebnis in der angegebenen Einheit an.', 'Calculate. Give the result in the given unit.'),
  fields:[F('a) 5 m² + 30 dm² =',530,'dm²'),F('b) 3 dm³ − 400 cm³ =',2600,'cm³'),F('c) 6 · 500 ml =',3,'l'),F('d) 2 ha + 50 a =',250,'a')],
- hint:'Hast du vor dem Rechnen alles in dieselbe Einheit umgewandelt?',
- tips:['Erst umwandeln, dann rechnen: Beide Größen müssen in derselben Einheit stehen – am besten gleich in der Zieleinheit.','Bei c) rechnest du zuerst in ml und wandelst das Ergebnis am Ende in Liter um (1 l = 1000 ml).'],
- sol:R`<b>Musterlösung</b><br>a) 5 m² = 500 dm²; \(500 + 30 = 530\) → 530 dm²<br>b) 3 dm³ = 3000 cm³; \(3000 - 400 = 2600\) → 2600 cm³<br>c) \(6 \cdot 500 = 3000\) → 3000 ml = 3 l<br>d) 2 ha = 200 a; \(200 + 50 = 250\) → 250 a`},
-{id:'r2', card:'rechnen', lv:'g', type:'mc', title:'Worauf kommt es an?',
- q:'Was musst du tun, bevor du 5 m² und 30 dm² addierst?',
- options:[{t:'Beide Größen in dieselbe Einheit umwandeln.',ok:1},{t:'Die Maßzahlen addieren und die größere Einheit nehmen.'},{t:'Die Maßzahlen addieren und die kleinere Einheit nehmen.'},{t:'Die Einheiten weglassen und nur die Zahlen addieren.'}],
- hint:'Was ergibt „5 Äpfel + 30 Birnen“? Und was „5 Äpfel + 30 Äpfel“?',
- sol:'<b>Lösung:</b> Man darf nur Größen mit derselben Einheit addieren oder subtrahieren. Also zuerst umwandeln: 5 m² = 500 dm².'},
-{id:'r3', card:'rechnen', lv:'f', type:'input', title:'Berechne',
- q:'Berechne. Gib das Ergebnis in der angegebenen Einheit an.',
+ hint:SP('Hast du vor dem Rechnen alles in dieselbe Einheit umgewandelt?', 'Did you convert everything into the same unit before calculating?'),
+ tips:[SP('Erst umwandeln, dann rechnen: Beide Größen müssen in derselben Einheit stehen – am besten gleich in der Zieleinheit.', 'Convert first, then calculate: both quantities must be in the same unit – ideally straight away in the target unit.'),SP('Bei c) rechnest du zuerst in ml und wandelst das Ergebnis am Ende in Liter um (1 l = 1000 ml).', 'For c) you first calculate in ml and convert the result into litres at the end (1 l = 1000 ml).')],
+ sol:SP(R`<b>Musterlösung</b><br>a) 5 m² = 500 dm²; \(500 + 30 = 530\) → 530 dm²<br>b) 3 dm³ = 3000 cm³; \(3000 - 400 = 2600\) → 2600 cm³<br>c) \(6 \cdot 500 = 3000\) → 3000 ml = 3 l<br>d) 2 ha = 200 a; \(200 + 50 = 250\) → 250 a`, R`<b>Model solution</b><br>a) 5 m² = 500 dm²; \(500 + 30 = 530\) → 530 dm²<br>b) 3 dm³ = 3000 cm³; \(3000 - 400 = 2600\) → 2600 cm³<br>c) \(6 \cdot 500 = 3000\) → 3000 ml = 3 l<br>d) 2 ha = 200 a; \(200 + 50 = 250\) → 250 a`)},
+{id:'r2', card:'rechnen', lv:'g', type:'mc', title:SP('Worauf kommt es an?', 'What matters?'),
+ q:SP('Was musst du tun, bevor du 5 m² und 30 dm² addierst?', 'What do you have to do before adding 5 m² and 30 dm²?'),
+ options:[{t:SP('Beide Größen in dieselbe Einheit umwandeln.', 'Convert both quantities into the same unit.'),ok:1},{t:SP('Die Maßzahlen addieren und die größere Einheit nehmen.', 'Add the numbers and take the larger unit.')},{t:SP('Die Maßzahlen addieren und die kleinere Einheit nehmen.', 'Add the numbers and take the smaller unit.')},{t:SP('Die Einheiten weglassen und nur die Zahlen addieren.', 'Leave out the units and just add the numbers.')}],
+ hint:SP('Was ergibt „5 Äpfel + 30 Birnen“? Und was „5 Äpfel + 30 Äpfel“?', 'What is "5 apples + 30 pears"? And what is "5 apples + 30 apples"?'),
+ sol:SP('<b>Lösung:</b> Man darf nur Größen mit derselben Einheit addieren oder subtrahieren. Also zuerst umwandeln: 5 m² = 500 dm².', '<b>Solution:</b> you may only add or subtract quantities with the same unit. So convert first: 5 m² = 500 dm².')},
+{id:'r3', card:'rechnen', lv:'f', type:'input', title:SP('Berechne', 'Calculate'),
+ q:SP('Berechne. Gib das Ergebnis in der angegebenen Einheit an.', 'Calculate. Give the result in the given unit.'),
  fields:[F('a) 8 m³ : 2 =',4000,'l'),F('b) 1 l − 4 · 150 ml =',400,'ml'),F('c) 3 m² − 120 dm² =',180,'dm²'),F('d) 5 · 40 a =',2,'ha')],
- hint:'Prüfe die Reihenfolge beim Rechnen und die Umwandlung am Ende.',
- tips:['Bei b) gilt Punkt- vor Strichrechnung.','Bei a) hilft dir: 1 m³ = 1000 dm³ und 1 dm³ = 1 l.'],
- sol:R`<b>Musterlösung</b><br>a) \(8 : 2 = 4\) → 4 m³ = 4000 dm³ = 4000 l<br>b) \(4 \cdot 150 = 600\) → 600 ml; 1 l = 1000 ml; \(1000 - 600 = 400\) → 400 ml<br>c) 3 m² = 300 dm²; \(300 - 120 = 180\) → 180 dm²<br>d) \(5 \cdot 40 = 200\) → 200 a = 2 ha`},
-{id:'r4', card:'rechnen', lv:'f', type:'input', title:'Gläser füllen',
- q:'Ein Wasserkanister fasst 12 l. Wie viele Gläser zu je 200 ml kann man damit vollständig füllen?',
- fields:[F('Anzahl:',60,'Gläser')],
- hint:'Beide Angaben müssen dieselbe Einheit haben, bevor du teilst.',
- tips:['Wandle 12 l in ml um.','Dann teilst du die gesamte Wassermenge durch die Menge eines Glases.'],
- sol:R`<b>Musterlösung</b><br>12 l = 12&nbsp;000 ml<br>\(12\,000 : 200 = 60\)<br><i>Antwortsatz:</i> Man kann 60 Gläser füllen.`},
+ hint:SP('Prüfe die Reihenfolge beim Rechnen und die Umwandlung am Ende.', 'Check the order of calculation and the conversion at the end.'),
+ tips:[SP('Bei b) gilt Punkt- vor Strichrechnung.', 'For b), multiplication and division come before addition and subtraction.'),SP('Bei a) hilft dir: 1 m³ = 1000 dm³ und 1 dm³ = 1 l.', 'For a) this helps: 1 m³ = 1000 dm³ and 1 dm³ = 1 l.')],
+ sol:SP(R`<b>Musterlösung</b><br>a) \(8 : 2 = 4\) → 4 m³ = 4000 dm³ = 4000 l<br>b) \(4 \cdot 150 = 600\) → 600 ml; 1 l = 1000 ml; \(1000 - 600 = 400\) → 400 ml<br>c) 3 m² = 300 dm²; \(300 - 120 = 180\) → 180 dm²<br>d) \(5 \cdot 40 = 200\) → 200 a = 2 ha`, R`<b>Model solution</b><br>a) \(8 : 2 = 4\) → 4 m³ = 4000 dm³ = 4000 l<br>b) \(4 \cdot 150 = 600\) → 600 ml; 1 l = 1000 ml; \(1000 - 600 = 400\) → 400 ml<br>c) 3 m² = 300 dm²; \(300 - 120 = 180\) → 180 dm²<br>d) \(5 \cdot 40 = 200\) → 200 a = 2 ha`)},
+{id:'r4', card:'rechnen', lv:'f', type:'input', title:SP('Gläser füllen', 'Filling glasses'),
+ q:SP('Ein Wasserkanister fasst 12 l. Wie viele Gläser zu je 200 ml kann man damit vollständig füllen?', 'A water container holds 12 l. How many glasses of 200 ml each can you fill completely with it?'),
+ fields:[F('Anzahl:',60,SP('Gläser', 'Glasses'))],
+ hint:SP('Beide Angaben müssen dieselbe Einheit haben, bevor du teilst.', 'Both quantities must have the same unit before you divide.'),
+ tips:[SP('Wandle 12 l in ml um.', 'Convert 12 l into ml.'),SP('Dann teilst du die gesamte Wassermenge durch die Menge eines Glases.', 'Then divide the total amount of water by the amount in one glass.')],
+ sol:SP(R`<b>Musterlösung</b><br>12 l = 12&nbsp;000 ml<br>\(12\,000 : 200 = 60\)<br><i>Antwortsatz:</i> Man kann 60 Gläser füllen.`, R`<b>Model solution</b><br>12 l = 12&nbsp;000 ml<br>\(12\,000 : 200 = 60\)<br><i>Answer:</i> You can fill 60 glasses.`)},
 
 /* ---------- 3 Rechtecke ---------- */
-{id:'q1', card:'rechteck', lv:'g', type:'input', title:'Flächeninhalt und Umfang',
- q:'Ein Rechteck ist 9 cm lang und 5 cm breit. Berechne Flächeninhalt und Umfang. Wähle jeweils die passende Einheit.',
- fields:[FU('Flächeninhalt A =',45,UF,'cm²'),FU('Umfang u =',28,UF,'cm')],
- hint:'Verwechselst du vielleicht Flächeninhalt und Umfang?',
- tips:['Flächeninhalt: Wie viele Zentimeterquadrate passen hinein? Das sind „Länge mal Breite“.','Umfang: Einmal ganz außen herum gehen – also alle vier Seiten addieren.'],
- sol:R`<b>Musterlösung</b><br>\(A = 9\,\text{cm} \cdot 5\,\text{cm} = 45\,\text{cm}^2\)<br>\(u = 2 \cdot 9\,\text{cm} + 2 \cdot 5\,\text{cm} = 18\,\text{cm} + 10\,\text{cm} = 28\,\text{cm}\)`},
-{id:'q2', card:'rechteck', lv:'g', type:'input', title:'Fehlende Seite',
- q:'Ein Rechteck hat den Flächeninhalt 48 cm². Es ist 8 cm lang. Wie breit ist es?',
- fields:[FU('Breite b =',6,UF,'cm')],
- hint:'Gesucht ist eine Seitenlänge, keine Fläche.',
- tips:['Es gilt: Länge · Breite = Flächeninhalt. Welche Zahl musst du mit 8 malnehmen, um 48 zu erhalten?'],
- sol:R`<b>Musterlösung</b><br>\(8 \cdot b = 48\), also \(b = 48 : 8 = 6\)<br>Das Rechteck ist 6 cm breit.`},
-{id:'q3', card:'rechteck', lv:'g', type:'input', title:'Quadrat',
- q:'Ein Quadrat hat den Umfang 20 cm. Berechne seinen Flächeninhalt.',
+{id:'q1', card:'rechteck', lv:'g', type:'input', title:SP('Flächeninhalt und Umfang', 'Area and perimeter'),
+ q:SP('Ein Rechteck ist 9 cm lang und 5 cm breit. Berechne Flächeninhalt und Umfang. Wähle jeweils die passende Einheit.', 'A rectangle is 9 cm long and 5 cm wide. Calculate the area and the perimeter. Choose the right unit for each.'),
+ fields:[FU(SP('Flächeninhalt A =', 'Area A ='),45,UF,'cm²'),FU(SP('Umfang u =', 'Perimeter u ='),28,UF,'cm')],
+ hint:SP('Verwechselst du vielleicht Flächeninhalt und Umfang?', 'Are you perhaps mixing up area and perimeter?'),
+ tips:[SP('Flächeninhalt: Wie viele Zentimeterquadrate passen hinein? Das sind „Länge mal Breite“.', 'Area: how many centimetre squares fit into it? That is "length times width".'),SP('Umfang: Einmal ganz außen herum gehen – also alle vier Seiten addieren.', 'Perimeter: go once all the way round the outside – so add all four sides.')],
+ sol:SP(R`<b>Musterlösung</b><br>\(A = 9\,\text{cm} \cdot 5\,\text{cm} = 45\,\text{cm}^2\)<br>\(u = 2 \cdot 9\,\text{cm} + 2 \cdot 5\,\text{cm} = 18\,\text{cm} + 10\,\text{cm} = 28\,\text{cm}\)`, R`<b>Model solution</b><br>\(A = 9\,\text{cm} \cdot 5\,\text{cm} = 45\,\text{cm}^2\)<br>\(u = 2 \cdot 9\,\text{cm} + 2 \cdot 5\,\text{cm} = 18\,\text{cm} + 10\,\text{cm} = 28\,\text{cm}\)`)},
+{id:'q2', card:'rechteck', lv:'g', type:'input', title:SP('Fehlende Seite', 'Missing side'),
+ q:SP('Ein Rechteck hat den Flächeninhalt 48 cm². Es ist 8 cm lang. Wie breit ist es?', 'A rectangle has an area of 48 cm². It is 8 cm long. How wide is it?'),
+ fields:[FU(SP('Breite b =', 'Width b ='),6,UF,'cm')],
+ hint:SP('Gesucht ist eine Seitenlänge, keine Fläche.', 'You are looking for a side length, not an area.'),
+ tips:[SP('Es gilt: Länge · Breite = Flächeninhalt. Welche Zahl musst du mit 8 malnehmen, um 48 zu erhalten?', 'Length · width = area. Which number do you have to multiply by 8 to get 48?')],
+ sol:SP(R`<b>Musterlösung</b><br>\(8 \cdot b = 48\), also \(b = 48 : 8 = 6\)<br>Das Rechteck ist 6 cm breit.`, R`<b>Model solution</b><br>\(8 \cdot b = 48\), so \(b = 48 : 8 = 6\)<br>The rectangle is 6 cm wide.`)},
+{id:'q3', card:'rechteck', lv:'g', type:'input', title:SP('Quadrat', 'Square'),
+ q:SP('Ein Quadrat hat den Umfang 20 cm. Berechne seinen Flächeninhalt.', 'A square has a perimeter of 20 cm. Calculate its area.'),
  fields:[FU('A =',25,UF,'cm²')],
- hint:'Bestimme zuerst die Seitenlänge des Quadrats.',
- tips:['Ein Quadrat hat vier gleich lange Seiten. Der Umfang ist also viermal die Seitenlänge.','Mit der Seitenlänge rechnest du dann den Flächeninhalt wie beim Rechteck.'],
- sol:R`<b>Musterlösung</b><br>Seitenlänge: \(20 : 4 = 5\), also 5 cm<br>\(A = 5\,\text{cm} \cdot 5\,\text{cm} = 25\,\text{cm}^2\)`},
-{id:'q4', card:'rechteck', lv:'f', type:'input', title:'Teppichläufer', fig:'laeufer',
- q:'Die Skizze zeigt einen rechteckigen Teppichläufer. Berechne seinen Flächeninhalt in dm².',
+ hint:SP('Bestimme zuerst die Seitenlänge des Quadrats.', 'First find the side length of the square.'),
+ tips:[SP('Ein Quadrat hat vier gleich lange Seiten. Der Umfang ist also viermal die Seitenlänge.', 'A square has four sides of the same length. So the perimeter is four times the side length.'),SP('Mit der Seitenlänge rechnest du dann den Flächeninhalt wie beim Rechteck.', 'With the side length you then calculate the area as for a rectangle.')],
+ sol:SP(R`<b>Musterlösung</b><br>Seitenlänge: \(20 : 4 = 5\), also 5 cm<br>\(A = 5\,\text{cm} \cdot 5\,\text{cm} = 25\,\text{cm}^2\)`, R`<b>Model solution</b><br>Side length: \(20 : 4 = 5\), so 5 cm<br>\(A = 5\,\text{cm} \cdot 5\,\text{cm} = 25\,\text{cm}^2\)`)},
+{id:'q4', card:'rechteck', lv:'f', type:'input', title:SP('Teppichläufer', 'Rug runner'), fig:'laeufer',
+ q:SP('Die Skizze zeigt einen rechteckigen Teppichläufer. Berechne seinen Flächeninhalt in dm².', 'The sketch shows a rectangular rug runner. Calculate its area in dm².'),
  fields:[F('A =',120,'dm²')],
- hint:'Die beiden Seiten stehen in verschiedenen Einheiten.',
- tips:['Wandle zuerst beide Seitenlängen in Dezimeter um – dann kommt das Ergebnis direkt in dm² heraus.','1 m = 10 dm und 10 cm = 1 dm.'],
- sol:R`<b>Musterlösung</b><br>3 m = 30 dm; 40 cm = 4 dm<br>\(A = 30\,\text{dm} \cdot 4\,\text{dm} = 120\,\text{dm}^2\)`},
-{id:'q5', card:'rechteck', lv:'f', type:'mc', title:'Verdreifachen',
- q:'Man verdreifacht die Länge <b>und</b> die Breite eines Rechtecks. Was passiert mit dem Flächeninhalt?',
- options:[{t:'Er wird 9-mal so groß.',ok:1},{t:'Er wird 3-mal so groß.'},{t:'Er wird 6-mal so groß.'},{t:'Er bleibt gleich groß.'}],
- hint:'Probiere es mit einem Beispiel aus, z. B. mit einem Rechteck, das 2 cm lang und 1 cm breit ist.',
- sol:R`<b>Musterlösung mit Beispiel</b><br>Vorher: \(2\,\text{cm} \cdot 1\,\text{cm} = 2\,\text{cm}^2\)<br>Nachher: \(6\,\text{cm} \cdot 3\,\text{cm} = 18\,\text{cm}^2\)<br>\(18 : 2 = 9\) – der Flächeninhalt wird 9-mal so groß, weil \(3 \cdot 3 = 9\).`},
-{id:'q6', card:'rechteck', lv:'f', type:'mc', title:'Halbieren und Verdoppeln',
- q:'Man halbiert die Länge eines Rechtecks und verdoppelt gleichzeitig seine Breite. Was passiert mit dem Flächeninhalt?',
- options:[{t:'Er bleibt gleich groß.',ok:1},{t:'Er wird doppelt so groß.'},{t:'Er wird halb so groß.'},{t:'Er wird 4-mal so groß.'}],
- hint:'Auch hier hilft ein Zahlenbeispiel – rechne vorher und nachher.',
- sol:R`<b>Musterlösung mit Beispiel</b><br>Vorher: \(8\,\text{cm} \cdot 3\,\text{cm} = 24\,\text{cm}^2\)<br>Nachher: \(4\,\text{cm} \cdot 6\,\text{cm} = 24\,\text{cm}^2\)<br>Halbieren und Verdoppeln heben sich auf – der Flächeninhalt bleibt gleich.`},
+ hint:SP('Die beiden Seiten stehen in verschiedenen Einheiten.', 'The two sides are in different units.'),
+ tips:[SP('Wandle zuerst beide Seitenlängen in Dezimeter um – dann kommt das Ergebnis direkt in dm² heraus.', 'First convert both side lengths into decimetres – then the result comes out directly in dm².'),SP('1 m = 10 dm und 10 cm = 1 dm.', '1 m = 10 dm and 10 cm = 1 dm.')],
+ sol:SP(R`<b>Musterlösung</b><br>3 m = 30 dm; 40 cm = 4 dm<br>\(A = 30\,\text{dm} \cdot 4\,\text{dm} = 120\,\text{dm}^2\)`, R`<b>Model solution</b><br>3 m = 30 dm; 40 cm = 4 dm<br>\(A = 30\,\text{dm} \cdot 4\,\text{dm} = 120\,\text{dm}^2\)`)},
+{id:'q5', card:'rechteck', lv:'f', type:'mc', title:SP('Verdreifachen', 'Tripling'),
+ q:SP('Man verdreifacht die Länge <b>und</b> die Breite eines Rechtecks. Was passiert mit dem Flächeninhalt?', 'You triple the length <b>and</b> the width of a rectangle. What happens to the area?'),
+ options:[{t:SP('Er wird 9-mal so groß.', 'It becomes 9 times as big.'),ok:1},{t:SP('Er wird 3-mal so groß.', 'It becomes 3 times as big.')},{t:SP('Er wird 6-mal so groß.', 'It becomes 6 times as big.')},{t:SP('Er bleibt gleich groß.', 'It stays the same size.')}],
+ hint:SP('Probiere es mit einem Beispiel aus, z. B. mit einem Rechteck, das 2 cm lang und 1 cm breit ist.', 'Try it out with an example, e.g. with a rectangle that is 2 cm long and 1 cm wide.'),
+ sol:SP(R`<b>Musterlösung mit Beispiel</b><br>Vorher: \(2\,\text{cm} \cdot 1\,\text{cm} = 2\,\text{cm}^2\)<br>Nachher: \(6\,\text{cm} \cdot 3\,\text{cm} = 18\,\text{cm}^2\)<br>\(18 : 2 = 9\) – der Flächeninhalt wird 9-mal so groß, weil \(3 \cdot 3 = 9\).`, R`<b>Model solution with example</b><br>Before: \(2\,\text{cm} \cdot 1\,\text{cm} = 2\,\text{cm}^2\)<br>After: \(6\,\text{cm} \cdot 3\,\text{cm} = 18\,\text{cm}^2\)<br>\(18 : 2 = 9\) – the area becomes 9 times as big because \(3 \cdot 3 = 9\).`)},
+{id:'q6', card:'rechteck', lv:'f', type:'mc', title:SP('Halbieren und Verdoppeln', 'Halving and doubling'),
+ q:SP('Man halbiert die Länge eines Rechtecks und verdoppelt gleichzeitig seine Breite. Was passiert mit dem Flächeninhalt?', 'You halve the length of a rectangle and at the same time double its width. What happens to the area?'),
+ options:[{t:SP('Er bleibt gleich groß.', 'It stays the same size.'),ok:1},{t:SP('Er wird doppelt so groß.', 'It becomes twice as big.')},{t:SP('Er wird halb so groß.', 'It becomes half as big.')},{t:SP('Er wird 4-mal so groß.', 'It becomes 4 times as big.')}],
+ hint:SP('Auch hier hilft ein Zahlenbeispiel – rechne vorher und nachher.', 'A number example helps here too – calculate before and after.'),
+ sol:SP(R`<b>Musterlösung mit Beispiel</b><br>Vorher: \(8\,\text{cm} \cdot 3\,\text{cm} = 24\,\text{cm}^2\)<br>Nachher: \(4\,\text{cm} \cdot 6\,\text{cm} = 24\,\text{cm}^2\)<br>Halbieren und Verdoppeln heben sich auf – der Flächeninhalt bleibt gleich.`, R`<b>Model solution with example</b><br>Before: \(8\,\text{cm} \cdot 3\,\text{cm} = 24\,\text{cm}^2\)<br>After: \(4\,\text{cm} \cdot 6\,\text{cm} = 24\,\text{cm}^2\)<br>Halving and doubling cancel each other out – the area stays the same.`)},
 
 /* ---------- 4 Quader ---------- */
-{id:'k1', card:'quader', lv:'g', type:'input', title:'Volumen eines Quaders',
- q:'Ein Quader ist 7 cm lang, 2 cm breit und 5 cm hoch. Berechne sein Volumen.',
+{id:'k1', card:'quader', lv:'g', type:'input', title:SP('Volumen eines Quaders', 'Volume of a cuboid'),
+ q:SP('Ein Quader ist 7 cm lang, 2 cm breit und 5 cm hoch. Berechne sein Volumen.', 'A cuboid is 7 cm long, 2 cm wide and 5 cm high. Calculate its volume.'),
  fields:[FU('V =',70,UF,'cm³')],
- hint:'Beim Volumen werden alle drei Kantenlängen gebraucht.',
- tips:['Volumen eines Quaders = Länge · Breite · Höhe.'],
- sol:R`<b>Musterlösung</b><br>\(V = 7\,\text{cm} \cdot 2\,\text{cm} \cdot 5\,\text{cm} = 70\,\text{cm}^3\)`},
-{id:'k2', card:'quader', lv:'g', type:'input', title:'Würfel',
- q:'Ein Würfel hat die Kantenlänge 3 cm. Berechne sein Volumen und seinen Oberflächeninhalt.',
- fields:[FU('Volumen V =',27,UF,'cm³'),FU('Oberflächeninhalt O =',54,UF,'cm²')],
- hint:'Denke daran: Ein Würfel hat sechs gleich große quadratische Flächen.',
- tips:['Volumen: Kante · Kante · Kante.','Oberflächeninhalt: Berechne den Flächeninhalt einer Seitenfläche und nimm ihn so oft, wie der Würfel Flächen hat.'],
- sol:R`<b>Musterlösung</b><br>\(V = 3\,\text{cm} \cdot 3\,\text{cm} \cdot 3\,\text{cm} = 27\,\text{cm}^3\)<br>Eine Fläche: \(3\,\text{cm} \cdot 3\,\text{cm} = 9\,\text{cm}^2\)<br>\(O = 6 \cdot 9\,\text{cm}^2 = 54\,\text{cm}^2\)`},
-{id:'k3', card:'quader', lv:'g', type:'input', title:'Oberflächeninhalt eines Quaders',
- q:'Ein Quader ist 5 cm lang, 3 cm breit und 2 cm hoch. Berechne seinen Oberflächeninhalt.',
+ hint:SP('Beim Volumen werden alle drei Kantenlängen gebraucht.', 'For the volume you need all three edge lengths.'),
+ tips:[SP('Volumen eines Quaders = Länge · Breite · Höhe.', 'Volume of a cuboid = length · width · height.')],
+ sol:SP(R`<b>Musterlösung</b><br>\(V = 7\,\text{cm} \cdot 2\,\text{cm} \cdot 5\,\text{cm} = 70\,\text{cm}^3\)`, R`<b>Model solution</b><br>\(V = 7\,\text{cm} \cdot 2\,\text{cm} \cdot 5\,\text{cm} = 70\,\text{cm}^3\)`)},
+{id:'k2', card:'quader', lv:'g', type:'input', title:SP('Würfel', 'Cube'),
+ q:SP('Ein Würfel hat die Kantenlänge 3 cm. Berechne sein Volumen und seinen Oberflächeninhalt.', 'A cube has an edge length of 3 cm. Calculate its volume and its surface area.'),
+ fields:[FU(SP('Volumen V =', 'Volume V ='),27,UF,'cm³'),FU(SP('Oberflächeninhalt O =', 'Surface area O ='),54,UF,'cm²')],
+ hint:SP('Denke daran: Ein Würfel hat sechs gleich große quadratische Flächen.', 'Remember: a cube has six square faces of the same size.'),
+ tips:[SP('Volumen: Kante · Kante · Kante.', 'Volume: edge · edge · edge.'),SP('Oberflächeninhalt: Berechne den Flächeninhalt einer Seitenfläche und nimm ihn so oft, wie der Würfel Flächen hat.', 'Surface area: calculate the area of one face and take it as many times as the cube has faces.')],
+ sol:SP(R`<b>Musterlösung</b><br>\(V = 3\,\text{cm} \cdot 3\,\text{cm} \cdot 3\,\text{cm} = 27\,\text{cm}^3\)<br>Eine Fläche: \(3\,\text{cm} \cdot 3\,\text{cm} = 9\,\text{cm}^2\)<br>\(O = 6 \cdot 9\,\text{cm}^2 = 54\,\text{cm}^2\)`, R`<b>Model solution</b><br>\(V = 3\,\text{cm} \cdot 3\,\text{cm} \cdot 3\,\text{cm} = 27\,\text{cm}^3\)<br>One face: \(3\,\text{cm} \cdot 3\,\text{cm} = 9\,\text{cm}^2\)<br>\(O = 6 \cdot 9\,\text{cm}^2 = 54\,\text{cm}^2\)`)},
+{id:'k3', card:'quader', lv:'g', type:'input', title:SP('Oberflächeninhalt eines Quaders', 'Surface area of a cuboid'),
+ q:SP('Ein Quader ist 5 cm lang, 3 cm breit und 2 cm hoch. Berechne seinen Oberflächeninhalt.', 'A cuboid is 5 cm long, 3 cm wide and 2 cm high. Calculate its surface area.'),
  fields:[FU('O =',62,UF,'cm²')],
- hint:'Ein Quader hat sechs Flächen – immer zwei sind gleich groß.',
- tips:['Die drei verschiedenen Flächen sind: Boden (Länge · Breite), Vorderseite (Länge · Höhe), Seite (Breite · Höhe).','Jede dieser drei Flächen kommt zweimal vor.'],
- sol:R`<b>Musterlösung</b><br>Boden/Deckel: \(5 \cdot 3 = 15\) → 15 cm²<br>Vorder-/Rückseite: \(5 \cdot 2 = 10\) → 10 cm²<br>linke/rechte Seite: \(3 \cdot 2 = 6\) → 6 cm²<br>\(O = 2 \cdot (15 + 10 + 6) = 2 \cdot 31 = 62\), also 62 cm²`},
-{id:'k4', card:'quader', lv:'f', type:'input', title:'Wassertank',
- q:'Ein quaderförmiger Wassertank ist innen 60 cm lang, 30 cm breit und 40 cm hoch. Er ist bis 15 cm unter den Rand mit Wasser gefüllt. Wie viele Liter Wasser sind im Tank?',
+ hint:SP('Ein Quader hat sechs Flächen – immer zwei sind gleich groß.', 'A cuboid has six faces – two of each are always the same size.'),
+ tips:[SP('Die drei verschiedenen Flächen sind: Boden (Länge · Breite), Vorderseite (Länge · Höhe), Seite (Breite · Höhe).', 'The three different faces are: bottom (length · width), front (length · height), side (width · height).'),SP('Jede dieser drei Flächen kommt zweimal vor.', 'Each of these three faces appears twice.')],
+ sol:SP(R`<b>Musterlösung</b><br>Boden/Deckel: \(5 \cdot 3 = 15\) → 15 cm²<br>Vorder-/Rückseite: \(5 \cdot 2 = 10\) → 10 cm²<br>linke/rechte Seite: \(3 \cdot 2 = 6\) → 6 cm²<br>\(O = 2 \cdot (15 + 10 + 6) = 2 \cdot 31 = 62\), also 62 cm²`, R`<b>Model solution</b><br>Bottom/top: \(5 \cdot 3 = 15\) → 15 cm²<br>Front/back: \(5 \cdot 2 = 10\) → 10 cm²<br>left/right side: \(3 \cdot 2 = 6\) → 6 cm²<br>\(O = 2 \cdot (15 + 10 + 6) = 2 \cdot 31 = 62\), so 62 cm²`)},
+{id:'k4', card:'quader', lv:'f', type:'input', title:SP('Wassertank', 'Water tank'),
+ q:SP('Ein quaderförmiger Wassertank ist innen 60 cm lang, 30 cm breit und 40 cm hoch. Er ist bis 15 cm unter den Rand mit Wasser gefüllt. Wie viele Liter Wasser sind im Tank?', 'A cuboid-shaped water tank is 60 cm long, 30 cm wide and 40 cm high on the inside. It is filled with water up to 15 cm below the rim. How many litres of water are in the tank?'),
  fields:[F('Wassermenge:',45,'l')],
- hint:'Wie hoch steht das Wasser wirklich?',
- tips:['Berechne zuerst die Wasserhöhe: Das Wasser reicht nicht bis ganz nach oben.','Berechne dann das Volumen des „Wasserquaders“ in cm³ und wandle es in Liter um (1000 cm³ = 1 l).'],
- sol:R`<b>Musterlösung</b><br>Wasserhöhe: \(40 - 15 = 25\), also 25 cm<br>\(V = 60\,\text{cm} \cdot 30\,\text{cm} \cdot 25\,\text{cm} = 45\,000\,\text{cm}^3\)<br>45&nbsp;000 cm³ = 45 dm³ = 45 l<br><i>Antwortsatz:</i> Im Tank sind 45 Liter Wasser.`},
-{id:'k5', card:'quader', lv:'f', type:'input', title:'Schachtel ohne Deckel',
- q:'Eine quaderförmige Schachtel ohne Deckel wird aus Pappe gefaltet. Sie ist 20 cm lang, 10 cm breit und 5 cm hoch. Wie viel Pappe wird benötigt (ohne Klebelaschen)?',
+ hint:SP('Wie hoch steht das Wasser wirklich?', 'How high is the water really?'),
+ tips:[SP('Berechne zuerst die Wasserhöhe: Das Wasser reicht nicht bis ganz nach oben.', 'First calculate the height of the water: the water does not reach all the way to the top.'),SP('Berechne dann das Volumen des „Wasserquaders“ in cm³ und wandle es in Liter um (1000 cm³ = 1 l).', 'Then calculate the volume of the "water cuboid" in cm³ and convert it into litres (1000 cm³ = 1 l).')],
+ sol:SP(R`<b>Musterlösung</b><br>Wasserhöhe: \(40 - 15 = 25\), also 25 cm<br>\(V = 60\,\text{cm} \cdot 30\,\text{cm} \cdot 25\,\text{cm} = 45\,000\,\text{cm}^3\)<br>45&nbsp;000 cm³ = 45 dm³ = 45 l<br><i>Antwortsatz:</i> Im Tank sind 45 Liter Wasser.`, R`<b>Model solution</b><br>Water height: \(40 - 15 = 25\), so 25 cm<br>\(V = 60\,\text{cm} \cdot 30\,\text{cm} \cdot 25\,\text{cm} = 45\,000\,\text{cm}^3\)<br>45&nbsp;000 cm³ = 45 dm³ = 45 l<br><i>Answer:</i> There are 45 litres of water in the tank.`)},
+{id:'k5', card:'quader', lv:'f', type:'input', title:SP('Schachtel ohne Deckel', 'Box without a lid'),
+ q:SP('Eine quaderförmige Schachtel ohne Deckel wird aus Pappe gefaltet. Sie ist 20 cm lang, 10 cm breit und 5 cm hoch. Wie viel Pappe wird benötigt (ohne Klebelaschen)?', 'A cuboid-shaped box without a lid is folded from cardboard. It is 20 cm long, 10 cm wide and 5 cm high. How much cardboard is needed (without glue flaps)?'),
  fields:[FU('Pappe:',500,UF,'cm²')],
- hint:'Welche Flächen hat die Schachtel – und welche fehlt?',
- tips:['Zähle die Flächen: Boden, Vorder- und Rückseite, linke und rechte Seite. Der Deckel fehlt.','Berechne jede Fläche einzeln und addiere am Ende.'],
- sol:R`<b>Musterlösung</b><br>Boden: \(20 \cdot 10 = 200\) → 200 cm²<br>Vorder- und Rückseite: \(2 \cdot (20 \cdot 5) = 200\) → 200 cm²<br>linke und rechte Seite: \(2 \cdot (10 \cdot 5) = 100\) → 100 cm²<br>Summe: \(200 + 200 + 100 = 500\)<br><i>Antwortsatz:</i> Man benötigt 500 cm² Pappe.`},
-{id:'k6', card:'quader', lv:'f', type:'input', title:'Würfel stapeln',
- q:'Eine Kiste ist innen 1 m lang, 50 cm breit und 20 cm hoch. Wie viele Würfel mit 1 dm Kantenlänge passen hinein?',
- fields:[F('Anzahl:',100,'Würfel')],
- hint:'Rechne alle Kantenlängen in dieselbe Einheit um.',
- tips:['Wandle alle Kantenlängen in dm um.','Überlege: Wie viele Würfel passen in eine Reihe, wie viele Reihen in eine Schicht, wie viele Schichten übereinander?'],
- sol:R`<b>Musterlösung</b><br>1 m = 10 dm; 50 cm = 5 dm; 20 cm = 2 dm<br>\(10 \cdot 5 \cdot 2 = 100\)<br><i>Antwortsatz:</i> Es passen 100 Würfel in die Kiste.`},
+ hint:SP('Welche Flächen hat die Schachtel – und welche fehlt?', 'Which faces does the box have – and which one is missing?'),
+ tips:[SP('Zähle die Flächen: Boden, Vorder- und Rückseite, linke und rechte Seite. Der Deckel fehlt.', 'Count the faces: bottom, front and back, left and right sides. The lid is missing.'),SP('Berechne jede Fläche einzeln und addiere am Ende.', 'Calculate each face separately and add them at the end.')],
+ sol:SP(R`<b>Musterlösung</b><br>Boden: \(20 \cdot 10 = 200\) → 200 cm²<br>Vorder- und Rückseite: \(2 \cdot (20 \cdot 5) = 200\) → 200 cm²<br>linke und rechte Seite: \(2 \cdot (10 \cdot 5) = 100\) → 100 cm²<br>Summe: \(200 + 200 + 100 = 500\)<br><i>Antwortsatz:</i> Man benötigt 500 cm² Pappe.`, R`<b>Model solution</b><br>Bottom: \(20 \cdot 10 = 200\) → 200 cm²<br>Front and back: \(2 \cdot (20 \cdot 5) = 200\) → 200 cm²<br>left and right sides: \(2 \cdot (10 \cdot 5) = 100\) → 100 cm²<br>Total: \(200 + 200 + 100 = 500\)<br><i>Answer:</i> You need 500 cm² of cardboard.`)},
+{id:'k6', card:'quader', lv:'f', type:'input', title:SP('Würfel stapeln', 'Stacking cubes'),
+ q:SP('Eine Kiste ist innen 1 m lang, 50 cm breit und 20 cm hoch. Wie viele Würfel mit 1 dm Kantenlänge passen hinein?', 'A box is 1 m long, 50 cm wide and 20 cm high on the inside. How many cubes with an edge length of 1 dm fit into it?'),
+ fields:[F('Anzahl:',100,SP('Würfel', 'Cube'))],
+ hint:SP('Rechne alle Kantenlängen in dieselbe Einheit um.', 'Convert all edge lengths into the same unit.'),
+ tips:[SP('Wandle alle Kantenlängen in dm um.', 'Convert all edge lengths into dm.'),SP('Überlege: Wie viele Würfel passen in eine Reihe, wie viele Reihen in eine Schicht, wie viele Schichten übereinander?', 'Think: how many cubes fit into one row, how many rows into one layer, how many layers on top of each other?')],
+ sol:SP(R`<b>Musterlösung</b><br>1 m = 10 dm; 50 cm = 5 dm; 20 cm = 2 dm<br>\(10 \cdot 5 \cdot 2 = 100\)<br><i>Antwortsatz:</i> Es passen 100 Würfel in die Kiste.`, R`<b>Model solution</b><br>1 m = 10 dm; 50 cm = 5 dm; 20 cm = 2 dm<br>\(10 \cdot 5 \cdot 2 = 100\)<br><i>Answer:</i> 100 cubes fit into the box.`)},
 
 /* ---------- 5 Zusammengesetzte Figuren ---------- */
 {id:'z1', card:'figuren', lv:'g', type:'input', title:'L-Figur', fig:'lfig',
- q:'Die Figur ist aus Rechtecken zusammengesetzt. Berechne Flächeninhalt und Umfang.',
- fields:[FU('Flächeninhalt A =',34,UF,'cm²'),FU('Umfang u =',26,UF,'cm')],
- hint:'Prüfe, ob du alle Teilflächen bzw. alle Randstrecken erfasst hast.',
- tips:['Flächeninhalt: Du kannst die Figur in zwei Rechtecke zerlegen – oder das große Rechteck nehmen und das fehlende Stück abziehen.','Umfang: Fahre den Rand einmal ganz ab und schreibe jede Strecke auf. Fehlende Längen bekommst du aus den gegebenen.'],
- sol:R`<b>Musterlösung</b><br>Ergänzen zum großen Rechteck: \(8 \cdot 5 = 40\) → 40 cm²<br>fehlendes Stück: \(3 \cdot 2 = 6\) → 6 cm²<br>\(A = 40 - 6 = 34\), also 34 cm²<br>Umfang (Randstrecken): oben 5 cm, 2 cm, 3 cm, rechts 3 cm, unten 8 cm, links 5 cm<br>\(u = 5 + 2 + 3 + 3 + 8 + 5 = 26\), also 26 cm<br>Bemerkung: Bei einer ausgeschnittenen <i>Ecke</i> bleibt der Umfang so groß wie beim ganzen Rechteck.`},
-{id:'z2', card:'figuren', lv:'g', type:'input', title:'Rechteck halbiert', fig:'diag',
- q:'Ein Rechteck (6 cm lang, 4 cm breit) wird entlang einer Diagonale in zwei gleich große Dreiecke zerschnitten. Berechne den Flächeninhalt eines Dreiecks.',
+ q:SP('Die Figur ist aus Rechtecken zusammengesetzt. Berechne Flächeninhalt und Umfang.', 'The shape is made up of rectangles. Calculate the area and the perimeter.'),
+ fields:[FU(SP('Flächeninhalt A =', 'Area A ='),34,UF,'cm²'),FU(SP('Umfang u =', 'Perimeter u ='),26,UF,'cm')],
+ hint:SP('Prüfe, ob du alle Teilflächen bzw. alle Randstrecken erfasst hast.', 'Check whether you have included all the parts of the area and all the edges.'),
+ tips:[SP('Flächeninhalt: Du kannst die Figur in zwei Rechtecke zerlegen – oder das große Rechteck nehmen und das fehlende Stück abziehen.', 'Area: you can split the shape into two rectangles – or take the large rectangle and subtract the missing piece.'),SP('Umfang: Fahre den Rand einmal ganz ab und schreibe jede Strecke auf. Fehlende Längen bekommst du aus den gegebenen.', 'Perimeter: go once all the way round the edge and write down every line. You can get missing lengths from the given ones.')],
+ sol:SP(R`<b>Musterlösung</b><br>Ergänzen zum großen Rechteck: \(8 \cdot 5 = 40\) → 40 cm²<br>fehlendes Stück: \(3 \cdot 2 = 6\) → 6 cm²<br>\(A = 40 - 6 = 34\), also 34 cm²<br>Umfang (Randstrecken): oben 5 cm, 2 cm, 3 cm, rechts 3 cm, unten 8 cm, links 5 cm<br>\(u = 5 + 2 + 3 + 3 + 8 + 5 = 26\), also 26 cm<br>Bemerkung: Bei einer ausgeschnittenen <i>Ecke</i> bleibt der Umfang so groß wie beim ganzen Rechteck.`, R`<b>Model solution</b><br>Completing to the large rectangle: \(8 \cdot 5 = 40\) → 40 cm²<br>missing piece: \(3 \cdot 2 = 6\) → 6 cm²<br>\(A = 40 - 6 = 34\), so 34 cm²<br>Perimeter (edges): top 5 cm, 2 cm, 3 cm, right 3 cm, bottom 8 cm, left 5 cm<br>\(u = 5 + 2 + 3 + 3 + 8 + 5 = 26\), so 26 cm<br>Note: if a <i>corner</i> is cut out, the perimeter stays the same as for the whole rectangle.`)},
+{id:'z2', card:'figuren', lv:'g', type:'input', title:SP('Rechteck halbiert', 'Rectangle cut in half'), fig:'diag',
+ q:SP('Ein Rechteck (6 cm lang, 4 cm breit) wird entlang einer Diagonale in zwei gleich große Dreiecke zerschnitten. Berechne den Flächeninhalt eines Dreiecks.', 'A rectangle (6 cm long, 4 cm wide) is cut along a diagonal into two triangles of the same size. Calculate the area of one triangle.'),
  fields:[FU('A =',12,UF,'cm²')],
- hint:'Wie hängt das Dreieck mit dem Rechteck zusammen?',
- tips:['Die beiden Dreiecke sind gleich groß und bilden zusammen das ganze Rechteck.'],
- sol:R`<b>Musterlösung</b><br>Rechteck: \(6 \cdot 4 = 24\) → 24 cm²<br>Ein Dreieck ist die Hälfte: \(24 : 2 = 12\) → 12 cm²`},
+ hint:SP('Wie hängt das Dreieck mit dem Rechteck zusammen?', 'How is the triangle related to the rectangle?'),
+ tips:[SP('Die beiden Dreiecke sind gleich groß und bilden zusammen das ganze Rechteck.', 'The two triangles are the same size and together make up the whole rectangle.')],
+ sol:SP(R`<b>Musterlösung</b><br>Rechteck: \(6 \cdot 4 = 24\) → 24 cm²<br>Ein Dreieck ist die Hälfte: \(24 : 2 = 12\) → 12 cm²`, R`<b>Model solution</b><br>Rectangle: \(6 \cdot 4 = 24\) → 24 cm²<br>One triangle is half of it: \(24 : 2 = 12\) → 12 cm²`)},
 {id:'z3', card:'figuren', lv:'f', type:'input', title:'T-Figur', fig:'tfig',
- q:'Die Figur ist aus zwei Rechtecken zusammengesetzt. Berechne Flächeninhalt und Umfang.',
- fields:[FU('Flächeninhalt A =',39,UF,'cm²'),FU('Umfang u =',32,UF,'cm')],
- hint:'Prüfe Teilflächen und Randstrecken noch einmal genau.',
- tips:['Zerlege die Figur in ein unteres und ein oberes Rechteck.','Beim Umfang zählen nur Strecken, die außen am Rand liegen. Gehe einmal rundherum – es sind acht Strecken.'],
- sol:R`<b>Musterlösung</b><br>unteres Rechteck: \(9 \cdot 3 = 27\) → 27 cm²<br>oberes Rechteck: \(3 \cdot 4 = 12\) → 12 cm²<br>\(A = 27 + 12 = 39\), also 39 cm²<br>Umfang: unten 9, rechts 3, Schulter rechts 3, hoch 4, oben 3, runter 4, Schulter links 3, links 3<br>\(u = 9 + 3 + 3 + 4 + 3 + 4 + 3 + 3 = 32\), also 32 cm`},
-{id:'z4', card:'figuren', lv:'f', type:'input', title:'Ecke abgeschnitten', fig:'cut',
- q:'Von einem Rechteck (10 cm lang, 5 cm breit) wird links ein dreieckiges Stück abgeschnitten (schraffiert). Berechne, wie groß das abgeschnittene Stück ist und wie groß die übrige Figur ist.',
- fields:[FU('abgeschnitten:',10,UF,'cm²'),FU('übrige Figur:',40,UF,'cm²')],
- hint:'Das schraffierte Dreieck ist ein halbes Rechteck – aber welches?',
- tips:['Ergänze das schraffierte Dreieck in Gedanken zu einem kleinen Rechteck. Wie lang sind dessen Seiten?','Das Dreieck ist die Hälfte dieses kleinen Rechtecks. Die übrige Figur ist das große Rechteck minus das Dreieck.'],
- sol:R`<b>Musterlösung</b><br>kleines Rechteck um das Dreieck: \(4 \cdot 5 = 20\) → 20 cm²<br>Dreieck: \(20 : 2 = 10\) → 10 cm²<br>großes Rechteck: \(10 \cdot 5 = 50\) → 50 cm²<br>übrige Figur: \(50 - 10 = 40\) → 40 cm²`},
+ q:SP('Die Figur ist aus zwei Rechtecken zusammengesetzt. Berechne Flächeninhalt und Umfang.', 'The shape is made up of two rectangles. Calculate the area and the perimeter.'),
+ fields:[FU(SP('Flächeninhalt A =', 'Area A ='),39,UF,'cm²'),FU(SP('Umfang u =', 'Perimeter u ='),32,UF,'cm')],
+ hint:SP('Prüfe Teilflächen und Randstrecken noch einmal genau.', 'Check the parts of the area and the edges carefully once more.'),
+ tips:[SP('Zerlege die Figur in ein unteres und ein oberes Rechteck.', 'Split the shape into a lower and an upper rectangle.'),SP('Beim Umfang zählen nur Strecken, die außen am Rand liegen. Gehe einmal rundherum – es sind acht Strecken.', 'For the perimeter, only the lines on the outer edge count. Go once all the way round – there are eight lines.')],
+ sol:SP(R`<b>Musterlösung</b><br>unteres Rechteck: \(9 \cdot 3 = 27\) → 27 cm²<br>oberes Rechteck: \(3 \cdot 4 = 12\) → 12 cm²<br>\(A = 27 + 12 = 39\), also 39 cm²<br>Umfang: unten 9, rechts 3, Schulter rechts 3, hoch 4, oben 3, runter 4, Schulter links 3, links 3<br>\(u = 9 + 3 + 3 + 4 + 3 + 4 + 3 + 3 = 32\), also 32 cm`, R`<b>Model solution</b><br>lower rectangle: \(9 \cdot 3 = 27\) → 27 cm²<br>upper rectangle: \(3 \cdot 4 = 12\) → 12 cm²<br>\(A = 27 + 12 = 39\), so 39 cm²<br>Perimeter: bottom 9, right 3, right shoulder 3, up 4, top 3, down 4, left shoulder 3, left 3<br>\(u = 9 + 3 + 3 + 4 + 3 + 4 + 3 + 3 = 32\), so 32 cm`)},
+{id:'z4', card:'figuren', lv:'f', type:'input', title:SP('Ecke abgeschnitten', 'Corner cut off'), fig:'cut',
+ q:SP('Von einem Rechteck (10 cm lang, 5 cm breit) wird links ein dreieckiges Stück abgeschnitten (schraffiert). Berechne, wie groß das abgeschnittene Stück ist und wie groß die übrige Figur ist.', 'A triangular piece (hatched) is cut off on the left of a rectangle (10 cm long, 5 cm wide). Calculate how big the piece cut off is and how big the remaining shape is.'),
+ fields:[FU('abgeschnitten:',10,UF,'cm²'),FU(SP('übrige Figur:', 'remaining shape:'),40,UF,'cm²')],
+ hint:SP('Das schraffierte Dreieck ist ein halbes Rechteck – aber welches?', 'The hatched triangle is half a rectangle – but which one?'),
+ tips:[SP('Ergänze das schraffierte Dreieck in Gedanken zu einem kleinen Rechteck. Wie lang sind dessen Seiten?', 'In your mind, complete the hatched triangle to a small rectangle. How long are its sides?'),SP('Das Dreieck ist die Hälfte dieses kleinen Rechtecks. Die übrige Figur ist das große Rechteck minus das Dreieck.', 'The triangle is half of this small rectangle. The remaining shape is the large rectangle minus the triangle.')],
+ sol:SP(R`<b>Musterlösung</b><br>kleines Rechteck um das Dreieck: \(4 \cdot 5 = 20\) → 20 cm²<br>Dreieck: \(20 : 2 = 10\) → 10 cm²<br>großes Rechteck: \(10 \cdot 5 = 50\) → 50 cm²<br>übrige Figur: \(50 - 10 = 40\) → 40 cm²`, R`<b>Model solution</b><br>small rectangle around the triangle: \(4 \cdot 5 = 20\) → 20 cm²<br>Triangle: \(20 : 2 = 10\) → 10 cm²<br>large rectangle: \(10 \cdot 5 = 50\) → 50 cm²<br>remaining shape: \(50 - 10 = 40\) → 40 cm²`)},
 
 /* ---------- 6 Körper ---------- */
-{id:'b1', card:'koerper', lv:'g', type:'assign', mode:'pair', title:'Grundkörper benennen',
- q:'Tippe einen Namen an und dann den passenden Körper. Ein Name bleibt übrig.',
- targets:[{id:'A',label:'Körper A',svg:'kegel'},{id:'B',label:'Körper B',svg:'quader'},{id:'C',label:'Körper C',svg:'kugel'},{id:'D',label:'Körper D',svg:'pyramide'},{id:'E',label:'Körper E',svg:'zylinder'}],
- items:[{l:'Kegel',to:'A'},{l:'Quader',to:'B'},{l:'Kugel',to:'C'},{l:'Pyramide',to:'D'},{l:'Zylinder',to:'E'},{l:'Würfel',to:null}],
- hint:'Einige Namen passen noch nicht.',
- tips:['Achte auf Spitzen: Welche Körper haben eine Spitze? Ist die Grundfläche rund oder eckig?','Ein Würfel hat lauter gleich große Quadrate als Seitenflächen.'],
- sol:'<b>Richtige Zuordnung:</b> A Kegel, B Quader, C Kugel, D Pyramide, E Zylinder. „Würfel“ bleibt übrig – Körper B ist deutlich länger als hoch und breit, seine Seitenflächen sind also nicht alle gleich große Quadrate.'},
-{id:'b2', card:'koerper', lv:'g', type:'mc', title:'Steckbrief',
- q:'Welcher Körper hat eine kreisförmige Grundfläche und genau eine Spitze?',
- options:[{t:'Kegel',ok:1},{t:'Zylinder'},{t:'Pyramide'},{t:'Kugel'}],
- hint:'Prüfe beide Eigenschaften nacheinander: Kreis als Grundfläche? Eine Spitze?',
- sol:'<b>Lösung:</b> Der Kegel. Der Zylinder hat zwei Kreise und keine Spitze, die Pyramide hat ein Vieleck als Grundfläche, die Kugel hat weder Grundfläche noch Spitze.'},
-{id:'b3', card:'koerper', lv:'f', type:'mc', multi:true, title:'Zusammengesetzter Körper', fig:'saeule',
- q:'Aus welchen Grundkörpern ist dieser Körper zusammengesetzt? Wähle <b>alle</b> passenden aus.',
- options:[{t:'Zylinder',ok:1},{t:'Kugel',ok:1},{t:'Kegel'},{t:'Quader'},{t:'Pyramide'}],
- hint:'Schau dir den unteren und den oberen Teil getrennt an.',
- sol:'<b>Lösung:</b> Unten ein Zylinder (zwei Kreise, gerade Mantelfläche), oben eine Kugel.'},
-{id:'b4', card:'koerper', lv:'f', type:'input', title:'Volumen eines zusammengesetzten Körpers', fig:'stufe',
- q:'Der abgebildete Körper ist aus Quadern zusammengesetzt. Er ist überall 4 cm tief. Berechne sein Volumen.',
+{id:'b1', card:'koerper', lv:'g', type:'assign', mode:'pair', title:SP('Grundkörper benennen', 'Naming basic solids'),
+ q:SP('Tippe einen Namen an und dann den passenden Körper. Ein Name bleibt übrig.', 'Tap a name and then the matching solid. One name is left over.'),
+ targets:[{id:'A',label:SP('Körper A', 'Solid A'),svg:'kegel'},{id:'B',label:SP('Körper B', 'Solid B'),svg:'quader'},{id:'C',label:SP('Körper C', 'Solid C'),svg:'kugel'},{id:'D',label:SP('Körper D', 'Solid D'),svg:'pyramide'},{id:'E',label:SP('Körper E', 'Solid E'),svg:'zylinder'}],
+ items:[{l:SP('Kegel', 'Cone'),to:'A'},{l:SP('Quader', 'Cuboid'),to:'B'},{l:SP('Kugel', 'Sphere'),to:'C'},{l:SP('Pyramide', 'Pyramid'),to:'D'},{l:SP('Zylinder', 'Cylinder'),to:'E'},{l:SP('Würfel', 'Cube'),to:null}],
+ hint:SP('Einige Namen passen noch nicht.', 'Some names do not fit yet.'),
+ tips:[SP('Achte auf Spitzen: Welche Körper haben eine Spitze? Ist die Grundfläche rund oder eckig?', 'Look for apexes: which solids have an apex? Is the base round or angular?'),SP('Ein Würfel hat lauter gleich große Quadrate als Seitenflächen.', 'A cube has side faces that are all squares of the same size.')],
+ sol:SP('<b>Richtige Zuordnung:</b> A Kegel, B Quader, C Kugel, D Pyramide, E Zylinder. „Würfel“ bleibt übrig – Körper B ist deutlich länger als hoch und breit, seine Seitenflächen sind also nicht alle gleich große Quadrate.', '<b>Correct matching:</b> A cone, B cuboid, C sphere, D pyramid, E cylinder. "Cube" is left over – solid B is clearly longer than it is high and wide, so its side faces are not all squares of the same size.')},
+{id:'b2', card:'koerper', lv:'g', type:'mc', title:SP('Steckbrief', 'Profile'),
+ q:SP('Welcher Körper hat eine kreisförmige Grundfläche und genau eine Spitze?', 'Which solid has a circular base and exactly one apex?'),
+ options:[{t:SP('Kegel', 'Cone'),ok:1},{t:SP('Zylinder', 'Cylinder')},{t:SP('Pyramide', 'Pyramid')},{t:SP('Kugel', 'Sphere')}],
+ hint:SP('Prüfe beide Eigenschaften nacheinander: Kreis als Grundfläche? Eine Spitze?', 'Check both properties one after the other: a circle as the base? One apex?'),
+ sol:SP('<b>Lösung:</b> Der Kegel. Der Zylinder hat zwei Kreise und keine Spitze, die Pyramide hat ein Vieleck als Grundfläche, die Kugel hat weder Grundfläche noch Spitze.', '<b>Solution:</b> the cone. The cylinder has two circles and no apex, the pyramid has a polygon as its base, the sphere has neither a base nor an apex.')},
+{id:'b3', card:'koerper', lv:'f', type:'mc', multi:true, title:SP('Zusammengesetzter Körper', 'Composite solid'), fig:'saeule',
+ q:SP('Aus welchen Grundkörpern ist dieser Körper zusammengesetzt? Wähle <b>alle</b> passenden aus.', 'Which basic solids is this solid made of? Choose <b>all</b> that fit.'),
+ options:[{t:SP('Zylinder', 'Cylinder'),ok:1},{t:SP('Kugel', 'Sphere'),ok:1},{t:SP('Kegel', 'Cone')},{t:SP('Quader', 'Cuboid')},{t:SP('Pyramide', 'Pyramid')}],
+ hint:SP('Schau dir den unteren und den oberen Teil getrennt an.', 'Look at the lower and the upper part separately.'),
+ sol:SP('<b>Lösung:</b> Unten ein Zylinder (zwei Kreise, gerade Mantelfläche), oben eine Kugel.', '<b>Solution:</b> at the bottom a cylinder (two circles, straight curved surface), at the top a sphere.')},
+{id:'b4', card:'koerper', lv:'f', type:'input', title:SP('Volumen eines zusammengesetzten Körpers', 'Volume of a composite solid'), fig:'stufe',
+ q:SP('Der abgebildete Körper ist aus Quadern zusammengesetzt. Er ist überall 4 cm tief. Berechne sein Volumen.', 'The solid shown is made up of cuboids. It is 4 cm deep everywhere. Calculate its volume.'),
  fields:[FU('V =',84,UF,'cm³')],
- hint:'Prüfe, ob deine Teilquader die richtigen Maße haben.',
- tips:['Zerlege den Körper in zwei Quader, z. B. einen flachen unten und einen hohen oben links.','Bestimme für jeden Teilquader Länge, Breite und Höhe. Die Höhe des oberen Teils erhältst du aus der Gesamthöhe.'],
- sol:R`<b>Musterlösung</b><br>unterer Quader: 6 cm lang, 4 cm tief, 2 cm hoch: \(6 \cdot 4 \cdot 2 = 48\) → 48 cm³<br>oberer Quader: 3 cm lang, 4 cm tief, \(5 - 2 = 3\) cm hoch: \(3 \cdot 4 \cdot 3 = 36\) → 36 cm³<br>\(V = 48 + 36 = 84\), also 84 cm³`},
+ hint:SP('Prüfe, ob deine Teilquader die richtigen Maße haben.', 'Check whether your cuboid parts have the right measurements.'),
+ tips:[SP('Zerlege den Körper in zwei Quader, z. B. einen flachen unten und einen hohen oben links.', 'Split the solid into two cuboids, e.g. a flat one at the bottom and a tall one at the top left.'),SP('Bestimme für jeden Teilquader Länge, Breite und Höhe. Die Höhe des oberen Teils erhältst du aus der Gesamthöhe.', 'Find the length, width and height of each cuboid part. You get the height of the upper part from the total height.')],
+ sol:SP(R`<b>Musterlösung</b><br>unterer Quader: 6 cm lang, 4 cm tief, 2 cm hoch: \(6 \cdot 4 \cdot 2 = 48\) → 48 cm³<br>oberer Quader: 3 cm lang, 4 cm tief, \(5 - 2 = 3\) cm hoch: \(3 \cdot 4 \cdot 3 = 36\) → 36 cm³<br>\(V = 48 + 36 = 84\), also 84 cm³`, R`<b>Model solution</b><br>lower cuboid: 6 cm long, 4 cm deep, 2 cm high: \(6 \cdot 4 \cdot 2 = 48\) → 48 cm³<br>upper cuboid: 3 cm long, 4 cm deep, \(5 - 2 = 3\) cm high: \(3 \cdot 4 \cdot 3 = 36\) → 36 cm³<br>\(V = 48 + 36 = 84\), so 84 cm³`)},
 
 /* ---------- Wiederholung ---------- */
-{id:'w1', card:'wdh', lv:'g', type:'input', title:'Längen, Massen, Zeit umwandeln',
- q:'Wandle in die angegebene Einheit um.',
+{id:'w1', card:'wdh', lv:'g', type:'input', title:SP('Längen, Massen, Zeit umwandeln', 'Converting lengths, masses, time'),
+ q:SP('Wandle in die angegebene Einheit um.', 'Convert into the given unit.'),
  fields:[F('a) 3 km =',3000,'m'),F('b) 4 kg =',4000,'g'),F('c) 5 cm =',50,'mm'),F('d) 2 h =',120,'min'),F('e) 7 t =',7000,'kg')],
- hint:'Prüfe die Umrechnungszahlen – sie sind hier nicht überall gleich.',
- tips:['Längen: 1 km = 1000 m, 1 m = 10 dm, 1 dm = 10 cm, 1 cm = 10 mm.','Massen: 1 t = 1000 kg, 1 kg = 1000 g. Zeit: 1 h = 60 min.'],
- sol:R`<b>Musterlösung</b><br>a) \(3 \cdot 1000 = 3000\) → 3000 m<br>b) \(4 \cdot 1000 = 4000\) → 4000 g<br>c) \(5 \cdot 10 = 50\) → 50 mm<br>d) \(2 \cdot 60 = 120\) → 120 min<br>e) \(7 \cdot 1000 = 7000\) → 7000 kg`},
-{id:'w2', card:'wdh', lv:'g', type:'mc', title:'Umrechnungszahl',
- q:'Welche Umrechnungszahl gilt zwischen Stunden und Minuten?',
+ hint:SP('Prüfe die Umrechnungszahlen – sie sind hier nicht überall gleich.', 'Check the conversion numbers – they are not all the same here.'),
+ tips:[SP('Längen: 1 km = 1000 m, 1 m = 10 dm, 1 dm = 10 cm, 1 cm = 10 mm.', 'Lengths: 1 km = 1000 m, 1 m = 10 dm, 1 dm = 10 cm, 1 cm = 10 mm.'),SP('Massen: 1 t = 1000 kg, 1 kg = 1000 g. Zeit: 1 h = 60 min.', 'Masses: 1 t = 1000 kg, 1 kg = 1000 g. Time: 1 h = 60 min.')],
+ sol:SP(R`<b>Musterlösung</b><br>a) \(3 \cdot 1000 = 3000\) → 3000 m<br>b) \(4 \cdot 1000 = 4000\) → 4000 g<br>c) \(5 \cdot 10 = 50\) → 50 mm<br>d) \(2 \cdot 60 = 120\) → 120 min<br>e) \(7 \cdot 1000 = 7000\) → 7000 kg`, R`<b>Model solution</b><br>a) \(3 \cdot 1000 = 3000\) → 3000 m<br>b) \(4 \cdot 1000 = 4000\) → 4000 g<br>c) \(5 \cdot 10 = 50\) → 50 mm<br>d) \(2 \cdot 60 = 120\) → 120 min<br>e) \(7 \cdot 1000 = 7000\) → 7000 kg`)},
+{id:'w2', card:'wdh', lv:'g', type:'mc', title:SP('Umrechnungszahl', 'Conversion number'),
+ q:SP('Welche Umrechnungszahl gilt zwischen Stunden und Minuten?', 'Which conversion number applies between hours and minutes?'),
  options:[{t:'60',ok:1},{t:'100'},{t:'10'},{t:'1000'}],
- hint:'Denk an eine Uhr: Wie oft läuft der große Zeiger einmal ganz herum, bis eine Stunde vorbei ist?',
- sol:'<b>Lösung:</b> 1 h = 60 min (und 1 min = 60 s). Bei der Zeit gibt es keine Zehnerumrechnung.'},
-{id:'w3', card:'wdh', lv:'f', type:'input', title:'Gemischte Angaben',
- q:'Wandle in die angegebene Einheit um.',
+ hint:SP('Denk an eine Uhr: Wie oft läuft der große Zeiger einmal ganz herum, bis eine Stunde vorbei ist?', 'Think of a clock: how many times does the minute hand go all the way round before an hour has passed?'),
+ sol:SP('<b>Lösung:</b> 1 h = 60 min (und 1 min = 60 s). Bei der Zeit gibt es keine Zehnerumrechnung.', '<b>Solution:</b> 1 h = 60 min (and 1 min = 60 s). With time there is no conversion by tens.')},
+{id:'w3', card:'wdh', lv:'f', type:'input', title:SP('Gemischte Angaben', 'Mixed quantities'),
+ q:SP('Wandle in die angegebene Einheit um.', 'Convert into the given unit.'),
  fields:[F('a) 3 km 250 m =',3250,'m'),F('b) 2 kg 40 g =',2040,'g'),F('c) 3 h 15 min =',195,'min'),F('d) 4 min 20 s =',260,'s'),F('e) 6000 m =',6,'km')],
- hint:'Bei gemischten Angaben: erst den großen Teil umwandeln, dann den Rest addieren.',
- tips:['Bei b) aufpassen: 40 g ist nicht dasselbe wie 400 g.','Bei Zeitangaben ist die Umrechnungszahl 60.'],
- sol:R`<b>Musterlösung</b><br>a) 3 km = 3000 m; \(3000 + 250 = 3250\) → 3250 m<br>b) 2 kg = 2000 g; \(2000 + 40 = 2040\) → 2040 g<br>c) 3 h = 180 min; \(180 + 15 = 195\) → 195 min<br>d) 4 min = 240 s; \(240 + 20 = 260\) → 260 s<br>e) \(6000 : 1000 = 6\) → 6 km`},
-{id:'w4', card:'wdh', lv:'f', type:'input', title:'Trainingsende',
- q:'Das Fußballtraining beginnt um 15:40 Uhr und dauert 1 h 35 min. Wann endet es?',
- fields:[F('Ende: Stunde',17,''),F('Minute',15,'Uhr')],
- hint:'Achte darauf, dass eine Stunde nur 60 Minuten hat.',
- tips:['Rechne zuerst die volle Stunde dazu, dann die Minuten.','Rechne die Minuten in zwei Schritten: erst bis zur vollen Stunde, dann den Rest.'],
- sol:R`<b>Musterlösung</b><br>15:40 Uhr + 1 h = 16:40 Uhr<br>16:40 Uhr + 20 min = 17:00 Uhr (noch \(35 - 20 = 15\) min übrig)<br>17:00 Uhr + 15 min = 17:15 Uhr<br><i>Antwortsatz:</i> Das Training endet um 17:15 Uhr.`},
-{id:'w5', card:'wdh', lv:'g', type:'input', title:'Rechenregeln (K5-2)',
- q:'Berechne. Achte auf die Reihenfolge beim Rechnen.',
+ hint:SP('Bei gemischten Angaben: erst den großen Teil umwandeln, dann den Rest addieren.', 'With mixed quantities: first convert the large part, then add the rest.'),
+ tips:[SP('Bei b) aufpassen: 40 g ist nicht dasselbe wie 400 g.', 'Careful with b): 40 g is not the same as 400 g.'),SP('Bei Zeitangaben ist die Umrechnungszahl 60.', 'For times the conversion number is 60.')],
+ sol:SP(R`<b>Musterlösung</b><br>a) 3 km = 3000 m; \(3000 + 250 = 3250\) → 3250 m<br>b) 2 kg = 2000 g; \(2000 + 40 = 2040\) → 2040 g<br>c) 3 h = 180 min; \(180 + 15 = 195\) → 195 min<br>d) 4 min = 240 s; \(240 + 20 = 260\) → 260 s<br>e) \(6000 : 1000 = 6\) → 6 km`, R`<b>Model solution</b><br>a) 3 km = 3000 m; \(3000 + 250 = 3250\) → 3250 m<br>b) 2 kg = 2000 g; \(2000 + 40 = 2040\) → 2040 g<br>c) 3 h = 180 min; \(180 + 15 = 195\) → 195 min<br>d) 4 min = 240 s; \(240 + 20 = 260\) → 260 s<br>e) \(6000 : 1000 = 6\) → 6 km`)},
+{id:'w4', card:'wdh', lv:'f', type:'input', title:SP('Trainingsende', 'End of training'),
+ q:SP('Das Fußballtraining beginnt um 15:40 Uhr und dauert 1 h 35 min. Wann endet es?', 'Football training starts at 15:40 and lasts 1 h 35 min. When does it end?'),
+ fields:[F(SP('Ende: Stunde', 'End: hour'),17,''),F('Minute',15,'Uhr')],
+ hint:SP('Achte darauf, dass eine Stunde nur 60 Minuten hat.', 'Remember that an hour has only 60 minutes.'),
+ tips:[SP('Rechne zuerst die volle Stunde dazu, dann die Minuten.', 'First add the full hour, then the minutes.'),SP('Rechne die Minuten in zwei Schritten: erst bis zur vollen Stunde, dann den Rest.', 'Add the minutes in two steps: first up to the full hour, then the rest.')],
+ sol:SP(R`<b>Musterlösung</b><br>15:40 Uhr + 1 h = 16:40 Uhr<br>16:40 Uhr + 20 min = 17:00 Uhr (noch \(35 - 20 = 15\) min übrig)<br>17:00 Uhr + 15 min = 17:15 Uhr<br><i>Antwortsatz:</i> Das Training endet um 17:15 Uhr.`, R`<b>Model solution</b><br>15:40 + 1 h = 16:40<br>16:40 + 20 min = 17:00 (still \(35 - 20 = 15\) min left)<br>17:00 + 15 min = 17:15<br><i>Answer:</i> The training ends at 17:15.`)},
+{id:'w5', card:'wdh', lv:'g', type:'input', title:SP('Rechenregeln (K5-2)', 'Order of operations (K5-2)'),
+ q:SP('Berechne. Achte auf die Reihenfolge beim Rechnen.', 'Calculate. Pay attention to the order of calculation.'),
  fields:[F('a) 3 + 4 · 5 =',23,''),F('b) (3 + 4) · 5 =',35,''),F('c) 48 : (2 + 6) =',6,''),F('d) 20 − 12 : 4 =',17,'')],
- hint:'Klammer zuerst, dann Punkt vor Strich.',
- tips:['Bei a) und d) gibt es keine Klammer – rechne zuerst die Punktrechnung.','Bei b) und c) rechnest du zuerst, was in der Klammer steht.'],
- sol:R`<b>Musterlösung</b><br>a) \(3 + 20 = 23\)<br>b) \(7 \cdot 5 = 35\)<br>c) \(48 : 8 = 6\)<br>d) \(20 - 3 = 17\)`},
-{id:'w6', card:'wdh', lv:'f', type:'input', title:'Geschickt rechnen (K5-3, K5-4)',
- q:'Rechne geschickt im Kopf. Nutze das Vertauschen und das Ausklammern.',
+ hint:SP('Klammer zuerst, dann Punkt vor Strich.', 'Brackets first, then multiplication and division before addition and subtraction.'),
+ tips:[SP('Bei a) und d) gibt es keine Klammer – rechne zuerst die Punktrechnung.', 'In a) and d) there are no brackets – do the multiplication or division first.'),SP('Bei b) und c) rechnest du zuerst, was in der Klammer steht.', 'In b) and c) you first work out what is in the brackets.')],
+ sol:SP(R`<b>Musterlösung</b><br>a) \(3 + 20 = 23\)<br>b) \(7 \cdot 5 = 35\)<br>c) \(48 : 8 = 6\)<br>d) \(20 - 3 = 17\)`, R`<b>Model solution</b><br>a) \(3 + 20 = 23\)<br>b) \(7 \cdot 5 = 35\)<br>c) \(48 : 8 = 6\)<br>d) \(20 - 3 = 17\)`)},
+{id:'w6', card:'wdh', lv:'f', type:'input', title:SP('Geschickt rechnen (K5-3, K5-4)', 'Clever calculating (K5-3, K5-4)'),
+ q:SP('Rechne geschickt im Kopf. Nutze das Vertauschen und das Ausklammern.', 'Calculate cleverly in your head. Use swapping and factorising.'),
  fields:[F('a) 25 · 13 · 4 =',1300,''),F('b) 7 · 38 + 7 · 62 =',700,''),F('c) 12 · 99 =',1188,'')],
- hint:'Suche Zahlen, die zusammen eine glatte Zahl ergeben.',
- tips:['Bei a) zuerst 25 · 4 rechnen. Bei b) die 7 ausklammern: 7 · (38 + 62).','Bei c) hilft 99 = 100 − 1: also 12 · 100 − 12 · 1.'],
- sol:R`<b>Musterlösung</b><br>a) \(25 \cdot 4 \cdot 13 = 100 \cdot 13 = 1300\)<br>b) \(7 \cdot (38 + 62) = 7 \cdot 100 = 700\)<br>c) \(12 \cdot (100 - 1) = 1200 - 12 = 1188\)`},
-{id:'w7', card:'wdh', lv:'f', type:'input', title:'Schriftlich rechnen (K5-6)',
- q:'Rechne schriftlich im Heft und trage die Ergebnisse ein.',
+ hint:SP('Suche Zahlen, die zusammen eine glatte Zahl ergeben.', 'Look for numbers that together make a round number.'),
+ tips:[SP('Bei a) zuerst 25 · 4 rechnen. Bei b) die 7 ausklammern: 7 · (38 + 62).', 'For a) work out 25 · 4 first. For b) take out the 7 as a factor: 7 · (38 + 62).'),SP('Bei c) hilft 99 = 100 − 1: also 12 · 100 − 12 · 1.', 'For c) this helps: 99 = 100 − 1, so 12 · 100 − 12 · 1.')],
+ sol:SP(R`<b>Musterlösung</b><br>a) \(25 \cdot 4 \cdot 13 = 100 \cdot 13 = 1300\)<br>b) \(7 \cdot (38 + 62) = 7 \cdot 100 = 700\)<br>c) \(12 \cdot (100 - 1) = 1200 - 12 = 1188\)`, R`<b>Model solution</b><br>a) \(25 \cdot 4 \cdot 13 = 100 \cdot 13 = 1300\)<br>b) \(7 \cdot (38 + 62) = 7 \cdot 100 = 700\)<br>c) \(12 \cdot (100 - 1) = 1200 - 12 = 1188\)`)},
+{id:'w7', card:'wdh', lv:'f', type:'input', title:SP('Schriftlich rechnen (K5-6)', 'Written methods (K5-6)'),
+ q:SP('Rechne schriftlich im Heft und trage die Ergebnisse ein.', 'Calculate with written methods in your exercise book and enter the results.'),
  fields:[F('a) 1457 + 2768 =',4225,''),F('b) 5003 − 1846 =',3157,''),F('c) 243 · 16 =',3888,''),F('d) 2952 : 8 =',369,'')],
- hint:'Schreibe die Zahlen stellengerecht untereinander. Denk an die Überträge.',
- tips:['Bei b) musst du über die Nullen hinweg entbündeln.','Bei c) rechnest du 243 · 10 und 243 · 6 und addierst. Bei d) prüfe mit 369 · 8.'],
- sol:R`<b>Musterlösung</b><br>a) 4225<br>b) 3157 (Probe: \(3157 + 1846 = 5003\))<br>c) \(2430 + 1458 = 3888\)<br>d) 369 (Probe: \(369 \cdot 8 = 2952\))`}
+ hint:SP('Schreibe die Zahlen stellengerecht untereinander. Denk an die Überträge.', 'Write the numbers underneath each other with the place values lined up. Remember the carries.'),
+ tips:[SP('Bei b) musst du über die Nullen hinweg entbündeln.', 'For b) you have to exchange across the zeros.'),SP('Bei c) rechnest du 243 · 10 und 243 · 6 und addierst. Bei d) prüfe mit 369 · 8.', 'For c) you work out 243 · 10 and 243 · 6 and add. For d) check with 369 · 8.')],
+ sol:SP(R`<b>Musterlösung</b><br>a) 4225<br>b) 3157 (Probe: \(3157 + 1846 = 5003\))<br>c) \(2430 + 1458 = 3888\)<br>d) 369 (Probe: \(369 \cdot 8 = 2952\))`, R`<b>Model solution</b><br>a) 4225<br>b) 3157 (check: \(3157 + 1846 = 5003\))<br>c) \(2430 + 1458 = 3888\)<br>d) 369 (check: \(369 \cdot 8 = 2952\))`)}
 ];
 
 /* =========================================================
@@ -568,7 +930,7 @@ function buildCards(){
     if(c.id==='start'){ buildStart(s); }
     else if(c.id==='auswertung'){ s.appendChild(el('div','', '')).id='evbody'; }
     else {
-      if(c.id==='wdh') s.appendChild(el('p','note','Hier wiederholst du Kernkompetenzen aus Klasse 5, die du immer wieder brauchst: Längen, Massen und Zeit umwandeln (K5-1), Rechenregeln (K5-2), geschickt rechnen (K5-3, K5-4) und schriftlich rechnen (K5-6). Die Umrechnungszahlen sind die Grundlage für Flächen- und Volumeneinheiten.'));
+      if(c.id==='wdh') s.appendChild(el('p','note',SP('Hier wiederholst du Kernkompetenzen aus Klasse 5, die du immer wieder brauchst: Längen, Massen und Zeit umwandeln (K5-1), Rechenregeln (K5-2), geschickt rechnen (K5-3, K5-4) und schriftlich rechnen (K5-6). Die Umrechnungszahlen sind die Grundlage für Flächen- und Volumeneinheiten.', 'Here you revise core skills from Year 5 that you need again and again: converting lengths, masses and time (K5-1), order of operations (K5-2), clever calculating (K5-3, K5-4) and written methods (K5-6). The conversion numbers are the basis for units of area and volume.')));
       const pg = el('div','pane pane-g'), pf = el('div','pane pane-f');
       TASKS.filter(t=>t.card===c.id).forEach(t=>{ (t.lv==='g'?pg:pf).appendChild(buildTask(t)); });
       s.appendChild(pg); s.appendChild(pf);
@@ -578,40 +940,47 @@ function buildCards(){
 }
 
 function buildStart(s){
-  s.appendChild(el('p','', 'Diese Seite bereitet dich auf die Klassenarbeit zu <b>Flächen und Körpern</b> vor. Die Aufgaben sind keine Kopie der Arbeit – sie trainieren die Fähigkeiten, die du dort brauchst.'));
-  s.appendChild(el('div','note','<b>So gehst du vor:</b> Arbeite die Karten 1 bis 6 durch. Starte jeweils mit <b>Grundlagen</b>, wechsle dann zu <b>Fortgeschritten</b>. Am Ende zeigt dir die <b>Auswertung</b>, was du noch üben solltest.'));
-  s.appendChild(el('p','', '<b>In der Arbeit wichtig:</b> Schreibe immer auf, was du rechnest. Schreibe bei Textaufgaben einen Antwortsatz. Achte auf die richtigen Einheiten und Schreibweisen.'));
-  s.appendChild(el('h3','', 'Ich kann …'));
-  s.appendChild(el('p','', 'Tippe an, was du schon sicher kannst.'));
+  s.appendChild(el('p','', SP('Diese Seite bereitet dich auf die Klassenarbeit zu <b>Flächen und Körpern</b> vor. Die Aufgaben sind keine Kopie der Arbeit – sie trainieren die Fähigkeiten, die du dort brauchst.', 'This page prepares you for the class test on <b>areas and solids</b>. The tasks are not a copy of the test – they train the skills you need there.')));
+  s.appendChild(el('div','note',SP('<b>So gehst du vor:</b> Arbeite die Karten 1 bis 6 durch. Starte jeweils mit <b>Grundlagen</b>, wechsle dann zu <b>Fortgeschritten</b>. Am Ende zeigt dir die <b>Auswertung</b>, was du noch üben solltest.', '<b>How to work:</b> work through cards 1 to 6. Start each time with <b>Basics</b>, then switch to <b>Advanced</b>. At the end the <b>results</b> show you what you should still practise.')));
+  s.appendChild(el('p','', SP('<b>In der Arbeit wichtig:</b> Schreibe immer auf, was du rechnest. Schreibe bei Textaufgaben einen Antwortsatz. Achte auf die richtigen Einheiten und Schreibweisen.', '<b>Important in the test:</b> always write down what you calculate. Write an answer sentence for word problems. Pay attention to the right units and notation.')));
+  s.appendChild(el('h3','', SP('Ich kann …', 'I can …')));
+  s.appendChild(el('p','', SP('Tippe an, was du schon sicher kannst.', 'Tap what you can already do confidently.')));
   const list = el('div','check-list');
-  ['Flächen- und Volumeneinheiten umwandeln (auch über mehrere Stufen)',
-   'mit Größen rechnen – nach dem Umwandeln in dieselbe Einheit',
-   'Flächeninhalt und Umfang von Rechtecken berechnen und unterscheiden',
-   'eine fehlende Seitenlänge aus dem Flächeninhalt bestimmen',
-   'Volumen und Oberflächeninhalt von Quadern und Würfeln berechnen',
-   'Flächeninhalt und Umfang zusammengesetzter Figuren bestimmen',
-   'Grundkörper erkennen und benennen',
-   'das Volumen zusammengesetzter Körper berechnen',
-   'meine Antwort begründen und einen Antwortsatz schreiben'].forEach(t=>{
+  [SP('Flächen- und Volumeneinheiten umwandeln (auch über mehrere Stufen)', 'convert units of area and volume (also over several steps)'),
+   SP('mit Größen rechnen – nach dem Umwandeln in dieselbe Einheit', 'calculate with quantities – after converting into the same unit'),
+   SP('Flächeninhalt und Umfang von Rechtecken berechnen und unterscheiden', 'calculate and distinguish the area and perimeter of rectangles'),
+   SP('eine fehlende Seitenlänge aus dem Flächeninhalt bestimmen', 'find a missing side length from the area'),
+   SP('Volumen und Oberflächeninhalt von Quadern und Würfeln berechnen', 'calculate the volume and surface area of cuboids and cubes'),
+   SP('Flächeninhalt und Umfang zusammengesetzter Figuren bestimmen', 'find the area and perimeter of composite shapes'),
+   SP('Grundkörper erkennen und benennen', 'recognise and name basic solids'),
+   SP('das Volumen zusammengesetzter Körper berechnen', 'calculate the volume of composite solids'),
+   SP('meine Antwort begründen und einen Antwortsatz schreiben', 'give reasons for my answer and write an answer sentence')].forEach(t=>{
      const b = el('button','can',t); b.type='button';
      b.addEventListener('click',()=>b.classList.toggle('done'));
      list.appendChild(b);
   });
   s.appendChild(list);
   const help = el('div','help'); help.style.display='block';
-  const mb = el('button','hbtn','Merkhilfe anzeigen'); mb.type='button';
-  const merk = el('div','merk', R`
+  const mb = el('button','hbtn',SP('Merkhilfe anzeigen', 'Show reminder sheet')); mb.type='button';
+  const merk = el('div','merk', SP(R`
     <p><b>Flächeneinheiten</b> (Umrechnungszahl 100):</p>
     <div class="tablewrap"><table><tr><td>km²</td><td>ha</td><td>a</td><td>m²</td><td>dm²</td><td>cm²</td><td>mm²</td></tr></table></div>
     <p><b>Volumeneinheiten</b> (Umrechnungszahl 1000):</p>
     <div class="tablewrap"><table><tr><td>m³</td><td>dm³</td><td>cm³</td><td>mm³</td></tr></table></div>
     <p>1 l = 1 dm³ &nbsp;und&nbsp; 1 ml = 1 cm³</p>
     <p><b>Rechteck</b> (Länge a, Breite b): \(A = a \cdot b\) und \(u = 2 \cdot a + 2 \cdot b\)</p>
-    <p><b>Quader</b> (Länge a, Breite b, Höhe c): \(V = a \cdot b \cdot c\) und \(O = 2 \cdot (a \cdot b + a \cdot c + b \cdot c)\)</p>`);
+    <p><b>Quader</b> (Länge a, Breite b, Höhe c): \(V = a \cdot b \cdot c\) und \(O = 2 \cdot (a \cdot b + a \cdot c + b \cdot c)\)</p>`, R`
+    <p><b>Units of area</b> (conversion number 100):</p>
+    <div class="tablewrap"><table><tr><td>km²</td><td>ha</td><td>a</td><td>m²</td><td>dm²</td><td>cm²</td><td>mm²</td></tr></table></div>
+    <p><b>Units of volume</b> (conversion number 1000):</p>
+    <div class="tablewrap"><table><tr><td>m³</td><td>dm³</td><td>cm³</td><td>mm³</td></tr></table></div>
+    <p>1 l = 1 dm³ &nbsp;and&nbsp; 1 ml = 1 cm³</p>
+    <p><b>Rectangle</b> (length a, width b): \(A = a \cdot b\) and \(u = 2 \cdot a + 2 \cdot b\)</p>
+    <p><b>Cuboid</b> (length a, width b, height c): \(V = a \cdot b \cdot c\) and \(O = 2 \cdot (a \cdot b + a \cdot c + b \cdot c)\)</p>`));
   mb.addEventListener('click',()=>{
     const open = merk.style.display==='block';
     merk.style.display = open?'none':'block';
-    mb.textContent = open?'Merkhilfe anzeigen':'Merkhilfe ausblenden';
+    mb.textContent = open?SP('Merkhilfe anzeigen', 'Show reminder sheet'):SP('Merkhilfe ausblenden', 'Hide reminder sheet');
     if(!open) typeset(merk);
   });
   help.appendChild(mb); help.appendChild(merk);
@@ -627,8 +996,8 @@ function buildTask(t){
   if(t.fig){ const f=el('div','figur',SVG[t.fig]); box.appendChild(f); }
   const area = el('div','answer'); box.appendChild(area);
   const br = el('div','btnrow');
-  const bc = el('button','btn check','Prüfen'); bc.type='button';
-  const bl = el('button','btn clear','Leeren'); bl.type='button'; bl.style.display='none';
+  const bc = el('button','btn check',SP('Prüfen', 'Check')); bc.type='button';
+  const bl = el('button','btn clear',SP('Leeren', 'Clear')); bl.type='button'; bl.style.display='none';
   br.appendChild(bc); br.appendChild(bl); box.appendChild(br);
   const fb = el('div','fb'); box.appendChild(fb);
   const help = buildHelp(t); box.appendChild(help);
@@ -646,26 +1015,26 @@ function buildHelp(t){
   const h = el('div','help'); h.style.display='none';
   const tipsWrap = el('div','tips');
   if(t.tips && t.tips.length){
-    const tb = el('button','hbtn','Tipp 1 anzeigen'); tb.type='button';
+    const tb = el('button','hbtn',SP('Tipp 1 anzeigen', 'Show hint 1')); tb.type='button';
     tb.addEventListener('click',()=>{
       const st = STATE[t.id];
       if(st.tipIdx >= t.tips.length) return;
-      const d = el('div','tip'); d.innerHTML = '<b>Tipp '+(st.tipIdx+1)+':</b> '+t.tips[st.tipIdx];
+      const d = el('div','tip'); d.innerHTML = SP('<b>Tipp ', '<b>Hint ')+(st.tipIdx+1)+':</b> '+t.tips[st.tipIdx];
       tipsWrap.appendChild(d); typeset(d);
       st.tipIdx++;
       if(st.tipIdx >= t.tips.length) tb.style.display='none';
-      else tb.textContent = 'Tipp '+(st.tipIdx+1)+' anzeigen';
+      else tb.textContent = SP('Tipp ', 'Hint ')+(st.tipIdx+1)+SP(' anzeigen', ' – show');
     });
     h.appendChild(tb);
   }
   if(t.sol){
-    const sb = el('button','hbtn', t.type==='assign' ? 'Richtige Lösung anzeigen' : 'Musterlösung anzeigen'); sb.type='button';
+    const sb = el('button','hbtn', t.type==='assign' ? SP('Richtige Lösung anzeigen', 'Show the correct solution') : SP('Musterlösung anzeigen', 'Show model solution')); sb.type='button';
     const sd = el('div','sol'); sd.style.display='none';
     sb.addEventListener('click',()=>{
       const open = sd.style.display==='block';
       if(!open && !sd.dataset.filled){ sd.innerHTML = t.sol; sd.dataset.filled='1'; }
       sd.style.display = open?'none':'block';
-      sb.textContent = open ? (t.type==='assign' ? 'Richtige Lösung anzeigen' : 'Musterlösung anzeigen') : 'Lösung ausblenden';
+      sb.textContent = open ? (t.type==='assign' ? SP('Richtige Lösung anzeigen', 'Show the correct solution') : SP('Musterlösung anzeigen', 'Show model solution')) : SP('Lösung ausblenden', 'Hide solution');
       if(!open) typeset(sd);
     });
     h.appendChild(sb);
@@ -688,7 +1057,7 @@ function buildInput(t){
     let sel=null;
     if(f.units){
       sel = document.createElement('select');
-      sel.appendChild(new Option('Einheit …',''));
+      sel.appendChild(new Option(SP('Einheit …', 'Unit …'),''));
       f.units.forEach(u=>sel.appendChild(new Option(u,u)));
       row.appendChild(sel);
     } else if(f.post){ row.appendChild(el('span','post',f.post)); }
@@ -701,7 +1070,7 @@ function buildInput(t){
 /* ---------- Multiple Choice ---------- */
 function buildMC(t){
   const wrap = el('div','mc');
-  if(t.multi) t._dom.area.appendChild(el('p','mcnote','Mehrere Antworten können richtig sein.'));
+  if(t.multi) t._dom.area.appendChild(el('p','mcnote',SP('Mehrere Antworten können richtig sein.', 'Several answers can be correct.')));
   // 1. einmal mischen  2. DOM erzeugen  3. erst dann Klick-Bindungen
   const opts = shuffle(t.options.slice());
   t._opts = opts.map(o=>{
@@ -756,7 +1125,7 @@ function buildAssign(t){
     return c;
   });
   t._pool = pool;
-  wrap.appendChild(el('p','', '<b>Vorrat:</b>'));
+  wrap.appendChild(el('p','', SP('<b>Vorrat:</b>', '<b>Pool:</b>')));
   wrap.appendChild(pool);
   wrap.appendChild(tg);
   t._dom.area.appendChild(wrap);
@@ -795,7 +1164,7 @@ function check(t){
   if(res.ok){
     st.status = 'right';
     t._dom.bl.style.display = 'none';
-    setFb(t,'ok','✓ Richtig! '+(st.tries>1?'Gut korrigiert.':'Stark gemacht.'));
+    setFb(t,'ok',SP('✓ Richtig! ', '✓ Correct! ')+(st.tries>1?SP('Gut korrigiert.', 'Well corrected.'):SP('Stark gemacht.', 'Well done.')));
   } else {
     st.status = 'wrong';
     t._dom.bl.style.display = 'inline-block';
@@ -808,7 +1177,7 @@ function checkInput(t){
   for(const x of t._fields){
     if(x.ok) continue;
     if(x.inp.value.trim()==='' || (x.sel && x.sel.value==='')){
-      setFb(t,'info','Bitte fülle alle Felder aus'+(t._fields.some(y=>y.sel)?' und wähle jede Einheit':'')+'.');
+      setFb(t,'info',SP('Bitte fülle alle Felder aus', 'Please fill in all the boxes')+(t._fields.some(y=>y.sel)?SP(' und wähle jede Einheit', ' and choose every unit'):'')+'.');
       return null;
     }
   }
@@ -827,17 +1196,17 @@ function checkInput(t){
     x.inp.disabled = true; if(x.sel) x.sel.disabled = true;
   });
   if(okCount === t._fields.length) return {ok:true};
-  let msg = 'Noch nicht ganz. ';
-  if(t._fields.length>1) msg += okCount+' von '+t._fields.length+' Feldern sind richtig. ';
-  if(numBad>0 && unitBad===0 && t._fields.some(x=>x.sel)) msg += 'Die Einheiten stimmen, aber nicht alle Zahlen. ';
+  let msg = SP('Noch nicht ganz. ', 'Not quite yet. ');
+  if(t._fields.length>1) msg += okCount+SP(' von ', ' of ')+t._fields.length+SP(' Feldern sind richtig. ', ' boxes are correct. ');
+  if(numBad>0 && unitBad===0 && t._fields.some(x=>x.sel)) msg += SP('Die Einheiten stimmen, aber nicht alle Zahlen. ', 'The units are right, but not all the numbers.');
   if(numBad>0) msg += t.hint+' ';
-  if(unitBad>0) msg += (numBad===0?'Die Zahlen stimmen. ':'')+UNIT_MSG;
+  if(unitBad>0) msg += (numBad===0?SP('Die Zahlen stimmen. ', 'The numbers are right. '):'')+UNIT_MSG;
   return {ok:false, msg:msg.trim()};
 }
 
 function checkMC(t){
   const sel = t._opts.filter(b=>b.classList.contains('sel'));
-  if(sel.length===0){ setFb(t,'info','Bitte wähle zuerst eine Antwort aus.'); return null; }
+  if(sel.length===0){ setFb(t,'info',SP('Bitte wähle zuerst eine Antwort aus.', 'Please choose an answer first.')); return null; }
   let allOk = true;
   t._opts.forEach(b=>{
     const isOk = b.dataset.ok==='1', isSel = b.classList.contains('sel');
@@ -845,8 +1214,8 @@ function checkMC(t){
     if(isOk !== isSel) allOk = false;
   });
   if(allOk) return {ok:true};
-  let msg = 'Noch nicht richtig. ';
-  if(t.multi && sel.every(b=>b.dataset.ok==='1')) msg = 'Deine Auswahl ist richtig, aber unvollständig. ';
+  let msg = SP('Noch nicht richtig. ', 'Not right yet. ');
+  if(t.multi && sel.every(b=>b.dataset.ok==='1')) msg = SP('Deine Auswahl ist richtig, aber unvollständig. ', 'Your choice is correct, but incomplete. ');
   return {ok:false, msg: msg + t.hint};
 }
 
@@ -854,7 +1223,7 @@ function checkAssign(t){
   const complete = t.mode==='pair'
     ? Object.values(t._zones).every(z=>z.children.length===1)
     : t._pool.children.length===0;
-  if(!complete){ setFb(t,'info', t.mode==='pair'?'Bitte belege zuerst jedes Feld.':'Bitte sortiere zuerst alle Elemente ein.'); return null; }
+  if(!complete){ setFb(t,'info', t.mode==='pair'?SP('Bitte belege zuerst jedes Feld.', 'Please fill every place first.'):SP('Bitte sortiere zuerst alle Elemente ein.', 'Please sort all the items first.')); return null; }
   if(t._sel){ t._sel.classList.remove('sel'); t._sel=null; }
   let bad = 0;
   Object.entries(t._zones).forEach(([id,z])=>{
@@ -866,7 +1235,7 @@ function checkAssign(t){
     });
   });
   if(bad===0) return {ok:true};
-  return {ok:false, msg: t.hint+' Falsch platziert: '+bad+'.'};
+  return {ok:false, msg: t.hint+SP(' Falsch platziert: ', ' Placed wrongly: ')+bad+'.'};
 }
 
 /* Leeren: einziges absichtliches Zurücksetzen – nur fehlerhafte Teile, Aufgabe wird wieder bedienbar */
@@ -924,10 +1293,10 @@ function renderEval(){
   const right = TASKS.filter(t=>STATE[t.id].status==='right').length;
   const first = TASKS.filter(t=>STATE[t.id].status==='right' && STATE[t.id].tries===1).length;
   const wrong = TASKS.filter(t=>STATE[t.id].status==='wrong').length;
-  let html = '<p class="sumbox">'+right+' von '+n+' Aufgaben gelöst ('+first+' davon gleich beim ersten Versuch).</p>';
+  let html = '<p class="sumbox">'+right+SP(' von ', ' of ')+n+SP(' Aufgaben gelöst (', ' tasks solved (')+first+SP(' davon gleich beim ersten Versuch).</p>', ' of them at the first attempt).</p>');
   const weak = CARDS.filter(c=>c.levels && TASKS.some(t=>t.card===c.id && STATE[t.id].status!=='right'));
-  if(right===n) html += '<p class="note">Super! Du hast alles geschafft. Du bist gut vorbereitet. Schau dir zur Sicherheit noch einmal die Merkhilfe auf der Karte „Überblick“ an.</p>';
-  else html += '<p class="note"><b>Noch üben:</b> '+weak.map(c=>c.title.replace(/^\d\s/,'')).join(', ')+'.'+(wrong>0?' Falsch beantwortete Aufgaben kannst du mit „Leeren“ neu versuchen.':'')+'</p>';
+  if(right===n) html += SP('<p class="note">Super! Du hast alles geschafft. Du bist gut vorbereitet. Schau dir zur Sicherheit noch einmal die Merkhilfe auf der Karte „Überblick“ an.</p>', '<p class="note">Great! You have done everything. You are well prepared. To be on the safe side, have another look at the reminder sheet on the "Overview" card.</p>');
+  else html += SP('<p class="note"><b>Noch üben:</b> ', '<p class="note"><b>Still to practise:</b> ')+weak.map(c=>c.title.replace(/^\d\s/,'')).join(', ')+'.'+(wrong>0?SP(' Falsch beantwortete Aufgaben kannst du mit „Leeren“ neu versuchen.', ' You can try wrongly answered tasks again with "Clear".'):'')+'</p>';
   body.innerHTML = html;
   CARDS.filter(c=>c.levels).forEach(c=>{
     const g = el('div','evgroup');
@@ -935,15 +1304,15 @@ function renderEval(){
     TASKS.filter(t=>t.card===c.id).forEach(t=>{
       const st = STATE[t.id];
       const row = el('div','evrow');
-      row.appendChild(el('span','lvtag', t.lv==='g'?'Grundlagen':'Fortgeschritten'));
+      row.appendChild(el('span','lvtag', t.lv==='g'?SP('Grundlagen', 'Basics'):SP('Fortgeschritten', 'Advanced')));
       row.appendChild(el('span','evname', t.title));
       let pill;
-      if(st.status==='right') pill = el('span','pill r', st.tries===1?'✓ richtig':'✓ richtig ('+st.tries+'. Versuch)');
-      else if(st.status==='wrong') pill = el('span','pill w','✗ noch falsch');
+      if(st.status==='right') pill = el('span','pill r', st.tries===1?'✓ richtig':'✓ richtig ('+st.tries+SP('. Versuch)', '. attempt)'));
+      else if(st.status==='wrong') pill = el('span','pill w',SP('✗ noch falsch', '✗ still wrong'));
       else pill = el('span','pill o','offen');
       row.appendChild(pill);
       if(st.status!=='right'){
-        const go = el('button','gobtn','zur Aufgabe'); go.type='button';
+        const go = el('button','gobtn',SP('zur Aufgabe', 'to the task')); go.type='button';
         go.addEventListener('click',()=>{
           setLevel(t.lv); showCard(t.card);
           document.getElementById('task-'+t.id).scrollIntoView({behavior:'smooth',block:'start'});
@@ -964,10 +1333,214 @@ buildCards();
 showCard('start');
 const rex = document.getElementById('rex');
 rex.addEventListener('click',()=>rex.classList.toggle('open'));
+
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
+(function(){
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
+
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
+    }
+    return null;
+  }
+
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
+          }
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
+        }
+      }
+      aus += t.charAt(i); i++;
+    }
+    return aus;
+  }
+
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
+  }
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
+})();
 </script>
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Niveauwahl-Nachrüstung  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 2.3 („erst wählen, dann Aufgaben“) für BESTANDSSEITEN, deren
+     Stufen-Logik nicht einzeln umgebaut wird. Neue Seiten setzen die Regel selbst um.
+     Einfügen: UNVERÄNDERT direkt vor der Navigationsleiste (nach allen Seitenskripten).
+
+     Was er tut (nach dem load-Ereignis, vor dem Nachspielen des Neulade-Schutzes Stufe 2):
+       - findet die Stufen-Knöpfe (Text beginnt mit Grundlagen/Fortgeschritten/Profi/Experte,
+         auch mit Sternen oder Farbpunkt davor) und fasst sie nach ihrem Elternelement zu Gruppen,
+       - nimmt die Vorauswahl weg (Klassen active/aktiv/on/sel/selected/aG/aF/aP),
+       - setzt darüber „👇 Wähle die Schwierigkeitsstufe.“ (Oberstufe „Wählen Sie …“,
+         Englisch „Choose your level.“),
+       - blendet in der Karte alles aus, was nach der Stufenleiste kommt, bis eine Stufe getippt
+         wird; die Seite selbst zeigt dann wie bisher die gewählte Stufe,
+       - klappt eingeklappte Stufen-Menüs auf (Knöpfe müssen sichtbar sein).
+     Eine Leiste für die ganze Seite (nicht in einer Karte): dann warten alle Karten
+     (.card/.karte/.panel) auf die Wahl, die Reiter bleiben sichtbar.
+     ============================================================ -->
+<style>.nv-zu{display:none !important}.nv-hinweis{margin:10px 0 4px;font-weight:700;flex-basis:100%}</style>
+<script>
+(function(){
+  "use strict";
+  var RE = /^[\s⭐🌟★☆🟢🟡🟠🔴🟣🔵●○·\-–]*(Grundlagen?|Basis|Fortgeschritten|Profi|Experte|Basics|Advanced|Expert)(?![a-zäöüß])/;
+  var AKTIV = /^(active|aktiv|on|sel|selected|is-active|current|a[GFPgfp])$/;
+  var KARTE = /(^|\s)(card|karte|panel|level-card|aufgabe|tab-content|tabpanel)(\s|$)/i;
+  function txt(b){ var t = ''; try { t = b.innerText || b.textContent || ''; } catch (e) {} return t.trim(); }
+  function los(){
+    var alle = [].slice.call(document.querySelectorAll('button,[role="button"],a.pill,span.pill,div.pill'))
+      .filter(function(b){ return !b.closest('[class*="dino"],[id^="dino"]') && RE.test(txt(b) || (b.textContent || '').trim()); });
+    var gruppen = [];
+    alle.forEach(function(b){ var g = b.parentElement; if (gruppen.indexOf(g) < 0) gruppen.push(g); });
+    var en = !!(window.SPRACHE && window.SPRACHE.en), SIE = false;
+    try { var m = document.querySelector('meta[name="klasse"]'); SIE = !!m && /^(EF|Q1|Q2)$/.test(m.content); } catch (e) {}
+    var text = '👇 ' + (en ? 'Choose your level.' : (SIE ? 'Wählen Sie die Schwierigkeitsstufe.' : 'Wähle die Schwierigkeitsstufe.'));
+    gruppen.forEach(function(g){
+      var ks = alle.filter(function(b){ return b.parentElement === g; });
+      if (ks.length < 2) return;
+      ks.forEach(function(b){
+        [].slice.call(b.classList).forEach(function(c){ if (AKTIV.test(c)) b.classList.remove(c); });
+        if (b.getAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false');
+        if (b.getAttribute('aria-selected')) b.setAttribute('aria-selected', 'false');
+      });
+      /* eingeklapptes Menü aufklappen */
+      for (var p = g, i = 0; p && i < 3; p = p.parentElement, i++) {
+        if (getComputedStyle(p).display === 'none') { p.classList.add('zeig', 'offen', 'open', 'show'); if (getComputedStyle(p).display === 'none') p.style.display = 'flex'; }
+      }
+      /* Block = Stufenleiste samt Titel; was danach in der Karte kommt, wartet auf die Wahl */
+      var block = g;
+      while (block.parentElement && !block.nextElementSibling && !KARTE.test(block.parentElement.className || '')) block = block.parentElement;
+      var hw = document.createElement('p'); hw.className = 'nv-hinweis'; hw.textContent = text;
+      block.parentElement.insertBefore(hw, block);
+      var karte = block.parentElement, zu = [];
+      var global = karte === document.body || /^(MAIN|BODY)$/.test(karte.tagName) || !karte.closest || !(KARTE.test(karte.className || '') || karte.closest('.card,.karte,.panel,section,article'));
+      if (!global) for (var n = block.nextElementSibling; n; n = n.nextElementSibling) {
+        if (/^(SCRIPT|STYLE)$/.test(n.tagName) || n.querySelector && n.querySelector('.nv-hinweis')) continue;
+        n.classList.add('nv-zu'); zu.push(n);
+      }
+      else [].slice.call(document.querySelectorAll('.card,.karte,.panel')).forEach(function(k){   /* eine Leiste für die Seite */
+        if (k.contains(g) || k.parentElement.closest('.card,.karte,.panel') || k.closest('[class*="dino"]')) return;
+        k.classList.add('nv-zu'); zu.push(k);
+      });
+      ks.forEach(function(b){
+        b.addEventListener('click', function(){
+          hw.style.display = 'none';
+          zu.forEach(function(n){ n.classList.remove('nv-zu'); });
+        });
+      });
+    });
+  }
+  window.addEventListener('load', los);
+  window.NIVEAUWAHL = { version: 1 };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Niveauwahl-Nachrüstung ============ -->
+<!-- ============================================================
+     BAUSTEIN: Navigationsleiste  (v8.2, 12.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
+     - v8.2: Fähnchen hängen am sichtbaren Dino-Bild (.dino-ikon, sonst #trex/.dino-ecke) –
+       auch auf Seiten ohne #trex und wenn der Dino nicht unten rechts steht; Lage und Größe
+       folgen dem Dino bei Scrollen, Größenänderung und Ein-/Ausblenden.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -1055,6 +1628,14 @@ rex.addEventListener('click',()=>rex.classList.toggle('open'));
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -1066,58 +1647,185 @@ rex.addEventListener('click',()=>rex.classList.toggle('open'));
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function dino(){
+      var l = document.querySelectorAll('.dino-ikon, #trex, .dino-ecke');
+      for (var i = 0; i < l.length; i++) { var r = l[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return l[i]; }
+      return l[0] || null;
+    }
+    function fahnen(){
+      if (!dino() || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+      var warte = false;
+      function lege(){
+        warte = false;
+        var z = dino(), r = z ? z.getBoundingClientRect() : null;
+        if (!r || r.width === 0 || r.height === 0) { d.style.display = 'none'; return; }
+        var g = Math.min(r.width, r.height);
+        d.style.display = ''; d.style.right = 'auto'; d.style.bottom = 'auto';
+        d.style.left = (r.left + (r.width - g) / 2) + 'px'; d.style.top = (r.top + r.height - g) + 'px';
+        d.style.width = d.style.height = g + 'px';
+        d.firstChild.style.width = d.firstChild.style.height = g + 'px';
+      }
+      function bald(){ if (!warte) { warte = true; requestAnimationFrame(lege); } }
+      lege();
+      window.addEventListener('resize', bald); window.addEventListener('scroll', bald, true);
+      try { new MutationObserver(bald).observe(document.body, { attributes: true, childList: true, subtree: true }); } catch (e) {}
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -1141,8 +1849,12 @@ rex.addEventListener('click',()=>rex.classList.toggle('open'));
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -1305,7 +2017,7 @@ rex.addEventListener('click',()=>rex.classList.toggle('open'));
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -1356,6 +2068,8 @@ rex.addEventListener('click',()=>rex.classList.toggle('open'));
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -1374,13 +2088,13 @@ rex.addEventListener('click',()=>rex.classList.toggle('open'));
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -1397,7 +2111,7 @@ rex.addEventListener('click',()=>rex.classList.toggle('open'));
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -1407,11 +2121,11 @@ rex.addEventListener('click',()=>rex.classList.toggle('open'));
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });

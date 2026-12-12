@@ -89,16 +89,253 @@
 })();
 </script>
 <!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Körper und ihre Eigenschaften – Übung</title>
 
 <meta name="description" content="Übung zu den geometrischen Grundkörpern: Eigenschaften zuordnen, Flächen, Kanten und Ecken bestimmen, Körper erkennen. Mit Niveaustufen.">
+<meta name="description-en" content="Practice on the basic geometric solids: matching properties, finding faces, edges and vertices, recognising solids. With levels.">
 <meta name="keywords" content="Körper, Grundkörper, Übung, Flächen, Kanten, Ecken, Zuordnung, Steckbrief, Zylinder, Kegel, Pyramide">
 <meta name="typ" content="Übung">
 <meta name="klasse" content="5">
 <meta name="fach" content="mathe">
 <meta name="oberthema" content="Körper">
 <meta name="thema" content="Geometrische Grundkörper und ihre Eigenschaften">
+<meta name="kernkompetenzen" content="keine">
 
 <script>
   MathJax = {
@@ -144,7 +381,7 @@ header p{margin:0;opacity:.95;}
 .tab{
   min-height:44px;padding:8px 12px;border:2px solid var(--blue);
   border-radius:12px;background:#fff;color:var(--blue-dark);
-  font-weight:700;font-size:.92rem;cursor:pointer;flex:1 1 auto;text-align:center;
+  font-weight:700;font-size:1rem;cursor:pointer;flex:1 1 auto;text-align:center;
 }
 .tab.active{background:var(--blue);color:#fff;}
 .tab .num{display:inline-block;background:rgba(0,0,0,.12);border-radius:8px;
@@ -160,7 +397,7 @@ header p{margin:0;opacity:.95;}
 @keyframes fade{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
 .card h2{margin:0 0 6px;font-size:1.25rem;color:var(--blue-dark);
   border-bottom:3px solid var(--blue-light);padding-bottom:8px;}
-.card .sub{color:#5a6b7d;font-size:.95rem;margin:6px 0 12px;}
+.card .sub{color:#5a6b7d;font-size:1rem;margin:6px 0 12px;}
 p{margin:10px 0;}
 
 /* Niveaustufen */
@@ -168,7 +405,7 @@ p{margin:10px 0;}
 .lvl{
   min-height:44px;flex:1 1 100px;padding:8px 10px;border:2px solid var(--blue);
   border-radius:12px;background:#fff;color:var(--blue-dark);font-weight:700;
-  cursor:pointer;font-size:.92rem;text-align:center;
+  cursor:pointer;font-size:1rem;text-align:center;
 }
 .lvl.active{background:var(--blue);color:#fff;}
 .lvlbody{display:none;}
@@ -177,7 +414,7 @@ p{margin:10px 0;}
 /* Aufgabe block */
 .auf{
   border:1px solid var(--line);border-radius:12px;
-  padding:14px;margin:12px 0;background:#fbfcfe;
+  padding:14px;margin:12px 0;background:#f6f8fb;
 }
 .auf .qtext{font-weight:600;margin-bottom:10px;}
 
@@ -209,7 +446,7 @@ input.num.wrong{border-color:var(--red);background:#fdeceb;}
 .chip{
   min-height:44px;padding:8px 14px;border:2px solid var(--blue);
   border-radius:20px;background:#fff;color:var(--blue-dark);
-  font-weight:700;cursor:pointer;font-size:.95rem;
+  font-weight:700;cursor:pointer;font-size:1rem;
 }
 .chip.sel{background:var(--blue);color:#fff;transform:scale(1.05);}
 .chip.placed{opacity:.4;pointer-events:none;}
@@ -298,12 +535,12 @@ details.hint .hint-body{padding:0 14px 14px;}
 }
 
 .shapewrap{display:flex;justify-content:center;margin:8px 0;}
-svg{display:block;}
+svg:not(mjx-container svg){display:block;}
 
 /* T-Rex */
 .trex{position:fixed;right:14px;bottom:14px;font-size:1.9rem;cursor:pointer;z-index:50;user-select:none;}
 .trex .bubble{display:none;position:absolute;right:0;bottom:120%;
-  background:var(--ink);color:#fff;padding:6px 10px;border-radius:8px;font-size:.8rem;white-space:nowrap;}
+  background:var(--ink);color:#fff;padding:6px 10px;border-radius:8px;font-size:1rem;white-space:nowrap;}
 .trex.open .bubble{display:block;}
 </style>
 <style id="dino-stil">
@@ -343,6 +580,125 @@ svg{display:block;}
     P.__dinoSperre=true;
   }catch(e){}
 })();
+
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
+(function(){
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
+
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
+    }
+    return null;
+  }
+
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
+          }
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
+        }
+      }
+      aus += t.charAt(i); i++;
+    }
+    return aus;
+  }
+
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
+  }
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
+})();
 </script>
 <style>input.zu{cursor:default}</style>
 <!-- ===== ENDE BAUSTEIN iPad-Feldsperre ===== -->
@@ -351,8 +707,8 @@ svg{display:block;}
 
 <header>
   <div class="wrap">
-    <h1>Körper und ihre Eigenschaften</h1>
-    <p>Einheit 1 · Übung · Klasse 5</p>
+    <h1><span data-sp="de">Körper und ihre Eigenschaften</span><span data-sp="en">Solids and their properties</span></h1>
+    <p><span data-sp="de">Einheit 1 · Übung · Klasse 5</span><span data-sp="en">Unit 1 · Practice · Year 5</span></p>
   </div>
 </header>
 
@@ -361,40 +717,40 @@ svg{display:block;}
 
   <!-- ========= KARTE 1: Körper erkennen (MC) ========= -->
   <div class="card active" data-card="0">
-    <h2>Körper erkennen</h2>
-    <div class="sub">Welcher Grundkörper ist abgebildet? Wähle deine Niveaustufe.</div>
+    <h2><span data-sp="de">Körper erkennen</span><span data-sp="en">Recognising solids</span></h2>
+    <div class="sub"><span data-sp="de">Welcher Grundkörper ist abgebildet? Wähle deine Niveaustufe.</span><span data-sp="en">Which basic solid is shown? Choose your level.</span></div>
 
     <div class="levels" data-lv="k0">
-      <button class="lvl active" data-l="0">Grundlagen</button>
-      <button class="lvl" data-l="1">Fortgeschritten</button>
-      <button class="lvl" data-l="2">Profi</button>
+      <button class="lvl" data-l="0"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+      <button class="lvl" data-l="1"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+      <button class="lvl" data-l="2"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
     </div>
 
     <!-- Grundlagen -->
     <div class="lvlbody active" data-l="0">
       <div class="auf" data-q="k0-0">
-        <div class="qtext">1) Welcher Körper ist das?</div>
-        <div class="shapewrap"><svg viewBox="0 0 70 90" width="70" height="90"><ellipse cx="35" cy="18" rx="22" ry="8" fill="#cfe0f7" stroke="#1f4680" stroke-width="2"/><path d="M13,18 L13,70 A22,8 0 0 0 57,70 L57,18" fill="#e6eefb" stroke="#1f4680" stroke-width="2"/><ellipse cx="35" cy="70" rx="22" ry="8" fill="none" stroke="#1f4680" stroke-width="2"/></svg></div>
+        <div class="qtext"><span data-sp="de">1) Welcher Körper ist das?</span><span data-sp="en">1) Which solid is this?</span></div>
+        <div class="shapewrap"><svg data-sp-attr='{"aria-label": "Figure"}' role="img" aria-label="Abbildung" viewBox="0 0 70 90" width="70" height="90"><ellipse cx="35" cy="18" rx="22" ry="8" fill="#e6eefb" stroke="#1f4680" stroke-width="2"/><path d="M13,18 L13,70 A22,8 0 0 0 57,70 L57,18" fill="#e6eefb" stroke="#1f4680" stroke-width="2"/><ellipse cx="35" cy="70" rx="22" ry="8" fill="none" stroke="#1f4680" stroke-width="2"/></svg></div>
         <div class="opts row">
-          <button class="opt" data-ok="0">Kegel</button>
-          <button class="opt" data-ok="1">Zylinder</button>
-          <button class="opt" data-ok="0">Kugel</button>
+          <button class="opt" data-ok="0"><span data-sp="de">Kegel</span><span data-sp="en">Cone</span></button>
+          <button class="opt" data-ok="1"><span data-sp="de">Zylinder</span><span data-sp="en">Cylinder</span></button>
+          <button class="opt" data-ok="0"><span data-sp="de">Kugel</span><span data-sp="en">Sphere</span></button>
         </div>
-        <button class="btn check">Prüfen</button>
-        <button class="btn clear">Leeren</button>
+        <button class="btn check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         <div class="fb"></div>
       </div>
 
       <div class="auf" data-q="k0-1">
-        <div class="qtext">2) Welcher Körper ist das?</div>
-        <div class="shapewrap"><svg viewBox="0 0 90 80" width="80" height="72"><polygon points="45,8 78,60 12,60" fill="#e6eefb" stroke="#1f4680" stroke-width="2"/><ellipse cx="45" cy="60" rx="33" ry="9" fill="#cfe0f7" stroke="#1f4680" stroke-width="2"/></svg></div>
+        <div class="qtext"><span data-sp="de">2) Welcher Körper ist das?</span><span data-sp="en">2) Which solid is this?</span></div>
+        <div class="shapewrap"><svg data-sp-attr='{"aria-label": "Figure"}' role="img" aria-label="Abbildung" viewBox="0 0 90 80" width="80" height="72"><polygon points="45,8 78,60 12,60" fill="#e6eefb" stroke="#1f4680" stroke-width="2"/><ellipse cx="45" cy="60" rx="33" ry="9" fill="#e6eefb" stroke="#1f4680" stroke-width="2"/></svg></div>
         <div class="opts row">
-          <button class="opt" data-ok="1">Kegel</button>
-          <button class="opt" data-ok="0">Pyramide</button>
-          <button class="opt" data-ok="0">Zylinder</button>
+          <button class="opt" data-ok="1"><span data-sp="de">Kegel</span><span data-sp="en">Cone</span></button>
+          <button class="opt" data-ok="0"><span data-sp="de">Pyramide</span><span data-sp="en">Pyramid</span></button>
+          <button class="opt" data-ok="0"><span data-sp="de">Zylinder</span><span data-sp="en">Cylinder</span></button>
         </div>
-        <button class="btn check">Prüfen</button>
-        <button class="btn clear">Leeren</button>
+        <button class="btn check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         <div class="fb"></div>
       </div>
     </div>
@@ -402,25 +758,25 @@ svg{display:block;}
     <!-- Fortgeschritten -->
     <div class="lvlbody" data-l="1">
       <div class="auf" data-q="k1-0">
-        <div class="qtext">1) Ein Körper hat 2 dreieckige und 3 rechteckige Flächen. Welcher ist es?</div>
+        <div class="qtext"><span data-sp="de">1) Ein Körper hat 2 dreieckige und 3 rechteckige Flächen. Welcher ist es?</span><span data-sp="en">1) A solid has 2 triangular and 3 rectangular faces. Which one is it?</span></div>
         <div class="opts row">
-          <button class="opt" data-ok="0">Pyramide mit dreieckiger Grundfläche</button>
-          <button class="opt" data-ok="1">Prisma mit dreieckiger Grundfläche</button>
-          <button class="opt" data-ok="0">Quader</button>
+          <button class="opt" data-ok="0"><span data-sp="de">Pyramide mit dreieckiger Grundfläche</span><span data-sp="en">Pyramid with a triangular base</span></button>
+          <button class="opt" data-ok="1"><span data-sp="de">Prisma mit dreieckiger Grundfläche</span><span data-sp="en">Prism with a triangular base</span></button>
+          <button class="opt" data-ok="0"><span data-sp="de">Quader</span><span data-sp="en">Cuboid</span></button>
         </div>
-        <button class="btn check">Prüfen</button>
-        <button class="btn clear">Leeren</button>
+        <button class="btn check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         <div class="fb"></div>
       </div>
       <div class="auf" data-q="k1-1">
-        <div class="qtext">2) Welcher Körper hat gar keine Ecken und keine Kanten?</div>
+        <div class="qtext"><span data-sp="de">2) Welcher Körper hat gar keine Ecken und keine Kanten?</span><span data-sp="en">2) Which solid has no vertices and no edges at all?</span></div>
         <div class="opts row">
-          <button class="opt" data-ok="0">Würfel</button>
-          <button class="opt" data-ok="0">Kegel</button>
-          <button class="opt" data-ok="1">Kugel</button>
+          <button class="opt" data-ok="0"><span data-sp="de">Würfel</span><span data-sp="en">Cube</span></button>
+          <button class="opt" data-ok="0"><span data-sp="de">Kegel</span><span data-sp="en">Cone</span></button>
+          <button class="opt" data-ok="1"><span data-sp="de">Kugel</span><span data-sp="en">Sphere</span></button>
         </div>
-        <button class="btn check">Prüfen</button>
-        <button class="btn clear">Leeren</button>
+        <button class="btn check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         <div class="fb"></div>
       </div>
     </div>
@@ -428,25 +784,25 @@ svg{display:block;}
     <!-- Profi -->
     <div class="lvlbody" data-l="2">
       <div class="auf" data-q="k2-0">
-        <div class="qtext">1) „Ich habe eine Spitze, eine einzige runde Grundfläche und eine gebogene Seitenfläche." Wer bin ich?</div>
+        <div class="qtext"><span data-sp="de">1) „Ich habe eine Spitze, eine einzige runde Grundfläche und eine gebogene Seitenfläche." Wer bin ich?</span><span data-sp="en">1) "I have an apex, one single round base and one curved side surface." Who am I?</span></div>
         <div class="opts row">
-          <button class="opt" data-ok="1">Kegel</button>
-          <button class="opt" data-ok="0">Pyramide mit dreieckiger Grundfläche</button>
-          <button class="opt" data-ok="0">Zylinder</button>
+          <button class="opt" data-ok="1"><span data-sp="de">Kegel</span><span data-sp="en">Cone</span></button>
+          <button class="opt" data-ok="0"><span data-sp="de">Pyramide mit dreieckiger Grundfläche</span><span data-sp="en">Pyramid with a triangular base</span></button>
+          <button class="opt" data-ok="0"><span data-sp="de">Zylinder</span><span data-sp="en">Cylinder</span></button>
         </div>
-        <button class="btn check">Prüfen</button>
-        <button class="btn clear">Leeren</button>
+        <button class="btn check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         <div class="fb"></div>
       </div>
       <div class="auf" data-q="k2-1">
-        <div class="qtext">2) „Ich habe 5 Flächen, 8 Kanten und 5 Ecken – eine davon ist eine Spitze." Wer bin ich?</div>
+        <div class="qtext"><span data-sp="de">2) „Ich habe 5 Flächen, 8 Kanten und 5 Ecken – eine davon ist eine Spitze." Wer bin ich?</span><span data-sp="en">2) "I have 5 faces, 8 edges and 5 vertices – one of them is an apex." Who am I?</span></div>
         <div class="opts row">
-          <button class="opt" data-ok="0">Dreieckiges Prisma</button>
-          <button class="opt" data-ok="1">Pyramide mit quadratischer Grundfläche</button>
-          <button class="opt" data-ok="0">Würfel</button>
+          <button class="opt" data-ok="0"><span data-sp="de">Dreieckiges Prisma</span><span data-sp="en">Triangular prism</span></button>
+          <button class="opt" data-ok="1"><span data-sp="de">Pyramide mit quadratischer Grundfläche</span><span data-sp="en">Square-based pyramid</span></button>
+          <button class="opt" data-ok="0"><span data-sp="de">Würfel</span><span data-sp="en">Cube</span></button>
         </div>
-        <button class="btn check">Prüfen</button>
-        <button class="btn clear">Leeren</button>
+        <button class="btn check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         <div class="fb"></div>
       </div>
     </div>
@@ -454,33 +810,36 @@ svg{display:block;}
 
   <!-- ========= KARTE 2: Flächen, Kanten, Ecken zählen ========= -->
   <div class="card" data-card="1">
-    <h2>Flächen, Kanten und Ecken zählen</h2>
-    <div class="sub">Trage die Anzahlen ein. Zahl und Begriff werden zusammen geprüft.</div>
+    <h2><span data-sp="de">Flächen, Kanten und Ecken zählen</span><span data-sp="en">Counting faces, edges and vertices</span></h2>
+    <div class="sub"><span data-sp="de">Trage die Anzahlen ein. Zahl und Begriff werden zusammen geprüft.</span><span data-sp="en">Enter the numbers. Number and term are checked together.</span></div>
 
     <div class="levels" data-lv="z0">
-      <button class="lvl active" data-l="0">Grundlagen</button>
-      <button class="lvl" data-l="1">Fortgeschritten</button>
-      <button class="lvl" data-l="2">Profi</button>
+      <button class="lvl" data-l="0"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+      <button class="lvl" data-l="1"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+      <button class="lvl" data-l="2"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
     </div>
 
     <!-- Grundlagen: Würfel -->
     <div class="lvlbody active" data-l="0">
       <div class="auf" data-q="z0-0">
-        <div class="qtext">Bestimme beim <b>Würfel</b>:</div>
-        <div class="shapewrap"><svg viewBox="0 0 90 80" width="86" height="76"><rect x="12" y="30" width="42" height="42" fill="#e6eefb" stroke="#1f4680" stroke-width="2"/><polygon points="12,30 30,16 72,16 54,30" fill="#eef4fc" stroke="#1f4680" stroke-width="2"/><polygon points="54,30 72,16 72,58 54,72" fill="#cfe0f7" stroke="#1f4680" stroke-width="2"/></svg></div>
-        <div class="txtrow"><label>Flächen:</label><input class="num" inputmode="numeric" data-ans="6"></div>
-        <div class="txtrow"><label>Kanten:</label><input class="num" inputmode="numeric" data-ans="12"></div>
-        <div class="txtrow"><label>Ecken:</label><input class="num" inputmode="numeric" data-ans="8"></div>
-        <button class="btn check">Prüfen</button>
-        <button class="btn clear">Leeren</button>
+        <div class="qtext"><span data-sp="de">Bestimme beim <b>Würfel</b>:</span><span data-sp="en">For the <b>cube</b>, find:</span></div>
+        <div class="shapewrap"><svg data-sp-attr='{"aria-label": "Figure"}' role="img" aria-label="Abbildung" viewBox="0 0 90 80" width="86" height="76"><rect x="12" y="30" width="42" height="42" fill="#e6eefb" stroke="#1f4680" stroke-width="2"/><polygon points="12,30 30,16 72,16 54,30" fill="#f6f8fb" stroke="#1f4680" stroke-width="2"/><polygon points="54,30 72,16 72,58 54,72" fill="#e6eefb" stroke="#1f4680" stroke-width="2"/></svg></div>
+        <div class="txtrow"><label><span data-sp="de">Flächen:</span><span data-sp="en">Faces:</span></label><input class="num" inputmode="numeric" data-ans="6"></div>
+        <div class="txtrow"><label><span data-sp="de">Kanten:</span><span data-sp="en">Edges:</span></label><input class="num" inputmode="numeric" data-ans="12"></div>
+        <div class="txtrow"><label><span data-sp="de">Ecken:</span><span data-sp="en">Vertices:</span></label><input class="num" inputmode="numeric" data-ans="8"></div>
+        <button class="btn check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         <div class="fb"></div>
         <details class="muster">
-          <summary>Musterlösung anzeigen</summary>
+          <summary><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></summary>
           <div class="mbody">
-            Zähle systematisch: Der Würfel hat <b>oben, unten, vorne, hinten, links, rechts</b> = <b>6 Flächen</b>.<br>
+            <span data-sp="de">Zähle systematisch: Der Würfel hat <b>oben, unten, vorne, hinten, links, rechts</b> = <b>6 Flächen</b>.<br>
             Kanten: An jeder der 6 Flächen sind 4 Kanten, jede Kante gehört zu 2 Flächen: 6·4 : 2 = <b>12 Kanten</b>.
             (Oder: 4 oben + 4 unten + 4 senkrechte = 12.)<br>
-            Ecken: 4 oben + 4 unten = <b>8 Ecken</b>.
+            Ecken: 4 oben + 4 unten = <b>8 Ecken</b>.</span><span data-sp="en">Count systematically: the cube has <b>top, bottom, front, back, left, right</b> = <b>6 faces</b>.<br>
+            Edges: each of the 6 faces has 4 edges, and each edge belongs to 2 faces: 6·4 : 2 = <b>12 edges</b>.
+            (Or: 4 at the top + 4 at the bottom + 4 vertical = 12.)<br>
+            Vertices: 4 at the top + 4 at the bottom = <b>8 vertices</b>.</span>
           </div>
         </details>
       </div>
@@ -489,20 +848,22 @@ svg{display:block;}
     <!-- Fortgeschritten: Prisma dreieckig -->
     <div class="lvlbody" data-l="1">
       <div class="auf" data-q="z1-0">
-        <div class="qtext">Bestimme beim <b>dreieckigen Prisma</b>:</div>
-        <div class="shapewrap"><svg viewBox="0 0 110 80" width="100" height="72"><polygon points="22,25 46,8 70,25" fill="#eef4fc" stroke="#1f4680" stroke-width="2"/><polygon points="22,25 70,25 70,68 22,68" fill="#e6eefb" stroke="#1f4680" stroke-width="2"/><polygon points="46,8 46,50 70,68 70,25" fill="#cfe0f7" stroke="#1f4680" stroke-width="2"/><line x1="22" y1="68" x2="46" y2="50" stroke="#1f4680" stroke-width="2" stroke-dasharray="3 3"/></svg></div>
-        <div class="txtrow"><label>Flächen:</label><input class="num" inputmode="numeric" data-ans="5"></div>
-        <div class="txtrow"><label>Kanten:</label><input class="num" inputmode="numeric" data-ans="9"></div>
-        <div class="txtrow"><label>Ecken:</label><input class="num" inputmode="numeric" data-ans="6"></div>
-        <button class="btn check">Prüfen</button>
-        <button class="btn clear">Leeren</button>
+        <div class="qtext"><span data-sp="de">Bestimme beim <b>dreieckigen Prisma</b>:</span><span data-sp="en">For the <b>triangular prism</b>, find:</span></div>
+        <div class="shapewrap"><svg data-sp-attr='{"aria-label": "Figure"}' role="img" aria-label="Abbildung" viewBox="0 0 110 80" width="100" height="72"><polygon points="22,25 46,8 70,25" fill="#f6f8fb" stroke="#1f4680" stroke-width="2"/><polygon points="22,25 70,25 70,68 22,68" fill="#e6eefb" stroke="#1f4680" stroke-width="2"/><polygon points="46,8 46,50 70,68 70,25" fill="#e6eefb" stroke="#1f4680" stroke-width="2"/><line x1="22" y1="68" x2="46" y2="50" stroke="#1f4680" stroke-width="2" stroke-dasharray="3 3"/></svg></div>
+        <div class="txtrow"><label><span data-sp="de">Flächen:</span><span data-sp="en">Faces:</span></label><input class="num" inputmode="numeric" data-ans="5"></div>
+        <div class="txtrow"><label><span data-sp="de">Kanten:</span><span data-sp="en">Edges:</span></label><input class="num" inputmode="numeric" data-ans="9"></div>
+        <div class="txtrow"><label><span data-sp="de">Ecken:</span><span data-sp="en">Vertices:</span></label><input class="num" inputmode="numeric" data-ans="6"></div>
+        <button class="btn check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         <div class="fb"></div>
         <details class="muster">
-          <summary>Musterlösung anzeigen</summary>
+          <summary><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></summary>
           <div class="mbody">
-            Flächen: 2 Dreiecke (vorne/hinten) + 3 Rechtecke (Seiten) = <b>5 Flächen</b>.<br>
+            <span data-sp="de">Flächen: 2 Dreiecke (vorne/hinten) + 3 Rechtecke (Seiten) = <b>5 Flächen</b>.<br>
             Ecken: Das Dreieck vorne hat 3 Ecken, hinten auch 3 → <b>6 Ecken</b>.<br>
-            Kanten: 3 vorne (Dreieck) + 3 hinten (Dreieck) + 3 verbindende = <b>9 Kanten</b>.
+            Kanten: 3 vorne (Dreieck) + 3 hinten (Dreieck) + 3 verbindende = <b>9 Kanten</b>.</span><span data-sp="en">Faces: 2 triangles (front/back) + 3 rectangles (sides) = <b>5 faces</b>.<br>
+            Vertices: the triangle at the front has 3 vertices, the one at the back also 3 → <b>6 vertices</b>.<br>
+            Edges: 3 at the front (triangle) + 3 at the back (triangle) + 3 connecting = <b>9 edges</b>.</span>
           </div>
         </details>
       </div>
@@ -511,32 +872,34 @@ svg{display:block;}
     <!-- Profi: quadratische Pyramide -->
     <div class="lvlbody" data-l="2">
       <div class="auf" data-q="z2-0">
-        <div class="qtext">Bestimme bei der <b>Pyramide mit quadratischer Grundfläche</b>:</div>
-        <div class="shapewrap"><svg viewBox="0 0 110 100" width="100" height="92" aria-label="Pyramide mit quadratischer Grundfläche">
+        <div class="qtext"><span data-sp="de">Bestimme bei der <b>Pyramide mit quadratischer Grundfläche</b>:</span><span data-sp="en">For the <b>square-based pyramid</b>, find:</span></div>
+        <div class="shapewrap"><svg data-sp-attr='{"aria-label": "Square-based pyramid"}' role="img" aria-label="Abbildung" viewBox="0 0 110 100" width="100" height="92" aria-label="Pyramide mit quadratischer Grundfläche">
           <!-- Grundfläche (Quadrat in Perspektive) -->
-          <polygon points="20,72 55,88 90,72 55,58" fill="#cfe0f7" stroke="#1f4680" stroke-width="2"/>
+          <polygon points="20,72 55,88 90,72 55,58" fill="#e6eefb" stroke="#1f4680" stroke-width="2"/>
           <!-- sichtbare Seitenflächen -->
-          <polygon points="55,10 90,72 55,88" fill="#dbe7fa" stroke="#1f4680" stroke-width="2"/>
+          <polygon points="55,10 90,72 55,88" fill="#e6eefb" stroke="#1f4680" stroke-width="2"/>
           <polygon points="55,10 55,88 20,72" fill="#e6eefb" stroke="#1f4680" stroke-width="2"/>
           <!-- verdeckte hintere Kanten gestrichelt -->
           <line x1="55" y1="10" x2="20" y2="72" stroke="#1f4680" stroke-width="2"/>
           <line x1="55" y1="10" x2="90" y2="72" stroke="#1f4680" stroke-width="2"/>
-          <line x1="55" y1="10" x2="55" y2="58" stroke="#7f9bc4" stroke-width="1.5" stroke-dasharray="4 3"/>
-          <line x1="20" y1="72" x2="55" y2="58" stroke="#7f9bc4" stroke-width="1.5" stroke-dasharray="4 3"/>
-          <line x1="90" y1="72" x2="55" y2="58" stroke="#7f9bc4" stroke-width="1.5" stroke-dasharray="4 3"/>
+          <line x1="55" y1="10" x2="55" y2="58" stroke="#dbe3ee" stroke-width="1.5" stroke-dasharray="4 3"/>
+          <line x1="20" y1="72" x2="55" y2="58" stroke="#dbe3ee" stroke-width="1.5" stroke-dasharray="4 3"/>
+          <line x1="90" y1="72" x2="55" y2="58" stroke="#dbe3ee" stroke-width="1.5" stroke-dasharray="4 3"/>
         </svg></div>
-        <div class="txtrow"><label>Flächen:</label><input class="num" inputmode="numeric" data-ans="5"></div>
-        <div class="txtrow"><label>Kanten:</label><input class="num" inputmode="numeric" data-ans="8"></div>
-        <div class="txtrow"><label>Ecken:</label><input class="num" inputmode="numeric" data-ans="5"></div>
-        <button class="btn check">Prüfen</button>
-        <button class="btn clear">Leeren</button>
+        <div class="txtrow"><label><span data-sp="de">Flächen:</span><span data-sp="en">Faces:</span></label><input class="num" inputmode="numeric" data-ans="5"></div>
+        <div class="txtrow"><label><span data-sp="de">Kanten:</span><span data-sp="en">Edges:</span></label><input class="num" inputmode="numeric" data-ans="8"></div>
+        <div class="txtrow"><label><span data-sp="de">Ecken:</span><span data-sp="en">Vertices:</span></label><input class="num" inputmode="numeric" data-ans="5"></div>
+        <button class="btn check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         <div class="fb"></div>
         <details class="muster">
-          <summary>Musterlösung anzeigen</summary>
+          <summary><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></summary>
           <div class="mbody">
-            Flächen: 1 Quadrat (Grundfläche) + 4 Dreiecke (Seiten) = <b>5 Flächen</b>.<br>
+            <span data-sp="de">Flächen: 1 Quadrat (Grundfläche) + 4 Dreiecke (Seiten) = <b>5 Flächen</b>.<br>
             Ecken: 4 Ecken der Grundfläche + 1 Spitze = <b>5 Ecken</b>.<br>
-            Kanten: 4 Kanten der Grundfläche + 4 aufsteigende zur Spitze = <b>8 Kanten</b>.
+            Kanten: 4 Kanten der Grundfläche + 4 aufsteigende zur Spitze = <b>8 Kanten</b>.</span><span data-sp="en">Faces: 1 square (base) + 4 triangles (sides) = <b>5 faces</b>.<br>
+            Vertices: 4 vertices of the base + 1 apex = <b>5 vertices</b>.<br>
+            Edges: 4 edges of the base + 4 rising to the apex = <b>8 edges</b>.</span>
           </div>
         </details>
       </div>
@@ -545,30 +908,33 @@ svg{display:block;}
 
   <!-- ========= KARTE 3: Kategorien zuordnen (Antippen) ========= -->
   <div class="card" data-card="2">
-    <h2>Ecken – ja oder nein?</h2>
-    <div class="sub">Tippe einen Körper an, dann das passende Feld. Falsch platziert? Tippe ihn wieder an, er springt zurück.</div>
+    <h2><span data-sp="de">Ecken – ja oder nein?</span><span data-sp="en">Vertices – yes or no?</span></h2>
+    <div class="sub"><span data-sp="de">Tippe einen Körper an, dann das passende Feld. Falsch platziert? Tippe ihn wieder an, er springt zurück.</span><span data-sp="en">Tap a solid, then the matching box. Placed wrongly? Tap it again and it jumps back.</span></div>
 
     <div class="levels" data-lv="c0">
-      <button class="lvl active" data-l="0">Grundlagen</button>
-      <button class="lvl" data-l="1">Fortgeschritten</button>
-      <button class="lvl" data-l="2">Profi</button>
+      <button class="lvl" data-l="0"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+      <button class="lvl" data-l="1"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+      <button class="lvl" data-l="2"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
     </div>
 
     <!-- Grundlagen -->
     <div class="lvlbody active" data-l="0">
       <div class="auf zuord" data-q="c0-0"
            data-items='[{"t":"Würfel","c":"ecken"},{"t":"Kugel","c":"rund"},{"t":"Quader","c":"ecken"},{"t":"Zylinder","c":"rund"}]'
-           data-cats='[{"k":"ecken","label":"Hat Ecken"},{"k":"rund","label":"Hat keine Ecken (rund)"}]'>
+           data-items-en='[{"t":"Cube","c":"ecken"},{"t":"Sphere","c":"rund"},{"t":"Cuboid","c":"ecken"},{"t":"Cylinder","c":"rund"}]'
+           data-cats='[{"k":"ecken","label":"Hat Ecken"},{"k":"rund","label":"Hat keine Ecken (rund)"}]'
+           data-cats-en='[{"k":"ecken","label":"Has vertices"},{"k":"rund","label":"Has no vertices (round)"}]'>
         <div class="pool"></div>
         <div class="cats"></div>
-        <button class="btn check">Prüfen</button>
-        <button class="btn clear">Leeren</button>
+        <button class="btn check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         <div class="fb"></div>
         <details class="muster">
-          <summary>Musterlösung anzeigen</summary>
+          <summary><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></summary>
           <div class="mbody">
-            <b>Hat Ecken:</b> Würfel, Quader (sie bestehen aus geraden Flächen mit Ecken).<br>
-            <b>Hat keine Ecken:</b> Kugel, Zylinder (sie sind rund / gebogen).
+            <span data-sp="de"><b>Hat Ecken:</b> Würfel, Quader (sie bestehen aus geraden Flächen mit Ecken).<br>
+            <b>Hat keine Ecken:</b> Kugel, Zylinder (sie sind rund / gebogen).</span><span data-sp="en"><b>Has vertices:</b> cube, cuboid (they are made of flat faces with vertices).<br>
+            <b>Has no vertices:</b> sphere, cylinder (they are round / curved).</span>
           </div>
         </details>
       </div>
@@ -578,18 +944,22 @@ svg{display:block;}
     <div class="lvlbody" data-l="1">
       <div class="auf zuord" data-q="c1-0"
            data-items='[{"t":"Würfel","c":"eckig"},{"t":"Kegel","c":"gemischt"},{"t":"Pyramide","c":"eckig"},{"t":"Zylinder","c":"gemischt"},{"t":"Kugel","c":"rund"},{"t":"Prisma","c":"eckig"}]'
-           data-cats='[{"k":"eckig","label":"Nur ebene Flächen"},{"k":"gemischt","label":"Ebene + runde Flächen"},{"k":"rund","label":"Nur runde Fläche"}]'>
+           data-items-en='[{"t":"Cube","c":"eckig"},{"t":"Cone","c":"gemischt"},{"t":"Pyramid","c":"eckig"},{"t":"Cylinder","c":"gemischt"},{"t":"Sphere","c":"rund"},{"t":"Prism","c":"eckig"}]'
+           data-cats='[{"k":"eckig","label":"Nur ebene Flächen"},{"k":"gemischt","label":"Ebene + runde Flächen"},{"k":"rund","label":"Nur runde Fläche"}]'
+           data-cats-en='[{"k":"eckig","label":"Only flat faces"},{"k":"gemischt","label":"Flat + curved surfaces"},{"k":"rund","label":"Only a curved surface"}]'>
         <div class="pool"></div>
         <div class="cats"></div>
-        <button class="btn check">Prüfen</button>
-        <button class="btn clear">Leeren</button>
+        <button class="btn check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         <div class="fb"></div>
         <details class="muster">
-          <summary>Musterlösung anzeigen</summary>
+          <summary><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></summary>
           <div class="mbody">
-            <b>Nur ebene Flächen:</b> Würfel, Pyramide, Prisma.<br>
+            <span data-sp="de"><b>Nur ebene Flächen:</b> Würfel, Pyramide, Prisma.<br>
             <b>Ebene + runde Flächen:</b> Kegel (Kreis + runde Mantelfläche), Zylinder (2 Kreise + runde Mantelfläche).<br>
-            <b>Nur runde Fläche:</b> Kugel.
+            <b>Nur runde Fläche:</b> Kugel.</span><span data-sp="en"><b>Only flat faces:</b> cube, pyramid, prism.<br>
+            <b>Flat + curved surfaces:</b> cone (circle + curved surface), cylinder (2 circles + curved surface).<br>
+            <b>Only a curved surface:</b> sphere.</span>
           </div>
         </details>
       </div>
@@ -599,18 +969,22 @@ svg{display:block;}
     <div class="lvlbody" data-l="2">
       <div class="auf zuord" data-q="c2-0"
            data-items='[{"t":"Würfel","c":"6"},{"t":"Dreieckspyramide","c":"4"},{"t":"Dreieckiges Prisma","c":"5"},{"t":"Quader","c":"6"},{"t":"Quadratische Pyramide","c":"5"},{"t":"Tetraeder","c":"4"}]'
-           data-cats='[{"k":"4","label":"4 Flächen"},{"k":"5","label":"5 Flächen"},{"k":"6","label":"6 Flächen"}]'>
+           data-items-en='[{"t":"Cube","c":"6"},{"t":"Triangular pyramid","c":"4"},{"t":"Triangular prism","c":"5"},{"t":"Cuboid","c":"6"},{"t":"Square-based pyramid","c":"5"},{"t":"Tetrahedron","c":"4"}]'
+           data-cats='[{"k":"4","label":"4 Flächen"},{"k":"5","label":"5 Flächen"},{"k":"6","label":"6 Flächen"}]'
+           data-cats-en='[{"k":"4","label":"4 faces"},{"k":"5","label":"5 faces"},{"k":"6","label":"6 faces"}]'>
         <div class="pool"></div>
         <div class="cats"></div>
-        <button class="btn check">Prüfen</button>
-        <button class="btn clear">Leeren</button>
+        <button class="btn check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         <div class="fb"></div>
         <details class="muster">
-          <summary>Musterlösung anzeigen</summary>
+          <summary><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></summary>
           <div class="mbody">
-            <b>4 Flächen:</b> Dreieckspyramide und Tetraeder (der Tetraeder ist eine besondere Dreieckspyramide).<br>
+            <span data-sp="de"><b>4 Flächen:</b> Dreieckspyramide und Tetraeder (der Tetraeder ist eine besondere Dreieckspyramide).<br>
             <b>5 Flächen:</b> Dreieckiges Prisma (2 Dreiecke + 3 Rechtecke) und quadratische Pyramide (1 Quadrat + 4 Dreiecke).<br>
-            <b>6 Flächen:</b> Würfel und Quader.
+            <b>6 Flächen:</b> Würfel und Quader.</span><span data-sp="en"><b>4 faces:</b> triangular pyramid and tetrahedron (the tetrahedron is a special triangular pyramid).<br>
+            <b>5 faces:</b> triangular prism (2 triangles + 3 rectangles) and square-based pyramid (1 square + 4 triangles).<br>
+            <b>6 faces:</b> cube and cuboid.</span>
           </div>
         </details>
       </div>
@@ -619,61 +993,62 @@ svg{display:block;}
 
   <!-- ========= KARTE 4: Steckbrief / Wer bin ich (Mehrfachauswahl) ========= -->
   <div class="card" data-card="3">
-    <h2>Wer bin ich?</h2>
-    <div class="sub">Lies den Steckbrief und wähle den passenden Körper.</div>
+    <h2><span data-sp="de">Wer bin ich?</span><span data-sp="en">Who am I?</span></h2>
+    <div class="sub"><span data-sp="de">Lies den Steckbrief und wähle den passenden Körper.</span><span data-sp="en">Read the profile and choose the matching solid.</span></div>
 
     <div class="levels" data-lv="s0">
-      <button class="lvl active" data-l="0">Grundlagen</button>
-      <button class="lvl" data-l="1">Fortgeschritten</button>
-      <button class="lvl" data-l="2">Profi</button>
+      <button class="lvl" data-l="0"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+      <button class="lvl" data-l="1"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+      <button class="lvl" data-l="2"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
     </div>
 
     <div class="lvlbody active" data-l="0">
       <div class="auf" data-q="s0-0">
-        <div class="qtext">„Alle meine 6 Flächen sind gleich große Quadrate." Wer bin ich?</div>
+        <div class="qtext"><span data-sp="de">„Alle meine 6 Flächen sind gleich große Quadrate." Wer bin ich?</span><span data-sp="en">"All my 6 faces are squares of the same size." Who am I?</span></div>
         <div class="opts row">
-          <button class="opt" data-ok="1">Würfel</button>
-          <button class="opt" data-ok="0">Quader</button>
-          <button class="opt" data-ok="0">Kugel</button>
+          <button class="opt" data-ok="1"><span data-sp="de">Würfel</span><span data-sp="en">Cube</span></button>
+          <button class="opt" data-ok="0"><span data-sp="de">Quader</span><span data-sp="en">Cuboid</span></button>
+          <button class="opt" data-ok="0"><span data-sp="de">Kugel</span><span data-sp="en">Sphere</span></button>
         </div>
-        <button class="btn check">Prüfen</button>
-        <button class="btn clear">Leeren</button>
+        <button class="btn check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         <div class="fb"></div>
       </div>
     </div>
 
     <div class="lvlbody" data-l="1">
       <div class="auf" data-q="s1-0">
-        <div class="qtext">„Ich habe eine runde Grundfläche, eine runde Deckfläche und dazwischen eine gebogene Fläche." Wer bin ich?</div>
+        <div class="qtext"><span data-sp="de">„Ich habe eine runde Grundfläche, eine runde Deckfläche und dazwischen eine gebogene Fläche." Wer bin ich?</span><span data-sp="en">"I have a round base, a round top face and a curved surface in between." Who am I?</span></div>
         <div class="opts row">
-          <button class="opt" data-ok="0">Kegel</button>
-          <button class="opt" data-ok="1">Zylinder</button>
-          <button class="opt" data-ok="0">Kugel</button>
+          <button class="opt" data-ok="0"><span data-sp="de">Kegel</span><span data-sp="en">Cone</span></button>
+          <button class="opt" data-ok="1"><span data-sp="de">Zylinder</span><span data-sp="en">Cylinder</span></button>
+          <button class="opt" data-ok="0"><span data-sp="de">Kugel</span><span data-sp="en">Sphere</span></button>
         </div>
-        <button class="btn check">Prüfen</button>
-        <button class="btn clear">Leeren</button>
+        <button class="btn check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         <div class="fb"></div>
       </div>
     </div>
 
     <div class="lvlbody" data-l="2">
       <div class="auf multi" data-q="s2-0">
-        <div class="qtext">Welche Aussagen über einen <b>Würfel</b> sind <b>richtig</b>? (Mehrere möglich – tippe alle richtigen an.)</div>
+        <div class="qtext"><span data-sp="de">Welche Aussagen über einen <b>Würfel</b> sind <b>richtig</b>? (Mehrere möglich – tippe alle richtigen an.)</span><span data-sp="en">Which statements about a <b>cube</b> are <b>true</b>? (Several possible – tap all the true ones.)</span></div>
         <div class="opts">
-          <button class="opt" data-ok="1">Ein Würfel ist ein besonderer Quader.</button>
-          <button class="opt" data-ok="1">Alle 12 Kanten sind gleich lang.</button>
-          <button class="opt" data-ok="0">Ein Würfel hat 5 Ecken.</button>
-          <button class="opt" data-ok="1">Ein Würfel hat 6 quadratische Flächen.</button>
-          <button class="opt" data-ok="0">Ein Würfel hat eine runde Fläche.</button>
+          <button class="opt" data-ok="1"><span data-sp="de">Ein Würfel ist ein besonderer Quader.</span><span data-sp="en">A cube is a special cuboid.</span></button>
+          <button class="opt" data-ok="1"><span data-sp="de">Alle 12 Kanten sind gleich lang.</span><span data-sp="en">All 12 edges are the same length.</span></button>
+          <button class="opt" data-ok="0"><span data-sp="de">Ein Würfel hat 5 Ecken.</span><span data-sp="en">A cube has 5 vertices.</span></button>
+          <button class="opt" data-ok="1"><span data-sp="de">Ein Würfel hat 6 quadratische Flächen.</span><span data-sp="en">A cube has 6 square faces.</span></button>
+          <button class="opt" data-ok="0"><span data-sp="de">Ein Würfel hat eine runde Fläche.</span><span data-sp="en">A cube has a round face.</span></button>
         </div>
-        <button class="btn check">Prüfen</button>
-        <button class="btn clear">Leeren</button>
+        <button class="btn check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         <div class="fb"></div>
         <details class="muster">
-          <summary>Musterlösung anzeigen</summary>
+          <summary><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></summary>
           <div class="mbody">
-            Richtig sind: „besonderer Quader", „alle 12 Kanten gleich lang", „6 quadratische Flächen".<br>
-            Falsch: Der Würfel hat <b>8</b> Ecken (nicht 5) und <b>keine</b> runde Fläche.
+            <span data-sp="de">Richtig sind: „besonderer Quader", „alle 12 Kanten gleich lang", „6 quadratische Flächen".<br>
+            Falsch: Der Würfel hat <b>8</b> Ecken (nicht 5) und <b>keine</b> runde Fläche.</span><span data-sp="en">True are: "special cuboid", "all 12 edges the same length", "6 square faces".<br>
+            False: the cube has <b>8</b> vertices (not 5) and <b>no</b> round face.</span>
           </div>
         </details>
       </div>
@@ -682,38 +1057,40 @@ svg{display:block;}
 
   <!-- ========= KARTE 5: WIEDERHOLUNG (Flächeninhalt Rechteck – Vorwissen UV IV) ========= -->
   <div class="card" data-card="4">
-    <h2>Wiederholung: Flächeninhalt von Rechtecken</h2>
-    <div class="sub">Das brauchst du bald für die Oberfläche von Körpern. Erinnerst du dich?</div>
+    <h2><span data-sp="de">Wiederholung: Flächeninhalt von Rechtecken</span><span data-sp="en">Revision: area of rectangles</span></h2>
+    <div class="sub"><span data-sp="de">Das brauchst du bald für die Oberfläche von Körpern. Erinnerst du dich?</span><span data-sp="en">You will soon need this for the surface area of solids. Do you remember?</span></div>
 
     <div class="levels" data-lv="w0">
-      <button class="lvl active" data-l="0">Grundlagen</button>
-      <button class="lvl" data-l="1">Fortgeschritten</button>
-      <button class="lvl" data-l="2">Profi</button>
+      <button class="lvl" data-l="0"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+      <button class="lvl" data-l="1"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+      <button class="lvl" data-l="2"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
     </div>
 
     <!-- Grundlagen -->
     <div class="lvlbody active" data-l="0">
       <div class="auf" data-q="w0-0">
-        <div class="qtext">Ein Rechteck ist 5&nbsp;cm lang und 3&nbsp;cm breit. Wie groß ist sein Flächeninhalt?</div>
+        <div class="qtext"><span data-sp="de">Ein Rechteck ist 5&nbsp;cm lang und 3&nbsp;cm breit. Wie groß ist sein Flächeninhalt?</span><span data-sp="en">A rectangle is 5&nbsp;cm long and 3&nbsp;cm wide. How big is its area?</span></div>
         <div class="txtrow">
           <label>A =</label>
           <input class="num" inputmode="numeric" data-ans="15" style="width:80px;">
           <select class="unit" style="min-height:44px;border:2px solid var(--blue);border-radius:10px;padding:4px 8px;font-size:1rem;">
-            <option value="">Einheit …</option>
+            <option data-sp-attr='{"#text": "Unit …"}' value="">Einheit …</option>
             <option value="cm">cm</option>
             <option value="cm2">cm²</option>
             <option value="m2">m²</option>
           </select>
         </div>
-        <button class="btn check" data-unit="cm2">Prüfen</button>
-        <button class="btn clear">Leeren</button>
+        <button class="btn check" data-unit="cm2"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         <div class="fb"></div>
         <details class="muster">
-          <summary>Musterlösung anzeigen</summary>
+          <summary><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></summary>
           <div class="mbody">
-            Flächeninhalt eines Rechtecks = Länge · Breite.<br>
+            <span data-sp="de">Flächeninhalt eines Rechtecks = Länge · Breite.<br>
             A = 5&nbsp;cm · 3&nbsp;cm = <b>15&nbsp;cm²</b>.<br>
-            Die Einheit ist cm² (Quadratzentimeter), nicht cm – es geht um eine Fläche, nicht um eine Länge.
+            Die Einheit ist cm² (Quadratzentimeter), nicht cm – es geht um eine Fläche, nicht um eine Länge.</span><span data-sp="en">Area of a rectangle = length · width.<br>
+            A = 5&nbsp;cm · 3&nbsp;cm = <b>15&nbsp;cm²</b>.<br>
+            The unit is cm² (square centimetres), not cm – it is about an area, not a length.</span>
           </div>
         </details>
       </div>
@@ -722,24 +1099,24 @@ svg{display:block;}
     <!-- Fortgeschritten -->
     <div class="lvlbody" data-l="1">
       <div class="auf" data-q="w1-0">
-        <div class="qtext">Ein Quadrat hat die Seitenlänge 4&nbsp;cm. Wie groß ist sein Flächeninhalt?</div>
+        <div class="qtext"><span data-sp="de">Ein Quadrat hat die Seitenlänge 4&nbsp;cm. Wie groß ist sein Flächeninhalt?</span><span data-sp="en">A square has a side length of 4&nbsp;cm. How big is its area?</span></div>
         <div class="txtrow">
           <label>A =</label>
           <input class="num" inputmode="numeric" data-ans="16" style="width:80px;">
           <select class="unit" style="min-height:44px;border:2px solid var(--blue);border-radius:10px;padding:4px 8px;font-size:1rem;">
-            <option value="">Einheit …</option>
+            <option data-sp-attr='{"#text": "Unit …"}' value="">Einheit …</option>
             <option value="cm">cm</option>
             <option value="cm2">cm²</option>
             <option value="m2">m²</option>
           </select>
         </div>
-        <button class="btn check" data-unit="cm2">Prüfen</button>
-        <button class="btn clear">Leeren</button>
+        <button class="btn check" data-unit="cm2"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         <div class="fb"></div>
         <details class="muster">
-          <summary>Musterlösung anzeigen</summary>
+          <summary><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></summary>
           <div class="mbody">
-            Beim Quadrat sind alle Seiten gleich lang: A = Seite · Seite = 4&nbsp;cm · 4&nbsp;cm = <b>16&nbsp;cm²</b>.
+            <span data-sp="de">Beim Quadrat sind alle Seiten gleich lang: A = Seite · Seite = 4&nbsp;cm · 4&nbsp;cm = <b>16&nbsp;cm²</b>.</span><span data-sp="en">In a square all sides are the same length: A = side · side = 4&nbsp;cm · 4&nbsp;cm = <b>16&nbsp;cm²</b>.</span>
           </div>
         </details>
       </div>
@@ -748,27 +1125,30 @@ svg{display:block;}
     <!-- Profi -->
     <div class="lvlbody" data-l="2">
       <div class="auf" data-q="w2-0">
-        <div class="qtext">Ein Würfel hat quadratische Flächen mit der Seitenlänge 2&nbsp;cm.
-        Wie groß ist die Fläche <b>einer</b> Seite? (Vorbereitung Oberfläche)</div>
+        <div class="qtext"><span data-sp="de">Ein Würfel hat quadratische Flächen mit der Seitenlänge 2&nbsp;cm.
+        Wie groß ist die Fläche <b>einer</b> Seite? (Vorbereitung Oberfläche)</span><span data-sp="en">A cube has square faces with a side length of 2&nbsp;cm.
+        How big is the area of <b>one</b> face? (Preparing for surface area)</span></div>
         <div class="txtrow">
           <label>A =</label>
           <input class="num" inputmode="numeric" data-ans="4" style="width:80px;">
           <select class="unit" style="min-height:44px;border:2px solid var(--blue);border-radius:10px;padding:4px 8px;font-size:1rem;">
-            <option value="">Einheit …</option>
+            <option data-sp-attr='{"#text": "Unit …"}' value="">Einheit …</option>
             <option value="cm">cm</option>
             <option value="cm2">cm²</option>
             <option value="cm3">cm³</option>
           </select>
         </div>
-        <button class="btn check" data-unit="cm2">Prüfen</button>
-        <button class="btn clear">Leeren</button>
+        <button class="btn check" data-unit="cm2"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         <div class="fb"></div>
         <details class="muster">
-          <summary>Musterlösung anzeigen</summary>
+          <summary><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></summary>
           <div class="mbody">
-            Eine Seitenfläche des Würfels ist ein Quadrat mit 2&nbsp;cm Seitenlänge:
+            <span data-sp="de">Eine Seitenfläche des Würfels ist ein Quadrat mit 2&nbsp;cm Seitenlänge:
             A = 2&nbsp;cm · 2&nbsp;cm = <b>4&nbsp;cm²</b>.<br>
-            Achtung: cm² (Fläche), nicht cm³ – das wäre ein Volumen.
+            Achtung: cm² (Fläche), nicht cm³ – das wäre ein Volumen.</span><span data-sp="en">One face of the cube is a square with a side length of 2&nbsp;cm:
+            A = 2&nbsp;cm · 2&nbsp;cm = <b>4&nbsp;cm²</b>.<br>
+            Careful: cm² (area), not cm³ – that would be a volume.</span>
           </div>
         </details>
       </div>
@@ -777,138 +1157,116 @@ svg{display:block;}
 
   <!-- ========= KARTE 6: Auswertung ========= -->
   <div class="card" data-card="5">
-    <h2>Deine Auswertung</h2>
-    <div class="sub">Hier siehst du, wie es in den einzelnen Karten lief. Der Stand jeder Niveaustufe wird getrennt gezählt.</div>
+    <h2><span data-sp="de">Deine Auswertung</span><span data-sp="en">Your results</span></h2>
+    <div class="sub"><span data-sp="de">Hier siehst du, wie es in den einzelnen Karten lief. Der Stand jeder Niveaustufe wird getrennt gezählt.</span><span data-sp="en">Here you can see how each card went. Progress is counted separately for each level.</span></div>
     <div class="scorebig" id="scoreBig">–</div>
     <div id="resultList"></div>
     <p style="margin-top:16px;color:#5a6b7d;">
-      Tipp: Wenn eine Karte noch „offen" ist, geh zurück und bearbeite sie in deiner gewählten Stufe.
+      <span data-sp="de">Tipp: Wenn eine Karte noch „offen" ist, geh zurück und bearbeite sie in deiner gewählten Stufe.</span><span data-sp="en">Tip: if a card is still "open", go back and work on it at the level you chose.</span>
     </p>
   </div>
 
   <div class="weiter-wrap">
     <button class="weiter" id="weiter" onclick="alert('Das war Einheit 1. Weiter geht es in Einheit 2 mit den Netzen!');">
-      Einheit 1 abgeschlossen ✓
+      <span data-sp="de">Einheit 1 abgeschlossen ✓</span><span data-sp="en">Unit 1 completed ✓</span>
     </button>
   </div>
 
 </div>
 
+<script>/* SPRACHE: Attribute (TEIL 3.9) */(function(){if(!window.SPRACHE||!SPRACHE.en)return;document.querySelectorAll('[data-sp-attr]').forEach(function(e){var m={};try{m=JSON.parse(e.getAttribute('data-sp-attr'));}catch(x){}Object.keys(m).forEach(function(k){if(k==='#text'){if(e.tagName==='TEXTAREA')e.value=m[k];else e.textContent=m[k];}else e.setAttribute(k,m[k]);});});})();</script>
+<script>/* MC-Optionen mischen (Checkliste MCMISCHEN) – mit dem Sitzungs-Zufall des Neulade-Schutzes */
+(function(){function mische(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}return a;}
+document.querySelectorAll('.opts').forEach(function(o){mische([].slice.call(o.querySelectorAll(':scope > .opt[data-ok]'))).forEach(function(b){o.appendChild(b);});});})();
+</script>
 <!-- ============================================================
-     BAUSTEIN: Neulade-Schutz Stufe 1  (v1, 16.10.2026)
-     Lernseiten-Anweisung TEIL 6 (sessionStorage).
-     Für bestehende Seiten, die NICHT mit dem Baukasten (helfer.js)
-     gebaut wurden und noch keinen eigenen sessionStorage-Schutz haben.
-     Einfügen: UNVERÄNDERT vor dem Navigations-Baustein bzw. vor dem T-Rex.
-     Wird vom Nachrüst-Skript am Marker BAUSTEIN/ENDE BAUSTEIN erkannt.
+     BAUSTEIN: Niveauwahl-Nachrüstung  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 2.3 („erst wählen, dann Aufgaben“) für BESTANDSSEITEN, deren
+     Stufen-Logik nicht einzeln umgebaut wird. Neue Seiten setzen die Regel selbst um.
+     Einfügen: UNVERÄNDERT direkt vor der Navigationsleiste (nach allen Seitenskripten).
 
-     Leistet NUR Stufe 1: Feldwerte (input/textarea/select), Häkchen
-     (checkbox/radio) und die zuletzt offene Karte/Tab überstehen ein
-     Neuladen. Prüfergebnisse, MC-Markierungen und Zuordnungen kommen
-     NICHT zurück – dann erneut „Prüfen". Voller Schutz = Stufe 2 (Baukasten).
-
-     Eigenständig, greift nicht in die Seitenlogik ein:
-     - speichert bei jedem input/change/click (Leeren-Knöpfe inklusive),
-     - stellt beim Laden wieder her und per MutationObserver auch Felder,
-       die die Seite erst per JavaScript nachträglich erzeugt,
-     - Schlüssel pro Feld: id ODER name ODER data-k, sonst Positions-Index;
-       alle Zugriffe in try/catch; ausschließlich sessionStorage (TEIL 6).
+     Was er tut (nach dem load-Ereignis, vor dem Nachspielen des Neulade-Schutzes Stufe 2):
+       - findet die Stufen-Knöpfe (Text beginnt mit Grundlagen/Fortgeschritten/Profi/Experte,
+         auch mit Sternen oder Farbpunkt davor) und fasst sie nach ihrem Elternelement zu Gruppen,
+       - nimmt die Vorauswahl weg (Klassen active/aktiv/on/sel/selected/aG/aF/aP),
+       - setzt darüber „👇 Wähle die Schwierigkeitsstufe.“ (Oberstufe „Wählen Sie …“,
+         Englisch „Choose your level.“),
+       - blendet in der Karte alles aus, was nach der Stufenleiste kommt, bis eine Stufe getippt
+         wird; die Seite selbst zeigt dann wie bisher die gewählte Stufe,
+       - klappt eingeklappte Stufen-Menüs auf (Knöpfe müssen sichtbar sein).
+     Eine Leiste für die ganze Seite (nicht in einer Karte): dann warten alle Karten
+     (.card/.karte/.panel) auf die Wahl, die Reiter bleiben sichtbar.
      ============================================================ -->
+<style>.nv-zu{display:none !important}.nv-hinweis{margin:10px 0 4px;font-weight:700;flex-basis:100%}</style>
 <script>
 (function(){
   "use strict";
-  var SCHLUESSEL = 'aszym:' +
-    ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v1';
-
-  function lies(){
-    try { var r = sessionStorage.getItem(SCHLUESSEL); return r ? JSON.parse(r) : {}; }
-    catch (e) { return {}; }
+  var RE = /^[\s⭐🌟★☆🟢🟡🟠🔴🟣🔵●○·\-–]*(Grundlagen?|Basis|Fortgeschritten|Profi|Experte|Basics|Advanced|Expert)(?![a-zäöüß])/;
+  var AKTIV = /^(active|aktiv|on|sel|selected|is-active|current|a[GFPgfp])$/;
+  var KARTE = /(^|\s)(card|karte|panel|level-card|aufgabe|tab-content|tabpanel)(\s|$)/i;
+  function txt(b){ var t = ''; try { t = b.innerText || b.textContent || ''; } catch (e) {} return t.trim(); }
+  function los(){
+    var alle = [].slice.call(document.querySelectorAll('button,[role="button"],a.pill,span.pill,div.pill'))
+      .filter(function(b){ return !b.closest('[class*="dino"],[id^="dino"]') && RE.test(txt(b) || (b.textContent || '').trim()); });
+    var gruppen = [];
+    alle.forEach(function(b){ var g = b.parentElement; if (gruppen.indexOf(g) < 0) gruppen.push(g); });
+    var en = !!(window.SPRACHE && window.SPRACHE.en), SIE = false;
+    try { var m = document.querySelector('meta[name="klasse"]'); SIE = !!m && /^(EF|Q1|Q2)$/.test(m.content); } catch (e) {}
+    var text = '👇 ' + (en ? 'Choose your level.' : (SIE ? 'Wählen Sie die Schwierigkeitsstufe.' : 'Wähle die Schwierigkeitsstufe.'));
+    gruppen.forEach(function(g){
+      var ks = alle.filter(function(b){ return b.parentElement === g; });
+      if (ks.length < 2) return;
+      ks.forEach(function(b){
+        [].slice.call(b.classList).forEach(function(c){ if (AKTIV.test(c)) b.classList.remove(c); });
+        if (b.getAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false');
+        if (b.getAttribute('aria-selected')) b.setAttribute('aria-selected', 'false');
+      });
+      /* eingeklapptes Menü aufklappen */
+      for (var p = g, i = 0; p && i < 3; p = p.parentElement, i++) {
+        if (getComputedStyle(p).display === 'none') { p.classList.add('zeig', 'offen', 'open', 'show'); if (getComputedStyle(p).display === 'none') p.style.display = 'flex'; }
+      }
+      /* Block = Stufenleiste samt Titel; was danach in der Karte kommt, wartet auf die Wahl */
+      var block = g;
+      while (block.parentElement && !block.nextElementSibling && !KARTE.test(block.parentElement.className || '')) block = block.parentElement;
+      var hw = document.createElement('p'); hw.className = 'nv-hinweis'; hw.textContent = text;
+      block.parentElement.insertBefore(hw, block);
+      var karte = block.parentElement, zu = [];
+      var global = karte === document.body || /^(MAIN|BODY)$/.test(karte.tagName) || !karte.closest || !(KARTE.test(karte.className || '') || karte.closest('.card,.karte,.panel,section,article'));
+      if (!global) for (var n = block.nextElementSibling; n; n = n.nextElementSibling) {
+        if (/^(SCRIPT|STYLE)$/.test(n.tagName) || n.querySelector && n.querySelector('.nv-hinweis')) continue;
+        n.classList.add('nv-zu'); zu.push(n);
+      }
+      else [].slice.call(document.querySelectorAll('.card,.karte,.panel')).forEach(function(k){   /* eine Leiste für die Seite */
+        if (k.contains(g) || k.parentElement.closest('.card,.karte,.panel') || k.closest('[class*="dino"]')) return;
+        k.classList.add('nv-zu'); zu.push(k);
+      });
+      ks.forEach(function(b){
+        b.addEventListener('click', function(){
+          hw.style.display = 'none';
+          zu.forEach(function(n){ n.classList.remove('nv-zu'); });
+        });
+      });
+    });
   }
-  function schreib(d){
-    try { sessionStorage.setItem(SCHLUESSEL, JSON.stringify(d)); } catch (e) {}
-  }
-
-  // Stabiler Schlüssel je Feld. Bevorzugt id/name/data-k; sonst Tag+Position.
-  function feldKey(el, idx){
-    if (el.id) return '#' + el.id;
-    if (el.name) return 'n:' + el.name + ':' + idx;
-    if (el.getAttribute('data-k')) return 'k:' + el.getAttribute('data-k') + ':' + idx;
-    return 't:' + el.tagName + ':' + idx;
-  }
-
-  function alleFelder(){
-    // Felder der Seite – ohne die der Navigationsleiste/Feedback-Box (dino-*).
-    var out = [];
-    var liste = document.querySelectorAll('input, textarea, select');
-    for (var i = 0; i < liste.length; i++){
-      var el = liste[i];
-      if (el.closest && el.closest('.dino-nav, .dino-fb, .dino-home')) continue;
-      if (el.type === 'button' || el.type === 'submit' || el.type === 'file'
-          || el.type === 'hidden') continue;
-      out.push(el);
-    }
-    return out;
-  }
-
-  function sichern(){
-    var d = lies();
-    d.__f = d.__f || {};
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], key = feldKey(el, i);
-      if (el.type === 'checkbox' || el.type === 'radio') d.__f[key] = { c: !!el.checked };
-      else d.__f[key] = { v: el.value };
-    }
-    var aktiv = document.querySelector('.tab.aktiv, [data-ziel].aktiv, .karte.aktiv[id]');
-    if (aktiv) d.__karte = aktiv.id || aktiv.getAttribute('data-ziel') || null;
-    schreib(d);
-  }
-
-  function herstellen(){
-    var d = lies();
-    if (!d.__f) return;
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], s = d.__f[feldKey(el, i)];
-      if (!s) continue;
-      try {
-        if (el.type === 'checkbox' || el.type === 'radio'){
-          if (typeof s.c === 'boolean' && el.checked !== s.c){
-            el.checked = s.c;
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-        } else if (typeof s.v === 'string' && el.value !== s.v){
-          el.value = s.v;
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      } catch (e) {}
-    }
-  }
-
-  // Laufendes Sichern – auch Klicks (Leeren-Knöpfe setzen nur value, feuern kein input).
-  document.addEventListener('input',  sichern, true);
-  document.addEventListener('change', sichern, true);
-  document.addEventListener('click',  function(){ setTimeout(sichern, 0); }, true);
-
-  function start(){
-    herstellen();
-    // Felder, die die Seite erst per JS nachträglich erzeugt, nachziehen.
-    try {
-      var mo = new MutationObserver(function(){ herstellen(); });
-      mo.observe(document.body, { childList: true, subtree: true });
-      // Beobachtung nach kurzer Einschwingzeit beenden (DOM ist dann aufgebaut).
-      setTimeout(function(){ try { mo.disconnect(); } catch (e) {} }, 4000);
-    } catch (e) {}
-  }
-  if (document.readyState === 'loading')
-    document.addEventListener('DOMContentLoaded', start);
-  else start();
+  window.addEventListener('load', los);
+  window.NIVEAUWAHL = { version: 1 };
 })();
 </script>
-<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 1 ============ -->
+<!-- ============ ENDE BAUSTEIN Niveauwahl-Nachrüstung ============ -->
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Navigationsleiste  (v8.2, 12.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
+     - v8.2: Fähnchen hängen am sichtbaren Dino-Bild (.dino-ikon, sonst #trex/.dino-ecke) –
+       auch auf Seiten ohne #trex und wenn der Dino nicht unten rechts steht; Lage und Größe
+       folgen dem Dino bei Scrollen, Größenänderung und Ein-/Ausblenden.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -996,6 +1354,14 @@ svg{display:block;}
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -1007,58 +1373,185 @@ svg{display:block;}
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function dino(){
+      var l = document.querySelectorAll('.dino-ikon, #trex, .dino-ecke');
+      for (var i = 0; i < l.length; i++) { var r = l[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return l[i]; }
+      return l[0] || null;
+    }
+    function fahnen(){
+      if (!dino() || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+      var warte = false;
+      function lege(){
+        warte = false;
+        var z = dino(), r = z ? z.getBoundingClientRect() : null;
+        if (!r || r.width === 0 || r.height === 0) { d.style.display = 'none'; return; }
+        var g = Math.min(r.width, r.height);
+        d.style.display = ''; d.style.right = 'auto'; d.style.bottom = 'auto';
+        d.style.left = (r.left + (r.width - g) / 2) + 'px'; d.style.top = (r.top + r.height - g) + 'px';
+        d.style.width = d.style.height = g + 'px';
+        d.firstChild.style.width = d.firstChild.style.height = g + 'px';
+      }
+      function bald(){ if (!warte) { warte = true; requestAnimationFrame(lege); } }
+      lege();
+      window.addEventListener('resize', bald); window.addEventListener('scroll', bald, true);
+      try { new MutationObserver(bald).observe(document.body, { attributes: true, childList: true, subtree: true }); } catch (e) {}
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -1082,8 +1575,12 @@ svg{display:block;}
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -1246,7 +1743,7 @@ svg{display:block;}
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -1297,6 +1794,8 @@ svg{display:block;}
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -1315,13 +1814,13 @@ svg{display:block;}
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -1338,7 +1837,7 @@ svg{display:block;}
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -1348,11 +1847,11 @@ svg{display:block;}
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });
@@ -1363,7 +1862,7 @@ svg{display:block;}
 
 <script>
 /* ============ Tabs ============ */
-const titles=["Erkennen","Zählen","Zuordnen","Wer bin ich?","Wiederholung","Auswertung"];
+const titles=[SP("Erkennen", "Recognising"),SP("Zählen", "Counting"),SP("Zuordnen", "Sorting"),SP("Wer bin ich?", "Who am I?"),SP("Wiederholung", "Revision"),SP("Auswertung", "Results")];
 const cards=document.querySelectorAll('.card');
 const tabsEl=document.getElementById('tabs');
 titles.forEach((t,i)=>{
@@ -1434,18 +1933,18 @@ document.querySelectorAll('.auf').forEach(auf=>{
   // Only wire MC-check if it's an .opt based auf without inputs
   if(check && !auf.querySelector('input.num')){
     check.onclick=()=>{
-      if(!picked){setFb(auf,false,'Bitte zuerst eine Antwort antippen.');return;}
+      if(!picked){setFb(auf,false,SP('Bitte zuerst eine Antwort antippen.', 'Please tap an answer first.'));return;}
       const ok=picked.dataset.ok==='1';
       opts.forEach(x=>x.classList.add('locked'));
       if(ok){
         picked.classList.add('correct');
         auf.dataset.locked='1';
-        setFb(auf,true,'Richtig! ✓');
+        setFb(auf,true,SP('Richtig! ✓', 'Correct! ✓'));
         showClear(auf,false);showMuster(auf,false);
         mark(auf.dataset.q,'ok');
       }else{
         picked.classList.add('wrong');
-        setFb(auf,false,'Leider falsch. Nutze den Leeren-Button und versuche es erneut.');
+        setFb(auf,false,SP('Leider falsch. Nutze den Leeren-Button und versuche es erneut.', 'Sorry, wrong. Use the Clear button and try again.'));
         showClear(auf,true);
         mark(auf.dataset.q,'no');
       }
@@ -1477,7 +1976,7 @@ document.querySelectorAll('.auf.multi').forEach(auf=>{
     if(allOk){
       opts.forEach(o=>{o.classList.add('locked');if(o.dataset.ok==='1')o.classList.add('correct');});
       auf.dataset.locked='1';
-      setFb(auf,true,'Alles richtig ausgewählt! ✓');
+      setFb(auf,true,SP('Alles richtig ausgewählt! ✓', 'All chosen correctly! ✓'));
       showClear(auf,false);showMuster(auf,false);
       mark(auf.dataset.q,'ok');
     }else{
@@ -1485,7 +1984,7 @@ document.querySelectorAll('.auf.multi').forEach(auf=>{
         const should=o.dataset.ok==='1', chosen=o.classList.contains('sel');
         if(chosen&&!should)o.classList.add('wrong');
       });
-      setFb(auf,false,'Noch nicht alle richtig. Schau in die Musterlösung, leere und versuche es erneut.');
+      setFb(auf,false,SP('Noch nicht alle richtig. Schau in die Musterlösung, leere und versuche es erneut.', 'Not all correct yet. Look at the model solution, clear and try again.'));
       showClear(auf,true);showMuster(auf,true);
       mark(auf.dataset.q,'no');
     }
@@ -1525,21 +2024,21 @@ document.querySelectorAll('.auf').forEach(auf=>{
       else unitOk=(u===needUnit);
     }
     if(!filled || (needUnit && !unitChosen)){
-      setFb(auf,false, (needUnit&&!unitChosen)?'Bitte auch eine Einheit auswählen.':'Bitte alle Felder ausfüllen.');
+      setFb(auf,false, (needUnit&&!unitChosen)?SP('Bitte auch eine Einheit auswählen.', 'Please choose a unit as well.'):SP('Bitte alle Felder ausfüllen.', 'Please fill in all the boxes.'));
       showClear(auf,true);
       mark(auf.dataset.q,'no');
       return;
     }
     if(allNum && unitOk){
-      setFb(auf,true,'Richtig! ✓');
+      setFb(auf,true,SP('Richtig! ✓', 'Correct! ✓'));
       inputs.forEach(i=>i.disabled=true); if(sel)sel.disabled=true;
       showClear(auf,false);showMuster(auf,false);
       mark(auf.dataset.q,'ok');
     }else{
-      let msg='Noch nicht richtig. ';
-      if(!allNum && needUnit && !unitOk) msg+='Zahl und Einheit stimmen nicht.';
-      else if(!allNum) msg+='Prüfe die rot markierten Zahlen.';
-      else if(needUnit && !unitOk) msg+='Die Zahl stimmt, aber die Einheit passt nicht (Fläche → cm²).';
+      let msg=SP('Noch nicht richtig. ', 'Not right yet. ');
+      if(!allNum && needUnit && !unitOk) msg+=SP('Zahl und Einheit stimmen nicht.', 'The number and unit are not right.');
+      else if(!allNum) msg+=SP('Prüfe die rot markierten Zahlen.', 'Check the numbers marked in red.');
+      else if(needUnit && !unitOk) msg+=SP('Die Zahl stimmt, aber die Einheit passt nicht (Fläche → cm²).', 'The number is right, but the unit does not fit (area → cm²).');
       setFb(auf,false,msg);
       showClear(auf,true);showMuster(auf,true);
       mark(auf.dataset.q,'no');
@@ -1556,8 +2055,8 @@ document.querySelectorAll('.auf').forEach(auf=>{
 
 /* ============ Zuordnung (Antippen) ============ */
 document.querySelectorAll('.auf.zuord').forEach(auf=>{
-  const items=JSON.parse(auf.dataset.items);
-  const catsDef=JSON.parse(auf.dataset.cats);
+  const items=JSON.parse(SP(auf.dataset.items,auf.dataset.itemsEn||auf.dataset.items));
+  const catsDef=JSON.parse(SP(auf.dataset.cats,auf.dataset.catsEn||auf.dataset.cats));
   const pool=auf.querySelector('.pool');
   const catsWrap=auf.querySelector('.cats');
   let selChip=null;
@@ -1598,7 +2097,7 @@ document.querySelectorAll('.auf.zuord').forEach(auf=>{
   auf.querySelector('.btn.check').onclick=()=>{
     const placed=auf.querySelectorAll('.dz-item');
     if(placed.length<items.length){
-      setFb(auf,false,'Ordne zuerst alle Körper zu.');
+      setFb(auf,false,SP('Ordne zuerst alle Körper zu.', 'First sort all the solids.'));
       showClear(auf,true);mark(auf.dataset.q,'no');return;
     }
     let allOk=true;
@@ -1608,10 +2107,10 @@ document.querySelectorAll('.auf.zuord').forEach(auf=>{
       if(!ok)allOk=false;
     });
     if(allOk){
-      setFb(auf,true,'Alles richtig zugeordnet! ✓');
+      setFb(auf,true,SP('Alles richtig zugeordnet! ✓', 'All sorted correctly! ✓'));
       showClear(auf,false);showMuster(auf,false);mark(auf.dataset.q,'ok');
     }else{
-      setFb(auf,false,'Einige sind falsch (rot). Schau in die Musterlösung, leere und ordne neu.');
+      setFb(auf,false,SP('Einige sind falsch (rot). Schau in die Musterlösung, leere und ordne neu.', 'Some are wrong (red). Look at the model solution, clear and sort again.'));
       showClear(auf,true);showMuster(auf,true);mark(auf.dataset.q,'no');
     }
   };
@@ -1649,7 +2148,7 @@ function maybeWeiter(){
 /* ============ Auswertung ============ */
 function renderResults(){
   const list=document.getElementById('resultList');
-  const names=["Erkennen","Zählen","Zuordnen","Wer bin ich?","Wiederholung"];
+  const names=[SP("Erkennen", "Recognising"),SP("Zählen", "Counting"),SP("Zuordnen", "Sorting"),SP("Wer bin ich?", "Who am I?"),SP("Wiederholung", "Revision")];
   let okCount=0, touchedCount=0;
   list.innerHTML='';
   names.forEach((n,i)=>{
@@ -1657,16 +2156,16 @@ function renderResults(){
     const touched=qids.filter(q=>state[q]!==undefined);
     const anyOk=touched.some(q=>state[q].status==='ok');
     let statusTxt, cls;
-    if(touched.length===0){statusTxt='noch offen';cls='na';}
+    if(touched.length===0){statusTxt=SP('noch offen', 'still open');cls='na';}
     else if(anyOk){statusTxt='bearbeitet ✓';cls='ok';okCount++;}
-    else {statusTxt='bearbeitet – nochmal ansehen';cls='no';}
+    else {statusTxt=SP('bearbeitet – nochmal ansehen', 'done – have another look');cls='no';}
     if(touched.length>0) touchedCount++;
     const row=document.createElement('div');
     row.className='result-line';
     row.innerHTML='<span>'+n+'</span><span class="st '+cls+'">'+statusTxt+'</span>';
     list.appendChild(row);
   });
-  document.getElementById('scoreBig').textContent=okCount+' / 5 Karten richtig gelöst';
+  document.getElementById('scoreBig').textContent=okCount+SP(' / 5 Karten richtig gelöst', ' / 5 cards solved correctly');
 }
 
 /* ============ T-Rex ============ */

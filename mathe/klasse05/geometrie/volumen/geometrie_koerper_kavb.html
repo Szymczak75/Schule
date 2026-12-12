@@ -89,9 +89,245 @@
 })();
 </script>
 <!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Klassenarbeit üben: Flächen &amp; Körper</title>
 <meta name="description" content="Vorbereitung auf die Klassenarbeit in Klasse 5: Flächeneinheiten, Flächeninhalt und Umfang von Rechteck, rechtwinkligem Dreieck und zusammengesetzten Flächen, Grundkörper benennen, Volumeneinheiten, Volumen von Quadern und zusammengesetzten Körpern sowie Oberfläche von Quadern.">
+<meta name="description-en" content="Preparation for the class test in Year 5: units of area, area and perimeter of rectangles, right-angled triangles and composite shapes, naming basic solids, units of volume, volume of cuboids and composite solids, and surface area of cuboids.">
 <meta name="keywords" content="Klassenarbeit, Flächeneinheiten, Flächeninhalt, Umfang, Dreieck, Grundkörper, Volumeneinheiten, Volumen, Quader, Oberfläche, Klasse 5">
 <meta name="typ" content="KA-Vorbereitung">
 <meta name="klasse" content="5">
@@ -133,7 +369,7 @@
   .stufe-btn{flex:1 1 8rem;min-height:44px;border:2px solid var(--line);background:#fff;color:var(--ink);border-radius:.6rem;font-size:1rem;font-weight:700;cursor:pointer;}
   .stufe-btn.aktiv{background:var(--blue);color:#fff;border-color:var(--blue-dark);}
   .fortschritt-mini{font-size:1rem;color:var(--blue-dark);font-weight:800;margin:.2rem 0 1rem;}
-  .aufg{border:1.5px solid var(--line);border-radius:.7rem;padding:.9rem 1rem;margin:.8rem 0;background:#fcfdff;}
+  .aufg{border:1.5px solid var(--line);border-radius:.7rem;padding:.9rem 1rem;margin:.8rem 0;background:#f6f8fb;}
   .aufg .nr{font-weight:800;color:var(--blue-dark);margin-bottom:.3rem;}
   .aufg .frage{font-weight:700;margin:.2rem 0 .5rem;}
   .figwrap{display:flex;flex-wrap:wrap;gap:1rem;justify-content:center;align-items:flex-end;margin:.6rem 0;overflow-x:auto;}
@@ -171,7 +407,7 @@
   .erg-zeile{display:flex;align-items:center;gap:.6rem;padding:.6rem .2rem;border-bottom:1px solid var(--line);}
   .erg-zeile .ic{font-size:1.3rem;}
   .erg-gesamt{font-size:1.3rem;font-weight:800;margin:1rem 0;text-align:center;}
-  .balken{height:1.4rem;border-radius:.7rem;background:#e3eaf2;overflow:hidden;margin:.5rem 0;}
+  .balken{height:1.4rem;border-radius:.7rem;background:#e6eefb;overflow:hidden;margin:.5rem 0;}
   .balken > div{height:100%;background:var(--green);width:0;transition:width .6s;}
   .weiter-wrap{max-width:1024px;margin:1.5rem auto 0;padding:0 1rem;}
   .weiter{display:none;width:100%;min-height:52px;background:var(--green);color:#fff;border:none;border-radius:.7rem;font-size:1.15rem;font-weight:800;cursor:pointer;align-items:center;justify-content:center;}
@@ -218,170 +454,262 @@
     P.__dinoSperre=true;
   }catch(e){}
 })();
+
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
+(function(){
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
+
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
+    }
+    return null;
+  }
+
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
+          }
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
+        }
+      }
+      aus += t.charAt(i); i++;
+    }
+    return aus;
+  }
+
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
+  }
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
+})();
 </script>
 <style>input.zu{cursor:default}</style>
 <!-- ===== ENDE BAUSTEIN iPad-Feldsperre ===== -->
 </head>
 <body>
 <header>
-  <span class="typ">Vorbereitung auf die Klassenarbeit · Klasse 5</span>
-  <h1>Flächen &amp; Körper – üben für die KA</h1>
-  <p>Alle Themen der Klassenarbeit: Flächeneinheiten, Flächeninhalt &amp; Umfang, Grundkörper, Volumeneinheiten, Volumen und Oberfläche. Wähle je Karte dein Niveau.</p>
+  <span class="typ"><span data-sp="de">Vorbereitung auf die Klassenarbeit · Klasse 5</span><span data-sp="en">Preparing for the class test · Year 5</span></span>
+  <h1><span data-sp="de">Flächen &amp; Körper – üben für die KA</span><span data-sp="en">Areas &amp; solids – practising for the test</span></h1>
+  <p><span data-sp="de">Alle Themen der Klassenarbeit: Flächeneinheiten, Flächeninhalt &amp; Umfang, Grundkörper, Volumeneinheiten, Volumen und Oberfläche. Wähle je Karte dein Niveau.</span><span data-sp="en">All the topics of the class test: units of area, area &amp; perimeter, basic solids, units of volume, volume and surface area. Choose your level for each card.</span></p>
 </header>
 <nav class="tabs" id="tabs">
-  <button class="tab aktiv" data-ziel="k1">1 · Flächeneinheiten <span class="done" id="d1"></span></button>
-  <button class="tab" data-ziel="k2">2 · Fläche &amp; Umfang <span class="done" id="d2"></span></button>
-  <button class="tab" data-ziel="k3">3 · Grundkörper <span class="done" id="d3"></span></button>
-  <button class="tab" data-ziel="k4">4 · Volumeneinheiten <span class="done" id="d4"></span></button>
-  <button class="tab" data-ziel="k5">5 · Volumen <span class="done" id="d5"></span></button>
-  <button class="tab" data-ziel="k6">6 · Oberfläche <span class="done" id="d6"></span></button>
-  <button class="tab" data-ziel="k7">7 · Wiederholung · Kernkompetenzen <span class="done" id="d7"></span></button>
-  <button class="tab" data-ziel="ka">★ Auswertung</button>
+  <button class="tab aktiv" data-ziel="k1"><span data-sp="de">1 · Flächeneinheiten</span><span data-sp="en">1 · Units of area</span> <span class="done" id="d1"></span></button>
+  <button class="tab" data-ziel="k2"><span data-sp="de">2 · Fläche</span><span data-sp="en">2 · Area</span> &amp; <span data-sp="de">Umfang</span><span data-sp="en">perimeter</span> <span class="done" id="d2"></span></button>
+  <button class="tab" data-ziel="k3"><span data-sp="de">3 · Grundkörper</span><span data-sp="en">3 · Basic solids</span> <span class="done" id="d3"></span></button>
+  <button class="tab" data-ziel="k4"><span data-sp="de">4 · Volumeneinheiten</span><span data-sp="en">4 · Units of volume</span> <span class="done" id="d4"></span></button>
+  <button class="tab" data-ziel="k5"><span data-sp="de">5 · Volumen</span><span data-sp="en">5 · Volume</span> <span class="done" id="d5"></span></button>
+  <button class="tab" data-ziel="k6"><span data-sp="de">6 · Oberfläche</span><span data-sp="en">6 · Surface area</span> <span class="done" id="d6"></span></button>
+  <button class="tab" data-ziel="k7"><span data-sp="de">7 · Wiederholung · Kernkompetenzen</span><span data-sp="en">7 · Revision · Core skills</span> <span class="done" id="d7"></span></button>
+  <button class="tab" data-ziel="ka"><span data-sp="de">★ Auswertung</span><span data-sp="en">★ Results</span></button>
 </nav>
 <main>
-  <section class="karte aktiv" id="k1"><h2>Flächeneinheiten – umwandeln &amp; rechnen</h2>
-    <div class="hinweis">Reihe: mm² – cm² – dm² – m² – a – ha – km². Je Stufe · 100 bzw. : 100. Beim Addieren zuerst gleichnamig machen.</div>
+  <section class="karte aktiv" id="k1"><h2><span data-sp="de">Flächeneinheiten – umwandeln &amp; rechnen</span><span data-sp="en">Units of area – converting &amp; calculating</span></h2>
+    <div class="hinweis"><span data-sp="de">Reihe: mm² – cm² – dm² – m² – a – ha – km². Je Stufe · 100 bzw. : 100. Beim Addieren zuerst gleichnamig machen.</span><span data-sp="en">Order: mm² – cm² – dm² – m² – a – ha – km². With each step · 100 or : 100. When adding, first convert to the same unit.</span></div>
     <div class="stufen" data-stufen="k1"></div><div class="fortschritt-mini" id="k1-mini"></div><div id="k1-liste"></div></section>
-  <section class="karte" id="k2"><h2>Flächeninhalt &amp; Umfang</h2>
-    <div class="formelbox">Rechteck: A = Länge · Breite, U = 2 · (Länge + Breite)<br>Rechtwinkliges Dreieck: A = (Kathete · Kathete) : 2<br>Zusammengesetzt: in Rechtecke zerlegen und addieren (oder ergänzen und abziehen).</div>
+  <section class="karte" id="k2"><h2><span data-sp="de">Flächeninhalt &amp; Umfang</span><span data-sp="en">Area &amp; perimeter</span></h2>
+    <div class="formelbox"><span data-sp="de">Rechteck: A = Länge · Breite, U = 2 · (Länge + Breite)<br>Rechtwinkliges Dreieck: A = (Kathete · Kathete) : 2<br>Zusammengesetzt: in Rechtecke zerlegen und addieren (oder ergänzen und abziehen).</span><span data-sp="en">Rectangle: A = length · width, P = 2 · (length + width)<br>Right-angled triangle: A = (leg · leg) : 2<br>Composite: split into rectangles and add (or complete and subtract).</span></div>
     <div class="stufen" data-stufen="k2"></div><div class="fortschritt-mini" id="k2-mini"></div><div id="k2-liste"></div></section>
-  <section class="karte" id="k3"><h2>Grundkörper benennen</h2>
-    <div class="hinweis">Erkenne die Grundkörper: Würfel, Quader, Zylinder, Kegel, Kugel, Pyramide – auch als Teile zusammengesetzter Körper.</div>
+  <section class="karte" id="k3"><h2><span data-sp="de">Grundkörper benennen</span><span data-sp="en">Naming basic solids</span></h2>
+    <div class="hinweis"><span data-sp="de">Erkenne die Grundkörper: Würfel, Quader, Zylinder, Kegel, Kugel, Pyramide – auch als Teile zusammengesetzter Körper.</span><span data-sp="en">Recognise the basic solids: cube, cuboid, cylinder, cone, sphere, pyramid – also as parts of composite solids.</span></div>
     <div class="stufen" data-stufen="k3"></div><div class="fortschritt-mini" id="k3-mini"></div><div id="k3-liste"></div></section>
-  <section class="karte" id="k4"><h2>Volumeneinheiten – umwandeln &amp; rechnen</h2>
-    <div class="hinweis">Reihe: mm³ – cm³ – dm³ – m³. Je Stufe · 1000 bzw. : 1000. Außerdem 1 dm³ = 1 l, 1 cm³ = 1 ml.</div>
+  <section class="karte" id="k4"><h2><span data-sp="de">Volumeneinheiten – umwandeln &amp; rechnen</span><span data-sp="en">Units of volume – converting &amp; calculating</span></h2>
+    <div class="hinweis"><span data-sp="de">Reihe: mm³ – cm³ – dm³ – m³. Je Stufe · 1000 bzw. : 1000. Außerdem 1 dm³ = 1 l, 1 cm³ = 1 ml.</span><span data-sp="en">Order: mm³ – cm³ – dm³ – m³. With each step · 1000 or : 1000. Also 1 dm³ = 1 l, 1 cm³ = 1 ml.</span></div>
     <div class="stufen" data-stufen="k4"></div><div class="fortschritt-mini" id="k4-mini"></div><div id="k4-liste"></div></section>
-  <section class="karte" id="k5"><h2>Volumen – Quader &amp; zusammengesetzt</h2>
-    <div class="formelbox">Quader: V = Länge · Breite · Höhe.<br>Zusammengesetzt: in Quader zerlegen und addieren (oder ergänzen und abziehen).</div>
+  <section class="karte" id="k5"><h2><span data-sp="de">Volumen – Quader &amp; zusammengesetzt</span><span data-sp="en">Volume – cuboids &amp; composite solids</span></h2>
+    <div class="formelbox"><span data-sp="de">Quader: V = Länge · Breite · Höhe.<br>Zusammengesetzt: in Quader zerlegen und addieren (oder ergänzen und abziehen).</span><span data-sp="en">Cuboid: V = length · width · height.<br>Composite: split into cuboids and add (or complete and subtract).</span></div>
     <div class="stufen" data-stufen="k5"></div><div class="fortschritt-mini" id="k5-mini"></div><div id="k5-liste"></div></section>
-  <section class="karte" id="k6"><h2>Oberfläche von Quadern</h2>
-    <div class="formelbox">Quader-Oberfläche: O = 2 · (Länge·Breite + Länge·Höhe + Breite·Höhe).<br>Würfel: O = 6 · (Kante · Kante).</div>
+  <section class="karte" id="k6"><h2><span data-sp="de">Oberfläche von Quadern</span><span data-sp="en">Surface area of cuboids</span></h2>
+    <div class="formelbox"><span data-sp="de">Quader-Oberfläche: O = 2 · (Länge·Breite + Länge·Höhe + Breite·Höhe).<br>Würfel: O = 6 · (Kante · Kante).</span><span data-sp="en">Surface area of a cuboid: S = 2 · (length·width + length·height + width·height).<br>Cube: S = 6 · (edge · edge).</span></div>
     <div class="stufen" data-stufen="k6"></div><div class="fortschritt-mini" id="k6-mini"></div><div id="k6-liste"></div></section>
-  <section class="karte" id="k7"><h2>Wiederholung · Kernkompetenzen</h2>
-    <div class="hinweis">Das brauchst du immer wieder: Längen umwandeln (K5-1), Rechenregeln – Klammer vor Punkt vor Strich (K5-2), geschickt rechnen mit Ausklammern (K5-4) und schriftlich rechnen (K5-6). Rechne im Heft und tippe dann das Ergebnis ein.</div>
+  <section class="karte" id="k7"><h2><span data-sp="de">Wiederholung · Kernkompetenzen</span><span data-sp="en">Revision · Core skills</span></h2>
+    <div class="hinweis"><span data-sp="de">Das brauchst du immer wieder: Längen umwandeln (K5-1), Rechenregeln – Klammer vor Punkt vor Strich (K5-2), geschickt rechnen mit Ausklammern (K5-4) und schriftlich rechnen (K5-6). Rechne im Heft und tippe dann das Ergebnis ein.</span><span data-sp="en">You need this again and again: converting lengths (K5-1), order of operations – brackets before multiplication/division before addition/subtraction (K5-2), clever calculating by factorising (K5-4) and written methods (K5-6). Calculate in your exercise book and then type in the result.</span></div>
     <div class="stufen" data-stufen="k7"></div><div class="fortschritt-mini" id="k7-mini"></div><div id="k7-liste"></div></section>
-  <section class="karte" id="ka"><h2>★ Deine Auswertung</h2>
-    <p>Hier siehst du, welche Karten du komplett gelöst hast.</p>
-    <div id="ergListe"></div><div class="erg-gesamt" id="ergGesamt">0 von 7 Karten gelöst</div>
+  <section class="karte" id="ka"><h2><span data-sp="de">★ Deine Auswertung</span><span data-sp="en">★ Your results</span></h2>
+    <p><span data-sp="de">Hier siehst du, welche Karten du komplett gelöst hast.</span><span data-sp="en">Here you can see which cards you have solved completely.</span></p>
+    <div id="ergListe"></div><div class="erg-gesamt" id="ergGesamt"><span data-sp="de">0 von 7 Karten gelöst</span><span data-sp="en">0 of 7 cards solved</span></div>
     <div class="balken"><div id="ergBalken"></div></div>
-    <div class="hinweis" id="ergText">Bearbeite alle Karten, dann erscheint hier dein Ergebnis.</div></section>
+    <div class="hinweis" id="ergText"><span data-sp="de">Bearbeite alle Karten, dann erscheint hier dein Ergebnis.</span><span data-sp="en">Work on all the cards, then your result will appear here.</span></div></section>
 </main>
-<div class="weiter-wrap"><button class="weiter" id="weiter" onclick="zurAuswertung()">Zur Auswertung →</button></div>
+<div class="weiter-wrap"><button class="weiter" id="weiter" onclick="zurAuswertung()"><span data-sp="de">Zur Auswertung →</span><span data-sp="en">To the results →</span></button></div>
 <!-- ============================================================
-     BAUSTEIN: Neulade-Schutz Stufe 1  (v1, 16.10.2026)
-     Lernseiten-Anweisung TEIL 6 (sessionStorage).
-     Für bestehende Seiten, die NICHT mit dem Baukasten (helfer.js)
-     gebaut wurden und noch keinen eigenen sessionStorage-Schutz haben.
-     Einfügen: UNVERÄNDERT vor dem Navigations-Baustein bzw. vor dem T-Rex.
-     Wird vom Nachrüst-Skript am Marker BAUSTEIN/ENDE BAUSTEIN erkannt.
+     BAUSTEIN: Niveauwahl-Nachrüstung  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 2.3 („erst wählen, dann Aufgaben“) für BESTANDSSEITEN, deren
+     Stufen-Logik nicht einzeln umgebaut wird. Neue Seiten setzen die Regel selbst um.
+     Einfügen: UNVERÄNDERT direkt vor der Navigationsleiste (nach allen Seitenskripten).
 
-     Leistet NUR Stufe 1: Feldwerte (input/textarea/select), Häkchen
-     (checkbox/radio) und die zuletzt offene Karte/Tab überstehen ein
-     Neuladen. Prüfergebnisse, MC-Markierungen und Zuordnungen kommen
-     NICHT zurück – dann erneut „Prüfen". Voller Schutz = Stufe 2 (Baukasten).
-
-     Eigenständig, greift nicht in die Seitenlogik ein:
-     - speichert bei jedem input/change/click (Leeren-Knöpfe inklusive),
-     - stellt beim Laden wieder her und per MutationObserver auch Felder,
-       die die Seite erst per JavaScript nachträglich erzeugt,
-     - Schlüssel pro Feld: id ODER name ODER data-k, sonst Positions-Index;
-       alle Zugriffe in try/catch; ausschließlich sessionStorage (TEIL 6).
+     Was er tut (nach dem load-Ereignis, vor dem Nachspielen des Neulade-Schutzes Stufe 2):
+       - findet die Stufen-Knöpfe (Text beginnt mit Grundlagen/Fortgeschritten/Profi/Experte,
+         auch mit Sternen oder Farbpunkt davor) und fasst sie nach ihrem Elternelement zu Gruppen,
+       - nimmt die Vorauswahl weg (Klassen active/aktiv/on/sel/selected/aG/aF/aP),
+       - setzt darüber „👇 Wähle die Schwierigkeitsstufe.“ (Oberstufe „Wählen Sie …“,
+         Englisch „Choose your level.“),
+       - blendet in der Karte alles aus, was nach der Stufenleiste kommt, bis eine Stufe getippt
+         wird; die Seite selbst zeigt dann wie bisher die gewählte Stufe,
+       - klappt eingeklappte Stufen-Menüs auf (Knöpfe müssen sichtbar sein).
+     Eine Leiste für die ganze Seite (nicht in einer Karte): dann warten alle Karten
+     (.card/.karte/.panel) auf die Wahl, die Reiter bleiben sichtbar.
      ============================================================ -->
+<style>.nv-zu{display:none !important}.nv-hinweis{margin:10px 0 4px;font-weight:700;flex-basis:100%}</style>
 <script>
 (function(){
   "use strict";
-  var SCHLUESSEL = 'aszym:' +
-    ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v1';
-
-  function lies(){
-    try { var r = sessionStorage.getItem(SCHLUESSEL); return r ? JSON.parse(r) : {}; }
-    catch (e) { return {}; }
+  var RE = /^[\s⭐🌟★☆🟢🟡🟠🔴🟣🔵●○·\-–]*(Grundlagen?|Basis|Fortgeschritten|Profi|Experte|Basics|Advanced|Expert)(?![a-zäöüß])/;
+  var AKTIV = /^(active|aktiv|on|sel|selected|is-active|current|a[GFPgfp])$/;
+  var KARTE = /(^|\s)(card|karte|panel|level-card|aufgabe|tab-content|tabpanel)(\s|$)/i;
+  function txt(b){ var t = ''; try { t = b.innerText || b.textContent || ''; } catch (e) {} return t.trim(); }
+  function los(){
+    var alle = [].slice.call(document.querySelectorAll('button,[role="button"],a.pill,span.pill,div.pill'))
+      .filter(function(b){ return !b.closest('[class*="dino"],[id^="dino"]') && RE.test(txt(b) || (b.textContent || '').trim()); });
+    var gruppen = [];
+    alle.forEach(function(b){ var g = b.parentElement; if (gruppen.indexOf(g) < 0) gruppen.push(g); });
+    var en = !!(window.SPRACHE && window.SPRACHE.en), SIE = false;
+    try { var m = document.querySelector('meta[name="klasse"]'); SIE = !!m && /^(EF|Q1|Q2)$/.test(m.content); } catch (e) {}
+    var text = '👇 ' + (en ? 'Choose your level.' : (SIE ? 'Wählen Sie die Schwierigkeitsstufe.' : 'Wähle die Schwierigkeitsstufe.'));
+    gruppen.forEach(function(g){
+      var ks = alle.filter(function(b){ return b.parentElement === g; });
+      if (ks.length < 2) return;
+      ks.forEach(function(b){
+        [].slice.call(b.classList).forEach(function(c){ if (AKTIV.test(c)) b.classList.remove(c); });
+        if (b.getAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false');
+        if (b.getAttribute('aria-selected')) b.setAttribute('aria-selected', 'false');
+      });
+      /* eingeklapptes Menü aufklappen */
+      for (var p = g, i = 0; p && i < 3; p = p.parentElement, i++) {
+        if (getComputedStyle(p).display === 'none') { p.classList.add('zeig', 'offen', 'open', 'show'); if (getComputedStyle(p).display === 'none') p.style.display = 'flex'; }
+      }
+      /* Block = Stufenleiste samt Titel; was danach in der Karte kommt, wartet auf die Wahl */
+      var block = g;
+      while (block.parentElement && !block.nextElementSibling && !KARTE.test(block.parentElement.className || '')) block = block.parentElement;
+      var hw = document.createElement('p'); hw.className = 'nv-hinweis'; hw.textContent = text;
+      block.parentElement.insertBefore(hw, block);
+      var karte = block.parentElement, zu = [];
+      var global = karte === document.body || /^(MAIN|BODY)$/.test(karte.tagName) || !karte.closest || !(KARTE.test(karte.className || '') || karte.closest('.card,.karte,.panel,section,article'));
+      if (!global) for (var n = block.nextElementSibling; n; n = n.nextElementSibling) {
+        if (/^(SCRIPT|STYLE)$/.test(n.tagName) || n.querySelector && n.querySelector('.nv-hinweis')) continue;
+        n.classList.add('nv-zu'); zu.push(n);
+      }
+      else [].slice.call(document.querySelectorAll('.card,.karte,.panel')).forEach(function(k){   /* eine Leiste für die Seite */
+        if (k.contains(g) || k.parentElement.closest('.card,.karte,.panel') || k.closest('[class*="dino"]')) return;
+        k.classList.add('nv-zu'); zu.push(k);
+      });
+      ks.forEach(function(b){
+        b.addEventListener('click', function(){
+          hw.style.display = 'none';
+          zu.forEach(function(n){ n.classList.remove('nv-zu'); });
+        });
+      });
+    });
   }
-  function schreib(d){
-    try { sessionStorage.setItem(SCHLUESSEL, JSON.stringify(d)); } catch (e) {}
-  }
-
-  // Stabiler Schlüssel je Feld. Bevorzugt id/name/data-k; sonst Tag+Position.
-  function feldKey(el, idx){
-    if (el.id) return '#' + el.id;
-    if (el.name) return 'n:' + el.name + ':' + idx;
-    if (el.getAttribute('data-k')) return 'k:' + el.getAttribute('data-k') + ':' + idx;
-    return 't:' + el.tagName + ':' + idx;
-  }
-
-  function alleFelder(){
-    // Felder der Seite – ohne die der Navigationsleiste/Feedback-Box (dino-*).
-    var out = [];
-    var liste = document.querySelectorAll('input, textarea, select');
-    for (var i = 0; i < liste.length; i++){
-      var el = liste[i];
-      if (el.closest && el.closest('.dino-nav, .dino-fb, .dino-home')) continue;
-      if (el.type === 'button' || el.type === 'submit' || el.type === 'file'
-          || el.type === 'hidden') continue;
-      out.push(el);
-    }
-    return out;
-  }
-
-  function sichern(){
-    var d = lies();
-    d.__f = d.__f || {};
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], key = feldKey(el, i);
-      if (el.type === 'checkbox' || el.type === 'radio') d.__f[key] = { c: !!el.checked };
-      else d.__f[key] = { v: el.value };
-    }
-    var aktiv = document.querySelector('.tab.aktiv, [data-ziel].aktiv, .karte.aktiv[id]');
-    if (aktiv) d.__karte = aktiv.id || aktiv.getAttribute('data-ziel') || null;
-    schreib(d);
-  }
-
-  function herstellen(){
-    var d = lies();
-    if (!d.__f) return;
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], s = d.__f[feldKey(el, i)];
-      if (!s) continue;
-      try {
-        if (el.type === 'checkbox' || el.type === 'radio'){
-          if (typeof s.c === 'boolean' && el.checked !== s.c){
-            el.checked = s.c;
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-        } else if (typeof s.v === 'string' && el.value !== s.v){
-          el.value = s.v;
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      } catch (e) {}
-    }
-  }
-
-  // Laufendes Sichern – auch Klicks (Leeren-Knöpfe setzen nur value, feuern kein input).
-  document.addEventListener('input',  sichern, true);
-  document.addEventListener('change', sichern, true);
-  document.addEventListener('click',  function(){ setTimeout(sichern, 0); }, true);
-
-  function start(){
-    herstellen();
-    // Felder, die die Seite erst per JS nachträglich erzeugt, nachziehen.
-    try {
-      var mo = new MutationObserver(function(){ herstellen(); });
-      mo.observe(document.body, { childList: true, subtree: true });
-      // Beobachtung nach kurzer Einschwingzeit beenden (DOM ist dann aufgebaut).
-      setTimeout(function(){ try { mo.disconnect(); } catch (e) {} }, 4000);
-    } catch (e) {}
-  }
-  if (document.readyState === 'loading')
-    document.addEventListener('DOMContentLoaded', start);
-  else start();
+  window.addEventListener('load', los);
+  window.NIVEAUWAHL = { version: 1 };
 })();
 </script>
-<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 1 ============ -->
+<!-- ============ ENDE BAUSTEIN Niveauwahl-Nachrüstung ============ -->
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Navigationsleiste  (v8.2, 12.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
+     - v8.2: Fähnchen hängen am sichtbaren Dino-Bild (.dino-ikon, sonst #trex/.dino-ecke) –
+       auch auf Seiten ohne #trex und wenn der Dino nicht unten rechts steht; Lage und Größe
+       folgen dem Dino bei Scrollen, Größenänderung und Ein-/Ausblenden.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -469,6 +797,14 @@
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -480,58 +816,185 @@
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function dino(){
+      var l = document.querySelectorAll('.dino-ikon, #trex, .dino-ecke');
+      for (var i = 0; i < l.length; i++) { var r = l[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return l[i]; }
+      return l[0] || null;
+    }
+    function fahnen(){
+      if (!dino() || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+      var warte = false;
+      function lege(){
+        warte = false;
+        var z = dino(), r = z ? z.getBoundingClientRect() : null;
+        if (!r || r.width === 0 || r.height === 0) { d.style.display = 'none'; return; }
+        var g = Math.min(r.width, r.height);
+        d.style.display = ''; d.style.right = 'auto'; d.style.bottom = 'auto';
+        d.style.left = (r.left + (r.width - g) / 2) + 'px'; d.style.top = (r.top + r.height - g) + 'px';
+        d.style.width = d.style.height = g + 'px';
+        d.firstChild.style.width = d.firstChild.style.height = g + 'px';
+      }
+      function bald(){ if (!warte) { warte = true; requestAnimationFrame(lege); } }
+      lege();
+      window.addEventListener('resize', bald); window.addEventListener('scroll', bald, true);
+      try { new MutationObserver(bald).observe(document.body, { attributes: true, childList: true, subtree: true }); } catch (e) {}
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -555,8 +1018,12 @@
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -719,7 +1186,7 @@
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -770,6 +1237,8 @@
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -788,13 +1257,13 @@
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -811,7 +1280,7 @@
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -821,11 +1290,11 @@
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });
@@ -835,7 +1304,7 @@
 <div class="trex dino-ecke" id="trex"><img class="dino-ikon" src="data:image/webp;base64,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" alt="Dino" width="72" height="72" draggable="false"><span class="bubble">Made by ASzym</span></div>
 <script>
   const NS='http://www.w3.org/2000/svg';
-  const F_QUADER='#cfe0f5', F_UNTEN='#cfe0f5', F_OBEN='#f2c98a', F_FEHLT='#f4b8b4';
+  const F_QUADER='#e6eefb', F_UNTEN='#e6eefb', F_OBEN='#b8860b', F_FEHLT='#f4b8b4';
   function mischFarbe(hex,dd){
     const m=hex.replace('#','');
     let r=parseInt(m.slice(0,2),16),g=parseInt(m.slice(2,4),16),b=parseInt(m.slice(4,6),16);
@@ -876,7 +1345,7 @@
     boxes.forEach(b=>{
       for(let x=0;x<b.w;x++)for(let y=0;y<b.h;y++)for(let z=0;z<b.d;z++){
         const k=key(b.x+x,b.y+y,b.z+z);
-        if(b.cut) voxel.delete(k); else voxel.set(k, b.farbe||'#e8cfa8');
+        if(b.cut) voxel.delete(k); else voxel.set(k, b.farbe||'#b8860b');
       }
     });
     // Zentrum aus den tatsächlich gefüllten Voxeln (für Drehung um die Körpermitte)
@@ -977,7 +1446,7 @@
           });
         });
         function P(i,j,k){const r=rot(centered([i,j,k]),yaw,pitch);return [r[0]*S0+OX, -r[1]*S0+OY];}
-        function kante(a,b){inner+='<line x1="'+a[0].toFixed(1)+'" y1="'+a[1].toFixed(1)+'" x2="'+b[0].toFixed(1)+'" y2="'+b[1].toFixed(1)+'" stroke="#5a4326" stroke-width="1.3" stroke-linecap="round"/>';}
+        function kante(a,b){inner+='<line x1="'+a[0].toFixed(1)+'" y1="'+a[1].toFixed(1)+'" x2="'+b[0].toFixed(1)+'" y2="'+b[1].toFixed(1)+'" stroke="#96690a" stroke-width="1.3" stroke-linecap="round"/>';}
         edgeMap.forEach(rec=>{
           if(!rec.front) return; // nur Kanten mit mindestens einer sichtbaren (vorderen) Fläche
           const achsen=new Set([...rec.axes].map(a=>a[0]));
@@ -1108,15 +1577,15 @@
   }
 
   /* ===== Grundkörper-Icons (einfache SVGs) ===== */
-  function gkWuerfel(){return svgWrap(120,120,'<polygon points="30,40 80,40 80,90 30,90" fill="#e8cfa8" stroke="#a5611e" stroke-width="2"/><polygon points="30,40 50,25 100,25 80,40" fill="#f2e2c8" stroke="#a5611e" stroke-width="2"/><polygon points="80,40 100,25 100,75 80,90" fill="#d9b38c" stroke="#a5611e" stroke-width="2"/>');}
-  function gkQuader(){return svgWrap(140,120,'<polygon points="25,45 95,45 95,90 25,90" fill="#cfe0f5" stroke="#2f5fa6" stroke-width="2"/><polygon points="25,45 45,28 115,28 95,45" fill="#e6eefb" stroke="#2f5fa6" stroke-width="2"/><polygon points="95,45 115,28 115,73 95,90" fill="#b8ccec" stroke="#2f5fa6" stroke-width="2"/>');}
-  function gkZylinder(){return svgWrap(120,120,'<ellipse cx="60" cy="30" rx="30" ry="11" fill="#e6eefb" stroke="#2f5fa6" stroke-width="2"/><path d="M30,30 V90 A30,11 0 0 0 90,90 V30" fill="#cfe0f5" stroke="#2f5fa6" stroke-width="2"/><ellipse cx="60" cy="30" rx="30" ry="11" fill="#e6eefb" stroke="#2f5fa6" stroke-width="2"/>');}
-  function gkKegel(){return svgWrap(120,120,'<path d="M60,20 L88,88 A28,10 0 0 1 32,88 Z" fill="#cfe0f5" stroke="#2f5fa6" stroke-width="2"/><ellipse cx="60" cy="88" rx="28" ry="10" fill="#e6eefb" stroke="#2f5fa6" stroke-width="2"/>');}
-  function gkKugel(){return svgWrap(120,120,'<circle cx="60" cy="60" r="38" fill="#cfe0f5" stroke="#2f5fa6" stroke-width="2"/><ellipse cx="60" cy="60" rx="38" ry="13" fill="none" stroke="#2f5fa6" stroke-width="1.2" stroke-dasharray="4 3"/>');}
-  function gkPyramide(){return svgWrap(120,120,'<polygon points="60,22 95,82 25,82" fill="#cfe0f5" stroke="#2f5fa6" stroke-width="2"/><polygon points="60,22 95,82 72,92 60,40" fill="#b8ccec" stroke="#2f5fa6" stroke-width="2"/><polyline points="25,82 72,92 95,82" fill="none" stroke="#2f5fa6" stroke-width="1.5" stroke-dasharray="3 3"/>');}
+  function gkWuerfel(){return svgWrap(120,120,'<polygon points="30,40 80,40 80,90 30,90" fill="#b8860b" stroke="#a5611e" stroke-width="2"/><polygon points="30,40 50,25 100,25 80,40" fill="#fdf3d9" stroke="#a5611e" stroke-width="2"/><polygon points="80,40 100,25 100,75 80,90" fill="#b8860b" stroke="#a5611e" stroke-width="2"/>');}
+  function gkQuader(){return svgWrap(140,120,'<polygon points="25,45 95,45 95,90 25,90" fill="#e6eefb" stroke="#2f5fa6" stroke-width="2"/><polygon points="25,45 45,28 115,28 95,45" fill="#e6eefb" stroke="#2f5fa6" stroke-width="2"/><polygon points="95,45 115,28 115,73 95,90" fill="#e6eefb" stroke="#2f5fa6" stroke-width="2"/>');}
+  function gkZylinder(){return svgWrap(120,120,'<ellipse cx="60" cy="30" rx="30" ry="11" fill="#e6eefb" stroke="#2f5fa6" stroke-width="2"/><path d="M30,30 V90 A30,11 0 0 0 90,90 V30" fill="#e6eefb" stroke="#2f5fa6" stroke-width="2"/><ellipse cx="60" cy="30" rx="30" ry="11" fill="#e6eefb" stroke="#2f5fa6" stroke-width="2"/>');}
+  function gkKegel(){return svgWrap(120,120,'<path d="M60,20 L88,88 A28,10 0 0 1 32,88 Z" fill="#e6eefb" stroke="#2f5fa6" stroke-width="2"/><ellipse cx="60" cy="88" rx="28" ry="10" fill="#e6eefb" stroke="#2f5fa6" stroke-width="2"/>');}
+  function gkKugel(){return svgWrap(120,120,'<circle cx="60" cy="60" r="38" fill="#e6eefb" stroke="#2f5fa6" stroke-width="2"/><ellipse cx="60" cy="60" rx="38" ry="13" fill="none" stroke="#2f5fa6" stroke-width="1.2" stroke-dasharray="4 3"/>');}
+  function gkPyramide(){return svgWrap(120,120,'<polygon points="60,22 95,82 25,82" fill="#e6eefb" stroke="#2f5fa6" stroke-width="2"/><polygon points="60,22 95,82 72,92 60,40" fill="#e6eefb" stroke="#2f5fa6" stroke-width="2"/><polyline points="25,82 72,92 95,82" fill="none" stroke="#2f5fa6" stroke-width="1.5" stroke-dasharray="3 3"/>');}
   const GK={Würfel:gkWuerfel, Quader:gkQuader, Zylinder:gkZylinder, Kegel:gkKegel, Kugel:gkKugel, Pyramide:gkPyramide};
 
-  const STUFENNAME=['Grundlagen','Fortgeschritten','Profi'];
+  const STUFENNAME=[SP('Grundlagen', 'Basics'),SP('Fortgeschritten', 'Advanced'),SP('Profi', 'Expert')];
 
   // Figur-HTML je nach Typ
   // Akzeptiert sowohl Aufgaben mit verschachteltem fig:{fig2d:…} (Karte 2) als auch
@@ -1140,87 +1609,87 @@
   const DATEN={
     /* ===== 1) Flächeneinheiten ===== */
     k1:{typ:'zahl',stufen:[
-      [ {frage:'Rechne um.',vor:'3 m² =',einheit:'dm²',loes:300,tipp:'m² → dm² ist · 100.',ml:'m² → dm² ist · 100. 3 · 100 = 300 dm².'},
-        {frage:'Rechne um.',vor:'500 cm² =',einheit:'dm²',loes:5,tipp:'cm² → dm² ist : 100.',ml:'cm² → dm² ist : 100. 500 : 100 = 5 dm².'},
-        {frage:'Rechne um.',vor:'2 dm² =',einheit:'cm²',loes:200,tipp:'dm² → cm² ist · 100.',ml:'dm² → cm² ist · 100. 2 · 100 = 200 cm².'} ],
-      [ {frage:'Rechne um.',vor:'4 ha =',einheit:'a',loes:400,tipp:'ha → a ist · 100.',ml:'1 ha = 100 a. 4 · 100 = 400 a.'},
-        {frage:'Über zwei Stufen.',vor:'2 m² =',einheit:'cm²',loes:20000,tipp:'m² → dm² → cm², zweimal · 100.',ml:'2 m² = 200 dm² = 20 000 cm².'},
-        {frage:'Erst gleichnamig: 3 dm² + 200 cm² =',vor:'=',einheit:'cm²',loes:500,tipp:'Wandle zuerst 3 dm² in cm² um, dann addieren.',ml:'3 dm² = 300 cm². 300 + 200 = 500 cm².'} ],
-      [ {frage:'Über zwei Stufen.',vor:'5 m² =',einheit:'cm²',loes:50000,tipp:'m² → dm² → cm².',ml:'5 m² = 500 dm² = 50 000 cm².'},
-        {frage:'Erst gleichnamig: 1 m² − 2000 cm² =',vor:'=',einheit:'cm²',loes:8000,tipp:'Wandle zuerst 1 m² in cm² um (zwei Stufen), dann subtrahieren.',ml:'1 m² = 10 000 cm². 10 000 − 2000 = 8000 cm².'},
-        {frage:'Rechne um.',vor:'3 km² =',einheit:'ha',loes:300,tipp:'km² → ha ist · 100.',ml:'1 km² = 100 ha. 3 · 100 = 300 ha.'} ]
+      [ {frage:SP('Rechne um.', 'Convert.'),vor:'3 m² =',einheit:'dm²',loes:300,tipp:SP('m² → dm² ist · 100.', 'm² → dm² is · 100.'),ml:SP('m² → dm² ist · 100. 3 · 100 = 300 dm².', 'm² → dm² is · 100. 3 · 100 = 300 dm².')},
+        {frage:SP('Rechne um.', 'Convert.'),vor:'500 cm² =',einheit:'dm²',loes:5,tipp:SP('cm² → dm² ist : 100.', 'cm² → dm² is : 100.'),ml:SP('cm² → dm² ist : 100. 500 : 100 = 5 dm².', 'cm² → dm² is : 100. 500 : 100 = 5 dm².')},
+        {frage:SP('Rechne um.', 'Convert.'),vor:'2 dm² =',einheit:'cm²',loes:200,tipp:SP('dm² → cm² ist · 100.', 'dm² → cm² is · 100.'),ml:SP('dm² → cm² ist · 100. 2 · 100 = 200 cm².', 'dm² → cm² is · 100. 2 · 100 = 200 cm².')} ],
+      [ {frage:SP('Rechne um.', 'Convert.'),vor:'4 ha =',einheit:'a',loes:400,tipp:SP('ha → a ist · 100.', 'ha → a is · 100.'),ml:'1 ha = 100 a. 4 · 100 = 400 a.'},
+        {frage:SP('Über zwei Stufen.', 'Over two steps.'),vor:'2 m² =',einheit:'cm²',loes:20000,tipp:SP('m² → dm² → cm², zweimal · 100.', 'm² → dm² → cm², · 100 twice.'),ml:'2 m² = 200 dm² = 20 000 cm².'},
+        {frage:SP('Erst gleichnamig: 3 dm² + 200 cm² =', 'First the same unit: 3 dm² + 200 cm² ='),vor:'=',einheit:'cm²',loes:500,tipp:SP('Wandle zuerst 3 dm² in cm² um, dann addieren.', 'First convert 3 dm² into cm², then add.'),ml:'3 dm² = 300 cm². 300 + 200 = 500 cm².'} ],
+      [ {frage:SP('Über zwei Stufen.', 'Over two steps.'),vor:'5 m² =',einheit:'cm²',loes:50000,tipp:'m² → dm² → cm².',ml:'5 m² = 500 dm² = 50 000 cm².'},
+        {frage:SP('Erst gleichnamig: 1 m² − 2000 cm² =', 'First the same unit: 1 m² − 2000 cm² ='),vor:'=',einheit:'cm²',loes:8000,tipp:SP('Wandle zuerst 1 m² in cm² um (zwei Stufen), dann subtrahieren.', 'First convert 1 m² into cm² (two steps), then subtract.'),ml:'1 m² = 10 000 cm². 10 000 − 2000 = 8000 cm².'},
+        {frage:SP('Rechne um.', 'Convert.'),vor:'3 km² =',einheit:'ha',loes:300,tipp:SP('km² → ha ist · 100.', 'km² → ha is · 100.'),ml:'1 km² = 100 ha. 3 · 100 = 300 ha.'} ]
     ]},
     /* ===== 2) Flächeninhalt & Umfang ===== */
     k2:{typ:'zahl',stufen:[
-      [ {frage:'Berechne den Flächeninhalt des Rechtecks.',fig:{fig2d:{kind:'rechteck',L:5,B:3,labL:'5 cm',labB:'3 cm'}},einheit:'cm²',loes:15,tipp:'A = Länge · Breite = 5 · 3.',ml:'A = 5 cm · 3 cm = 15 cm².'},
-        {frage:'Berechne den Umfang desselben Rechtecks (5 cm lang, 3 cm breit).',fig:{fig2d:{kind:'rechteck',L:5,B:3,labL:'5 cm',labB:'3 cm'}},einheit:'cm',loes:16,tipp:'U = 2 · (Länge + Breite) = 2 · (5 + 3).',ml:'U = 2 · (5 cm + 3 cm) = 2 · 8 cm = 16 cm.'},
-        {frage:'Berechne den Flächeninhalt des rechtwinkligen Dreiecks.',fig:{fig2d:{kind:'dreieck',a:4,b:3,labA:'4 cm',labB:'3 cm',labC:'5 cm'}},einheit:'cm²',loes:6,tipp:'A = (Kathete · Kathete) : 2. Die Katheten sind die beiden Seiten am rechten Winkel.',ml:'Katheten: 4 cm und 3 cm (die 5 cm sind die Hypotenuse und werden nicht gebraucht). A = (4 cm · 3 cm) : 2 = 12 cm² : 2 = 6 cm².'} ],
-      [ {frage:'Berechne den Flächeninhalt des Rechtecks.',fig:{fig2d:{kind:'rechteck',L:8,B:6,labL:'8 cm',labB:'6 cm'}},einheit:'cm²',loes:48,tipp:'A = 8 · 6.',ml:'A = 8 cm · 6 cm = 48 cm².'},
-        {frage:'Berechne den Flächeninhalt des rechtwinkligen Dreiecks.',fig:{fig2d:{kind:'dreieck',a:8,b:6,labA:'8 cm',labB:'6 cm',labC:'10 cm'}},einheit:'cm²',loes:24,tipp:'Nimm nur die beiden Seiten am rechten Winkel (Katheten), multipliziere sie und teile durch 2.',ml:'Katheten: 8 cm und 6 cm (die 10 cm sind die Hypotenuse). A = (8 cm · 6 cm) : 2 = 48 cm² : 2 = 24 cm².'},
-        {frage:'Zusammengesetzte Fläche: Berechne den Flächeninhalt.',fig:{fig2d:{kind:'lform',W:6,H:4,cutW:2,cutH:2,labels:{W:'6 cm',H:'4 cm',cutW:'2 cm',cutH:'2 cm'}}},einheit:'cm²',loes:20,tipp:'Großes Rechteck 6·4 minus Ecke 2·2.',ml:'Großes Rechteck: 6 cm · 4 cm = 24 cm². Fehlende Ecke: 2 cm · 2 cm = 4 cm². Rest: 24 cm² − 4 cm² = 20 cm².'} ],
-      [ {frage:'Berechne den Umfang des Rechtecks (12 cm lang, 7 cm breit).',fig:{fig2d:{kind:'rechteck',L:12,B:7,labL:'12 cm',labB:'7 cm'}},einheit:'cm',loes:38,tipp:'U = 2 · (12 + 7).',ml:'U = 2 · (12 cm + 7 cm) = 2 · 19 cm = 38 cm.'},
-        {frage:'Berechne den Flächeninhalt des rechtwinkligen Dreiecks.',fig:{fig2d:{kind:'dreieck',a:12,b:5,labA:'12 cm',labB:'5 cm',labC:'13 cm'}},einheit:'cm²',loes:30,tipp:'Welche zwei Seiten bilden den rechten Winkel? Nur diese brauchst du.',ml:'Katheten: 12 cm und 5 cm (die 13 cm sind die Hypotenuse). A = (12 cm · 5 cm) : 2 = 60 cm² : 2 = 30 cm².'},
-        {frage:'Zusammengesetzte Fläche (L-Form): Berechne den Flächeninhalt.',fig:{fig2d:{kind:'lform',W:8,H:5,cutW:3,cutH:2,labels:{W:'8 cm',H:'5 cm',cutW:'3 cm',cutH:'2 cm'}}},einheit:'cm²',loes:34,tipp:'Großes Rechteck 8·5 minus Ecke 3·2.',ml:'Großes Rechteck: 8 cm · 5 cm = 40 cm². Fehlende Ecke: 3 cm · 2 cm = 6 cm². Rest: 40 cm² − 6 cm² = 34 cm².'} ]
+      [ {frage:SP('Berechne den Flächeninhalt des Rechtecks.', 'Calculate the area of the rectangle.'),fig:{fig2d:{kind:'rechteck',L:5,B:3,labL:'5 cm',labB:'3 cm'}},einheit:'cm²',loes:15,tipp:SP('A = Länge · Breite = 5 · 3.', 'A = length · width = 5 · 3.'),ml:'A = 5 cm · 3 cm = 15 cm².'},
+        {frage:SP('Berechne den Umfang desselben Rechtecks (5 cm lang, 3 cm breit).', 'Calculate the perimeter of the same rectangle (5 cm long, 3 cm wide).'),fig:{fig2d:{kind:'rechteck',L:5,B:3,labL:'5 cm',labB:'3 cm'}},einheit:'cm',loes:16,tipp:SP('U = 2 · (Länge + Breite) = 2 · (5 + 3).', 'P = 2 · (length + width) = 2 · (5 + 3).'),ml:SP('U = 2 · (5 cm + 3 cm) = 2 · 8 cm = 16 cm.', 'P = 2 · (5 cm + 3 cm) = 2 · 8 cm = 16 cm.')},
+        {frage:SP('Berechne den Flächeninhalt des rechtwinkligen Dreiecks.', 'Calculate the area of the right-angled triangle.'),fig:{fig2d:{kind:'dreieck',a:4,b:3,labA:'4 cm',labB:'3 cm',labC:'5 cm'}},einheit:'cm²',loes:6,tipp:SP('A = (Kathete · Kathete) : 2. Die Katheten sind die beiden Seiten am rechten Winkel.', 'A = (leg · leg) : 2. The legs are the two sides at the right angle.'),ml:SP('Katheten: 4 cm und 3 cm (die 5 cm sind die Hypotenuse und werden nicht gebraucht). A = (4 cm · 3 cm) : 2 = 12 cm² : 2 = 6 cm².', 'Legs: 4 cm and 3 cm (the 5 cm is the hypotenuse and is not needed). A = (4 cm · 3 cm) : 2 = 12 cm² : 2 = 6 cm².')} ],
+      [ {frage:SP('Berechne den Flächeninhalt des Rechtecks.', 'Calculate the area of the rectangle.'),fig:{fig2d:{kind:'rechteck',L:8,B:6,labL:'8 cm',labB:'6 cm'}},einheit:'cm²',loes:48,tipp:'A = 8 · 6.',ml:'A = 8 cm · 6 cm = 48 cm².'},
+        {frage:SP('Berechne den Flächeninhalt des rechtwinkligen Dreiecks.', 'Calculate the area of the right-angled triangle.'),fig:{fig2d:{kind:'dreieck',a:8,b:6,labA:'8 cm',labB:'6 cm',labC:'10 cm'}},einheit:'cm²',loes:24,tipp:SP('Nimm nur die beiden Seiten am rechten Winkel (Katheten), multipliziere sie und teile durch 2.', 'Take only the two sides at the right angle (legs), multiply them and divide by 2.'),ml:SP('Katheten: 8 cm und 6 cm (die 10 cm sind die Hypotenuse). A = (8 cm · 6 cm) : 2 = 48 cm² : 2 = 24 cm².', 'Legs: 8 cm and 6 cm (the 10 cm is the hypotenuse). A = (8 cm · 6 cm) : 2 = 48 cm² : 2 = 24 cm².')},
+        {frage:SP('Zusammengesetzte Fläche: Berechne den Flächeninhalt.', 'Composite shape: calculate the area.'),fig:{fig2d:{kind:'lform',W:6,H:4,cutW:2,cutH:2,labels:{W:'6 cm',H:'4 cm',cutW:'2 cm',cutH:'2 cm'}}},einheit:'cm²',loes:20,tipp:SP('Großes Rechteck 6·4 minus Ecke 2·2.', 'Large rectangle 6·4 minus corner 2·2.'),ml:SP('Großes Rechteck: 6 cm · 4 cm = 24 cm². Fehlende Ecke: 2 cm · 2 cm = 4 cm². Rest: 24 cm² − 4 cm² = 20 cm².', 'Large rectangle: 6 cm · 4 cm = 24 cm². Missing corner: 2 cm · 2 cm = 4 cm². Rest: 24 cm² − 4 cm² = 20 cm².')} ],
+      [ {frage:SP('Berechne den Umfang des Rechtecks (12 cm lang, 7 cm breit).', 'Calculate the perimeter of the rectangle (12 cm long, 7 cm wide).'),fig:{fig2d:{kind:'rechteck',L:12,B:7,labL:'12 cm',labB:'7 cm'}},einheit:'cm',loes:38,tipp:'U = 2 · (12 + 7).',ml:SP('U = 2 · (12 cm + 7 cm) = 2 · 19 cm = 38 cm.', 'P = 2 · (12 cm + 7 cm) = 2 · 19 cm = 38 cm.')},
+        {frage:SP('Berechne den Flächeninhalt des rechtwinkligen Dreiecks.', 'Calculate the area of the right-angled triangle.'),fig:{fig2d:{kind:'dreieck',a:12,b:5,labA:'12 cm',labB:'5 cm',labC:'13 cm'}},einheit:'cm²',loes:30,tipp:SP('Welche zwei Seiten bilden den rechten Winkel? Nur diese brauchst du.', 'Which two sides form the right angle? You only need these.'),ml:SP('Katheten: 12 cm und 5 cm (die 13 cm sind die Hypotenuse). A = (12 cm · 5 cm) : 2 = 60 cm² : 2 = 30 cm².', 'Legs: 12 cm and 5 cm (the 13 cm is the hypotenuse). A = (12 cm · 5 cm) : 2 = 60 cm² : 2 = 30 cm².')},
+        {frage:SP('Zusammengesetzte Fläche (L-Form): Berechne den Flächeninhalt.', 'Composite shape (L-shape): calculate the area.'),fig:{fig2d:{kind:'lform',W:8,H:5,cutW:3,cutH:2,labels:{W:'8 cm',H:'5 cm',cutW:'3 cm',cutH:'2 cm'}}},einheit:'cm²',loes:34,tipp:SP('Großes Rechteck 8·5 minus Ecke 3·2.', 'Large rectangle 8·5 minus corner 3·2.'),ml:SP('Großes Rechteck: 8 cm · 5 cm = 40 cm². Fehlende Ecke: 3 cm · 2 cm = 6 cm². Rest: 40 cm² − 6 cm² = 34 cm².', 'Large rectangle: 8 cm · 5 cm = 40 cm². Missing corner: 3 cm · 2 cm = 6 cm². Rest: 40 cm² − 6 cm² = 34 cm².')} ]
     ]},
     /* ===== 3) Grundkörper benennen ===== */
     k3:{typ:'wahl',stufen:[
-      [ {frage:'Wie heißt dieser Grundkörper?',figgk:'Würfel',opt:['Würfel','Kugel','Zylinder'],ok:['Würfel'],ml:'Alle Kanten gleich lang, sechs quadratische Flächen: ein Würfel.'},
-        {frage:'Wie heißt dieser Grundkörper?',figgk:'Zylinder',opt:['Kegel','Zylinder','Quader'],ok:['Zylinder'],ml:'Zwei runde Deckflächen und eine gebogene Seite: ein Zylinder.'},
-        {frage:'Wie heißt dieser Grundkörper?',figgk:'Kugel',opt:['Kugel','Kegel','Würfel'],ok:['Kugel'],ml:'Rund in alle Richtungen: eine Kugel.'} ],
-      [ {frage:'Wie heißt dieser Grundkörper?',figgk:'Kegel',opt:['Zylinder','Pyramide','Kegel'],ok:['Kegel'],ml:'Runde Grundfläche, läuft zu einer Spitze: ein Kegel.'},
-        {frage:'Wie heißt dieser Grundkörper?',figgk:'Pyramide',opt:['Pyramide','Kegel','Quader'],ok:['Pyramide'],ml:'Eckige Grundfläche, Dreiecksflächen zu einer Spitze: eine Pyramide.'},
-        {frage:'Wie heißt dieser Grundkörper?',figgk:'Quader',opt:['Würfel','Quader','Zylinder'],ok:['Quader'],ml:'Sechs rechteckige Flächen, nicht alle Kanten gleich: ein Quader.'} ],
-      [ {frage:'Eine Getränkedose hat welche Grundkörperform?',opt:['Zylinder','Kegel','Pyramide'],ok:['Zylinder'],ml:'Eine Dose ist ein Zylinder.'},
-        {frage:'Ein Zelt (Spitzdach, quadratischer Boden) hat welche Form?',opt:['Kegel','Pyramide','Zylinder'],ok:['Pyramide'],ml:'Eckige Grundfläche mit Spitze: eine Pyramide.'},
-        {frage:'Ein Eishörnchen (die Waffel) hat welche Form?',opt:['Zylinder','Kegel','Kugel'],ok:['Kegel'],ml:'Runde Öffnung, läuft zur Spitze: ein Kegel.'} ]
+      [ {frage:SP('Wie heißt dieser Grundkörper?', 'What is this basic solid called?'),figgk:'Würfel',opt:['Würfel','Kugel','Zylinder'],ok:['Würfel'],ml:SP('Alle Kanten gleich lang, sechs quadratische Flächen: ein Würfel.', 'All edges the same length, six square faces: a cube.')},
+        {frage:SP('Wie heißt dieser Grundkörper?', 'What is this basic solid called?'),figgk:'Zylinder',opt:['Kegel','Zylinder','Quader'],ok:['Zylinder'],ml:SP('Zwei runde Deckflächen und eine gebogene Seite: ein Zylinder.', 'Two round end faces and one curved side: a cylinder.')},
+        {frage:SP('Wie heißt dieser Grundkörper?', 'What is this basic solid called?'),figgk:'Kugel',opt:['Kugel','Kegel','Würfel'],ok:['Kugel'],ml:SP('Rund in alle Richtungen: eine Kugel.', 'Round in every direction: a sphere.')} ],
+      [ {frage:SP('Wie heißt dieser Grundkörper?', 'What is this basic solid called?'),figgk:'Kegel',opt:['Zylinder','Pyramide','Kegel'],ok:['Kegel'],ml:SP('Runde Grundfläche, läuft zu einer Spitze: ein Kegel.', 'Round base, comes to an apex: a cone.')},
+        {frage:SP('Wie heißt dieser Grundkörper?', 'What is this basic solid called?'),figgk:'Pyramide',opt:['Pyramide','Kegel','Quader'],ok:['Pyramide'],ml:SP('Eckige Grundfläche, Dreiecksflächen zu einer Spitze: eine Pyramide.', 'Angular base, triangular faces up to an apex: a pyramid.')},
+        {frage:SP('Wie heißt dieser Grundkörper?', 'What is this basic solid called?'),figgk:'Quader',opt:['Würfel','Quader','Zylinder'],ok:['Quader'],ml:SP('Sechs rechteckige Flächen, nicht alle Kanten gleich: ein Quader.', 'Six rectangular faces, not all edges the same: a cuboid.')} ],
+      [ {frage:SP('Eine Getränkedose hat welche Grundkörperform?', 'What basic solid shape does a drinks can have?'),opt:['Zylinder','Kegel','Pyramide'],ok:['Zylinder'],ml:SP('Eine Dose ist ein Zylinder.', 'A can is a cylinder.')},
+        {frage:SP('Ein Zelt (Spitzdach, quadratischer Boden) hat welche Form?', 'What shape does a tent (pointed roof, square floor) have?'),opt:['Kegel','Pyramide','Zylinder'],ok:['Pyramide'],ml:SP('Eckige Grundfläche mit Spitze: eine Pyramide.', 'Angular base with an apex: a pyramid.')},
+        {frage:SP('Ein Eishörnchen (die Waffel) hat welche Form?', 'What shape does an ice cream cone (the wafer) have?'),opt:['Zylinder','Kegel','Kugel'],ok:['Kegel'],ml:SP('Runde Öffnung, läuft zur Spitze: ein Kegel.', 'Round opening, comes to a point: a cone.')} ]
     ]},
     /* ===== 4) Volumeneinheiten ===== */
     k4:{typ:'zahl',stufen:[
-      [ {frage:'Rechne um.',vor:'3 dm³ =',einheit:'cm³',loes:3000,tipp:'dm³ → cm³ ist · 1000.',ml:'3 · 1000 = 3000 cm³.'},
-        {frage:'Rechne um.',vor:'5000 cm³ =',einheit:'dm³',loes:5,tipp:'cm³ → dm³ ist : 1000.',ml:'5000 : 1000 = 5 dm³.'},
-        {frage:'Rechne um.',vor:'2 dm³ =',einheit:'l',loes:2,tipp:'1 dm³ = 1 l.',ml:'1 dm³ = 1 l. Also 2 dm³ = 2 l.'} ],
-      [ {frage:'Rechne um.',vor:'4 m³ =',einheit:'dm³',loes:4000,tipp:'m³ → dm³ ist · 1000.',ml:'4 · 1000 = 4000 dm³.'},
-        {frage:'Erst gleichnamig: 2 dm³ + 500 cm³ =',vor:'=',einheit:'cm³',loes:2500,tipp:'Wandle zuerst 2 dm³ in cm³ um, dann addieren.',ml:'2 dm³ = 2000 cm³. 2000 + 500 = 2500 cm³.'},
-        {frage:'Rechne um.',vor:'3 l =',einheit:'ml',loes:3000,tipp:'1 l = 1000 ml.',ml:'3 · 1000 = 3000 ml.'} ],
-      [ {frage:'Über zwei Stufen.',vor:'2 m³ =',einheit:'cm³',loes:2000000,tipp:'m³ → dm³ → cm³.',ml:'2 m³ = 2000 dm³ = 2 000 000 cm³.'},
-        {frage:'Erst gleichnamig: 1 dm³ − 400 cm³ =',vor:'=',einheit:'cm³',loes:600,tipp:'Wandle zuerst 1 dm³ in cm³ um, dann subtrahieren.',ml:'1 dm³ = 1000 cm³. 1000 − 400 = 600 cm³.'},
-        {frage:'Rechne um.',vor:'4500 ml =',einheit:'l',loes:4.5,tipp:'1000 ml = 1 l, also : 1000.',ml:'4500 : 1000 = 4,5 l.'} ]
+      [ {frage:SP('Rechne um.', 'Convert.'),vor:'3 dm³ =',einheit:'cm³',loes:3000,tipp:SP('dm³ → cm³ ist · 1000.', 'dm³ → cm³ is · 1000.'),ml:'3 · 1000 = 3000 cm³.'},
+        {frage:SP('Rechne um.', 'Convert.'),vor:'5000 cm³ =',einheit:'dm³',loes:5,tipp:SP('cm³ → dm³ ist : 1000.', 'cm³ → dm³ is : 1000.'),ml:'5000 : 1000 = 5 dm³.'},
+        {frage:SP('Rechne um.', 'Convert.'),vor:'2 dm³ =',einheit:'l',loes:2,tipp:'1 dm³ = 1 l.',ml:SP('1 dm³ = 1 l. Also 2 dm³ = 2 l.', '1 dm³ = 1 l. So 2 dm³ = 2 l.')} ],
+      [ {frage:SP('Rechne um.', 'Convert.'),vor:'4 m³ =',einheit:'dm³',loes:4000,tipp:SP('m³ → dm³ ist · 1000.', 'm³ → dm³ is · 1000.'),ml:'4 · 1000 = 4000 dm³.'},
+        {frage:SP('Erst gleichnamig: 2 dm³ + 500 cm³ =', 'First the same unit: 2 dm³ + 500 cm³ ='),vor:'=',einheit:'cm³',loes:2500,tipp:SP('Wandle zuerst 2 dm³ in cm³ um, dann addieren.', 'First convert 2 dm³ into cm³, then add.'),ml:'2 dm³ = 2000 cm³. 2000 + 500 = 2500 cm³.'},
+        {frage:SP('Rechne um.', 'Convert.'),vor:'3 l =',einheit:'ml',loes:3000,tipp:'1 l = 1000 ml.',ml:'3 · 1000 = 3000 ml.'} ],
+      [ {frage:SP('Über zwei Stufen.', 'Over two steps.'),vor:'2 m³ =',einheit:'cm³',loes:2000000,tipp:'m³ → dm³ → cm³.',ml:'2 m³ = 2000 dm³ = 2 000 000 cm³.'},
+        {frage:SP('Erst gleichnamig: 1 dm³ − 400 cm³ =', 'First the same unit: 1 dm³ − 400 cm³ ='),vor:'=',einheit:'cm³',loes:600,tipp:SP('Wandle zuerst 1 dm³ in cm³ um, dann subtrahieren.', 'First convert 1 dm³ into cm³, then subtract.'),ml:'1 dm³ = 1000 cm³. 1000 − 400 = 600 cm³.'},
+        {frage:SP('Rechne um.', 'Convert.'),vor:'4500 ml =',einheit:'l',loes:4.5,tipp:SP('1000 ml = 1 l, also : 1000.', '1000 ml = 1 l, so : 1000.'),ml:SP('4500 : 1000 = 4,5 l.', '4500 : 1000 = 4.5 l.')} ]
     ]},
     /* ===== 5) Volumen (Quader + zusammengesetzt) ===== */
     k5:{typ:'zahl',stufen:[
-      [ {frage:'Ein Quader ist 4 cm lang, 3 cm breit und 2 cm hoch. Berechne das Volumen.',einheit:'cm³',loes:24,tipp:'V = 4 · 3 · 2.',ml:'V = 4 cm · 3 cm · 2 cm = 24 cm³.'},
-        {frage:'Ein Würfel hat 3 cm Kantenlänge. Berechne das Volumen.',einheit:'cm³',loes:27,tipp:'Würfel: 3 · 3 · 3.',ml:'V = 3 cm · 3 cm · 3 cm = 27 cm³.'},
-        {frage:'Ein Quader ist 5 cm lang, 2 cm breit und 3 cm hoch. Berechne das Volumen.',einheit:'cm³',loes:30,tipp:'V = 5 · 2 · 3.',ml:'V = 5 cm · 2 cm · 3 cm = 30 cm³.'} ],
-      [ {frage:'Zusammengesetzter Körper (drehbar): berechne das Volumen.',fig3d:{boxes:[{x:0,y:0,z:0,w:4,d:2,h:1,farbe:F_QUADER},{x:0,y:1,z:0,w:2,d:2,h:2,farbe:F_QUADER}],labels:[{box:0,edge:'w',text:'4 cm'},{box:0,edge:'d',text:'2 cm'},{box:0,edge:'h',text:'1 cm'},{box:1,edge:'w',text:'2 cm'},{box:1,edge:'h',text:'2 cm'}]},einheit:'cm³',loes:16,tipp:'Unten 4·2·1, oben 2·2·2, addieren.',ml:'Unten 4 cm · 2 cm · 1 cm = 8 cm³, oben 2 cm · 2 cm · 2 cm = 8 cm³. Zusammen 8 cm³ + 8 cm³ = 16 cm³.'},
-        {frage:'Zusammengesetzter Körper (drehbar): berechne das Volumen.',fig3d:{boxes:[{x:0,y:0,z:0,w:5,d:3,h:2,farbe:F_QUADER},{x:0,y:2,z:0,w:2,d:3,h:2,farbe:F_QUADER}],labels:[{box:0,edge:'w',text:'5 cm'},{box:0,edge:'d',text:'3 cm'},{box:0,edge:'h',text:'2 cm'},{box:1,edge:'w',text:'2 cm'},{box:1,edge:'h',text:'2 cm'}],scale:0.85},einheit:'cm³',loes:42,tipp:'Unten 5·3·2, oben 2·3·2.',ml:'Unten 5 cm · 3 cm · 2 cm = 30 cm³, oben 2 cm · 3 cm · 2 cm = 12 cm³. Zusammen 30 cm³ + 12 cm³ = 42 cm³.'},
-        {frage:'Zusammengesetzter Körper (drehbar): Jede Stufe ist 1 cm hoch. Berechne das Volumen.',fig3d:{boxes:[{x:0,y:0,z:0,w:6,d:2,h:1,farbe:F_QUADER},{x:0,y:1,z:0,w:3,d:2,h:1,farbe:F_QUADER},{x:0,y:2,z:0,w:1,d:2,h:1,farbe:F_QUADER}],labels:[{box:0,edge:'w',text:'6 cm'},{box:0,edge:'d',text:'2 cm'},{box:1,edge:'w',text:'3 cm'},{box:2,edge:'w',text:'1 cm'}]},einheit:'cm³',loes:20,tipp:'Drei Schichten: 6·2·1, 3·2·1, 1·2·1.',ml:'6·2·1 = 12 cm³, 3·2·1 = 6 cm³, 1·2·1 = 2 cm³. Zusammen 12 cm³ + 6 cm³ + 2 cm³ = 20 cm³.'} ],
-      [ {frage:'Berechne das Volumen des dargestellten Körpers (Schrägbild).',fig3d:{statisch:true,boxes:[{x:0,y:0,z:0,w:5,d:3,h:2,farbe:F_QUADER},{x:0,y:2,z:0,w:2,d:3,h:3,farbe:F_QUADER}],labels:[{box:0,edge:'w',text:'5 cm'},{box:0,edge:'d',text:'3 cm'},{box:0,edge:'h',text:'2 cm'},{box:1,edge:'w',text:'2 cm'},{box:1,edge:'h',text:'3 cm'}],scale:0.85},einheit:'cm³',loes:48,tipp:'Zerlege in zwei Quader: 5·3·2 und 2·3·3.',ml:'Unten 5 cm · 3 cm · 2 cm = 30 cm³, oben 2 cm · 3 cm · 3 cm = 18 cm³. Zusammen 30 cm³ + 18 cm³ = 48 cm³.'},
-        {frage:'Berechne das Volumen des dargestellten Körpers (Schrägbild).',fig3d:{statisch:true,boxes:[{x:0,y:0,z:0,w:6,d:4,h:2,farbe:F_QUADER},{x:0,y:2,z:0,w:6,d:2,h:2,farbe:F_QUADER}],labels:[{box:0,edge:'w',text:'6 cm'},{box:0,edge:'d',text:'4 cm'},{box:0,edge:'h',text:'2 cm'},{box:1,edge:'d',text:'2 cm'},{box:1,edge:'h',text:'2 cm'}],scale:0.75},einheit:'cm³',loes:72,tipp:'Unten 6·4·2, oben 6·2·2.',ml:'Unten 6 cm · 4 cm · 2 cm = 48 cm³, oben 6 cm · 2 cm · 2 cm = 24 cm³. Zusammen 48 cm³ + 24 cm³ = 72 cm³.'},
-        {frage:'Berechne das Volumen des Rests. Aus dem großen Quader ist eine Ecke herausgeschnitten (Schrägbild).',fig3d:{statisch:true,boxes:[{x:0,y:0,z:0,w:5,d:4,h:3,farbe:F_QUADER},{x:3,y:0,z:0,w:2,d:2,h:3,cut:true}],labels:[{box:0,edge:'w',text:'5 cm'},{box:0,edge:'d',text:'4 cm'},{box:0,edge:'h',text:'3 cm'},{p1:[3,3,2],p2:[5,3,2],text:'2 cm'},{p1:[3,3,0],p2:[3,3,2],text:'2 cm'}],scale:0.75},einheit:'cm³',loes:48,tipp:'Voller Quader 5·4·3 minus Ecke 2·2·3.',ml:'Voll 5 cm · 4 cm · 3 cm = 60 cm³, Ecke 2 cm · 2 cm · 3 cm = 12 cm³. Rest 60 cm³ − 12 cm³ = 48 cm³.'} ]
+      [ {frage:SP('Ein Quader ist 4 cm lang, 3 cm breit und 2 cm hoch. Berechne das Volumen.', 'A cuboid is 4 cm long, 3 cm wide and 2 cm high. Calculate the volume.'),einheit:'cm³',loes:24,tipp:'V = 4 · 3 · 2.',ml:'V = 4 cm · 3 cm · 2 cm = 24 cm³.'},
+        {frage:SP('Ein Würfel hat 3 cm Kantenlänge. Berechne das Volumen.', 'A cube has an edge length of 3 cm. Calculate the volume.'),einheit:'cm³',loes:27,tipp:SP('Würfel: 3 · 3 · 3.', 'Cube: 3 · 3 · 3.'),ml:'V = 3 cm · 3 cm · 3 cm = 27 cm³.'},
+        {frage:SP('Ein Quader ist 5 cm lang, 2 cm breit und 3 cm hoch. Berechne das Volumen.', 'A cuboid is 5 cm long, 2 cm wide and 3 cm high. Calculate the volume.'),einheit:'cm³',loes:30,tipp:'V = 5 · 2 · 3.',ml:'V = 5 cm · 2 cm · 3 cm = 30 cm³.'} ],
+      [ {frage:SP('Zusammengesetzter Körper (drehbar): berechne das Volumen.', 'Composite solid (can be rotated): calculate the volume.'),fig3d:{boxes:[{x:0,y:0,z:0,w:4,d:2,h:1,farbe:F_QUADER},{x:0,y:1,z:0,w:2,d:2,h:2,farbe:F_QUADER}],labels:[{box:0,edge:'w',text:'4 cm'},{box:0,edge:'d',text:'2 cm'},{box:0,edge:'h',text:'1 cm'},{box:1,edge:'w',text:'2 cm'},{box:1,edge:'h',text:'2 cm'}]},einheit:'cm³',loes:16,tipp:SP('Unten 4·2·1, oben 2·2·2, addieren.', 'Bottom 4·2·1, top 2·2·2, add.'),ml:SP('Unten 4 cm · 2 cm · 1 cm = 8 cm³, oben 2 cm · 2 cm · 2 cm = 8 cm³. Zusammen 8 cm³ + 8 cm³ = 16 cm³.', 'Bottom 4 cm · 2 cm · 1 cm = 8 cm³, top 2 cm · 2 cm · 2 cm = 8 cm³. Together 8 cm³ + 8 cm³ = 16 cm³.')},
+        {frage:SP('Zusammengesetzter Körper (drehbar): berechne das Volumen.', 'Composite solid (can be rotated): calculate the volume.'),fig3d:{boxes:[{x:0,y:0,z:0,w:5,d:3,h:2,farbe:F_QUADER},{x:0,y:2,z:0,w:2,d:3,h:2,farbe:F_QUADER}],labels:[{box:0,edge:'w',text:'5 cm'},{box:0,edge:'d',text:'3 cm'},{box:0,edge:'h',text:'2 cm'},{box:1,edge:'w',text:'2 cm'},{box:1,edge:'h',text:'2 cm'}],scale:0.85},einheit:'cm³',loes:42,tipp:SP('Unten 5·3·2, oben 2·3·2.', 'Bottom 5·3·2, top 2·3·2.'),ml:SP('Unten 5 cm · 3 cm · 2 cm = 30 cm³, oben 2 cm · 3 cm · 2 cm = 12 cm³. Zusammen 30 cm³ + 12 cm³ = 42 cm³.', 'Bottom 5 cm · 3 cm · 2 cm = 30 cm³, top 2 cm · 3 cm · 2 cm = 12 cm³. Together 30 cm³ + 12 cm³ = 42 cm³.')},
+        {frage:SP('Zusammengesetzter Körper (drehbar): Jede Stufe ist 1 cm hoch. Berechne das Volumen.', 'Composite solid (can be rotated): each step is 1 cm high. Calculate the volume.'),fig3d:{boxes:[{x:0,y:0,z:0,w:6,d:2,h:1,farbe:F_QUADER},{x:0,y:1,z:0,w:3,d:2,h:1,farbe:F_QUADER},{x:0,y:2,z:0,w:1,d:2,h:1,farbe:F_QUADER}],labels:[{box:0,edge:'w',text:'6 cm'},{box:0,edge:'d',text:'2 cm'},{box:1,edge:'w',text:'3 cm'},{box:2,edge:'w',text:'1 cm'}]},einheit:'cm³',loes:20,tipp:SP('Drei Schichten: 6·2·1, 3·2·1, 1·2·1.', 'Three layers: 6·2·1, 3·2·1, 1·2·1.'),ml:SP('6·2·1 = 12 cm³, 3·2·1 = 6 cm³, 1·2·1 = 2 cm³. Zusammen 12 cm³ + 6 cm³ + 2 cm³ = 20 cm³.', '6·2·1 = 12 cm³, 3·2·1 = 6 cm³, 1·2·1 = 2 cm³. Together 12 cm³ + 6 cm³ + 2 cm³ = 20 cm³.')} ],
+      [ {frage:SP('Berechne das Volumen des dargestellten Körpers (Schrägbild).', 'Calculate the volume of the solid shown (oblique drawing).'),fig3d:{statisch:true,boxes:[{x:0,y:0,z:0,w:5,d:3,h:2,farbe:F_QUADER},{x:0,y:2,z:0,w:2,d:3,h:3,farbe:F_QUADER}],labels:[{box:0,edge:'w',text:'5 cm'},{box:0,edge:'d',text:'3 cm'},{box:0,edge:'h',text:'2 cm'},{box:1,edge:'w',text:'2 cm'},{box:1,edge:'h',text:'3 cm'}],scale:0.85},einheit:'cm³',loes:48,tipp:SP('Zerlege in zwei Quader: 5·3·2 und 2·3·3.', 'Split into two cuboids: 5·3·2 and 2·3·3.'),ml:SP('Unten 5 cm · 3 cm · 2 cm = 30 cm³, oben 2 cm · 3 cm · 3 cm = 18 cm³. Zusammen 30 cm³ + 18 cm³ = 48 cm³.', 'Bottom 5 cm · 3 cm · 2 cm = 30 cm³, top 2 cm · 3 cm · 3 cm = 18 cm³. Together 30 cm³ + 18 cm³ = 48 cm³.')},
+        {frage:SP('Berechne das Volumen des dargestellten Körpers (Schrägbild).', 'Calculate the volume of the solid shown (oblique drawing).'),fig3d:{statisch:true,boxes:[{x:0,y:0,z:0,w:6,d:4,h:2,farbe:F_QUADER},{x:0,y:2,z:0,w:6,d:2,h:2,farbe:F_QUADER}],labels:[{box:0,edge:'w',text:'6 cm'},{box:0,edge:'d',text:'4 cm'},{box:0,edge:'h',text:'2 cm'},{box:1,edge:'d',text:'2 cm'},{box:1,edge:'h',text:'2 cm'}],scale:0.75},einheit:'cm³',loes:72,tipp:SP('Unten 6·4·2, oben 6·2·2.', 'Bottom 6·4·2, top 6·2·2.'),ml:SP('Unten 6 cm · 4 cm · 2 cm = 48 cm³, oben 6 cm · 2 cm · 2 cm = 24 cm³. Zusammen 48 cm³ + 24 cm³ = 72 cm³.', 'Bottom 6 cm · 4 cm · 2 cm = 48 cm³, top 6 cm · 2 cm · 2 cm = 24 cm³. Together 48 cm³ + 24 cm³ = 72 cm³.')},
+        {frage:SP('Berechne das Volumen des Rests. Aus dem großen Quader ist eine Ecke herausgeschnitten (Schrägbild).', 'Calculate the volume of what is left. A corner has been cut out of the large cuboid (oblique drawing).'),fig3d:{statisch:true,boxes:[{x:0,y:0,z:0,w:5,d:4,h:3,farbe:F_QUADER},{x:3,y:0,z:0,w:2,d:2,h:3,cut:true}],labels:[{box:0,edge:'w',text:'5 cm'},{box:0,edge:'d',text:'4 cm'},{box:0,edge:'h',text:'3 cm'},{p1:[3,3,2],p2:[5,3,2],text:'2 cm'},{p1:[3,3,0],p2:[3,3,2],text:'2 cm'}],scale:0.75},einheit:'cm³',loes:48,tipp:SP('Voller Quader 5·4·3 minus Ecke 2·2·3.', 'Full cuboid 5·4·3 minus corner 2·2·3.'),ml:SP('Voll 5 cm · 4 cm · 3 cm = 60 cm³, Ecke 2 cm · 2 cm · 3 cm = 12 cm³. Rest 60 cm³ − 12 cm³ = 48 cm³.', 'Full 5 cm · 4 cm · 3 cm = 60 cm³, corner 2 cm · 2 cm · 3 cm = 12 cm³. Rest 60 cm³ − 12 cm³ = 48 cm³.')} ]
     ]},
     /* ===== 6) Oberfläche Quader ===== */
     k6:{typ:'zahl',stufen:[
-      [ {frage:'Berechne die Oberfläche eines Würfels mit 2 cm Kantenlänge.',einheit:'cm²',loes:24,tipp:'O = 6 · (Kante · Kante) = 6 · (2·2).',ml:'Eine Fläche: 2 cm · 2 cm = 4 cm². O = 6 · 4 cm² = 24 cm².'},
-        {frage:'Ein Würfel hat 3 cm Kantenlänge. Berechne die Oberfläche.',einheit:'cm²',loes:54,tipp:'O = 6 · (3 · 3).',ml:'Eine Fläche 3·3 = 9 cm². O = 6 · 9 cm² = 54 cm².'},
-        {frage:'Ein Quader ist 3 cm lang, 2 cm breit und 1 cm hoch. Berechne die Oberfläche.',einheit:'cm²',loes:22,tipp:'O = 2·(3·2 + 3·1 + 2·1).',ml:'O = 2 · (3·2 + 3·1 + 2·1) = 2 · (6 + 3 + 2) = 2 · 11 = 22 cm².'} ],
-      [ {frage:'Ein Quader ist 4 cm lang, 3 cm breit und 2 cm hoch. Berechne die Oberfläche.',einheit:'cm²',loes:52,tipp:'O = 2·(4·3 + 4·2 + 3·2).',ml:'O = 2 · (12 + 8 + 6) = 2 · 26 = 52 cm².'},
-        {frage:'Ein Würfel hat 4 cm Kantenlänge. Berechne die Oberfläche.',einheit:'cm²',loes:96,tipp:'O = 6 · (4·4).',ml:'Eine Fläche 4·4 = 16 cm². O = 6 · 16 = 96 cm².'},
-        {frage:'Ein Quader ist 5 cm lang, 4 cm breit und 3 cm hoch. Berechne die Oberfläche.',einheit:'cm²',loes:94,tipp:'O = 2·(5·4 + 5·3 + 4·3).',ml:'O = 2 · (20 + 15 + 12) = 2 · 47 = 94 cm².'} ],
-      [ {frage:'Ein Quader ist 6 cm lang, 5 cm breit und 2 cm hoch. Berechne die Oberfläche.',einheit:'cm²',loes:104,tipp:'O = 2·(6·5 + 6·2 + 5·2).',ml:'O = 2 · (30 + 12 + 10) = 2 · 52 = 104 cm².'},
-        {frage:'Ein Würfel hat 5 cm Kantenlänge. Berechne die Oberfläche.',einheit:'cm²',loes:150,tipp:'O = 6 · (5·5).',ml:'Eine Fläche 5·5 = 25 cm². O = 6 · 25 = 150 cm².'},
-        {frage:'Ein Quader ist 8 cm lang, 3 cm breit und 4 cm hoch. Berechne die Oberfläche.',einheit:'cm²',loes:136,tipp:'O = 2·(8·3 + 8·4 + 3·4).',ml:'O = 2 · (24 + 32 + 12) = 2 · 68 = 136 cm².'} ]
+      [ {frage:SP('Berechne die Oberfläche eines Würfels mit 2 cm Kantenlänge.', 'Calculate the surface area of a cube with an edge length of 2 cm.'),einheit:'cm²',loes:24,tipp:SP('O = 6 · (Kante · Kante) = 6 · (2·2).', 'S = 6 · (edge · edge) = 6 · (2·2).'),ml:SP('Eine Fläche: 2 cm · 2 cm = 4 cm². O = 6 · 4 cm² = 24 cm².', 'One face: 2 cm · 2 cm = 4 cm². S = 6 · 4 cm² = 24 cm².')},
+        {frage:SP('Ein Würfel hat 3 cm Kantenlänge. Berechne die Oberfläche.', 'A cube has an edge length of 3 cm. Calculate the surface area.'),einheit:'cm²',loes:54,tipp:'O = 6 · (3 · 3).',ml:SP('Eine Fläche 3·3 = 9 cm². O = 6 · 9 cm² = 54 cm².', 'One face 3·3 = 9 cm². S = 6 · 9 cm² = 54 cm².')},
+        {frage:SP('Ein Quader ist 3 cm lang, 2 cm breit und 1 cm hoch. Berechne die Oberfläche.', 'A cuboid is 3 cm long, 2 cm wide and 1 cm high. Calculate the surface area.'),einheit:'cm²',loes:22,tipp:'O = 2·(3·2 + 3·1 + 2·1).',ml:'O = 2 · (3·2 + 3·1 + 2·1) = 2 · (6 + 3 + 2) = 2 · 11 = 22 cm².'} ],
+      [ {frage:SP('Ein Quader ist 4 cm lang, 3 cm breit und 2 cm hoch. Berechne die Oberfläche.', 'A cuboid is 4 cm long, 3 cm wide and 2 cm high. Calculate the surface area.'),einheit:'cm²',loes:52,tipp:'O = 2·(4·3 + 4·2 + 3·2).',ml:'O = 2 · (12 + 8 + 6) = 2 · 26 = 52 cm².'},
+        {frage:SP('Ein Würfel hat 4 cm Kantenlänge. Berechne die Oberfläche.', 'A cube has an edge length of 4 cm. Calculate the surface area.'),einheit:'cm²',loes:96,tipp:'O = 6 · (4·4).',ml:SP('Eine Fläche 4·4 = 16 cm². O = 6 · 16 = 96 cm².', 'One face 4·4 = 16 cm². S = 6 · 16 = 96 cm².')},
+        {frage:SP('Ein Quader ist 5 cm lang, 4 cm breit und 3 cm hoch. Berechne die Oberfläche.', 'A cuboid is 5 cm long, 4 cm wide and 3 cm high. Calculate the surface area.'),einheit:'cm²',loes:94,tipp:'O = 2·(5·4 + 5·3 + 4·3).',ml:'O = 2 · (20 + 15 + 12) = 2 · 47 = 94 cm².'} ],
+      [ {frage:SP('Ein Quader ist 6 cm lang, 5 cm breit und 2 cm hoch. Berechne die Oberfläche.', 'A cuboid is 6 cm long, 5 cm wide and 2 cm high. Calculate the surface area.'),einheit:'cm²',loes:104,tipp:'O = 2·(6·5 + 6·2 + 5·2).',ml:'O = 2 · (30 + 12 + 10) = 2 · 52 = 104 cm².'},
+        {frage:SP('Ein Würfel hat 5 cm Kantenlänge. Berechne die Oberfläche.', 'A cube has an edge length of 5 cm. Calculate the surface area.'),einheit:'cm²',loes:150,tipp:'O = 6 · (5·5).',ml:SP('Eine Fläche 5·5 = 25 cm². O = 6 · 25 = 150 cm².', 'One face 5·5 = 25 cm². S = 6 · 25 = 150 cm².')},
+        {frage:SP('Ein Quader ist 8 cm lang, 3 cm breit und 4 cm hoch. Berechne die Oberfläche.', 'A cuboid is 8 cm long, 3 cm wide and 4 cm high. Calculate the surface area.'),einheit:'cm²',loes:136,tipp:'O = 2·(8·3 + 8·4 + 3·4).',ml:'O = 2 · (24 + 32 + 12) = 2 · 68 = 136 cm².'} ]
     ]},
     /* ===== 7) Wiederholung · Kernkompetenzen (K5-1, K5-2, K5-4, K5-6) ===== */
     k7:{typ:'zahl',stufen:[
-      [ {frage:'Längen umwandeln (K5-1).',vor:'4 m =',einheit:'cm',loes:400,tipp:'1 m = 100 cm.',ml:'4 · 100 = 400 cm.'},
-        {frage:'Punkt vor Strich (K5-2).',vor:'6 + 3 · 4 =',einheit:'',loes:18,tipp:'Rechne zuerst die Malaufgabe.',ml:'3 · 4 = 12, dann 6 + 12 = 18.'},
-        {frage:'Klammer zuerst (K5-2).',vor:'(6 + 3) · 4 =',einheit:'',loes:36,tipp:'Rechne zuerst, was in der Klammer steht.',ml:'6 + 3 = 9, dann 9 · 4 = 36.'} ],
-      [ {frage:'Gemischte Angabe umwandeln (K5-1).',vor:'2 m 35 cm =',einheit:'cm',loes:235,tipp:'Wandle zuerst 2 m in cm um und addiere dann 35 cm.',ml:'2 m = 200 cm. 200 + 35 = 235 cm.'},
-        {frage:'Rechne geschickt: Klammere die 9 aus (K5-4).',vor:'9 · 27 + 9 · 73 =',einheit:'',loes:900,tipp:'9 · 27 + 9 · 73 = 9 · (27 + 73).',ml:'9 · (27 + 73) = 9 · 100 = 900.'},
-        {frage:'Rechne schriftlich im Heft (K5-6).',vor:'386 · 24 =',einheit:'',loes:9264,tipp:'Rechne 386 · 20 und 386 · 4 und addiere die Ergebnisse.',ml:'386 · 20 = 7720, 386 · 4 = 1544. 7720 + 1544 = 9264.'} ],
-      [ {frage:'Gemischte Angabe umwandeln (K5-1).',vor:'3 km 40 m =',einheit:'m',loes:3040,tipp:'1 km = 1000 m. Aufpassen: 40 m sind nicht 400 m.',ml:'3 km = 3000 m. 3000 + 40 = 3040 m.'},
-        {frage:'Rechenregeln (K5-2).',vor:'100 − (36 + 4 · 6) : 6 =',einheit:'',loes:90,tipp:'In der Klammer gilt auch Punkt vor Strich. Danach erst teilen, zum Schluss subtrahieren.',ml:'4 · 6 = 24; 36 + 24 = 60; 60 : 6 = 10; 100 − 10 = 90.'},
-        {frage:'Rechne schriftlich im Heft (K5-6).',vor:'6048 : 7 =',einheit:'',loes:864,tipp:'Beginne mit 60 : 7. Mache zum Schluss die Probe mit Malnehmen.',ml:'6048 : 7 = 864. Probe: 864 · 7 = 6048.'} ]
+      [ {frage:SP('Längen umwandeln (K5-1).', 'Converting lengths (K5-1).'),vor:'4 m =',einheit:'cm',loes:400,tipp:'1 m = 100 cm.',ml:'4 · 100 = 400 cm.'},
+        {frage:SP('Punkt vor Strich (K5-2).', 'Multiplication before addition (K5-2).'),vor:'6 + 3 · 4 =',einheit:'',loes:18,tipp:SP('Rechne zuerst die Malaufgabe.', 'Do the multiplication first.'),ml:SP('3 · 4 = 12, dann 6 + 12 = 18.', '3 · 4 = 12, then 6 + 12 = 18.')},
+        {frage:SP('Klammer zuerst (K5-2).', 'Brackets first (K5-2).'),vor:'(6 + 3) · 4 =',einheit:'',loes:36,tipp:SP('Rechne zuerst, was in der Klammer steht.', 'First work out what is in the brackets.'),ml:SP('6 + 3 = 9, dann 9 · 4 = 36.', '6 + 3 = 9, then 9 · 4 = 36.')} ],
+      [ {frage:SP('Gemischte Angabe umwandeln (K5-1).', 'Converting a mixed quantity (K5-1).'),vor:'2 m 35 cm =',einheit:'cm',loes:235,tipp:SP('Wandle zuerst 2 m in cm um und addiere dann 35 cm.', 'First convert 2 m into cm and then add 35 cm.'),ml:'2 m = 200 cm. 200 + 35 = 235 cm.'},
+        {frage:SP('Rechne geschickt: Klammere die 9 aus (K5-4).', 'Calculate cleverly: take out the 9 as a factor (K5-4).'),vor:'9 · 27 + 9 · 73 =',einheit:'',loes:900,tipp:'9 · 27 + 9 · 73 = 9 · (27 + 73).',ml:'9 · (27 + 73) = 9 · 100 = 900.'},
+        {frage:SP('Rechne schriftlich im Heft (K5-6).', 'Use a written method in your exercise book (K5-6).'),vor:'386 · 24 =',einheit:'',loes:9264,tipp:SP('Rechne 386 · 20 und 386 · 4 und addiere die Ergebnisse.', 'Work out 386 · 20 and 386 · 4 and add the results.'),ml:'386 · 20 = 7720, 386 · 4 = 1544. 7720 + 1544 = 9264.'} ],
+      [ {frage:SP('Gemischte Angabe umwandeln (K5-1).', 'Converting a mixed quantity (K5-1).'),vor:'3 km 40 m =',einheit:'m',loes:3040,tipp:SP('1 km = 1000 m. Aufpassen: 40 m sind nicht 400 m.', '1 km = 1000 m. Careful: 40 m is not 400 m.'),ml:'3 km = 3000 m. 3000 + 40 = 3040 m.'},
+        {frage:SP('Rechenregeln (K5-2).', 'Order of operations (K5-2).'),vor:'100 − (36 + 4 · 6) : 6 =',einheit:'',loes:90,tipp:SP('In der Klammer gilt auch Punkt vor Strich. Danach erst teilen, zum Schluss subtrahieren.', 'Inside the brackets, multiplication also comes before addition and subtraction. Only then divide, and subtract at the very end.'),ml:'4 · 6 = 24; 36 + 24 = 60; 60 : 6 = 10; 100 − 10 = 90.'},
+        {frage:SP('Rechne schriftlich im Heft (K5-6).', 'Use a written method in your exercise book (K5-6).'),vor:'6048 : 7 =',einheit:'',loes:864,tipp:SP('Beginne mit 60 : 7. Mache zum Schluss die Probe mit Malnehmen.', 'Start with 60 : 7. At the end check by multiplying.'),ml:SP('6048 : 7 = 864. Probe: 864 · 7 = 6048.', '6048 : 7 = 864. Check: 864 · 7 = 6048.')} ]
     ]}
   };
 
@@ -1257,7 +1726,7 @@
   const EINHEITEN={'cm²':['cm','mm²','cm²','dm²'],'cm':['mm','cm','dm','cm²'],'cm³':['cm','cm²','cm³','dm³']};
   function mitEinheitWahl(d){return !d.vor && !!EINHEITEN[d.einheit];}
   function groesse(e){return /²$/.test(e)?'flaeche':(/³$/.test(e)?'volumen':'laenge');}
-  const GR_TEXT={flaeche:'Ein Flächeninhalt braucht eine Flächeneinheit (mit ²).',volumen:'Ein Volumen braucht eine Volumeneinheit (mit ³).',laenge:'Ein Umfang ist eine Länge – er braucht eine Längeneinheit (ohne ² oder ³).'};
+  const GR_TEXT={flaeche:SP('Ein Flächeninhalt braucht eine Flächeneinheit (mit ²).', 'An area needs a unit of area (with ²).'),volumen:SP('Ein Volumen braucht eine Volumeneinheit (mit ³).', 'A volume needs a unit of volume (with ³).'),laenge:SP('Ein Umfang ist eine Länge – er braucht eine Längeneinheit (ohne ² oder ³).', 'A perimeter is a length – it needs a unit of length (without ² or ³).')};
 
   function amberBox(k,i,art,titel,inhalt){
     return '<div class="amber-box" id="'+k+'_'+i+'_'+art+'"><div class="amber-kopf" data-act="'+art+'" data-k="'+k+'" data-i="'+i+'"><span>'+titel+'</span><span>▾</span></div><div class="amber-inhalt">'+inhalt+'</div></div>';
@@ -1269,25 +1738,25 @@
     arr.forEach((d,i)=>{
       const it=ps.items[i];
       const block=document.createElement('div'); block.className='aufg';
-      let inner='<div class="nr">Aufgabe '+(i+1)+'</div><div class="frage">'+d.frage+'</div>';
+      let inner=SP('<div class="nr">Aufgabe ', '<div class="nr">Task ')+(i+1)+'</div><div class="frage">'+d.frage+'</div>';
       inner+=figHtml(d);
-      if(d.fig3d) inner+='<div class="figwrap"><div class="buehne" id="'+k+'_'+i+'_fig"></div></div>'+(d.fig3d.statisch?'<p class="dreh-hint">Schrägbild</p>':'<p class="dreh-hint">↻ drehbar</p>');
+      if(d.fig3d) inner+='<div class="figwrap"><div class="buehne" id="'+k+'_'+i+'_fig"></div></div>'+(d.fig3d.statisch?SP('<p class="dreh-hint">Schrägbild</p>', '<p class="dreh-hint">Oblique drawing</p>'):'<p class="dreh-hint">↻ drehbar</p>');
       if(typ==='zahl'){
         const vor=d.vor?('<span>'+d.vor+'</span>'):'<span>=</span>';
         let einheit='<span>'+(d.einheit||'')+'</span>';
         if(mitEinheitWahl(d)){
-          einheit='<select class="einheit" id="'+k+'_'+i+'_u" aria-label="Einheit"><option value="">Einheit …</option>'
+          einheit='<select class="einheit" id="'+k+'_'+i+SP('_u" aria-label="Einheit"><option value="">Einheit …</option>', '_u" aria-label="Unit"><option value="">Unit …</option>')
             +EINHEITEN[d.einheit].map(e=>'<option value="'+e+'">'+e+'</option>').join('')+'</select>';
         }
         inner+='<div class="eingabezeile">'+vor+'<input type="text" inputmode="decimal" autocomplete="off" id="'+k+'_'+i+'_in" placeholder="?">'+einheit+'</div>';
       } else {
         inner+='<div class="wahl" id="'+k+'_'+i+'_wahl"></div>';
       }
-      inner+='<button class="btn btn-pruefen" id="'+k+'_'+i+'_pr" data-act="pruefe" data-k="'+k+'" data-i="'+i+'">Prüfen</button>'
-        +'<button class="btn btn-leeren" id="'+k+'_'+i+'_leer" style="display:none" data-act="leere" data-k="'+k+'" data-i="'+i+'">Leeren</button>'
+      inner+='<button class="btn btn-pruefen" id="'+k+'_'+i+'_pr" data-act="pruefe" data-k="'+k+'" data-i="'+i+SP('">Prüfen</button>', '">Check</button>')
+        +'<button class="btn btn-leeren" id="'+k+'_'+i+'_leer" style="display:none" data-act="leere" data-k="'+k+'" data-i="'+i+SP('">Leeren</button>', '">Clear</button>')
         +'<div class="feedback" id="'+k+'_'+i+'_fb"></div>'
-        +(d.tipp?amberBox(k,i,'tipp','💡 Tipp',d.tipp):'')
-        +amberBox(k,i,'ml','📘 Musterlösung',d.ml);
+        +(d.tipp?amberBox(k,i,'tipp',SP('💡 Tipp', '💡 Hint'),d.tipp):'')
+        +amberBox(k,i,'ml',SP('📘 Musterlösung', '📘 Model solution'),d.ml);
       block.innerHTML=inner; liste.appendChild(block);
       if(d.fig3d) makeRotatable(k+'_'+i+'_fig', d.fig3d.boxes, {labels:d.fig3d.labels, scale:d.fig3d.scale, statisch:d.fig3d.statisch});
       if(typ==='zahl'){
@@ -1299,7 +1768,7 @@
       } else {
         const wrap=document.getElementById(k+'_'+i+'_wahl');
         it.optMix.forEach(o=>{
-          const btn=document.createElement('button'); btn.textContent=o; btn.dataset.ok=d.ok.includes(o)?'1':'0';
+          const btn=document.createElement('button'); btn.textContent=SP(o,({'Würfel':'Cube','Quader':'Cuboid','Zylinder':'Cylinder','Kegel':'Cone','Kugel':'Sphere','Pyramide':'Pyramid','Prisma':'Prism'})[o]||o); btn.dataset.ok=d.ok.includes(o)?'1':'0';
           if(it.wahl===o)btn.classList.add('gewaehlt');
           // Nach dem Prüfen nur die eigene Wahl grün/rot markieren – die richtige Antwort wird nicht verraten
           if(it.geprueft){btn.classList.add('gesperrt');if(o===it.wahl)btn.classList.add(btn.dataset.ok==='1'?'richtig':'falsch');}
@@ -1317,10 +1786,10 @@
     aktualisiereMini(k);
   }
   function fehlerText(d,it){
-    if(DATEN_TYP(d)==='wahl') return '❌ Das ist noch nicht der richtige Körper. Schau dir die Form genau an.';
-    if(it.fehler==='zahl') return '❌ Die Zahl stimmt noch nicht. Rechne noch einmal nach.';
-    if(it.fehler==='einheit') return '❌ Die Zahl stimmt, aber die Einheit nicht. '+(groesse(it.u)!==groesse(d.einheit)?GR_TEXT[groesse(d.einheit)]:'Die Einheit muss zu den Maßen in der Aufgabe passen.');
-    return '❌ Zahl und Einheit stimmen noch nicht. '+GR_TEXT[groesse(d.einheit)];
+    if(DATEN_TYP(d)==='wahl') return SP('❌ Das ist noch nicht der richtige Körper. Schau dir die Form genau an.', '❌ That is not the right solid yet. Look carefully at the shape.');
+    if(it.fehler==='zahl') return SP('❌ Die Zahl stimmt noch nicht. Rechne noch einmal nach.', '❌ The number is not right yet. Work it out again.');
+    if(it.fehler==='einheit') return SP('❌ Die Zahl stimmt, aber die Einheit nicht. ', '❌ The number is right, but the unit is not. ')+(groesse(it.u)!==groesse(d.einheit)?GR_TEXT[groesse(d.einheit)]:SP('Die Einheit muss zu den Maßen in der Aufgabe passen.', 'The unit must fit the measurements in the task.'));
+    return SP('❌ Zahl und Einheit stimmen noch nicht. ', '❌ The number and unit are not right yet. ')+GR_TEXT[groesse(d.einheit)];
   }
   function DATEN_TYP(d){return d.opt?'wahl':'zahl';}
   function zeigeFb(k,i){
@@ -1333,14 +1802,14 @@
     if(ml)ml.classList.toggle('auf',!!it.mlAuf);
     if(!it.geprueft){fb.className='feedback';fb.textContent='';leer.style.display='none';pr.style.display='';return;}
     pr.style.display='none';
-    if(it.geloest){fb.className='feedback zeig ok';fb.textContent='✅ Richtig!';leer.style.display='none';}
+    if(it.geloest){fb.className='feedback zeig ok';fb.textContent=SP('✅ Richtig!', '✅ Correct!');leer.style.display='none';}
     else{fb.className='feedback zeig nok';fb.textContent=fehlerText(d,it);leer.style.display='inline-block';leer.style.marginLeft='0';
       if(tipp)tipp.style.display='block'; if(ml)ml.style.display='block';}
   }
   function zeigeHinweis(k,i,text){const fb=document.getElementById(k+'_'+i+'_fb');fb.className='feedback zeig info';fb.textContent='ℹ️ '+text;}
   function aktualisiereMini(k){
     const arr=DATEN[k].stufen[state[k].stufe], ps=state[k].perStufe[state[k].stufe];
-    document.getElementById(k+'-mini').textContent='Gelöst: '+ps.items.filter(x=>x.geloest).length+' von '+arr.length+' (Stufe: '+STUFENNAME[state[k].stufe]+')';
+    document.getElementById(k+'-mini').textContent=SP('Gelöst: ', 'Solved: ')+ps.items.filter(x=>x.geloest).length+SP(' von ', ' of ')+arr.length+SP(' (Stufe: ', ' (level: ')+STUFENNAME[state[k].stufe]+')';
   }
   function markErledigt(k){state[k].erledigt=state[k].perStufe.some(ps=>ps.items.every(it=>it.geloest));}
   // Akzeptiert "20000", "20 000", "20.000" (Tausenderpunkte) und "4,5" (Dezimalkomma)
@@ -1356,14 +1825,14 @@
     if(it.geprueft)return;
     if(DATEN[k].typ==='zahl'){
       const v=parseZahl(it.e);
-      if(isNaN(v)){zeigeHinweis(k,i,'Gib zuerst eine Zahl ein (nur Ziffern, Komma erlaubt).');return;}
+      if(isNaN(v)){zeigeHinweis(k,i,SP('Gib zuerst eine Zahl ein (nur Ziffern, Komma erlaubt).', 'First enter a number (digits only, decimal point allowed).'));return;}
       const mitU=mitEinheitWahl(d);
-      if(mitU&&!it.u){zeigeHinweis(k,i,'Wähle noch die passende Einheit aus.');return;}
+      if(mitU&&!it.u){zeigeHinweis(k,i,SP('Wähle noch die passende Einheit aus.', 'Also choose the right unit.'));return;}
       const zOk=Math.abs(v-d.loes)<1e-9, uOk=!mitU||it.u===d.einheit;
       it.geprueft=true; it.geloest=zOk&&uOk;
       it.fehler=it.geloest?null:(!zOk&&!uOk?'beides':(!zOk?'zahl':'einheit'));
     }
-    else {if(it.wahl===null){zeigeHinweis(k,i,'Tippe zuerst eine Antwort an.');return;}it.geprueft=true;it.geloest=d.ok.includes(it.wahl);}
+    else {if(it.wahl===null){zeigeHinweis(k,i,SP('Tippe zuerst eine Antwort an.', 'Tap an answer first.'));return;}it.geprueft=true;it.geloest=d.ok.includes(it.wahl);}
     markErledigt(k);rendern(k);pruefeFortschritt();
   }
   function leere(k,i){const it=state[k].perStufe[state[k].stufe].items[i];if(DATEN[k].typ==='zahl'){it.e='';it.u='';it.fehler=null;}else it.wahl=null;it.geprueft=false;it.geloest=false;it.tippAuf=false;it.mlAuf=false;markErledigt(k);rendern(k);pruefeFortschritt();}
@@ -1379,19 +1848,19 @@
     document.getElementById('ka').classList.add('aktiv');zeigeAuswertung();window.scrollTo({top:0,behavior:'smooth'});
   }
   function zeigeAuswertung(){
-    const karten=[['Flächeneinheiten','k1'],['Fläche & Umfang','k2'],['Grundkörper','k3'],['Volumeneinheiten','k4'],['Volumen','k5'],['Oberfläche','k6'],['Wiederholung · Kernkompetenzen','k7']];
+    const karten=[[SP('Flächeneinheiten', 'Units of area'),'k1'],[SP('Fläche & Umfang', 'Area & perimeter'),'k2'],[SP('Grundkörper', 'Basic solids'),'k3'],[SP('Volumeneinheiten', 'Units of volume'),'k4'],[SP('Volumen', 'Volume'),'k5'],[SP('Oberfläche', 'Surface area'),'k6'],[SP('Wiederholung · Kernkompetenzen', 'Revision · Core skills'),'k7']];
     const liste=document.getElementById('ergListe');liste.innerHTML='';let gel=0;
     karten.forEach(([name,k])=>{
       const ok=state[k].erledigt;if(ok)gel++;
       const stufen=state[k].perStufe.map((ps,i)=>ps.items.every(it=>it.geloest)?STUFENNAME[i]:null).filter(Boolean).join(', ');
       const z=document.createElement('div');z.className='erg-zeile';
-      z.innerHTML='<span class="ic">'+(ok?'✅':'⬜')+'</span><span><b>'+name+'</b>'+(stufen?' <span style="color:#5b6b7d;font-weight:600">(komplett: '+stufen+')</span>':'')+'</span>';
+      z.innerHTML='<span class="ic">'+(ok?'✅':'⬜')+'</span><span><b>'+name+'</b>'+(stufen?SP(' <span style="color:#5b6b7d;font-weight:600">(komplett: ', ' <span style="color:#5b6b7d;font-weight:600">(complete: ')+stufen+')</span>':'')+'</span>';
       liste.appendChild(z);
     });
     const N=karten.length;
-    document.getElementById('ergGesamt').textContent=gel+' von '+N+' Karten gelöst';
+    document.getElementById('ergGesamt').textContent=gel+SP(' von ', ' of ')+N+SP(' Karten gelöst', ' cards solved');
     document.getElementById('ergBalken').style.width=(gel/N*100)+'%';
-    document.getElementById('ergText').textContent=gel===N?'Top vorbereitet! Du beherrschst alle KA-Themen.':'Es fehlen noch '+(N-gel)+' Karte(n). Eine Karte ist komplett, wenn du in einer Stufe ALLE Aufgaben löst.';
+    document.getElementById('ergText').textContent=gel===N?SP('Top vorbereitet! Du beherrschst alle KA-Themen.', 'Perfectly prepared! You have mastered all the test topics.'):SP('Es fehlen noch ', 'There are still ')+(N-gel)+SP(' Karte(n). Eine Karte ist komplett, wenn du in einer Stufe ALLE Aufgaben löst.', ' card(s). A card is complete when you solve ALL the tasks at one level.');
   }
   const trex=document.getElementById('trex');
   trex.addEventListener('click',()=>{trex.classList.add('zeig');setTimeout(()=>trex.classList.remove('zeig'),1800);});
