@@ -89,15 +89,252 @@
 })();
 </script>
 <!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bruch und Anteil – Übung</title>
 <meta name="description" content="Übung zum Einstieg in die Bruchrechnung: Bruchteile an Figuren und Schokoladentafeln ablesen und färben, Anteile von Mengen berechnen, Brüche zuordnen und Aussagen prüfen – in drei Niveaustufen mit Wiederholung zum schriftlichen Rechnen.">
+<meta name="description-en" content="Practice for getting started with fractions: reading off and colouring parts of shapes and chocolate bars, working out fractions of amounts, matching fractions and checking statements – at three levels with revision of written methods.">
 <meta name="keywords" content="Brüche, Bruch und Anteil, Zähler, Nenner, Anteil einer Menge, Bruchteile darstellen, Übung, schriftliches Rechnen">
 <meta name="typ" content="Übung">
 <meta name="klasse" content="6">
 <meta name="fach" content="mathe">
 <meta name="oberthema" content="Brüche">
 <meta name="thema" content="Bruch und Anteil">
+<meta name="kernkompetenzen" content="K6-1">
 <script>
   MathJax = {
     tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] },
@@ -116,7 +353,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none !important}
 html{font-size:16px}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:'Nunito',system-ui,-apple-system,sans-serif;font-size:1.0625rem;line-height:1.55}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:1.0625rem;line-height:1.55}
 p{margin:0 0 10px}
 mjx-container{max-width:100%;overflow-x:auto}
 
@@ -189,7 +426,7 @@ details.ml summary{min-height:44px;padding:10px 0;font-weight:800;color:var(--am
 .task-title{font-weight:800;color:var(--blue-dark);margin:0 0 6px}
 
 .figur{border:3px solid transparent;border-radius:12px;padding:6px;margin:6px 0;touch-action:manipulation}
-.figur svg{display:block;width:100%;max-width:260px;height:auto;margin:0 auto}
+.figur svg:not(mjx-container svg){display:block;width:100%;max-width:260px;height:auto;margin:0 auto}
 .figur svg.schoko-svg{max-width:340px}
 .figur .part{fill:#fff;stroke:var(--ink);stroke-width:2.5;stroke-linejoin:round}
 .figur .part.on{fill:var(--blue)}
@@ -197,10 +434,10 @@ details.ml summary{min-height:44px;padding:10px 0;font-weight:800;color:var(--am
 .figur.ok{border-color:var(--green)}
 .figur.bad{border-color:var(--red)}
 /* Schokoladentafel – Brauntöne als bewusste Ausnahme vom Farbschema (Schoki-Optik wie auf der Lernseite) */
-.figur .choc-body{fill:#3b2114}
+.figur .choc-body{fill:#96690a}
 .figur .choc-shadow{fill:rgba(34,48,63,.18)}
 .figur .part.choc{stroke:none}
-.figur .choc .base{fill:#6b3e26}
+.figur .choc .base{fill:#96690a}
 .figur .choc.on .base{fill:var(--blue)}
 .figur .choc .hl{fill:rgba(255,255,255,.22)}
 .figur .choc .hl2{fill:rgba(255,255,255,.12)}
@@ -287,41 +524,41 @@ details.ml summary{min-height:44px;padding:10px 0;font-weight:800;color:var(--am
 
 <header class="kopf">
   <div class="kopf-inner">
-    <h1>Bruch und Anteil – Übung</h1>
-    <p class="sub">Übung · Klasse 6 · Brüche – das Ganze und seine Teile</p>
+    <h1><span data-sp="de">Bruch und Anteil – Übung</span><span data-sp="en">Fractions and parts – Practice</span></h1>
+    <p class="sub"><span data-sp="de">Übung · Klasse 6 · Brüche – das Ganze und seine Teile</span><span data-sp="en">Practice · Year 6 · Fractions – the whole and its parts</span></p>
   </div>
 </header>
 
-<nav class="tabs" aria-label="Karten">
-  <button class="tab active" data-panel="pAb">1 · Ablesen</button>
-  <button class="tab" data-panel="pFa">2 · Färben</button>
-  <button class="tab" data-panel="pMe">3 · Anteil einer Menge</button>
-  <button class="tab" data-panel="pPa">4 · Zuordnen</button>
-  <button class="tab" data-panel="pJn">5 · Stimmt das?</button>
-  <button class="tab" data-panel="pWh">6 · Wiederholung</button>
-  <button class="tab" data-panel="pAu">7 · Auswertung</button>
+<nav data-sp-attr='{"aria-label": "Cards"}' class="tabs" aria-label="Karten">
+  <button class="tab active" data-panel="pAb"><span data-sp="de">1 · Ablesen</span><span data-sp="en">1 · Reading off</span></button>
+  <button class="tab" data-panel="pFa"><span data-sp="de">2 · Färben</span><span data-sp="en">2 · Colouring</span></button>
+  <button class="tab" data-panel="pMe"><span data-sp="de">3 · Anteil einer Menge</span><span data-sp="en">3 · Fraction of an amount</span></button>
+  <button class="tab" data-panel="pPa"><span data-sp="de">4 · Zuordnen</span><span data-sp="en">4 · Matching</span></button>
+  <button class="tab" data-panel="pJn"><span data-sp="de">5 · Stimmt das?</span><span data-sp="en">5 · True or false?</span></button>
+  <button class="tab" data-panel="pWh"><span data-sp="de">6 · Wiederholung</span><span data-sp="en">6 · Revision</span></button>
+  <button class="tab" data-panel="pAu"><span data-sp="de">7 · Auswertung</span><span data-sp="en">7 · Results</span></button>
 </nav>
-<div class="levels" role="group" aria-label="Niveaustufe">
-  <span class="lbl">Niveau:</span>
-  <button class="lvl-btn active" data-lvl="g">Grundlagen</button>
-  <button class="lvl-btn" data-lvl="f">Fortgeschritten</button>
-  <button class="lvl-btn" data-lvl="p">Profi</button>
+<div data-sp-attr='{"aria-label": "Level"}' class="levels" role="group" aria-label="Niveaustufe">
+  <span class="lbl"><span data-sp="de">Niveau:</span><span data-sp="en">Level:</span></span>
+  <button class="lvl-btn" data-lvl="g"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+  <button class="lvl-btn" data-lvl="f"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+  <button class="lvl-btn" data-lvl="p"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
 </div>
 
 <main>
-  <section class="panel active" id="pAb"><div class="card"><h2>Bruchteile ablesen</h2><p>Welcher Anteil ist gesucht? Trage den <b>Zähler oben</b> und den <b>Nenner unten</b> ein.</p><p class="lvl-note"></p></div><div class="lvl-wrap"></div></section>
-  <section class="panel" id="pFa"><div class="card"><h2>Bruchteile färben</h2><p>Tippe so viele Stücke an, dass genau der angegebene Anteil blau gefärbt ist. Nochmal tippen nimmt die Farbe wieder weg.</p><p class="lvl-note"></p></div><div class="lvl-wrap"></div></section>
-  <section class="panel" id="pMe"><div class="card"><h2>Anteile von Mengen</h2><p>Der <b>Nenner</b> sagt, in wie viele gleich große Gruppen du aufteilst. Der <b>Zähler</b> sagt, wie viele Gruppen du nimmst.</p><p class="lvl-note"></p></div><div class="lvl-wrap"></div></section>
-  <section class="panel" id="pPa"><div class="card"><h2>Was gehört zusammen?</h2><p>Tippe links ein Feld an und dann rechts das passende Feld. Verbundene Felder bekommen denselben Buchstaben. Nochmal antippen löst die Verbindung.</p><p class="lvl-note"></p></div><div class="lvl-wrap"></div></section>
-  <section class="panel" id="pJn"><div class="card"><h2>Stimmt das?</h2><p>Entscheide bei jeder Aussage, ob sie stimmt.</p><p class="lvl-note"></p></div><div class="lvl-wrap"></div></section>
-  <section class="panel" id="pWh"><div class="card"><h2>Wiederholung: Schriftlich rechnen</h2><p>Rechne schriftlich in deinem Heft und trage das Ergebnis ein. Das brauchst du auch beim Rechnen mit Anteilen von Mengen.</p><p class="lvl-note"></p></div><div class="lvl-wrap"></div></section>
+  <section class="panel active" id="pAb"><div class="card"><h2><span data-sp="de">Bruchteile ablesen</span><span data-sp="en">Reading off fractions</span></h2><p><span data-sp="de">Welcher Anteil ist gesucht? Trage den <b>Zähler oben</b> und den <b>Nenner unten</b> ein.</span><span data-sp="en">Which fraction is wanted? Enter the <b>numerator at the top</b> and the <b>denominator at the bottom</b>.</span></p><p class="lvl-note"></p></div><div class="lvl-wrap"></div></section>
+  <section class="panel" id="pFa"><div class="card"><h2><span data-sp="de">Bruchteile färben</span><span data-sp="en">Colouring fractions</span></h2><p><span data-sp="de">Tippe so viele Stücke an, dass genau der angegebene Anteil blau gefärbt ist. Nochmal tippen nimmt die Farbe wieder weg.</span><span data-sp="en">Tap as many pieces as you need so that exactly the given fraction is coloured blue. Tap again to remove the colour.</span></p><p class="lvl-note"></p></div><div class="lvl-wrap"></div></section>
+  <section class="panel" id="pMe"><div class="card"><h2><span data-sp="de">Anteile von Mengen</span><span data-sp="en">Fractions of amounts</span></h2><p><span data-sp="de">Der <b>Nenner</b> sagt, in wie viele gleich große Gruppen du aufteilst. Der <b>Zähler</b> sagt, wie viele Gruppen du nimmst.</span><span data-sp="en">The <b>denominator</b> tells you how many equal groups you split into. The <b>numerator</b> tells you how many groups you take.</span></p><p class="lvl-note"></p></div><div class="lvl-wrap"></div></section>
+  <section class="panel" id="pPa"><div class="card"><h2><span data-sp="de">Was gehört zusammen?</span><span data-sp="en">What belongs together?</span></h2><p><span data-sp="de">Tippe links ein Feld an und dann rechts das passende Feld. Verbundene Felder bekommen denselben Buchstaben. Nochmal antippen löst die Verbindung.</span><span data-sp="en">Tap a box on the left and then the matching box on the right. Connected boxes get the same letter. Tap again to remove the connection.</span></p><p class="lvl-note"></p></div><div class="lvl-wrap"></div></section>
+  <section class="panel" id="pJn"><div class="card"><h2><span data-sp="de">Stimmt das?</span><span data-sp="en">True or false?</span></h2><p><span data-sp="de">Entscheide bei jeder Aussage, ob sie stimmt.</span><span data-sp="en">Decide for each statement whether it is true.</span></p><p class="lvl-note"></p></div><div class="lvl-wrap"></div></section>
+  <section class="panel" id="pWh"><div class="card"><h2><span data-sp="de">Wiederholung: Schriftlich rechnen</span><span data-sp="en">Revision: written methods</span></h2><p><span data-sp="de">Rechne schriftlich in deinem Heft und trage das Ergebnis ein. Das brauchst du auch beim Rechnen mit Anteilen von Mengen.</span><span data-sp="en">Calculate with a written method in your exercise book and enter the result. You also need this when working out fractions of amounts.</span></p><p class="lvl-note"></p></div><div class="lvl-wrap"></div></section>
   <section class="panel" id="pAu">
     <div class="card">
-      <h2>Auswertung</h2>
-      <p>Hier siehst du, wie viele Aufgaben auf der gewählten Niveaustufe schon richtig sind. Tippe auf „Zur Karte“, um weiterzuarbeiten.</p>
+      <h2><span data-sp="de">Auswertung</span><span data-sp="en">Results</span></h2>
+      <p><span data-sp="de">Hier siehst du, wie viele Aufgaben auf der gewählten Niveaustufe schon richtig sind. Tippe auf „Zur Karte“, um weiterzuarbeiten.</span><span data-sp="en">Here you can see how many tasks you have already got right at the level you chose. Tap "Go to card" to carry on working.</span></p>
       <p class="lvl-note"></p>
       <table class="eval-table">
-        <thead><tr><th>Karte</th><th>richtig</th><th>falsch</th><th>offen</th><th></th></tr></thead>
+        <thead><tr><th><span data-sp="de">Karte</span><span data-sp="en">Card</span></th><th><span data-sp="de">richtig</span><span data-sp="en">correct</span></th><th><span data-sp="de">falsch</span><span data-sp="en">wrong</span></th><th><span data-sp="de">offen</span><span data-sp="en">open</span></th><th></th></tr></thead>
         <tbody id="evalBody"></tbody>
       </table>
       <p class="eval-sum" id="evalSum"></p>
@@ -333,15 +570,16 @@ details.ml summary{min-height:44px;padding:10px 0;font-weight:800;color:var(--am
 <button class="trex dino-ecke" id="trex" title="Made by ASzym" aria-label="Made by ASzym"><img class="dino-ikon" src="data:image/webp;base64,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" alt="Dino" width="72" height="72" draggable="false"></button>
 <div class="trex-tip dino-tipp-fest" id="trexTip" hidden>Made by ASzym</div>
 
+<script>/* SPRACHE: Attribute (TEIL 3.9) */(function(){if(!window.SPRACHE||!SPRACHE.en)return;document.querySelectorAll('[data-sp-attr]').forEach(function(e){var m={};try{m=JSON.parse(e.getAttribute('data-sp-attr'));}catch(x){}Object.keys(m).forEach(function(k){if(k==='#text'){if(e.tagName==='TEXTAREA')e.value=m[k];else e.textContent=m[k];}else e.setAttribute(k,m[k]);});});})();</script>
 <script>
 /* ================= Hilfsfunktionen ================= */
 const F = (z, n) => `<span class="frac"><span>${z}</span><span>${n}</span></span>`;
 function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
-function typeset(el){ if(window.MathJax && MathJax.typesetPromise){ MathJax.typesetPromise([el]).catch(()=>{}); } }
+function typeset(el){ if(window.MathJax&&MathJax.typesetPromise){ MathJax.typesetPromise([el]).catch(()=>{}); } }
 function setFb(el, cls, html){ el.className = 'fb ' + cls; el.innerHTML = html; typeset(el); }
 function hideFb(el){ el.className = 'fb'; el.innerHTML = ''; }
 function mark(el, ok){ el.classList.toggle('ok', ok); el.classList.toggle('bad', !ok); }
-const LV = ['g','f','p'], LVNAME = { g:'Grundlagen', f:'Fortgeschritten', p:'Profi' };
+const LV = ['g','f','p'], LVNAME = { g:SP('Grundlagen', 'Basics'), f:SP('Fortgeschritten', 'Advanced'), p:SP('Profi', 'Expert') };
 const ABC = 'ABCDEFGH';
 
 /* ================= Figuren ================= */
@@ -351,19 +589,19 @@ function sector(cx, cy, r, a0d, a1d){
   return `M${cx} ${cy} L${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 ${(a1d-a0d) > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)} Z`;
 }
 function svgCircle(n){
-  let s = `<svg viewBox="0 0 240 240" role="img" aria-label="Kreis in ${n} gleich große Teile geteilt">`;
+  let s = `<svg viewBox="0 0 240 240" role="img" aria-label="${SP(`Kreis in ${n} gleich große Teile geteilt`, `Circle divided into ${n} equal parts`)}">`;
   for(let i=0;i<n;i++) s += `<path class="part" data-i="${i}" d="${sector(120,120,110,-90+360*i/n,-90+360*(i+1)/n)}"/>`;
   return s + '</svg>';
 }
 function svgStrips(n){
   const w = 280/n;
-  let s = `<svg viewBox="0 0 300 140" role="img" aria-label="Rechteck in ${n} gleich große Streifen geteilt">`;
+  let s = `<svg viewBox="0 0 300 140" role="img" aria-label="${SP(`Rechteck in ${n} gleich große Streifen geteilt`, `Rectangle divided into ${n} equal strips`)}">`;
   for(let i=0;i<n;i++) s += `<rect class="part" data-i="${i}" x="${(10+i*w).toFixed(2)}" y="20" width="${w.toFixed(2)}" height="100"/>`;
   return s + '</svg>';
 }
 function svgGrid(r, c){
   const cs = 50;
-  let s = `<svg viewBox="0 0 ${c*cs+20} ${r*cs+20}" role="img" aria-label="Rechteck in ${r*c} gleich große Kästchen geteilt">`;
+  let s = `<svg viewBox="0 0 ${c*cs+20} ${r*cs+20}" role="img" aria-label="${SP(`Rechteck in ${r*c} gleich große Kästchen geteilt`, `Rectangle divided into ${r*c} equal boxes`)}">`;
   for(let y=0;y<r;y++) for(let x=0;x<c;x++) s += `<rect class="part" data-i="${y*c+x}" x="${10+x*cs}" y="${10+y*cs}" width="${cs}" height="${cs}"/>`;
   return s + '</svg>';
 }
@@ -377,7 +615,7 @@ function svgSchoko(r, c){
   const w = 58, h = 50, g = 6, gR = 12, pad = 10, b = 7;
   const W = c*w + (c-1)*g + 2*pad, H = r*h + (r-1)*gR + 2*pad;
   const P = pts => pts.map(p => p.join(',')).join(' ');
-  let s = `<svg class="schoko-svg" viewBox="0 0 ${W+8} ${H+8}" role="img" aria-label="Schokoladentafel mit ${r} Riegeln zu je ${c} Stücken">`;
+  let s = `<svg class="schoko-svg" viewBox="0 0 ${W+8} ${H+8}" role="img" aria-label="${SP(`Schokoladentafel mit ${r} Riegeln zu je ${c} Stücken`, `Chocolate bar with ${r} rows of ${c} pieces each`)}">`;
   s += `<rect class="choc-shadow" x="6" y="7" width="${W}" height="${H}" rx="10"/><rect class="choc-body" x="2" y="2" width="${W}" height="${H}" rx="10"/>`;
   for(let yy=0; yy<r; yy++) for(let xx=0; xx<c; xx++){
     const x = 2 + pad + xx*(w+g), y = 2 + pad + yy*(h+gR);
@@ -393,19 +631,19 @@ function svgSchoko(r, c){
 /* Profi-Figuren mit unterschiedlich großen Teilen */
 const SVG_P = {
   rechteck: () => { // linke Hälfte in 2, rechte Hälfte in 4 Teile
-    let s = '<svg viewBox="0 0 300 140" role="img" aria-label="Rechteck mit unterschiedlich großen Teilen">';
+    let s = '<svg viewBox="0 0 300 140" role="img" aria-label="'+SP('Rechteck mit unterschiedlich großen Teilen', 'Rectangle with parts of different sizes')+'">';
     s += '<rect class="part" data-i="0" x="10" y="20" width="70" height="100"/><rect class="part" data-i="1" x="80" y="20" width="70" height="100"/>';
     for(let i=0;i<4;i++) s += `<rect class="part" data-i="${2+i}" x="${150+i*35}" y="20" width="35" height="100"/>`;
     return s + '</svg>';
   },
   kreis: () => { // obere Hälfte ganz, untere Hälfte in 3 Teile
-    let s = '<svg viewBox="0 0 240 240" role="img" aria-label="Kreis mit unterschiedlich großen Teilen">';
+    let s = '<svg viewBox="0 0 240 240" role="img" aria-label="'+SP('Kreis mit unterschiedlich großen Teilen', 'Circle with parts of different sizes')+'">';
     s += `<path class="part" data-i="0" d="${sector(120,120,110,180,360)}"/>`;
     for(let i=0;i<3;i++) s += `<path class="part" data-i="${1+i}" d="${sector(120,120,110,i*60,(i+1)*60)}"/>`;
     return s + '</svg>';
   },
   quadrat: () => { // drei Viertel, ein Viertel in 4 kleine Quadrate
-    let s = '<svg viewBox="0 0 220 220" role="img" aria-label="Quadrat mit unterschiedlich großen Teilen">';
+    let s = '<svg viewBox="0 0 220 220" role="img" aria-label="'+SP('Quadrat mit unterschiedlich großen Teilen', 'Square with parts of different sizes')+'">';
     s += '<rect class="part" data-i="0" x="10" y="10" width="100" height="100"/><rect class="part" data-i="1" x="110" y="10" width="100" height="100"/><rect class="part" data-i="2" x="10" y="110" width="100" height="100"/>';
     for(let y=0;y<2;y++) for(let x=0;x<2;x++) s += `<rect class="part" data-i="${3+y*2+x}" x="${110+x*50}" y="${110+y*50}" width="50" height="50"/>`;
     return s + '</svg>';
@@ -424,14 +662,14 @@ function colorParts(box, idx){ idx.forEach(i => { const p = box.querySelector(`.
 
 /* ================= Bausteine ================= */
 function helpHTML(tips, ml){
-  let h = '<div class="help" style="display:none"><div class="help-title">💡 Hilfe</div>';
-  tips.forEach((t, i) => { h += `<div class="tip" hidden><b>Tipp ${i+1}:</b> ${t}</div>`; });
-  if(tips.length) h += '<button type="button" class="btn btn-tip">Tipp 1 anzeigen</button>';
-  if(ml) h += `<details class="ml"><summary>Musterlösung mit Lösungsweg</summary><div class="ml-body">${ml}</div></details>`;
+  let h = SP('<div class="help" style="display:none"><div class="help-title">💡 Hilfe</div>', '<div class="help" style="display:none"><div class="help-title">💡 Help</div>');
+  tips.forEach((t, i) => { h += SP(`<div class="tip" hidden><b>Tipp ${i+1}:</b> ${t}</div>`, `<div class="tip" hidden><b>Hint ${i+1}:</b> ${t}</div>`); });
+  if(tips.length) h += SP('<button type="button" class="btn btn-tip">Tipp 1 anzeigen</button>', '<button type="button" class="btn btn-tip">Show hint 1</button>');
+  if(ml) h += SP(`<details class="ml"><summary>Musterlösung mit Lösungsweg</summary><div class="ml-body">${ml}</div></details>`, `<details class="ml"><summary>Model solution with working</summary><div class="ml-body">${ml}</div></details>`);
   return h + '</div>';
 }
-const BTNS = '<div class="btn-row"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear" style="display:none">Leeren</button></div><div class="fb"></div>';
-const FRAC_IN = '<span class="frac-in"><input class="num fz" inputmode="numeric" autocomplete="off" aria-label="Zähler"><span class="bar"></span><input class="num fn" inputmode="numeric" autocomplete="off" aria-label="Nenner"></span>';
+const BTNS = SP('<div class="btn-row"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear" style="display:none">Leeren</button></div><div class="fb"></div>', '<div class="btn-row"><button type="button" class="btn btn-check">Check</button><button type="button" class="btn btn-clear" style="display:none">Clear</button></div><div class="fb"></div>');
+const FRAC_IN = '<span class="frac-in"><input class="num fz" inputmode="numeric" autocomplete="off" aria-label="'+SP('Zähler', 'Numerator')+'"><span class="bar"></span><input class="num fn" inputmode="numeric" autocomplete="off" aria-label="'+SP('Nenner', 'Denominator')+'"></span>';
 
 function mountTask(el, o){
   const bc = el.querySelector('.btn-check'), bl = el.querySelector('.btn-clear');
@@ -444,7 +682,7 @@ function mountTask(el, o){
       const next = tips.find(t => t.hidden);
       if(next){ next.hidden = false; typeset(next); }
       const rest = tips.filter(t => t.hidden).length;
-      if(rest) bt.textContent = `Tipp ${tips.length - rest + 1} anzeigen`; else bt.style.display = 'none';
+      if(rest) bt.textContent = SP(`Tipp ${tips.length - rest + 1} anzeigen`, `Show hint ${tips.length - rest + 1}`); else bt.style.display = 'none';
     });
   }
   bc.addEventListener('click', () => {
@@ -473,19 +711,19 @@ function mountFrac(el, Z, N, opt = {}){
   mountTask(el, {
     check(){
       const z = iz.value.trim(), n = inn.value.trim();
-      if(!z || !n) return { status:'incomplete', msg:'Trage Zähler und Nenner ein.' };
-      if(!/^\d+$/.test(z) || !/^\d+$/.test(n) || +n === 0) return { status:'incomplete', msg:'Bitte nur ganze Zahlen eintragen (Nenner nicht 0).' };
+      if(!z || !n) return { status:'incomplete', msg:SP('Trage Zähler und Nenner ein.', 'Enter the numerator and denominator.') };
+      if(!/^\d+$/.test(z) || !/^\d+$/.test(n) || +n === 0) return { status:'incomplete', msg:SP('Bitte nur ganze Zahlen eintragen (Nenner nicht 0).', 'Please enter whole numbers only (denominator not 0).') };
       const zi = +z, ni = +n;
-      if(opt.equiv && zi*N === Z*ni && zi > 0){ mark(iz, true); mark(inn, true); return { status:'ok', msg: opt.ok || 'Richtig!' }; }
+      if(opt.equiv && zi*N === Z*ni && zi > 0){ mark(iz, true); mark(inn, true); return { status:'ok', msg: opt.ok || SP('Richtig!', 'Correct!') }; }
       const okz = zi === Z, okn = ni === N;
       mark(iz, okz); mark(inn, okn);
-      if(okz && okn) return { status:'ok', msg: opt.ok || 'Richtig!' };
+      if(okz && okn) return { status:'ok', msg: opt.ok || SP('Richtig!', 'Correct!') };
       let m;
-      if(zi === N && ni === Z) m = 'Zähler und Nenner sind vertauscht. Welche Zahl gehört nach oben?';
+      if(zi === N && ni === Z) m = SP('Zähler und Nenner sind vertauscht. Welche Zahl gehört nach oben?', 'Numerator and denominator are swapped. Which number goes on top?');
       else if(opt.msg) m = opt.msg(zi, ni);
-      else if(!okz && !okn) m = 'Beides stimmt noch nicht. Zähle noch einmal sorgfältig.';
-      else if(!okn) m = 'Der Nenner stimmt noch nicht. In wie viele gleich große Teile ist das Ganze zerlegt?';
-      else m = 'Der Zähler stimmt noch nicht. Zähle noch einmal die gesuchten Teile.';
+      else if(!okz && !okn) m = SP('Beides stimmt noch nicht. Zähle noch einmal sorgfältig.', 'Neither is right yet. Count again carefully.');
+      else if(!okn) m = SP('Der Nenner stimmt noch nicht. In wie viele gleich große Teile ist das Ganze zerlegt?', 'The denominator is not right yet. Into how many equal parts is the whole divided?');
+      else m = SP('Der Zähler stimmt noch nicht. Zähle noch einmal die gesuchten Teile.', 'The numerator is not right yet. Count the parts you are looking for again.');
       if(opt.equiv) { mark(iz, false); mark(inn, false); }
       return { status:'bad', msg:m };
     },
@@ -499,10 +737,10 @@ function mountNum(el, res, msgFn, okMsg){
   mountTask(el, {
     check(){
       const v = inp.value.trim().replace(/\./g, '');
-      if(!v) return { status:'incomplete', msg:'Trage eine Zahl ein.' };
-      if(!/^\d+$/.test(v)) return { status:'incomplete', msg:'Bitte nur eine ganze Zahl eintragen.' };
+      if(!v) return { status:'incomplete', msg:SP('Trage eine Zahl ein.', 'Enter a number.') };
+      if(!/^\d+$/.test(v)) return { status:'incomplete', msg:SP('Bitte nur eine ganze Zahl eintragen.', 'Please enter a whole number only.') };
       const ok = +v === res; mark(inp, ok);
-      return ok ? { status:'ok', msg: okMsg || 'Richtig!' } : { status:'bad', msg: msgFn(+v) };
+      return ok ? { status:'ok', msg: okMsg || SP('Richtig!', 'Correct!') } : { status:'bad', msg: msgFn(+v) };
     },
     lock(on){ inp.disabled = on; },
     clear(){ inp.value = ''; inp.classList.remove('ok','bad'); }
@@ -520,52 +758,53 @@ function lvlContainers(panelId){
 /* ================= Karte 1: Ablesen ================= */
 const ABLESEN = {
   g: [
-    { fig:{type:'strips', n:5}, on:[0,3], Z:2, N:5, q:'Welcher Anteil des Rechtecks ist blau gefärbt?' },
-    { fig:{type:'circle', n:8}, on:[2,3,4], Z:3, N:8, q:'Welcher Anteil der Pizza ist blau gefärbt?' },
-    { fig:{type:'schoko', r:2, c:3}, on:[0,1,2,3,5], Z:5, N:6, q:'Welcher Anteil der Tafel ist blau gefärbt?' },
-    { fig:{type:'dots', n:7, cols:7}, on:[0,2,3,6], Z:4, N:7, q:'Welcher Anteil der Kugeln ist blau gefärbt?' }
+    { fig:{type:'strips', n:5}, on:[0,3], Z:2, N:5, q:SP('Welcher Anteil des Rechtecks ist blau gefärbt?', 'What fraction of the rectangle is coloured blue?') },
+    { fig:{type:'circle', n:8}, on:[2,3,4], Z:3, N:8, q:SP('Welcher Anteil der Pizza ist blau gefärbt?', 'What fraction of the pizza is coloured blue?') },
+    { fig:{type:'schoko', r:2, c:3}, on:[0,1,2,3,5], Z:5, N:6, q:SP('Welcher Anteil der Tafel ist blau gefärbt?', 'What fraction of the bar is coloured blue?') },
+    { fig:{type:'dots', n:7, cols:7}, on:[0,2,3,6], Z:4, N:7, q:SP('Welcher Anteil der Kugeln ist blau gefärbt?', 'What fraction of the balls is coloured blue?') }
   ],
   f: [
-    { fig:{type:'grid', r:3, c:4}, on:[0,1,4,6,7,9,11], Z:7, N:12, q:'Welcher Anteil des Rechtecks ist blau gefärbt?' },
-    { fig:{type:'circle', n:9}, on:[0,1,2,5], Z:5, N:9, q:'Welcher Anteil des Kreises ist <b>nicht</b> blau gefärbt?', weiss:true },
-    { fig:{type:'schoko', r:3, c:5}, on:[0,1,2,5,6,10,11,12], Z:8, N:15, q:'Welcher Anteil der Tafel ist blau gefärbt?' },
-    { fig:{type:'dots', n:12, cols:6}, on:[1,2,4,6,8,9,11], Z:5, N:12, q:'Welcher Anteil der Kugeln ist <b>nicht</b> blau gefärbt?', weiss:true }
+    { fig:{type:'grid', r:3, c:4}, on:[0,1,4,6,7,9,11], Z:7, N:12, q:SP('Welcher Anteil des Rechtecks ist blau gefärbt?', 'What fraction of the rectangle is coloured blue?') },
+    { fig:{type:'circle', n:9}, on:[0,1,2,5], Z:5, N:9, q:SP('Welcher Anteil des Kreises ist <b>nicht</b> blau gefärbt?', 'What fraction of the circle is <b>not</b> coloured blue?'), weiss:true },
+    { fig:{type:'schoko', r:3, c:5}, on:[0,1,2,5,6,10,11,12], Z:8, N:15, q:SP('Welcher Anteil der Tafel ist blau gefärbt?', 'What fraction of the bar is coloured blue?') },
+    { fig:{type:'dots', n:12, cols:6}, on:[1,2,4,6,8,9,11], Z:5, N:12, q:SP('Welcher Anteil der Kugeln ist <b>nicht</b> blau gefärbt?', 'What fraction of the balls is <b>not</b> coloured blue?'), weiss:true }
   ],
   p: [
-    { fig:{type:'p', name:'rechteck'}, on:[0,4], Z:3, N:8, equiv:true, q:'Welcher Anteil des Rechtecks ist blau gefärbt?',
-      ml:`<p>Die Teile sind unterschiedlich groß. Zerlege gedanklich alles in die <b>kleinsten</b> Teile.</p><p>Die kleinen Streifen rechts: 4 Stück füllen die halbe Figur, also passen 8 davon in das ganze Rechteck.</p><p>Ein großes Teil links ist so groß wie 2 kleine Streifen. Blau gefärbt sind 1 großes Teil (2 kleine) und 1 kleiner Streifen: zusammen 3 kleine Streifen.</p><p style="margin:0">Anteil: ${F(3,8)}</p>` },
-    { fig:{type:'p', name:'kreis'}, on:[1,3], Z:2, N:6, equiv:true, q:'Welcher Anteil des Kreises ist blau gefärbt?',
-      ml:`<p>Die untere Hälfte ist in 3 gleich große Teile zerlegt. Die obere Hälfte ist genauso groß, passt also auch 3 solche Teile.</p><p>Der ganze Kreis besteht damit aus 6 kleinen Teilen. Blau gefärbt sind 2 davon.</p><p style="margin:0">Anteil: ${F(2,6)} (gleich viel wie ${F(1,3)})</p>` },
-    { fig:{type:'p', name:'quadrat'}, on:[0,4,6], Z:6, N:16, equiv:true, q:'Welcher Anteil des Quadrats ist blau gefärbt?',
-      ml:`<p>Ein großes Viertel besteht aus 4 kleinen Quadraten. Das ganze Quadrat besteht also aus \\(4 \\cdot 4 = 16\\) kleinen Quadraten.</p><p>Blau gefärbt sind 1 großes Viertel (4 kleine) und 2 kleine Quadrate: zusammen 6 kleine Quadrate.</p><p style="margin:0">Anteil: ${F(6,16)} (gleich viel wie ${F(3,8)})</p>` },
-    { fig:{type:'schoko', r:4, c:6}, on:[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14], Z:15, N:24, equiv:true, q:'Lisa hat von ihrer Tafel 2 ganze Riegel und noch 3 einzelne Stücke gegessen (blau gefärbt). Welcher Anteil der Tafel ist das?',
-      ml:`<p>Die Tafel hat 4 Riegel mit je 6 Stücken: \\(4 \\cdot 6 = 24\\) Stücke. Das ist der Nenner.</p><p>2 Riegel sind \\(2 \\cdot 6 = 12\\) Stücke, dazu 3 einzelne: \\(12 + 3 = 15\\) Stücke. Das ist der Zähler.</p><p style="margin:0">Anteil: ${F(15,24)}</p>` }
+    { fig:{type:'p', name:'rechteck'}, on:[0,4], Z:3, N:8, equiv:true, q:SP('Welcher Anteil des Rechtecks ist blau gefärbt?', 'What fraction of the rectangle is coloured blue?'),
+      ml:SP(`<p>Die Teile sind unterschiedlich groß. Zerlege gedanklich alles in die <b>kleinsten</b> Teile.</p><p>Die kleinen Streifen rechts: 4 Stück füllen die halbe Figur, also passen 8 davon in das ganze Rechteck.</p><p>Ein großes Teil links ist so groß wie 2 kleine Streifen. Blau gefärbt sind 1 großes Teil (2 kleine) und 1 kleiner Streifen: zusammen 3 kleine Streifen.</p><p style="margin:0">Anteil: ${F(3,8)}</p>`, `<p>The parts are different sizes. In your mind, split everything into the <b>smallest</b> parts.</p><p>The small strips on the right: 4 of them fill half the shape, so 8 of them fit into the whole rectangle.</p><p>One large part on the left is as big as 2 small strips. Coloured blue are 1 large part (2 small) and 1 small strip: 3 small strips altogether.</p><p style="margin:0">Fraction: ${F(3,8)}</p>`) },
+    { fig:{type:'p', name:'kreis'}, on:[1,3], Z:2, N:6, equiv:true, q:SP('Welcher Anteil des Kreises ist blau gefärbt?', 'What fraction of the circle is coloured blue?'),
+      ml:SP(`<p>Die untere Hälfte ist in 3 gleich große Teile zerlegt. Die obere Hälfte ist genauso groß, passt also auch 3 solche Teile.</p><p>Der ganze Kreis besteht damit aus 6 kleinen Teilen. Blau gefärbt sind 2 davon.</p><p style="margin:0">Anteil: ${F(2,6)} (gleich viel wie ${F(1,3)})</p>`, `<p>The bottom half is split into 3 equal parts. The top half is just as big, so 3 such parts fit into it too.</p><p>So the whole circle is made up of 6 small parts. 2 of them are coloured blue.</p><p style="margin:0">Fraction: ${F(2,6)} (the same as ${F(1,3)})</p>`) },
+    { fig:{type:'p', name:'quadrat'}, on:[0,4,6], Z:6, N:16, equiv:true, q:SP('Welcher Anteil des Quadrats ist blau gefärbt?', 'What fraction of the square is coloured blue?'),
+      ml:SP(`<p>Ein großes Viertel besteht aus 4 kleinen Quadraten. Das ganze Quadrat besteht also aus \\(4 \\cdot 4 = 16\\) kleinen Quadraten.</p><p>Blau gefärbt sind 1 großes Viertel (4 kleine) und 2 kleine Quadrate: zusammen 6 kleine Quadrate.</p><p style="margin:0">Anteil: ${F(6,16)} (gleich viel wie ${F(3,8)})</p>`, `<p>One large quarter is made up of 4 small squares. So the whole square is made up of \\(4 \\cdot 4 = 16\\) small squares.</p><p>Coloured blue are 1 large quarter (4 small) and 2 small squares: 6 small squares altogether.</p><p style="margin:0">Fraction: ${F(6,16)} (the same as ${F(3,8)})</p>`) },
+    { fig:{type:'schoko', r:4, c:6}, on:[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14], Z:15, N:24, equiv:true, q:SP('Lisa hat von ihrer Tafel 2 ganze Riegel und noch 3 einzelne Stücke gegessen (blau gefärbt). Welcher Anteil der Tafel ist das?', 'Lisa has eaten 2 whole rows of her chocolate bar and 3 more single pieces (coloured blue). What fraction of the bar is that?'),
+      ml:SP(`<p>Die Tafel hat 4 Riegel mit je 6 Stücken: \\(4 \\cdot 6 = 24\\) Stücke. Das ist der Nenner.</p><p>2 Riegel sind \\(2 \\cdot 6 = 12\\) Stücke, dazu 3 einzelne: \\(12 + 3 = 15\\) Stücke. Das ist der Zähler.</p><p style="margin:0">Anteil: ${F(15,24)}</p>`, `<p>The bar has 4 rows of 6 pieces each: \\(4 \\cdot 6 = 24\\) pieces. That is the denominator.</p><p>2 rows are \\(2 \\cdot 6 = 12\\) pieces, plus 3 single ones: \\(12 + 3 = 15\\) pieces. That is the numerator.</p><p style="margin:0">Fraction: ${F(15,24)}</p>`) }
   ]
 };
 (function(){
   const C = lvlContainers('pAb');
   LV.forEach(l => ABLESEN[l].forEach((a, k) => {
     const tips = l === 'p'
-      ? ['Die Teile sind nicht gleich groß. Zerlege die großen Teile gedanklich in die kleinsten Teile der Figur.', 'Wie viele der kleinsten Teile passen in die ganze Figur? Das ist der Nenner.']
-      : ['Nenner (unten): In wie viele gleich große Teile ist die ganze Figur zerlegt?', a.weiss ? 'Zähler (oben): Zähle diesmal die Teile, die <b>nicht blau</b> sind.' : 'Zähler (oben): Wie viele Teile sind blau gefärbt? Tippe beim Zählen jedes Teil mit dem Finger an.'];
-    const el = taskEl(C[l], `<p class="task-title">${ABC[k].toLowerCase()})</p><p>${a.q}</p><div class="figur">${makeSvg(a.fig)}</div>
-      <div class="answer-row"><span class="lbl">Anteil:</span>${FRAC_IN}</div>${BTNS}${helpHTML(tips, a.ml)}`);
+      ? [SP('Die Teile sind nicht gleich groß. Zerlege die großen Teile gedanklich in die kleinsten Teile der Figur.', 'The parts are not the same size. In your mind, split the large parts into the smallest parts of the shape.'), SP('Wie viele der kleinsten Teile passen in die ganze Figur? Das ist der Nenner.', 'How many of the smallest parts fit into the whole shape? That is the denominator.')]
+      : [SP('Nenner (unten): In wie viele gleich große Teile ist die ganze Figur zerlegt?', 'Denominator (bottom): into how many equal parts is the whole shape divided?'), a.weiss ? SP('Zähler (oben): Zähle diesmal die Teile, die <b>nicht blau</b> sind.', 'Numerator (top): this time count the parts that are <b>not blue</b>.') : SP('Zähler (oben): Wie viele Teile sind blau gefärbt? Tippe beim Zählen jedes Teil mit dem Finger an.', 'Numerator (top): how many parts are coloured blue? Touch each part with your finger as you count.')];
+    const el = taskEl(C[l], SP(`<p class="task-title">${ABC[k].toLowerCase()})</p><p>${a.q}</p><div class="figur">${makeSvg(a.fig)}</div>
+      <div class="answer-row"><span class="lbl">Anteil:</span>${FRAC_IN}</div>${BTNS}${helpHTML(tips, a.ml)}`, `<p class="task-title">${ABC[k].toLowerCase()})</p><p>${a.q}</p><div class="figur">${makeSvg(a.fig)}</div>
+      <div class="answer-row"><span class="lbl">Fraction:</span>${FRAC_IN}</div>${BTNS}${helpHTML(tips, a.ml)}`));
     colorParts(el.querySelector('.figur'), a.on);
     mountFrac(el, a.Z, a.N, { equiv: !!a.equiv,
       msg: (z, n) => {
-        if(l === 'p') return 'Noch nicht. Beachte, dass die Teile unterschiedlich groß sind – zähle in den kleinsten Teilen.';
-        if(a.weiss && z === a.on.length) return 'Du hast die blauen Teile gezählt. Gefragt sind die nicht blauen.';
-        if(n !== a.N) return 'Der Nenner stimmt noch nicht. Zähle alle Teile der ganzen Figur.';
-        return 'Der Zähler stimmt noch nicht. Zähle die gesuchten Teile noch einmal.';
+        if(l === 'p') return SP('Noch nicht. Beachte, dass die Teile unterschiedlich groß sind – zähle in den kleinsten Teilen.', 'Not yet. Remember that the parts are different sizes – count in the smallest parts.');
+        if(a.weiss && z === a.on.length) return SP('Du hast die blauen Teile gezählt. Gefragt sind die nicht blauen.', 'You counted the blue parts. The parts that are not blue are wanted.');
+        if(n !== a.N) return SP('Der Nenner stimmt noch nicht. Zähle alle Teile der ganzen Figur.', 'The denominator is not right yet. Count all the parts of the whole shape.');
+        return SP('Der Zähler stimmt noch nicht. Zähle die gesuchten Teile noch einmal.', 'The numerator is not right yet. Count the parts you are looking for again.');
       } });
   }));
 })();
 
 /* ================= Karte 2: Färben ================= */
 const FAERBEN = {
-  g: [ { fig:{type:'strips', n:6}, Z:5, N:6, name:'des Rechtecks' }, { fig:{type:'circle', n:5}, Z:3, N:5, name:'der Pizza' }, { fig:{type:'schoko', r:2, c:4}, Z:3, N:8, name:'der Tafel' } ],
-  f: [ { fig:{type:'schoko', r:2, c:6}, Z:1, N:4, name:'der Tafel' }, { fig:{type:'grid', r:2, c:5}, Z:1, N:2, name:'des Rechtecks' }, { fig:{type:'circle', n:12}, Z:2, N:3, name:'der Pizza' } ],
-  p: [ { fig:{type:'schoko', r:3, c:4}, Z:3, N:4, name:'der Tafel' }, { fig:{type:'grid', r:4, c:5}, Z:2, N:5, name:'des Rechtecks' }, { fig:{type:'schoko', r:4, c:6}, Z:5, N:6, name:'der Tafel' } ]
+  g: [ { fig:{type:'strips', n:6}, Z:5, N:6, name:SP('des Rechtecks', 'of the rectangle') }, { fig:{type:'circle', n:5}, Z:3, N:5, name:SP('der Pizza', 'of the pizza') }, { fig:{type:'schoko', r:2, c:4}, Z:3, N:8, name:SP('der Tafel', 'of the bar') } ],
+  f: [ { fig:{type:'schoko', r:2, c:6}, Z:1, N:4, name:SP('der Tafel', 'of the bar') }, { fig:{type:'grid', r:2, c:5}, Z:1, N:2, name:SP('des Rechtecks', 'of the rectangle') }, { fig:{type:'circle', n:12}, Z:2, N:3, name:SP('der Pizza', 'of the pizza') } ],
+  p: [ { fig:{type:'schoko', r:3, c:4}, Z:3, N:4, name:SP('der Tafel', 'of the bar') }, { fig:{type:'grid', r:4, c:5}, Z:2, N:5, name:SP('des Rechtecks', 'of the rectangle') }, { fig:{type:'schoko', r:4, c:6}, Z:5, N:6, name:SP('der Tafel', 'of the bar') } ]
 };
 function partCount(f){ return f.type === 'grid' || f.type === 'schoko' ? f.r*f.c : f.n; }
 (function(){
@@ -574,11 +813,12 @@ function partCount(f){ return f.type === 'grid' || f.type === 'schoko' ? f.r*f.c
     const T = partCount(a.fig), g = T / a.N, need = g * a.Z;
     const more = T !== a.N;
     const tips = more
-      ? ['Die Figur hat mehr Stücke als der Nenner angibt. Teile die Stücke in so viele gleich große Gruppen, wie der Nenner sagt.', 'Wie viele Stücke liegen in einer Gruppe? Der Zähler sagt dir, wie viele Gruppen du färbst.']
-      : ['Der Nenner passt genau zur Figur. Der Zähler sagt dir, wie viele Stücke du färben musst.'];
-    const ml = more ? `<p>Die Figur hat ${T} gleich große Stücke.</p><p><b>Nenner ${a.N}:</b> Teile in ${a.N} gleich große Gruppen: \\(${T} : ${a.N} = ${g}\\) Stücke pro Gruppe.</p><p style="margin:0"><b>Zähler ${a.Z}:</b> Färbe ${a.Z} Gruppen blau: \\(${a.Z} \\cdot ${g} = ${need}\\) Stücke.</p>` : '';
-    const el = taskEl(C[l], `<p class="task-title">${ABC[k].toLowerCase()}) Färbe ${F(a.Z, a.N)} ${a.name} blau.</p>
-      <div class="figur tap">${makeSvg(a.fig)}</div>${BTNS}${helpHTML(tips, ml)}`);
+      ? [SP('Die Figur hat mehr Stücke als der Nenner angibt. Teile die Stücke in so viele gleich große Gruppen, wie der Nenner sagt.', 'The shape has more pieces than the denominator says. Split the pieces into as many equal groups as the denominator says.'), SP('Wie viele Stücke liegen in einer Gruppe? Der Zähler sagt dir, wie viele Gruppen du färbst.', 'How many pieces are in one group? The numerator tells you how many groups to colour.')]
+      : [SP('Der Nenner passt genau zur Figur. Der Zähler sagt dir, wie viele Stücke du färben musst.', 'The denominator fits the shape exactly. The numerator tells you how many pieces you have to colour.')];
+    const ml = more ? SP(`<p>Die Figur hat ${T} gleich große Stücke.</p><p><b>Nenner ${a.N}:</b> Teile in ${a.N} gleich große Gruppen: \\(${T} : ${a.N} = ${g}\\) Stücke pro Gruppe.</p><p style="margin:0"><b>Zähler ${a.Z}:</b> Färbe ${a.Z} Gruppen blau: \\(${a.Z} \\cdot ${g} = ${need}\\) Stücke.</p>`, `<p>The shape has ${T} pieces of the same size.</p><p><b>Denominator ${a.N}:</b> split into ${a.N} equal groups: \\(${T} : ${a.N} = ${g}\\) pieces per group.</p><p style="margin:0"><b>Numerator ${a.Z}:</b> colour ${a.Z} groups blue: \\(${a.Z} \\cdot ${g} = ${need}\\) pieces.</p>`) : '';
+    const el = taskEl(C[l], SP(`<p class="task-title">${ABC[k].toLowerCase()}) Färbe ${F(a.Z, a.N)} ${a.name} blau.</p>
+      <div class="figur tap">${makeSvg(a.fig)}</div>${BTNS}${helpHTML(tips, ml)}`, `<p class="task-title">${ABC[k].toLowerCase()}) Colour ${F(a.Z, a.N)} ${a.name} blue.</p>
+      <div class="figur tap">${makeSvg(a.fig)}</div>${BTNS}${helpHTML(tips, ml)}`));
     const fig = el.querySelector('.figur');
     fig.addEventListener('click', e => {
       if(el.dataset.locked === '1') return;
@@ -587,11 +827,11 @@ function partCount(f){ return f.type === 'grid' || f.type === 'schoko' ? f.r*f.c
     mountTask(el, {
       check(){
         const c = fig.querySelectorAll('.part.on').length;
-        if(c === 0) return { status:'incomplete', msg:'Färbe zuerst Stücke der Figur.' };
+        if(c === 0) return { status:'incomplete', msg:SP('Färbe zuerst Stücke der Figur.', 'First colour some pieces of the shape.') };
         const ok = c === need; mark(fig, ok);
-        if(ok) return { status:'ok', msg:'Richtig gefärbt!' };
-        if(more && c === a.Z) return { status:'bad', msg:'Du hast so viele Stücke gefärbt, wie der Zähler angibt. Die Figur hat aber mehr Stücke als der Nenner.' };
-        return { status:'bad', msg: c > need ? 'Du hast zu viele Stücke gefärbt.' : 'Du hast zu wenige Stücke gefärbt.' };
+        if(ok) return { status:'ok', msg:SP('Richtig gefärbt!', 'Coloured correctly!') };
+        if(more && c === a.Z) return { status:'bad', msg:SP('Du hast so viele Stücke gefärbt, wie der Zähler angibt. Die Figur hat aber mehr Stücke als der Nenner.', 'You coloured as many pieces as the numerator says. But the shape has more pieces than the denominator.') };
+        return { status:'bad', msg: c > need ? SP('Du hast zu viele Stücke gefärbt.', 'You coloured too many pieces.') : SP('Du hast zu wenige Stücke gefärbt.', 'You coloured too few pieces.') };
       },
       lock(on){ fig.classList.toggle('tap', !on); },
       clear(){ fig.querySelectorAll('.part.on').forEach(p => p.classList.remove('on')); fig.classList.remove('ok','bad'); }
@@ -601,64 +841,77 @@ function partCount(f){ return f.type === 'grid' || f.type === 'schoko' ? f.r*f.c
 
 /* ================= Karte 3: Anteil einer Menge ================= */
 const MENGE = {
-  g: [ { Z:1, N:3, T:18, obj:'Bonbons', text:'Wie viele Bonbons sind das?' }, { Z:1, N:4, T:20, obj:'Murmeln', text:'Wie viele Murmeln sind das?' }, { Z:2, N:3, T:12, obj:'Äpfel', text:'Wie viele Äpfel sind das?' } ],
-  f: [ { Z:3, N:4, T:28, obj:'Kinder', text:'In der 6c sind 28 Kinder. ' + F(3,4) + ' davon haben ein Haustier. Wie viele Kinder sind das?' },
-       { Z:5, N:6, T:36, obj:'Sticker', text:'Mia hat 36 Sticker. ' + F(5,6) + ' davon sind Tiersticker. Wie viele Tiersticker hat sie?' },
-       { Z:3, N:8, T:40, obj:'Perlen', text:'In einer Dose sind 40 Perlen. ' + F(3,8) + ' davon sind blau. Wie viele Perlen sind blau?' } ]
+  g: [ { Z:1, N:3, T:18, obj:SP('Bonbons', 'sweets'), text:SP('Wie viele Bonbons sind das?', 'How many sweets is that?') }, { Z:1, N:4, T:20, obj:SP('Murmeln', 'marbles'), text:SP('Wie viele Murmeln sind das?', 'How many marbles is that?') }, { Z:2, N:3, T:12, obj:SP('Äpfel', 'apples'), text:SP('Wie viele Äpfel sind das?', 'How many apples is that?') } ],
+  f: [ { Z:3, N:4, T:28, obj:SP('Kinder', 'children'), text:SP('In der 6c sind 28 Kinder. ', 'There are 28 children in class 6c. ') + F(3,4) + SP(' davon haben ein Haustier. Wie viele Kinder sind das?', ' of them have a pet. How many children is that?') },
+       { Z:5, N:6, T:36, obj:SP('Sticker', 'stickers'), text:SP('Mia hat 36 Sticker. ', 'Mia has 36 stickers. ') + F(5,6) + SP(' davon sind Tiersticker. Wie viele Tiersticker hat sie?', ' of them are animal stickers. How many animal stickers does she have?') },
+       { Z:3, N:8, T:40, obj:SP('Perlen', 'beads'), text:SP('In einer Dose sind 40 Perlen. ', 'There are 40 beads in a tin. ') + F(3,8) + SP(' davon sind blau. Wie viele Perlen sind blau?', ' of them are blue. How many beads are blue?') } ]
 };
 (function(){
   const C = lvlContainers('pMe');
   ['g','f'].forEach(l => MENGE[l].forEach((a, k) => {
     const g = a.T / a.N, res = g * a.Z;
-    const text = l === 'g' ? `Berechne ${F(a.Z, a.N)} von ${a.T} ${a.obj}. ${a.text}` : a.text;
-    const ml = `<p><b>Nenner ${a.N}:</b> Teile ${a.T} in ${a.N} gleich große Gruppen: \\(${a.T} : ${a.N} = ${g}\\).</p><p><b>Zähler ${a.Z}:</b> Nimm ${a.Z} Gruppen: \\(${a.Z} \\cdot ${g} = ${res}\\).</p><p style="margin:0"><b>Antwort:</b> ${res} ${a.obj}.</p>`;
-    const el = taskEl(C[l], `<p class="task-title">${ABC[k].toLowerCase()})</p><p>${text}</p>
+    const text = l === 'g' ? SP(`Berechne ${F(a.Z, a.N)} von ${a.T} ${a.obj}. ${a.text}`, `Work out ${F(a.Z, a.N)} of ${a.T} ${a.obj}. ${a.text}`) : a.text;
+    const ml = SP(`<p><b>Nenner ${a.N}:</b> Teile ${a.T} in ${a.N} gleich große Gruppen: \\(${a.T} : ${a.N} = ${g}\\).</p><p><b>Zähler ${a.Z}:</b> Nimm ${a.Z} Gruppen: \\(${a.Z} \\cdot ${g} = ${res}\\).</p><p style="margin:0"><b>Antwort:</b> ${res} ${a.obj}.</p>`, `<p><b>Denominator ${a.N}:</b> split ${a.T} into ${a.N} equal groups: \\(${a.T} : ${a.N} = ${g}\\).</p><p><b>Numerator ${a.Z}:</b> take ${a.Z} groups: \\(${a.Z} \\cdot ${g} = ${res}\\).</p><p style="margin:0"><b>Answer:</b> ${res} ${a.obj}.</p>`);
+    const el = taskEl(C[l], SP(`<p class="task-title">${ABC[k].toLowerCase()})</p><p>${text}</p>
       <div class="answer-row"><input class="num" inputmode="numeric" autocomplete="off" aria-label="Anzahl"><span class="lbl">${a.obj}</span></div>${BTNS}
-      ${helpHTML(['Der Nenner sagt dir, in wie viele gleich große Gruppen du aufteilst. Wie viele sind in einer Gruppe?', 'Der Zähler sagt dir, wie viele dieser Gruppen du nimmst.'], ml)}`);
+      ${helpHTML(['Der Nenner sagt dir, in wie viele gleich große Gruppen du aufteilst. Wie viele sind in einer Gruppe?', 'Der Zähler sagt dir, wie viele dieser Gruppen du nimmst.'], ml)}`, `<p class="task-title">${ABC[k].toLowerCase()})</p><p>${text}</p>
+      <div class="answer-row"><input class="num" inputmode="numeric" autocomplete="off" aria-label="Number"><span class="lbl">${a.obj}</span></div>${BTNS}
+      ${helpHTML(['The denominator tells you how many equal groups you split into. How many are in one group?', 'The numerator tells you how many of these groups you take.'], ml)}`));
     mountNum(el, res, x => {
-      if(x === g) return 'Das ist erst die Größe einer Gruppe. Wie viele Gruppen brauchst du?';
-      if(x === a.T - res) return 'Du hast den Rest ausgerechnet. Gefragt ist der Anteil selbst.';
-      if(x > a.T) return 'Das ist mehr als das Ganze. Der Anteil muss kleiner sein.';
-      return 'Noch nicht. Teile zuerst in gleich große Gruppen und nimm dann die passende Anzahl Gruppen.';
-    }, 'Richtig gerechnet!');
+      if(x === g) return SP('Das ist erst die Größe einer Gruppe. Wie viele Gruppen brauchst du?', 'That is only the size of one group. How many groups do you need?');
+      if(x === a.T - res) return SP('Du hast den Rest ausgerechnet. Gefragt ist der Anteil selbst.', 'You worked out the rest. The fraction itself is wanted.');
+      if(x > a.T) return SP('Das ist mehr als das Ganze. Der Anteil muss kleiner sein.', 'That is more than the whole. The part must be smaller.');
+      return SP('Noch nicht. Teile zuerst in gleich große Gruppen und nimm dann die passende Anzahl Gruppen.', 'Not yet. First split into equal groups and then take the right number of groups.');
+    }, SP('Richtig gerechnet!', 'Calculated correctly!'));
   }));
 
   // Profi: Anteil gesucht, Ganzes gesucht, Rest gesucht
   const P = C.p;
-  let el = taskEl(P, `<p class="task-title">a) Anteil gesucht</p><p>Von 24 Kindern der Klasse kommen 9 mit dem Bus. Welcher Anteil der Klasse ist das?</p>
+  let el = taskEl(P, SP(`<p class="task-title">a) Anteil gesucht</p><p>Von 24 Kindern der Klasse kommen 9 mit dem Bus. Welcher Anteil der Klasse ist das?</p>
     <div class="answer-row"><span class="lbl">Anteil:</span>${FRAC_IN}</div>${BTNS}
     ${helpHTML(['Was ist hier das Ganze? Diese Zahl kommt in den Nenner.', 'Wie viele Kinder gehören zum gesuchten Teil? Diese Zahl kommt in den Zähler.'],
-      `<p>Das Ganze ist die ganze Klasse: 24 Kinder → Nenner 24.</p><p>Der Teil sind die Buskinder: 9 → Zähler 9.</p><p style="margin:0">Anteil: ${F(9,24)}</p>`)}`);
-  mountFrac(el, 9, 24, { equiv:true, msg:() => 'Noch nicht. Das Ganze gehört nach unten, der gesuchte Teil nach oben.' });
+      `<p>Das Ganze ist die ganze Klasse: 24 Kinder → Nenner 24.</p><p>Der Teil sind die Buskinder: 9 → Zähler 9.</p><p style="margin:0">Anteil: ${F(9,24)}</p>`)}`, `<p class="task-title">a) Fraction wanted</p><p>Of the 24 children in the class, 9 come by bus. What fraction of the class is that?</p>
+    <div class="answer-row"><span class="lbl">Fraction:</span>${FRAC_IN}</div>${BTNS}
+    ${helpHTML(['What is the whole here? This number goes in the denominator.', 'How many children belong to the part you are looking for? This number goes in the numerator.'],
+      `<p>The whole is the whole class: 24 children → denominator 24.</p><p>The part is the bus children: 9 → numerator 9.</p><p style="margin:0">Fraction: ${F(9,24)}</p>`)}`));
+  mountFrac(el, 9, 24, { equiv:true, msg:() => SP('Noch nicht. Das Ganze gehört nach unten, der gesuchte Teil nach oben.', 'Not yet. The whole goes at the bottom, the part you are looking for at the top.') });
 
-  el = taskEl(P, `<p class="task-title">b) Ganzes gesucht</p><p>Tim hat 7 rote Murmeln. Das ist ${F(1,5)} aller seiner Murmeln. Wie viele Murmeln hat Tim insgesamt?</p>
+  el = taskEl(P, SP(`<p class="task-title">b) Ganzes gesucht</p><p>Tim hat 7 rote Murmeln. Das ist ${F(1,5)} aller seiner Murmeln. Wie viele Murmeln hat Tim insgesamt?</p>
     <div class="answer-row"><input class="num" inputmode="numeric" autocomplete="off" aria-label="Anzahl"><span class="lbl">Murmeln</span></div>${BTNS}
     ${helpHTML(['Der Nenner 5 sagt: Alle Murmeln wurden in 5 gleich große Gruppen aufgeteilt.', 'Eine dieser Gruppen kennst du schon. Wie viele Murmeln sind dann in allen Gruppen zusammen?'],
-      `<p>${F(1,5)} bedeutet: 1 von 5 gleich großen Gruppen.</p><p>Eine Gruppe hat 7 Murmeln. Alle 5 Gruppen zusammen: \\(5 \\cdot 7 = 35\\).</p><p style="margin:0"><b>Antwort:</b> Tim hat 35 Murmeln.</p>`)}`);
-  mountNum(el, 35, x => x === 7 ? 'Die 7 Murmeln sind nur ein Teil. Gesucht ist das Ganze.' : (x < 7 ? 'Das Ganze muss größer sein als der Teil.' : 'Noch nicht. Wie viele solche Gruppen gibt es insgesamt?'), 'Richtig! Vom Teil zum Ganzen – super.');
+      `<p>${F(1,5)} bedeutet: 1 von 5 gleich großen Gruppen.</p><p>Eine Gruppe hat 7 Murmeln. Alle 5 Gruppen zusammen: \\(5 \\cdot 7 = 35\\).</p><p style="margin:0"><b>Antwort:</b> Tim hat 35 Murmeln.</p>`)}`, `<p class="task-title">b) Whole wanted</p><p>Tim has 7 red marbles. That is ${F(1,5)} of all his marbles. How many marbles does Tim have altogether?</p>
+    <div class="answer-row"><input class="num" inputmode="numeric" autocomplete="off" aria-label="Number"><span class="lbl">marbles</span></div>${BTNS}
+    ${helpHTML(['The denominator 5 says: all the marbles were split into 5 equal groups.', 'You already know one of these groups. How many marbles are there in all the groups together?'],
+      `<p>${F(1,5)} means: 1 of 5 equal groups.</p><p>One group has 7 marbles. All 5 groups together: \\(5 \\cdot 7 = 35\\).</p><p style="margin:0"><b>Answer:</b> Tim has 35 marbles.</p>`)}`));
+  mountNum(el, 35, x => x === 7 ? SP('Die 7 Murmeln sind nur ein Teil. Gesucht ist das Ganze.', 'The 7 marbles are only a part. The whole is wanted.') : (x < 7 ? SP('Das Ganze muss größer sein als der Teil.', 'The whole must be bigger than the part.') : SP('Noch nicht. Wie viele solche Gruppen gibt es insgesamt?', 'Not yet. How many such groups are there altogether?')), SP('Richtig! Vom Teil zum Ganzen – super.', 'Correct! From the part to the whole – great.'));
 
-  el = taskEl(P, `<p class="task-title">c) Rest gesucht</p><p>Lea hat 30 Sticker. Sie verschenkt ${F(2,5)} davon. Wie viele Sticker <b>behält</b> sie?</p>
+  el = taskEl(P, SP(`<p class="task-title">c) Rest gesucht</p><p>Lea hat 30 Sticker. Sie verschenkt ${F(2,5)} davon. Wie viele Sticker <b>behält</b> sie?</p>
     <div class="answer-row"><input class="num" inputmode="numeric" autocomplete="off" aria-label="Anzahl"><span class="lbl">Sticker</span></div>${BTNS}
     ${helpHTML(['Rechne zuerst aus, wie viele Sticker in einer von 5 gleich großen Gruppen sind.', 'Wie viele der 5 Gruppen bleiben bei Lea, wenn sie 2 Gruppen verschenkt?'],
-      `<p>\\(30 : 5 = 6\\) Sticker pro Gruppe.</p><p>Lea verschenkt 2 Gruppen und behält \\(5 - 2 = 3\\) Gruppen.</p><p>\\(3 \\cdot 6 = 18\\)</p><p style="margin:0"><b>Antwort:</b> Lea behält 18 Sticker.</p>`)}`);
-  mountNum(el, 18, x => x === 12 ? 'Das sind die verschenkten Sticker. Gefragt ist, wie viele Lea behält.' : (x === 6 ? 'Das ist erst eine Gruppe.' : 'Noch nicht. Überlege, wie viele der 5 Gruppen Lea behält.'), 'Richtig!');
+      `<p>\\(30 : 5 = 6\\) Sticker pro Gruppe.</p><p>Lea verschenkt 2 Gruppen und behält \\(5 - 2 = 3\\) Gruppen.</p><p>\\(3 \\cdot 6 = 18\\)</p><p style="margin:0"><b>Antwort:</b> Lea behält 18 Sticker.</p>`)}`, `<p class="task-title">c) Rest wanted</p><p>Lea has 30 stickers. She gives away ${F(2,5)} of them. How many stickers does she <b>keep</b>?</p>
+    <div class="answer-row"><input class="num" inputmode="numeric" autocomplete="off" aria-label="Number"><span class="lbl">stickers</span></div>${BTNS}
+    ${helpHTML(['First work out how many stickers are in one of 5 equal groups.', 'How many of the 5 groups does Lea keep if she gives away 2 groups?'],
+      `<p>\\(30 : 5 = 6\\) stickers per group.</p><p>Lea gives away 2 groups and keeps \\(5 - 2 = 3\\) groups.</p><p>\\(3 \\cdot 6 = 18\\)</p><p style="margin:0"><b>Answer:</b> Lea keeps 18 stickers.</p>`)}`));
+  mountNum(el, 18, x => x === 12 ? SP('Das sind die verschenkten Sticker. Gefragt ist, wie viele Lea behält.', 'Those are the stickers she gives away. The question is how many Lea keeps.') : (x === 6 ? SP('Das ist erst eine Gruppe.', 'That is only one group.') : SP('Noch nicht. Überlege, wie viele der 5 Gruppen Lea behält.', 'Not yet. Think about how many of the 5 groups Lea keeps.')), SP('Richtig!', 'Correct!'));
 })();
 
 /* ================= Karte 4: Paare verbinden ================= */
 const PAARE = {
-  g: [ [F(3,4), 'drei Viertel'], [F(3,5), 'drei Fünftel'], [F(5,8), 'fünf Achtel'], [F(2,5), 'zwei Fünftel'] ],
-  f: [ [F(3,8), '3 von 8 gleich großen Pizzastücken'], [F(5,8), 'Von 8 gleich großen Stücken wurden 3 gegessen – das, was übrig ist'],
-       [F(1,5), 'ein Riegel einer Tafel mit 5 gleich großen Riegeln'], [F(4,5), 'alle Riegel bis auf einen bei 5 gleich großen Riegeln'] ],
-  p: [ [F(1,4) + ' von 24', '6'], [F(3,4) + ' von 24', '18'], [F(2,3) + ' von 24', '16'], [F(5,6) + ' von 24', '20'] ]
+  g: [ [F(3,4), SP('drei Viertel', 'three quarters')], [F(3,5), SP('drei Fünftel', 'three fifths')], [F(5,8), SP('fünf Achtel', 'five eighths')], [F(2,5), SP('zwei Fünftel', 'two fifths')] ],
+  f: [ [F(3,8), SP('3 von 8 gleich großen Pizzastücken', '3 of 8 equal pizza slices')], [F(5,8), SP('Von 8 gleich großen Stücken wurden 3 gegessen – das, was übrig ist', '3 of 8 equal slices were eaten – what is left')],
+       [F(1,5), SP('ein Riegel einer Tafel mit 5 gleich großen Riegeln', 'one row of a bar with 5 equal rows')], [F(4,5), SP('alle Riegel bis auf einen bei 5 gleich großen Riegeln', 'all rows except one of a bar with 5 equal rows')] ],
+  p: [ [F(1,4) + SP(' von 24', ' of 24'), '6'], [F(3,4) + SP(' von 24', ' of 24'), '18'], [F(2,3) + SP(' von 24', ' of 24'), '16'], [F(5,6) + SP(' von 24', ' of 24'), '20'] ]
 };
 (function(){
   const C = lvlContainers('pPa');
   LV.forEach(l => {
     C[l].className = 'lvl';
     const data = PAARE[l];
-    const el = taskEl(C[l], `<div class="pairs"><div class="pcol left"></div><div class="pcol right"></div></div>${BTNS}
+    const el = taskEl(C[l], SP(`<div class="pairs"><div class="pcol left"></div><div class="pcol right"></div></div>${BTNS}
       ${helpHTML(['Prüfe die rot markierten Paare. Lies bei jedem Bruch zuerst den Nenner, dann den Zähler.', l === 'p' ? 'Rechne jeden Bruchteil Schritt für Schritt: erst durch den Nenner teilen, dann mal den Zähler.' : l === 'g' ? 'Das Wort mit „-tel“ nennt den Nenner, das Zahlwort davor den Zähler.' : 'Achte darauf, ob „übrig“ oder „bis auf“ in der Beschreibung steht – dann ist der Rest gemeint.'],
-        `<p>Richtige Paare:</p>${data.map(([a, b]) => `<p>${a} ↔ ${b}</p>`).join('')}`)}`);
+        `<p>Richtige Paare:</p>${data.map(([a, b]) => `<p>${a} ↔ ${b}</p>`).join('')}`)}`, `<div class="pairs"><div class="pcol left"></div><div class="pcol right"></div></div>${BTNS}
+      ${helpHTML(['Check the pairs marked in red. For each fraction, first read the denominator, then the numerator.', l === 'p' ? 'Work out each fraction step by step: first divide by the denominator, then multiply by the numerator.' : l === 'g' ? 'The word ending in "-th" (or half, third, quarter) gives the denominator, the number word in front of it gives the numerator.' : 'Look out for "left" or "except" in the description – then the rest is meant.'],
+        `<p>Correct pairs:</p>${data.map(([a, b]) => `<p>${a} ↔ ${b}</p>`).join('')}`)}`));
     const L = el.querySelector('.left'), R = el.querySelector('.right');
     data.forEach(([a], i) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'pitem'; b.dataset.i = i; b.innerHTML = `<span class="tag">${ABC[i]}</span>${a}`; L.appendChild(b); });
     shuffle(data.map((d, i) => i)).forEach(i => {   // rechte Spalte einmal mischen, dann binden
@@ -686,11 +939,11 @@ const PAARE = {
     }));
     mountTask(el, {
       check(){
-        if(Object.keys(pair).length < data.length) return { status:'incomplete', msg:'Verbinde zuerst alle Felder.' };
+        if(Object.keys(pair).length < data.length) return { status:'incomplete', msg:SP('Verbinde zuerst alle Felder.', 'First connect all the boxes.') };
         let bad = 0;
         lefts.forEach(b => { const r = pair[b.dataset.i]; const ok = r.dataset.i === b.dataset.i; mark(b, ok); mark(r, ok); if(!ok) bad++; });
-        return bad ? { status:'bad', msg:`${bad === 1 ? 'Ein Paar passt' : bad + ' Paare passen'} noch nicht. Tippe auf „Leeren“ – die richtigen Paare bleiben stehen.` }
-                   : { status:'ok', msg:'Alle Paare richtig verbunden!' };
+        return bad ? { status:'bad', msg:SP(`${bad === 1 ? 'Ein Paar passt' : bad + ' Paare passen'} noch nicht. Tippe auf „Leeren“ – die richtigen Paare bleiben stehen.`, `${bad === 1 ? 'One pair does' : bad + ' pairs do'} not fit yet. Tap "Clear" – the correct pairs stay.`) }
+                   : { status:'ok', msg:SP('Alle Paare richtig verbunden!', 'All pairs connected correctly!') };
       },
       lock(on){ [...lefts, ...rights].forEach(b => b.disabled = on); },
       clear(){
@@ -703,22 +956,22 @@ const PAARE = {
 
 /* ================= Karte 5: Stimmt das? ================= */
 const JN = {
-  g: [ [`Bei ${F(2,7)} ist 7 der Nenner.`, 1], ['Der Zähler gibt an, in wie viele gleich große Teile das Ganze zerlegt wird.', 0],
-       ['Bei einem Viertel wurde das Ganze in 4 gleich große Teile zerlegt.', 1], [`${F(3,5)} bedeutet: 5 von 3 Teilen.`, 0] ],
-  f: [ [`${F(1,6)} einer Pizza ist mehr als ${F(1,4)} derselben Pizza.`, 0], ['Ein Kuchen wird in 8 unterschiedlich große Stücke geschnitten. Jedes Stück ist ein Achtel.', 0],
-       [`${F(3,4)} von 12 sind 9.`, 1], [`${F(1,3)} von 15 ist mehr als ${F(1,5)} von 15.`, 1] ],
-  p: [ [`${F(2,3)} von 30 ist genauso viel wie ${F(1,3)} von 60.`, 1], [`${F(1,2)} einer kleinen Pizza ist genauso viel wie ${F(1,2)} einer großen Pizza.`, 0],
-       ['Bei gleichem Zähler gilt: Je größer der Nenner, desto kleiner der Anteil.', 1], [`Wenn ${F(1,4)} von etwas 6 sind, dann ist das Ganze 10.`, 0] ]
+  g: [ [SP(`Bei ${F(2,7)} ist 7 der Nenner.`, `In ${F(2,7)}, 7 is the denominator.`), 1], [SP('Der Zähler gibt an, in wie viele gleich große Teile das Ganze zerlegt wird.', 'The numerator tells you into how many equal parts the whole is divided.'), 0],
+       [SP('Bei einem Viertel wurde das Ganze in 4 gleich große Teile zerlegt.', 'For a quarter, the whole has been divided into 4 equal parts.'), 1], [SP(`${F(3,5)} bedeutet: 5 von 3 Teilen.`, `${F(3,5)} means: 5 of 3 parts.`), 0] ],
+  f: [ [SP(`${F(1,6)} einer Pizza ist mehr als ${F(1,4)} derselben Pizza.`, `${F(1,6)} of a pizza is more than ${F(1,4)} of the same pizza.`), 0], [SP('Ein Kuchen wird in 8 unterschiedlich große Stücke geschnitten. Jedes Stück ist ein Achtel.', 'A cake is cut into 8 pieces of different sizes. Each piece is an eighth.'), 0],
+       [SP(`${F(3,4)} von 12 sind 9.`, `${F(3,4)} of 12 is 9.`), 1], [SP(`${F(1,3)} von 15 ist mehr als ${F(1,5)} von 15.`, `${F(1,3)} of 15 is more than ${F(1,5)} of 15.`), 1] ],
+  p: [ [SP(`${F(2,3)} von 30 ist genauso viel wie ${F(1,3)} von 60.`, `${F(2,3)} of 30 is the same as ${F(1,3)} of 60.`), 1], [SP(`${F(1,2)} einer kleinen Pizza ist genauso viel wie ${F(1,2)} einer großen Pizza.`, `${F(1,2)} of a small pizza is the same as ${F(1,2)} of a large pizza.`), 0],
+       [SP('Bei gleichem Zähler gilt: Je größer der Nenner, desto kleiner der Anteil.', 'With the same numerator: the larger the denominator, the smaller the fraction.'), 1], [SP(`Wenn ${F(1,4)} von etwas 6 sind, dann ist das Ganze 10.`, `If ${F(1,4)} of something is 6, then the whole is 10.`), 0] ]
 };
 (function(){
   const C = lvlContainers('pJn');
   LV.forEach(l => {
     C[l].className = 'lvl';
-    const el = taskEl(C[l], `<div class="jn-list"></div>${BTNS}${helpHTML(['Lies die rot markierten Aussagen noch einmal genau. Prüfe Zähler und Nenner einzeln.', 'Wenn eine Rechnung in der Aussage steckt: Rechne sie selbst nach, bevor du entscheidest.'])}`);
+    const el = taskEl(C[l], SP(`<div class="jn-list"></div>${BTNS}${helpHTML(['Lies die rot markierten Aussagen noch einmal genau. Prüfe Zähler und Nenner einzeln.', 'Wenn eine Rechnung in der Aussage steckt: Rechne sie selbst nach, bevor du entscheidest.'])}`, `<div class="jn-list"></div>${BTNS}${helpHTML(['Read the statements marked in red carefully again. Check the numerator and denominator separately.', 'If there is a calculation in the statement: work it out yourself before you decide.'])}`));
     const list = el.querySelector('.jn-list');
     shuffle(JN[l].slice()).forEach(([t, ok]) => {    // einmal mischen, dann binden
       const d = document.createElement('div'); d.className = 'jn-item'; d.dataset.ans = ok ? 'ja' : 'nein';
-      d.innerHTML = `<p>${t}</p><div class="btn-row"><button type="button" class="opt jn" data-v="ja">Stimmt</button><button type="button" class="opt jn" data-v="nein">Stimmt nicht</button></div>`;
+      d.innerHTML = SP(`<p>${t}</p><div class="btn-row"><button type="button" class="opt jn" data-v="ja">Stimmt</button><button type="button" class="opt jn" data-v="nein">Stimmt nicht</button></div>`, `<p>${t}</p><div class="btn-row"><button type="button" class="opt jn" data-v="ja">True</button><button type="button" class="opt jn" data-v="nein">False</button></div>`);
       list.appendChild(d);
     });
     const items = [...list.children];
@@ -727,10 +980,10 @@ const JN = {
     })));
     mountTask(el, {
       check(){
-        if(items.some(it => !it.querySelector('.jn.sel'))) return { status:'incomplete', msg:'Entscheide bei jeder Aussage.' };
+        if(items.some(it => !it.querySelector('.jn.sel'))) return { status:'incomplete', msg:SP('Entscheide bei jeder Aussage.', 'Decide for each statement.') };
         let bad = 0;
         items.forEach(it => { const s = it.querySelector('.jn.sel'); const ok = s.dataset.v === it.dataset.ans; s.classList.add(ok ? 'ok' : 'bad'); if(!ok) bad++; });
-        return bad ? { status:'bad', msg:`${bad === 1 ? 'Eine Entscheidung ist' : bad + ' Entscheidungen sind'} noch falsch.` } : { status:'ok', msg:'Alles richtig entschieden!' };
+        return bad ? { status:'bad', msg:SP(`${bad === 1 ? 'Eine Entscheidung ist' : bad + ' Entscheidungen sind'} noch falsch.`, `${bad === 1 ? 'One decision is' : bad + ' decisions are'} still wrong.`) } : { status:'ok', msg:SP('Alles richtig entschieden!', 'All decided correctly!') };
       },
       lock(on){ items.forEach(it => it.querySelectorAll('.jn').forEach(b => b.disabled = on)); },
       clear(){ items.forEach(it => { const s = it.querySelector('.jn.sel'); if(!s) return; if(s.classList.contains('bad')) s.classList.remove('sel'); s.classList.remove('ok','bad'); }); }
@@ -739,13 +992,13 @@ const JN = {
 })();
 
 /* ================= Karte 6: Wiederholung schriftlich rechnen ================= */
-const PL = ['Einer','Zehner','Hunderter','Tausender','Zehntausender'];
+const PL = [SP('Einer', 'Ones'),SP('Zehner', 'Tens'),SP('Hunderter', 'Hundreds'),SP('Tausender', 'Thousands'),SP('Zehntausender', 'Ten thousands')];
 function mlAdd(a, b){
   const s = a + b, A = String(a).split('').reverse(), B = String(b).split('').reverse(), w = String(s).length + 2;
   let c = 0, steps = '';
   for(let i=0;i<Math.max(A.length,B.length);i++){
     const x = +(A[i]||0), y = +(B[i]||0), t = x + y + c;
-    steps += `<p>${PL[i]}: \\(${x} + ${y}${c ? ' + ' + c : ''} = ${t}\\) → schreibe ${t % 10}${t >= 10 ? ', Übertrag 1' : ''}</p>`;
+    steps += SP(`<p>${PL[i]}: \\(${x} + ${y}${c ? ' + ' + c : ''} = ${t}\\) → schreibe ${t % 10}${t >= 10 ? ', Übertrag 1' : ''}</p>`, `<p>${PL[i]}: \\(${x} + ${y}${c ? ' + ' + c : ''} = ${t}\\) → write ${t % 10}${t >= 10 ? ', carry 1' : ''}</p>`);
     c = t >= 10 ? 1 : 0;
   }
   const L = v => String(v).padStart(w);
@@ -756,26 +1009,29 @@ function mlSub(a, b){
   let c = 0, steps = '';
   for(let i=0;i<A.length;i++){
     const x = +A[i], y = +(B[i]||0) + c, top = x < y ? x + 10 : x;
-    steps += `<p>${PL[i]}: \\(${y} + ? = ${top}\\) → schreibe ${top - y}${x < y ? ', Übertrag 1' : ''}</p>`;
+    steps += SP(`<p>${PL[i]}: \\(${y} + ? = ${top}\\) → schreibe ${top - y}${x < y ? ', Übertrag 1' : ''}</p>`, `<p>${PL[i]}: \\(${y} + ? = ${top}\\) → write ${top - y}${x < y ? ', carry 1' : ''}</p>`);
     c = x < y ? 1 : 0;
   }
   const L = v => String(v).padStart(w);
-  return `<div class="schema">${L(a)}\n${('− ' + b).padStart(w)}\n${'─'.repeat(w)}\n${L(d)}</div><p>Ergänzungsverfahren, Stelle für Stelle von rechts:</p>${steps}`;
+  return SP(`<div class="schema">${L(a)}\n${('− ' + b).padStart(w)}\n${'─'.repeat(w)}\n${L(d)}</div><p>Ergänzungsverfahren, Stelle für Stelle von rechts:</p>${steps}`, `<div class="schema">${L(a)}\
+${('− ' + b).padStart(w)}\
+${'─'.repeat(w)}\
+${L(d)}</div><p>Adding-on method, place by place from the right:</p>${steps}`);
 }
 function mlMul(a, b){
   const t = Math.floor(b / 10), e = b % 10, p1 = a * t, p2 = a * e, s = a * b, w = String(s).length + 3;
   return `<div class="schema">${(a + ' · ' + b).padStart(w)}\n${'─'.repeat(w)}\n${(String(p1) + ' ').padStart(w)}\n${String(p2).padStart(w)}\n${'─'.repeat(w)}\n${String(s).padStart(w)}</div>`
-    + `<p>1. Zehnerziffer: \\(${a} \\cdot ${t} = ${p1}\\), um eine Stelle nach links eingerückt.</p><p>2. Einerziffer: \\(${a} \\cdot ${e} = ${p2}\\).</p><p style="margin:0">3. Teilprodukte addieren: ${s}.</p>`;
+    + SP(`<p>1. Zehnerziffer: \\(${a} \\cdot ${t} = ${p1}\\), um eine Stelle nach links eingerückt.</p><p>2. Einerziffer: \\(${a} \\cdot ${e} = ${p2}\\).</p><p style="margin:0">3. Teilprodukte addieren: ${s}.</p>`, `<p>1. Tens digit: \\(${a} \\cdot ${t} = ${p1}\\), moved one place to the left.</p><p>2. Ones digit: \\(${a} \\cdot ${e} = ${p2}\\).</p><p style="margin:0">3. Add the partial products: ${s}.</p>`);
 }
 function mlDiv(a, b){
   const D = String(a).split('').map(Number); let rest = 0, started = false, out = '';
   D.forEach((d, i) => {
     const cur = rest * 10 + d, q = Math.floor(cur / b);
     if(!started && q === 0 && i < D.length - 1){ rest = cur; return; }
-    started = true; out += `<p>\\(${cur} : ${b} = ${q}\\), Rest ${cur - q*b}${i < D.length - 1 ? ` → nächste Ziffer ${D[i+1]} herunterholen` : ''}</p>`;
+    started = true; out += SP(`<p>\\(${cur} : ${b} = ${q}\\), Rest ${cur - q*b}${i < D.length - 1 ? ` → nächste Ziffer ${D[i+1]} herunterholen` : ''}</p>`, `<p>\\(${cur} : ${b} = ${q}\\), remainder ${cur - q*b}${i < D.length - 1 ? ` → bring down the next digit ${D[i+1]}` : ''}</p>`);
     rest = cur - q*b;
   });
-  return out + `<p style="margin:0">Ergebnis: ${a / b}. Probe: \\(${a / b} \\cdot ${b} = ${a}\\).</p>`;
+  return out + SP(`<p style="margin:0">Ergebnis: ${a / b}. Probe: \\(${a / b} \\cdot ${b} = ${a}\\).</p>`, `<p style="margin:0">Result: ${a / b}. Check: \\(${a / b} \\cdot ${b} = ${a}\\).</p>`);
 }
 const WH = {
   g: [ { a:4825, b:3697, op:'+' }, { a:7004, b:2867, op:'−' } ],
@@ -786,25 +1042,26 @@ const WH = {
   const C = lvlContainers('pWh');
   LV.forEach(l => WH[l].forEach((t, k) => {
     let res, ml, tips, msg;
-    if(t.op === '+'){ res = t.a + t.b; ml = mlAdd(t.a, t.b); tips = ['Schreibe die Zahlen stellengerecht untereinander: Einer unter Einer, Zehner unter Zehner …', 'Beginne rechts bei den Einern. Vergiss den Übertrag nicht.'];
-      msg = x => (x % 10 === res % 10) ? 'Die Einerstelle stimmt. Prüfe die Überträge bei den anderen Stellen.' : 'Noch nicht. Prüfe Stelle für Stelle von rechts.'; }
-    if(t.op === '−'){ res = t.a - t.b; ml = mlSub(t.a, t.b); tips = ['Schreibe die kleinere Zahl stellengerecht unter die größere.', 'Achtung bei den Nullen: Hier brauchst du einen Übertrag.'];
-      msg = x => (x + t.b === t.a) ? '' : 'Noch nicht. Mach die Probe: Ergebnis + abgezogene Zahl muss die erste Zahl ergeben.'; }
-    if(t.op === '·'){ res = t.a * t.b; ml = mlMul(t.a, t.b); tips = ['Multipliziere die erste Zahl zuerst mit der Zehnerziffer, dann mit der Einerziffer.', 'Das erste Teilprodukt rückt um eine Stelle nach links. Dann addierst du beide Teilprodukte.'];
+    if(t.op === '+'){ res = t.a + t.b; ml = mlAdd(t.a, t.b); tips = [SP('Schreibe die Zahlen stellengerecht untereinander: Einer unter Einer, Zehner unter Zehner …', 'Write the numbers underneath each other with the place values lined up: ones under ones, tens under tens …'), SP('Beginne rechts bei den Einern. Vergiss den Übertrag nicht.', 'Start on the right with the ones. Do not forget the carry.')];
+      msg = x => (x % 10 === res % 10) ? SP('Die Einerstelle stimmt. Prüfe die Überträge bei den anderen Stellen.', 'The ones digit is right. Check the carries in the other places.') : SP('Noch nicht. Prüfe Stelle für Stelle von rechts.', 'Not yet. Check place by place from the right.'); }
+    if(t.op === '−'){ res = t.a - t.b; ml = mlSub(t.a, t.b); tips = [SP('Schreibe die kleinere Zahl stellengerecht unter die größere.', 'Write the smaller number under the larger one with the place values lined up.'), SP('Achtung bei den Nullen: Hier brauchst du einen Übertrag.', 'Careful with the zeros: here you need a carry.')];
+      msg = x => (x + t.b === t.a) ? '' : SP('Noch nicht. Mach die Probe: Ergebnis + abgezogene Zahl muss die erste Zahl ergeben.', 'Not yet. Do the check: result + the number subtracted must give the first number.'); }
+    if(t.op === '·'){ res = t.a * t.b; ml = mlMul(t.a, t.b); tips = [SP('Multipliziere die erste Zahl zuerst mit der Zehnerziffer, dann mit der Einerziffer.', 'Multiply the first number first by the tens digit, then by the ones digit.'), SP('Das erste Teilprodukt rückt um eine Stelle nach links. Dann addierst du beide Teilprodukte.', 'The first partial product moves one place to the left. Then you add both partial products.')];
       const noShift = t.a * Math.floor(t.b/10) + t.a * (t.b % 10);
-      msg = x => x === noShift ? 'Hast du das erste Teilprodukt um eine Stelle nach links gerückt?' : 'Noch nicht. Prüfe beide Teilprodukte und die Addition.'; }
-    if(t.op === ':'){ res = t.a / t.b; ml = mlDiv(t.a, t.b); tips = ['Beginne links: Wie oft passt der Teiler in die ersten Ziffern?', 'Hole nach jedem Schritt die nächste Ziffer herunter. Mach am Ende die Probe mit der Malaufgabe.'];
-      msg = x => (x * t.b === t.a) ? '' : 'Noch nicht. Prüfe mit der Umkehraufgabe: Ergebnis mal Teiler muss die erste Zahl ergeben.'; }
-    const el = taskEl(C[l], `<p class="task-title">${ABC[k].toLowerCase()}) Rechne schriftlich.</p><p style="font-size:1.25rem;font-weight:800">\\(${t.a} ${t.op === '−' ? '-' : t.op === '·' ? '\\cdot' : t.op} ${t.b} = \\, ?\\)</p>
-      <div class="answer-row"><span class="lbl">Ergebnis:</span><input class="num" inputmode="numeric" autocomplete="off" aria-label="Ergebnis" style="width:7rem"></div>${BTNS}${helpHTML(tips, ml)}`);
-    mountNum(el, res, msg, 'Richtig gerechnet!');
+      msg = x => x === noShift ? SP('Hast du das erste Teilprodukt um eine Stelle nach links gerückt?', 'Did you move the first partial product one place to the left?') : SP('Noch nicht. Prüfe beide Teilprodukte und die Addition.', 'Not yet. Check both partial products and the addition.'); }
+    if(t.op === ':'){ res = t.a / t.b; ml = mlDiv(t.a, t.b); tips = [SP('Beginne links: Wie oft passt der Teiler in die ersten Ziffern?', 'Start on the left: how many times does the divisor go into the first digits?'), SP('Hole nach jedem Schritt die nächste Ziffer herunter. Mach am Ende die Probe mit der Malaufgabe.', 'After each step, bring down the next digit. At the end, check with the multiplication.')];
+      msg = x => (x * t.b === t.a) ? '' : SP('Noch nicht. Prüfe mit der Umkehraufgabe: Ergebnis mal Teiler muss die erste Zahl ergeben.', 'Not yet. Check with the inverse calculation: result times divisor must give the first number.'); }
+    const el = taskEl(C[l], SP(`<p class="task-title">${ABC[k].toLowerCase()}) Rechne schriftlich.</p><p style="font-size:1.25rem;font-weight:800">\\(${t.a} ${t.op === '−' ? '-' : t.op === '·' ? '\\cdot' : t.op} ${t.b} = \\, ?\\)</p>
+      <div class="answer-row"><span class="lbl">Ergebnis:</span><input class="num" inputmode="numeric" autocomplete="off" aria-label="Ergebnis" style="width:7rem"></div>${BTNS}${helpHTML(tips, ml)}`, `<p class="task-title">${ABC[k].toLowerCase()}) Calculate with a written method.</p><p style="font-size:1.25rem;font-weight:800">\\(${t.a} ${t.op === '−' ? '-' : t.op === '·' ? '\\cdot' : t.op} ${t.b} = \\, ?\\)</p>
+      <div class="answer-row"><span class="lbl">Result:</span><input class="num" inputmode="numeric" autocomplete="off" aria-label="Result" style="width:7rem"></div>${BTNS}${helpHTML(tips, ml)}`));
+    mountNum(el, res, msg, SP('Richtig gerechnet!', 'Calculated correctly!'));
   }));
 })();
 
 /* ================= Tabs, Niveau, Auswertung ================= */
 let LEVEL = 'g';
 const tabs = [...document.querySelectorAll('.tab')];
-const PANELS = [['pAb','Ablesen'],['pFa','Färben'],['pMe','Anteil einer Menge'],['pPa','Zuordnen'],['pJn','Stimmt das?'],['pWh','Wiederholung']];
+const PANELS = [['pAb',SP('Ablesen', 'Reading off')],['pFa',SP('Färben', 'Colouring')],['pMe',SP('Anteil einer Menge', 'Fraction of an amount')],['pPa',SP('Zuordnen', 'Sorting')],['pJn',SP('Stimmt das?', 'True or false?')],['pWh',SP('Wiederholung', 'Revision')]];
 function showTab(id){
   tabs.forEach(x => x.classList.toggle('active', x.dataset.panel === id));
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === id));
@@ -816,7 +1073,7 @@ function setLevel(l){
   LEVEL = l;
   document.querySelectorAll('.lvl-btn').forEach(b => b.classList.toggle('active', b.dataset.lvl === l));
   document.querySelectorAll('.lvl').forEach(d => d.hidden = d.dataset.lvl !== l);
-  document.querySelectorAll('.lvl-note').forEach(p => p.textContent = 'Niveau: ' + LVNAME[l]);
+  document.querySelectorAll('.lvl-note').forEach(p => p.textContent = SP('Niveau: ', 'Level: ') + LVNAME[l]);
   refresh();
 }
 document.querySelectorAll('.lvl-btn').forEach(b => b.addEventListener('click', () => setLevel(b.dataset.lvl)));
@@ -837,134 +1094,237 @@ function renderEval(){
   PANELS.forEach(([id, name]) => {
     const s = stats(id, LEVEL); ok += s.ok; all += s.all; bad += s.bad;
     const tr = document.createElement('tr');
-    tr.innerHTML = `<td>${name}</td><td><span class="pill g">${s.ok}</span></td><td><span class="pill r">${s.bad}</span></td><td><span class="pill o">${s.all - s.ok - s.bad}</span></td><td><button type="button" class="btn btn-sec">Zur Karte</button></td>`;
+    tr.innerHTML = SP(`<td>${name}</td><td><span class="pill g">${s.ok}</span></td><td><span class="pill r">${s.bad}</span></td><td><span class="pill o">${s.all - s.ok - s.bad}</span></td><td><button type="button" class="btn btn-sec">Zur Karte</button></td>`, `<td>${name}</td><td><span class="pill g">${s.ok}</span></td><td><span class="pill r">${s.bad}</span></td><td><span class="pill o">${s.all - s.ok - s.bad}</span></td><td><button type="button" class="btn btn-sec">Go to card</button></td>`);
     tr.querySelector('button').addEventListener('click', () => showTab(id));
     body.appendChild(tr);
   });
-  document.getElementById('evalSum').textContent = `${ok} von ${all} Aufgaben richtig (Niveau ${LVNAME[LEVEL]}).`;
+  document.getElementById('evalSum').textContent = SP(`${ok} von ${all} Aufgaben richtig (Niveau ${LVNAME[LEVEL]}).`, `${ok} of ${all} tasks correct (level ${LVNAME[LEVEL]}).`);
   document.getElementById('evalAll').innerHTML = ok === all
-    ? '🎉 Klasse! Du hast alle Aufgaben dieser Niveaustufe gelöst. ' + (LEVEL !== 'p' ? 'Probier doch die nächste Stufe!' : 'Du bist ein Bruch-Profi!')
-    : (bad ? 'Bei falschen Aufgaben findest du in der gelben Hilfe-Box Tipps und Musterlösungen. Mit „Leeren“ kannst du es neu versuchen.' : 'Bearbeite noch die offenen Aufgaben.');
+    ? SP('🎉 Klasse! Du hast alle Aufgaben dieser Niveaustufe gelöst. ', '🎉 Great! You have solved all the tasks at this level. ') + (LEVEL !== 'p' ? SP('Probier doch die nächste Stufe!', 'Try the next level!') : SP('Du bist ein Bruch-Profi!', 'You are a fractions expert!'))
+    : (bad ? SP('Bei falschen Aufgaben findest du in der gelben Hilfe-Box Tipps und Musterlösungen. Mit „Leeren“ kannst du es neu versuchen.', 'For wrong tasks you will find hints and model solutions in the yellow help box. With "Clear" you can try again.') : SP('Bearbeite noch die offenen Aufgaben.', 'Work on the remaining tasks.'));
 }
 setLevel('g');
 
 document.getElementById('trex').addEventListener('click', () => { const t = document.getElementById('trexTip'); t.hidden = !t.hidden; });
+
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
+(function(){
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
+
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
+    }
+    return null;
+  }
+
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
+          }
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
+        }
+      }
+      aus += t.charAt(i); i++;
+    }
+    return aus;
+  }
+
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
+  }
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
+})();
 </script>
 <!-- ============================================================
-     BAUSTEIN: Neulade-Schutz Stufe 1  (v1, 16.10.2026)
-     Lernseiten-Anweisung TEIL 6 (sessionStorage).
-     Für bestehende Seiten, die NICHT mit dem Baukasten (helfer.js)
-     gebaut wurden und noch keinen eigenen sessionStorage-Schutz haben.
-     Einfügen: UNVERÄNDERT vor dem Navigations-Baustein bzw. vor dem T-Rex.
-     Wird vom Nachrüst-Skript am Marker BAUSTEIN/ENDE BAUSTEIN erkannt.
+     BAUSTEIN: Niveauwahl-Nachrüstung  (v1.2, 12.12.2026)
+     - v1.2: gewählte Stufenleisten bleiben nach dem Neuladen gewählt (sessionStorage 'aszym:<Datei>:nv'),
+       nur auf Seiten ohne Neulade-Schutz Stufe 2 (dort spielt der Klick-Baustein die Wahl nach).
+     - v1.1: klappt nichts mehr eigenmächtig auf (Seiten blenden Stufenleiste oder Karten selbst aus).
+     Lernseiten-Anweisung TEIL 2.3 („erst wählen, dann Aufgaben“) für BESTANDSSEITEN, deren
+     Stufen-Logik nicht einzeln umgebaut wird. Neue Seiten setzen die Regel selbst um.
+     Einfügen: UNVERÄNDERT direkt vor der Navigationsleiste (nach allen Seitenskripten).
 
-     Leistet NUR Stufe 1: Feldwerte (input/textarea/select), Häkchen
-     (checkbox/radio) und die zuletzt offene Karte/Tab überstehen ein
-     Neuladen. Prüfergebnisse, MC-Markierungen und Zuordnungen kommen
-     NICHT zurück – dann erneut „Prüfen". Voller Schutz = Stufe 2 (Baukasten).
-
-     Eigenständig, greift nicht in die Seitenlogik ein:
-     - speichert bei jedem input/change/click (Leeren-Knöpfe inklusive),
-     - stellt beim Laden wieder her und per MutationObserver auch Felder,
-       die die Seite erst per JavaScript nachträglich erzeugt,
-     - Schlüssel pro Feld: id ODER name ODER data-k, sonst Positions-Index;
-       alle Zugriffe in try/catch; ausschließlich sessionStorage (TEIL 6).
+     Was er tut (nach dem load-Ereignis, vor dem Nachspielen des Neulade-Schutzes Stufe 2):
+       - findet die Stufen-Knöpfe (Text beginnt mit Grundlagen/Fortgeschritten/Profi/Experte,
+         auch mit Sternen oder Farbpunkt davor) und fasst sie nach ihrem Elternelement zu Gruppen,
+       - nimmt die Vorauswahl weg (Klassen active/aktiv/on/sel/selected/aG/aF/aP),
+       - setzt darüber „👇 Wähle die Schwierigkeitsstufe.“ (Oberstufe „Wählen Sie …“,
+         Englisch „Choose your level.“),
+       - blendet in der Karte alles aus, was nach der Stufenleiste kommt, bis eine Stufe getippt
+         wird; die Seite selbst zeigt dann wie bisher die gewählte Stufe,
+       - klappt eingeklappte Stufen-Menüs auf (Knöpfe müssen sichtbar sein).
+     Eine Leiste für die ganze Seite (nicht in einer Karte): dann warten alle Karten
+     (.card/.karte/.panel) auf die Wahl, die Reiter bleiben sichtbar.
      ============================================================ -->
+<style>.nv-zu{display:none !important}.nv-hinweis{margin:10px 0 4px;font-weight:700;flex-basis:100%}</style>
 <script>
 (function(){
   "use strict";
-  var SCHLUESSEL = 'aszym:' +
-    ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v1';
-
-  function lies(){
-    try { var r = sessionStorage.getItem(SCHLUESSEL); return r ? JSON.parse(r) : {}; }
-    catch (e) { return {}; }
+  var RE = /^[\s⭐🌟★☆🟢🟡🟠🔴🟣🔵●○·\-–]*(Grundlagen?|Basis|Fortgeschritten|Profi|Experte|Basics|Advanced|Expert)(?![a-zäöüß])/;
+  var AKTIV = /^(active|aktiv|on|sel|selected|is-active|current|a[GFPgfp])$/;
+  var KARTE = /(^|\s)(card|karte|panel|level-card|aufgabe|tab-content|tabpanel)(\s|$)/i;
+  function txt(b){ var t = ''; try { t = b.innerText || b.textContent || ''; } catch (e) {} return t.trim(); }
+  function los(){
+    var alle = [].slice.call(document.querySelectorAll('button,[role="button"],a.pill,span.pill,div.pill'))
+      .filter(function(b){ return !b.closest('[class*="dino"],[id^="dino"]') && RE.test(txt(b) || (b.textContent || '').trim()); });
+    var gruppen = [];
+    alle.forEach(function(b){ var g = b.parentElement; if (gruppen.indexOf(g) < 0) gruppen.push(g); });
+    var en = !!(window.SPRACHE && window.SPRACHE.en), SIE = false;
+    try { var m = document.querySelector('meta[name="klasse"]'); SIE = !!m && /^(EF|Q1|Q2)$/.test(m.content); } catch (e) {}
+    var text = '👇 ' + (en ? 'Choose your level.' : (SIE ? 'Wählen Sie die Schwierigkeitsstufe.' : 'Wähle die Schwierigkeitsstufe.'));
+    /* v1.2: einmal gewählte Leisten merken – Seiten mit eigenem Stand stellen die Stufe selbst wieder her */
+    var NVK = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':nv', gew = [];
+    try { gew = JSON.parse(sessionStorage.getItem(NVK) || '[]') || []; } catch (e) { gew = []; }
+    gruppen.forEach(function(g){
+      var ks = alle.filter(function(b){ return b.parentElement === g; });
+      if (ks.length < 2) return;
+      var hk = g.closest('[id]'), sch = (hk ? hk.id : '') + '|' + ks.map(function(b){ return (b.textContent || '').replace(/\s+/g, ' ').trim(); }).join('/');
+      if (!window.NEULADESCHUTZ2 && gew.indexOf(sch) >= 0) {   /* mit Stufe 2 spielt der Klick-Baustein die Wahl selbst nach */   /* schon gewählt: Hinweis nur verborgen einsetzen, nichts zurücksetzen */
+        var bl = g;
+        while (bl.parentElement && !bl.nextElementSibling && !KARTE.test(bl.parentElement.className || '')) bl = bl.parentElement;
+        var h0 = document.createElement('p'); h0.className = 'nv-hinweis'; h0.textContent = text; h0.style.display = 'none';
+        bl.parentElement.insertBefore(h0, bl);
+        return;
+      }
+      ks.forEach(function(b){
+        [].slice.call(b.classList).forEach(function(c){ if (AKTIV.test(c)) b.classList.remove(c); });
+        if (b.getAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false');
+        if (b.getAttribute('aria-selected')) b.setAttribute('aria-selected', 'false');
+      });
+      /* Block = Stufenleiste samt Titel; was danach in der Karte kommt, wartet auf die Wahl */
+      var block = g;
+      while (block.parentElement && !block.nextElementSibling && !KARTE.test(block.parentElement.className || '')) block = block.parentElement;
+      var hw = document.createElement('p'); hw.className = 'nv-hinweis'; hw.textContent = text;
+      block.parentElement.insertBefore(hw, block);
+      var karte = block.parentElement, zu = [];
+      var global = karte === document.body || /^(MAIN|BODY)$/.test(karte.tagName) || !karte.closest || !(KARTE.test(karte.className || '') || karte.closest('.card,.karte,.panel,section,article'));
+      if (!global) for (var n = block.nextElementSibling; n; n = n.nextElementSibling) {
+        if (/^(SCRIPT|STYLE)$/.test(n.tagName) || n.querySelector && n.querySelector('.nv-hinweis')) continue;
+        n.classList.add('nv-zu'); zu.push(n);
+      }
+      else [].slice.call(document.querySelectorAll('.card,.karte,.panel')).forEach(function(k){   /* eine Leiste für die Seite */
+        if (k.contains(g) || k.parentElement.closest('.card,.karte,.panel') || k.closest('[class*="dino"]')) return;
+        k.classList.add('nv-zu'); zu.push(k);
+      });
+      ks.forEach(function(b){
+        b.addEventListener('click', function(){
+          if (gew.indexOf(sch) < 0) { gew.push(sch); try { sessionStorage.setItem(NVK, JSON.stringify(gew)); } catch (e) {} }
+          hw.style.display = 'none';
+          zu.forEach(function(n){ n.classList.remove('nv-zu'); });
+        });
+      });
+    });
   }
-  function schreib(d){
-    try { sessionStorage.setItem(SCHLUESSEL, JSON.stringify(d)); } catch (e) {}
-  }
-
-  // Stabiler Schlüssel je Feld. Bevorzugt id/name/data-k; sonst Tag+Position.
-  function feldKey(el, idx){
-    if (el.id) return '#' + el.id;
-    if (el.name) return 'n:' + el.name + ':' + idx;
-    if (el.getAttribute('data-k')) return 'k:' + el.getAttribute('data-k') + ':' + idx;
-    return 't:' + el.tagName + ':' + idx;
-  }
-
-  function alleFelder(){
-    // Felder der Seite – ohne die der Navigationsleiste/Feedback-Box (dino-*).
-    var out = [];
-    var liste = document.querySelectorAll('input, textarea, select');
-    for (var i = 0; i < liste.length; i++){
-      var el = liste[i];
-      if (el.closest && el.closest('.dino-nav, .dino-fb, .dino-home')) continue;
-      if (el.type === 'button' || el.type === 'submit' || el.type === 'file'
-          || el.type === 'hidden') continue;
-      out.push(el);
-    }
-    return out;
-  }
-
-  function sichern(){
-    var d = lies();
-    d.__f = d.__f || {};
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], key = feldKey(el, i);
-      if (el.type === 'checkbox' || el.type === 'radio') d.__f[key] = { c: !!el.checked };
-      else d.__f[key] = { v: el.value };
-    }
-    var aktiv = document.querySelector('.tab.aktiv, [data-ziel].aktiv, .karte.aktiv[id]');
-    if (aktiv) d.__karte = aktiv.id || aktiv.getAttribute('data-ziel') || null;
-    schreib(d);
-  }
-
-  function herstellen(){
-    var d = lies();
-    if (!d.__f) return;
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], s = d.__f[feldKey(el, i)];
-      if (!s) continue;
-      try {
-        if (el.type === 'checkbox' || el.type === 'radio'){
-          if (typeof s.c === 'boolean' && el.checked !== s.c){
-            el.checked = s.c;
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-        } else if (typeof s.v === 'string' && el.value !== s.v){
-          el.value = s.v;
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      } catch (e) {}
-    }
-  }
-
-  // Laufendes Sichern – auch Klicks (Leeren-Knöpfe setzen nur value, feuern kein input).
-  document.addEventListener('input',  sichern, true);
-  document.addEventListener('change', sichern, true);
-  document.addEventListener('click',  function(){ setTimeout(sichern, 0); }, true);
-
-  function start(){
-    herstellen();
-    // Felder, die die Seite erst per JS nachträglich erzeugt, nachziehen.
-    try {
-      var mo = new MutationObserver(function(){ herstellen(); });
-      mo.observe(document.body, { childList: true, subtree: true });
-      // Beobachtung nach kurzer Einschwingzeit beenden (DOM ist dann aufgebaut).
-      setTimeout(function(){ try { mo.disconnect(); } catch (e) {} }, 4000);
-    } catch (e) {}
-  }
-  if (document.readyState === 'loading')
-    document.addEventListener('DOMContentLoaded', start);
-  else start();
+  window.addEventListener('load', los);
+  window.NIVEAUWAHL = { version: 1.2 };
 })();
 </script>
-<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 1 ============ -->
+<!-- ============ ENDE BAUSTEIN Niveauwahl-Nachrüstung ============ -->
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Navigationsleiste  (v8.2, 12.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
+     - v8.2: Fähnchen hängen am sichtbaren Dino-Bild (.dino-ikon, sonst #trex/.dino-ecke) –
+       auch auf Seiten ohne #trex und wenn der Dino nicht unten rechts steht; Lage und Größe
+       folgen dem Dino bei Scrollen, Größenänderung und Ein-/Ausblenden.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -1052,6 +1412,14 @@ document.getElementById('trex').addEventListener('click', () => { const t = docu
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -1063,58 +1431,185 @@ document.getElementById('trex').addEventListener('click', () => { const t = docu
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function dino(){
+      var l = document.querySelectorAll('.dino-ikon, #trex, .dino-ecke');
+      for (var i = 0; i < l.length; i++) { var r = l[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return l[i]; }
+      return l[0] || null;
+    }
+    function fahnen(){
+      if (!dino() || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+      var warte = false;
+      function lege(){
+        warte = false;
+        var z = dino(), r = z ? z.getBoundingClientRect() : null;
+        if (!r || r.width === 0 || r.height === 0) { d.style.display = 'none'; return; }
+        var g = Math.min(r.width, r.height);
+        d.style.display = ''; d.style.right = 'auto'; d.style.bottom = 'auto';
+        d.style.left = (r.left + (r.width - g) / 2) + 'px'; d.style.top = (r.top + r.height - g) + 'px';
+        d.style.width = d.style.height = g + 'px';
+        d.firstChild.style.width = d.firstChild.style.height = g + 'px';
+      }
+      function bald(){ if (!warte) { warte = true; requestAnimationFrame(lege); } }
+      lege();
+      window.addEventListener('resize', bald); window.addEventListener('scroll', bald, true);
+      try { new MutationObserver(bald).observe(document.body, { attributes: true, childList: true, subtree: true }); } catch (e) {}
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -1138,8 +1633,12 @@ document.getElementById('trex').addEventListener('click', () => { const t = docu
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -1302,7 +1801,7 @@ document.getElementById('trex').addEventListener('click', () => { const t = docu
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -1353,6 +1852,8 @@ document.getElementById('trex').addEventListener('click', () => { const t = docu
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -1371,13 +1872,13 @@ document.getElementById('trex').addEventListener('click', () => { const t = docu
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -1394,7 +1895,7 @@ document.getElementById('trex').addEventListener('click', () => { const t = docu
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -1404,11 +1905,11 @@ document.getElementById('trex').addEventListener('click', () => { const t = docu
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });
