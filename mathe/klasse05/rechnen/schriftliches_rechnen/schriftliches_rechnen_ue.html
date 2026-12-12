@@ -89,14 +89,251 @@
 })();
 </script>
 <!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="description" content="Interaktive Übung zum schriftlichen Rechnen: Addition, Subtraktion, Multiplikation und Division natürlicher Zahlen in drei Niveaustufen, mit Wiederholung der Potenzschreibweise.">
+<meta name="description-en" content="Interactive practice on written methods: addition, subtraction, multiplication and division of natural numbers at three levels, with revision of powers.">
 <meta name="keywords" content="Schriftliches Rechnen, Addition, Subtraktion, Multiplikation, Division, Übertrag, Potenzen, Klasse 5">
 <meta name="typ" content="Übung">
 <meta name="klasse" content="5">
 <meta name="fach" content="mathe">
 <meta name="oberthema" content="Rechnen">
 <meta name="thema" content="Schriftliches Rechnen">
+<meta name="kernkompetenzen" content="passend: K5-6">
 <title>Schriftliches Rechnen – Übung</title>
 <script>
   MathJax = {
@@ -262,6 +499,7 @@
   .calc.divi .op{position:absolute;left:0;width:1.7ch;}
   @media(max-width:520px){ .calc{font-size:1.25rem;padding:.6rem .7rem;} .calc .cell{width:1.3ch;} .calc.wide{padding-right:8.5rem;} }
 
+.nv-hinweis{margin:10px 0 4px;font-weight:700}
 </style>
 <style id="dino-stil">
 /* Markenzeichen: feiernder Dino (Lernseiten-Anweisung 8.3) */
@@ -307,16 +545,16 @@
 <body>
 
 <header class="kopf">
-  <h1>Schriftliches Rechnen</h1>
-  <p>Übung · Klasse 5 · Achte genau auf die Schreibweise!</p>
+  <h1><span data-sp="de">Schriftliches Rechnen</span><span data-sp="en">Written methods</span></h1>
+  <p><span data-sp="de">Übung · Klasse 5 · Achte genau auf die Schreibweise!</span><span data-sp="en">Practice · Year 5 · Pay close attention to how you write it down!</span></p>
 </header>
 
-<nav class="tabs" aria-label="Karten"></nav>
+<nav data-sp-attr='{"aria-label": "Cards"}' class="tabs" aria-label="Karten"></nav>
 
 <main class="wrap">
 <section class="card" id="k-add" data-title="➕ Addition"><h2>➕ Addition</h2>
 <div class="info">
-  <p>Bei der Addition heißen die Zahlen <span class="fbg" tabindex="0">Summanden<span class="tt">Die Zahlen, die addiert werden.</span></span>, das Ergebnis heißt <span class="fbg" tabindex="0">Summe<span class="tt">Das Ergebnis einer Addition.</span></span>. Schreibe die Stellen genau untereinander – Einer unter Einer!</p>
+  <p><span data-sp="de">Bei der Addition heißen die Zahlen <span class="fbg" tabindex="0">Summanden<span class="tt">Die Zahlen, die addiert werden.</span></span>, das Ergebnis heißt <span class="fbg" tabindex="0">Summe<span class="tt">Das Ergebnis einer Addition.</span></span>. Schreibe die Stellen genau untereinander – Einer unter Einer!</span><span data-sp="en">In addition the numbers are called <span class="fbg" tabindex="0">addends<span class="tt">The numbers that are added.</span></span>, the result is called the <span class="fbg" tabindex="0">sum<span class="tt">The result of an addition.</span></span>. Write the digits exactly under each other – ones under ones!</span></p>
   <div class="calc">
     <div class="row"><span class="op"></span><span class="cell">3</span><span class="cell">4</span><span class="cell">5</span><span class="cell">7</span><span class="cell">2</span></div>
     <div class="row"><span class="op">+</span><span class="cell">5</span><span class="cell">9</span><span class="cell">3</span><span class="cell">4</span><span class="cell">9</span></div>
@@ -324,12 +562,12 @@
     <div class="line"></div>
     <div class="row"><span class="op"></span><span class="cell">9</span><span class="cell">3</span><span class="cell">9</span><span class="cell">2</span><span class="cell">1</span></div>
   </div>
-  <p>Die kleinen <b class="rot">roten</b> Überträge schreibst du unter die Aufgabe, direkt über den Strich – immer in die Spalte links daneben. Rechne von rechts nach links.</p>
+  <p><span data-sp="de">Die kleinen <b class="rot">roten</b> Überträge schreibst du unter die Aufgabe, direkt über den Strich – immer in die Spalte links daneben. Rechne von rechts nach links.</span><span data-sp="en">You write the small <b class="rot">red</b> carry digits under the calculation, just above the line – always in the column to the left. Work from right to left.</span></p>
 </div>
-<div class="levels"><button type="button" class="lvl active" data-lvl="g" data-name="Grundlagen">⭐ Grundlagen</button><button type="button" class="lvl" data-lvl="f" data-name="Fortgeschritten">⭐⭐ Fortgeschritten</button><button type="button" class="lvl" data-lvl="p" data-name="Profi">⭐⭐⭐ Profi</button></div><div class="lvlbox" data-lvl="g"><div class="task"><p class="q"><span class="nr">1</span>$4\,572 + 3\,849 = $ ?</p><div class="fields"><div><input class="ans" inputmode="numeric" data-sol="8421" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp 1</summary><div class="in">Schreibe die Zahlen stellengerecht untereinander: Einer unter Einer, Zehner unter Zehner, …</div></details><details class="tip"><summary>💡 Tipp 2</summary><div class="in">Addiere Spalte für Spalte von rechts nach links. Ist eine Spaltensumme 10 oder mehr, schreibst du nur die Einerziffer hin und nimmst den Übertrag mit in die nächste Spalte.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>E: $2+9=11$ → 1 hinschreiben, 1 Übertrag<br>Z: $7+4+1=12$ → 2, 1 Übertrag<br>H: $5+8+1=14$ → 4, 1 Übertrag<br>T: $4+3+1=8$<br>Ergebnis: $8\,421$</p></div></details></div></div><div class="task"><p class="q"><span class="nr">2</span>$6\,308 + 1\,896 = $ ?</p><div class="fields"><div><input class="ans" inputmode="numeric" data-sol="8204" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp 1</summary><div class="in">Schreibe die Zahlen stellengerecht untereinander: Einer unter Einer, Zehner unter Zehner, …</div></details><details class="tip"><summary>💡 Tipp 2</summary><div class="in">Addiere Spalte für Spalte von rechts nach links. Ist eine Spaltensumme 10 oder mehr, schreibst du nur die Einerziffer hin und nimmst den Übertrag mit in die nächste Spalte.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>E: $8+6=14$ → 4, 1 Übertrag<br>Z: $0+9+1=10$ → 0, 1 Übertrag<br>H: $3+8+1=12$ → 2, 1 Übertrag<br>T: $6+1+1=8$<br>Ergebnis: $8\,204$</p></div></details></div></div></div><div class="lvlbox" data-lvl="f"><div class="task"><p class="q"><span class="nr">1</span>$2\,347 + 1\,856 + 738 = $ ? <span class="klein">(drei Summanden)</span></p><div class="fields"><div><input class="ans" inputmode="numeric" data-sol="4941" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp 1</summary><div class="in">Schreibe die Zahlen stellengerecht untereinander: Einer unter Einer, Zehner unter Zehner, …</div></details><details class="tip"><summary>💡 Tipp 2</summary><div class="in">Addiere Spalte für Spalte von rechts nach links. Ist eine Spaltensumme 10 oder mehr, schreibst du nur die Einerziffer hin und nimmst den Übertrag mit in die nächste Spalte.</div></details><details class="tip"><summary>💡 Tipp 3</summary><div class="in">Bei drei Summanden kann der Übertrag auch 2 sein.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>E: $7+6+8=21$ → 1, 2 Übertrag<br>Z: $4+5+3+2=14$ → 4, 1 Übertrag<br>H: $3+8+7+1=19$ → 9, 1 Übertrag<br>T: $2+1+1=4$<br>Ergebnis: $4\,941$</p></div></details></div></div><div class="task"><p class="q"><span class="nr">2</span>$4\,506 + 389 + 2\,745 = $ ?</p><div class="fields"><div><input class="ans" inputmode="numeric" data-sol="7640" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp 1</summary><div class="in">Schreibe die Zahlen stellengerecht untereinander: Einer unter Einer, Zehner unter Zehner, …</div></details><details class="tip"><summary>💡 Tipp 2</summary><div class="in">Addiere Spalte für Spalte von rechts nach links. Ist eine Spaltensumme 10 oder mehr, schreibst du nur die Einerziffer hin und nimmst den Übertrag mit in die nächste Spalte.</div></details><details class="tip"><summary>💡 Tipp 3</summary><div class="in">Die 389 hat keinen Tausender – ordne sie rechtsbündig ein.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>E: $6+9+5=20$ → 0, 2 Übertrag<br>Z: $0+8+4+2=14$ → 4, 1 Übertrag<br>H: $5+3+7+1=16$ → 6, 1 Übertrag<br>T: $4+2+1=7$<br>Ergebnis: $7\,640$</p></div></details></div></div></div><div class="lvlbox" data-lvl="p"><div class="task"><p class="q"><span class="nr">1</span>$1\,234 + 5\,678 + 432 + 909 = $ ? <span class="klein">(vier Summanden)</span></p><div class="fields"><div><input class="ans" inputmode="numeric" data-sol="8253" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp 1</summary><div class="in">Schreibe die Zahlen stellengerecht untereinander: Einer unter Einer, Zehner unter Zehner, …</div></details><details class="tip"><summary>💡 Tipp 2</summary><div class="in">Addiere Spalte für Spalte von rechts nach links. Ist eine Spaltensumme 10 oder mehr, schreibst du nur die Einerziffer hin und nimmst den Übertrag mit in die nächste Spalte.</div></details><details class="tip"><summary>💡 Tipp 3</summary><div class="in">Vier Zahlen untereinander – arbeite sehr ordentlich, damit die Spalten stimmen.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>E: $4+8+2+9=23$ → 3, 2 Übertrag<br>Z: $3+7+3+0+2=15$ → 5, 1 Übertrag<br>H: $2+6+4+9+1=22$ → 2, 2 Übertrag<br>T: $1+5+2=8$<br>Ergebnis: $8\,253$</p></div></details></div></div><div class="task"><p class="q"><span class="nr">2</span>$3\,050 + 1\,999 + 745 + 6\,021 = $ ?</p><div class="fields"><div><input class="ans" inputmode="numeric" data-sol="11815" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp 1</summary><div class="in">Schreibe die Zahlen stellengerecht untereinander: Einer unter Einer, Zehner unter Zehner, …</div></details><details class="tip"><summary>💡 Tipp 2</summary><div class="in">Addiere Spalte für Spalte von rechts nach links. Ist eine Spaltensumme 10 oder mehr, schreibst du nur die Einerziffer hin und nimmst den Übertrag mit in die nächste Spalte.</div></details><details class="tip"><summary>💡 Tipp 3</summary><div class="in">Das Ergebnis kann mehr Stellen haben als die Summanden.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>E: $0+9+5+1=15$ → 5, 1 Übertrag<br>Z: $5+9+4+2+1=21$ → 1, 2 Übertrag<br>H: $0+9+7+0+2=18$ → 8, 1 Übertrag<br>T: $3+1+6+1=11$<br>Ergebnis: $11\,815$</p></div></details></div></div></div></section>
-<section class="card" id="k-sub" data-title="➖ Subtraktion"><h2>➖ Subtraktion</h2>
+<div class="levels"><button data-sp-attr='{"data-name": "Basics"}' type="button" class="lvl" data-lvl="g" data-name="Grundlagen"><span data-sp="de">⭐ Grundlagen</span><span data-sp="en">⭐ Basics</span></button><button data-sp-attr='{"data-name": "Advanced"}' type="button" class="lvl" data-lvl="f" data-name="Fortgeschritten"><span data-sp="de">⭐⭐ Fortgeschritten</span><span data-sp="en">⭐⭐ Advanced</span></button><button data-sp-attr='{"data-name": "Expert"}' type="button" class="lvl" data-lvl="p" data-name="Profi"><span data-sp="de">⭐⭐⭐ Profi</span><span data-sp="en">⭐⭐⭐ Expert</span></button></div><div class="lvlbox" data-lvl="g"><div class="task"><p class="q"><span class="nr">1</span>$4\,572 + 3\,849 = $ ?</p><div class="fields"><div><input data-sp-attr='{"aria-label": "Result"}' class="ans" inputmode="numeric" data-sol="8421" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp 1</span><span data-sp="en">💡 Hint 1</span></summary><div class="in"><span data-sp="de">Schreibe die Zahlen stellengerecht untereinander: Einer unter Einer, Zehner unter Zehner, …</span><span data-sp="en">Write the numbers under each other in the right places: ones under ones, tens under tens, …</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 2</span><span data-sp="en">💡 Hint 2</span></summary><div class="in"><span data-sp="de">Addiere Spalte für Spalte von rechts nach links. Ist eine Spaltensumme 10 oder mehr, schreibst du nur die Einerziffer hin und nimmst den Übertrag mit in die nächste Spalte.</span><span data-sp="en">Add column by column from right to left. If a column sum is 10 or more, write down only the ones digit and carry the rest into the next column.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p><span data-sp="de">E: $2+9=11$ → 1 hinschreiben, 1 Übertrag<br>Z: $7+4+1=12$ → 2, 1 Übertrag<br>H: $5+8+1=14$ → 4, 1 Übertrag<br>T: $4+3+1=8$<br>Ergebnis: $8\,421$</span><span data-sp="en">O: $2+9=11$ → write 1, carry 1<br>T: $7+4+1=12$ → 2, carry 1<br>H: $5+8+1=14$ → 4, carry 1<br>Th: $4+3+1=8$<br>Result: $8\,421$</span></p></div></details></div></div><div class="task"><p class="q"><span class="nr">2</span>$6\,308 + 1\,896 = $ ?</p><div class="fields"><div><input data-sp-attr='{"aria-label": "Result"}' class="ans" inputmode="numeric" data-sol="8204" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp 1</span><span data-sp="en">💡 Hint 1</span></summary><div class="in"><span data-sp="de">Schreibe die Zahlen stellengerecht untereinander: Einer unter Einer, Zehner unter Zehner, …</span><span data-sp="en">Write the numbers under each other in the right places: ones under ones, tens under tens, …</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 2</span><span data-sp="en">💡 Hint 2</span></summary><div class="in"><span data-sp="de">Addiere Spalte für Spalte von rechts nach links. Ist eine Spaltensumme 10 oder mehr, schreibst du nur die Einerziffer hin und nimmst den Übertrag mit in die nächste Spalte.</span><span data-sp="en">Add column by column from right to left. If a column sum is 10 or more, write down only the ones digit and carry the rest into the next column.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p><span data-sp="de">E: $8+6=14$ → 4, 1 Übertrag<br>Z: $0+9+1=10$ → 0, 1 Übertrag<br>H: $3+8+1=12$ → 2, 1 Übertrag<br>T: $6+1+1=8$<br>Ergebnis: $8\,204$</span><span data-sp="en">O: $8+6=14$ → 4, carry 1<br>T: $0+9+1=10$ → 0, carry 1<br>H: $3+8+1=12$ → 2, carry 1<br>Th: $6+1+1=8$<br>Result: $8\,204$</span></p></div></details></div></div></div><div class="lvlbox" data-lvl="f"><div class="task"><p class="q"><span data-sp="de"><span class="nr">1</span>$2\,347 + 1\,856 + 738 = $ ? <span class="klein">(drei Summanden)</span></span><span data-sp="en"><span class="nr">1</span>$2\,347 + 1\,856 + 738 = $ ? <span class="klein">(three addends)</span></span></p><div class="fields"><div><input data-sp-attr='{"aria-label": "Result"}' class="ans" inputmode="numeric" data-sol="4941" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp 1</span><span data-sp="en">💡 Hint 1</span></summary><div class="in"><span data-sp="de">Schreibe die Zahlen stellengerecht untereinander: Einer unter Einer, Zehner unter Zehner, …</span><span data-sp="en">Write the numbers under each other in the right places: ones under ones, tens under tens, …</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 2</span><span data-sp="en">💡 Hint 2</span></summary><div class="in"><span data-sp="de">Addiere Spalte für Spalte von rechts nach links. Ist eine Spaltensumme 10 oder mehr, schreibst du nur die Einerziffer hin und nimmst den Übertrag mit in die nächste Spalte.</span><span data-sp="en">Add column by column from right to left. If a column sum is 10 or more, write down only the ones digit and carry the rest into the next column.</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 3</span><span data-sp="en">💡 Hint 3</span></summary><div class="in"><span data-sp="de">Bei drei Summanden kann der Übertrag auch 2 sein.</span><span data-sp="en">With three addends, the carry can also be 2.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p><span data-sp="de">E: $7+6+8=21$ → 1, 2 Übertrag<br>Z: $4+5+3+2=14$ → 4, 1 Übertrag<br>H: $3+8+7+1=19$ → 9, 1 Übertrag<br>T: $2+1+1=4$<br>Ergebnis: $4\,941$</span><span data-sp="en">O: $7+6+8=21$ → 1, carry 2<br>T: $4+5+3+2=14$ → 4, carry 1<br>H: $3+8+7+1=19$ → 9, carry 1<br>Th: $2+1+1=4$<br>Result: $4\,941$</span></p></div></details></div></div><div class="task"><p class="q"><span class="nr">2</span>$4\,506 + 389 + 2\,745 = $ ?</p><div class="fields"><div><input data-sp-attr='{"aria-label": "Result"}' class="ans" inputmode="numeric" data-sol="7640" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp 1</span><span data-sp="en">💡 Hint 1</span></summary><div class="in"><span data-sp="de">Schreibe die Zahlen stellengerecht untereinander: Einer unter Einer, Zehner unter Zehner, …</span><span data-sp="en">Write the numbers under each other in the right places: ones under ones, tens under tens, …</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 2</span><span data-sp="en">💡 Hint 2</span></summary><div class="in"><span data-sp="de">Addiere Spalte für Spalte von rechts nach links. Ist eine Spaltensumme 10 oder mehr, schreibst du nur die Einerziffer hin und nimmst den Übertrag mit in die nächste Spalte.</span><span data-sp="en">Add column by column from right to left. If a column sum is 10 or more, write down only the ones digit and carry the rest into the next column.</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 3</span><span data-sp="en">💡 Hint 3</span></summary><div class="in"><span data-sp="de">Die 389 hat keinen Tausender – ordne sie rechtsbündig ein.</span><span data-sp="en">389 has no thousands – line it up on the right.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p><span data-sp="de">E: $6+9+5=20$ → 0, 2 Übertrag<br>Z: $0+8+4+2=14$ → 4, 1 Übertrag<br>H: $5+3+7+1=16$ → 6, 1 Übertrag<br>T: $4+2+1=7$<br>Ergebnis: $7\,640$</span><span data-sp="en">O: $6+9+5=20$ → 0, carry 2<br>T: $0+8+4+2=14$ → 4, carry 1<br>H: $5+3+7+1=16$ → 6, carry 1<br>Th: $4+2+1=7$<br>Result: $7\,640$</span></p></div></details></div></div></div><div class="lvlbox" data-lvl="p"><div class="task"><p class="q"><span data-sp="de"><span class="nr">1</span>$1\,234 + 5\,678 + 432 + 909 = $ ? <span class="klein">(vier Summanden)</span></span><span data-sp="en"><span class="nr">1</span>$1\,234 + 5\,678 + 432 + 909 = $ ? <span class="klein">(four addends)</span></span></p><div class="fields"><div><input data-sp-attr='{"aria-label": "Result"}' class="ans" inputmode="numeric" data-sol="8253" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp 1</span><span data-sp="en">💡 Hint 1</span></summary><div class="in"><span data-sp="de">Schreibe die Zahlen stellengerecht untereinander: Einer unter Einer, Zehner unter Zehner, …</span><span data-sp="en">Write the numbers under each other in the right places: ones under ones, tens under tens, …</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 2</span><span data-sp="en">💡 Hint 2</span></summary><div class="in"><span data-sp="de">Addiere Spalte für Spalte von rechts nach links. Ist eine Spaltensumme 10 oder mehr, schreibst du nur die Einerziffer hin und nimmst den Übertrag mit in die nächste Spalte.</span><span data-sp="en">Add column by column from right to left. If a column sum is 10 or more, write down only the ones digit and carry the rest into the next column.</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 3</span><span data-sp="en">💡 Hint 3</span></summary><div class="in"><span data-sp="de">Vier Zahlen untereinander – arbeite sehr ordentlich, damit die Spalten stimmen.</span><span data-sp="en">Four numbers under each other – work very neatly so that the columns are right.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p><span data-sp="de">E: $4+8+2+9=23$ → 3, 2 Übertrag<br>Z: $3+7+3+0+2=15$ → 5, 1 Übertrag<br>H: $2+6+4+9+1=22$ → 2, 2 Übertrag<br>T: $1+5+2=8$<br>Ergebnis: $8\,253$</span><span data-sp="en">O: $4+8+2+9=23$ → 3, carry 2<br>T: $3+7+3+0+2=15$ → 5, carry 1<br>H: $2+6+4+9+1=22$ → 2, carry 2<br>Th: $1+5+2=8$<br>Result: $8\,253$</span></p></div></details></div></div><div class="task"><p class="q"><span class="nr">2</span>$3\,050 + 1\,999 + 745 + 6\,021 = $ ?</p><div class="fields"><div><input data-sp-attr='{"aria-label": "Result"}' class="ans" inputmode="numeric" data-sol="11815" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp 1</span><span data-sp="en">💡 Hint 1</span></summary><div class="in"><span data-sp="de">Schreibe die Zahlen stellengerecht untereinander: Einer unter Einer, Zehner unter Zehner, …</span><span data-sp="en">Write the numbers under each other in the right places: ones under ones, tens under tens, …</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 2</span><span data-sp="en">💡 Hint 2</span></summary><div class="in"><span data-sp="de">Addiere Spalte für Spalte von rechts nach links. Ist eine Spaltensumme 10 oder mehr, schreibst du nur die Einerziffer hin und nimmst den Übertrag mit in die nächste Spalte.</span><span data-sp="en">Add column by column from right to left. If a column sum is 10 or more, write down only the ones digit and carry the rest into the next column.</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 3</span><span data-sp="en">💡 Hint 3</span></summary><div class="in"><span data-sp="de">Das Ergebnis kann mehr Stellen haben als die Summanden.</span><span data-sp="en">The result can have more digits than the addends.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p><span data-sp="de">E: $0+9+5+1=15$ → 5, 1 Übertrag<br>Z: $5+9+4+2+1=21$ → 1, 2 Übertrag<br>H: $0+9+7+0+2=18$ → 8, 1 Übertrag<br>T: $3+1+6+1=11$<br>Ergebnis: $11\,815$</span><span data-sp="en">O: $0+9+5+1=15$ → 5, carry 1<br>T: $5+9+4+2+1=21$ → 1, carry 2<br>H: $0+9+7+0+2=18$ → 8, carry 1<br>Th: $3+1+6+1=11$<br>Result: $11\,815$</span></p></div></details></div></div></div></section>
+<section data-sp-attr='{"data-title": "➖ Subtraction"}' class="card" id="k-sub" data-title="➖ Subtraktion"><h2><span data-sp="de">➖ Subtraktion</span><span data-sp="en">➖ Subtraction</span></h2>
 <div class="info">
-  <p>Die obere Zahl heißt <span class="fbg" tabindex="0">Minuend<span class="tt">Die Zahl, von der abgezogen wird.</span></span>, die untere <span class="fbg" tabindex="0">Subtrahend<span class="tt">Die Zahl, die abgezogen wird.</span></span>, das Ergebnis <span class="fbg" tabindex="0">Differenz<span class="tt">Das Ergebnis einer Subtraktion.</span></span>.</p>
+  <p><span data-sp="de">Die obere Zahl heißt <span class="fbg" tabindex="0">Minuend<span class="tt">Die Zahl, von der abgezogen wird.</span></span>, die untere <span class="fbg" tabindex="0">Subtrahend<span class="tt">Die Zahl, die abgezogen wird.</span></span>, das Ergebnis <span class="fbg" tabindex="0">Differenz<span class="tt">Das Ergebnis einer Subtraktion.</span></span>.</span><span data-sp="en">The top number is called the <span class="fbg" tabindex="0">minuend<span class="tt">The number you take away from.</span></span>, the bottom one the <span class="fbg" tabindex="0">subtrahend<span class="tt">The number that is taken away.</span></span>, the result the <span class="fbg" tabindex="0">difference<span class="tt">The result of a subtraction.</span></span>.</span></p>
   <div class="calc">
     <div class="row"><span class="op"></span><span class="cell">9</span><span class="cell">5</span><span class="cell">7</span><span class="cell">4</span><span class="cell">8</span></div>
     <div class="row"><span class="op">−</span><span class="cell"></span><span class="cell">8</span><span class="cell">6</span><span class="cell">8</span><span class="cell">6</span></div>
@@ -337,12 +575,12 @@
     <div class="line"></div>
     <div class="row"><span class="op"></span><span class="cell">8</span><span class="cell">7</span><span class="cell">0</span><span class="cell">6</span><span class="cell">2</span></div>
   </div>
-  <p>Ist die obere Ziffer zu klein (hier bei den Zehnern: 4 und 8), rechnest du mit 10 mehr ($14 - 8 = 6$) und schreibst einen <b class="rot">roten</b> Übertrag 1 in die nächste Spalte links. Der Subtrahend steht <b>rechtsbündig</b> – Einer unter Einer.</p>
+  <p><span data-sp="de">Ist die obere Ziffer zu klein (hier bei den Zehnern: 4 und 8), rechnest du mit 10 mehr ($14 - 8 = 6$) und schreibst einen <b class="rot">roten</b> Übertrag 1 in die nächste Spalte links. Der Subtrahend steht <b>rechtsbündig</b> – Einer unter Einer.</span><span data-sp="en">If the top digit is too small (here in the tens: 4 and 8), you calculate with 10 more ($14 - 8 = 6$) and write a <b class="rot">red</b> carry 1 in the next column to the left. The subtrahend is lined up <b>on the right</b> – ones under ones.</span></p>
 </div>
-<div class="levels"><button type="button" class="lvl active" data-lvl="g" data-name="Grundlagen">⭐ Grundlagen</button><button type="button" class="lvl" data-lvl="f" data-name="Fortgeschritten">⭐⭐ Fortgeschritten</button><button type="button" class="lvl" data-lvl="p" data-name="Profi">⭐⭐⭐ Profi</button></div><div class="lvlbox" data-lvl="g"><div class="task"><p class="q"><span class="nr">1</span>$7\,402 - 3\,856 = $ ?</p><div class="fields"><div><input class="ans" inputmode="numeric" data-sol="3546" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp 1</summary><div class="in">Schreibe die Zahlen stellengerecht untereinander – der Subtrahend steht rechtsbündig, Einer unter Einer.</div></details><details class="tip"><summary>💡 Tipp 2</summary><div class="in">Rechne von rechts nach links. Ist die obere Ziffer zu klein, rechnest du mit 10 mehr und notierst einen Übertrag 1 für die nächste Spalte.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>E: $12-6=6$, 1 Übertrag<br>Z: $10-(5+1)=4$, 1 Übertrag<br>H: $14-(8+1)=5$, 1 Übertrag<br>T: $7-(3+1)=3$<br>Ergebnis: $3\,546$ – Probe: $3\,546 + 3\,856 = 7\,402$</p></div></details></div></div><div class="task"><p class="q"><span class="nr">2</span>$5\,003 - 1\,748 = $ ?</p><div class="fields"><div><input class="ans" inputmode="numeric" data-sol="3255" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp 1</summary><div class="in">Schreibe die Zahlen stellengerecht untereinander – der Subtrahend steht rechtsbündig, Einer unter Einer.</div></details><details class="tip"><summary>💡 Tipp 2</summary><div class="in">Rechne von rechts nach links. Ist die obere Ziffer zu klein, rechnest du mit 10 mehr und notierst einen Übertrag 1 für die nächste Spalte.</div></details><details class="tip"><summary>💡 Tipp 3</summary><div class="in">Mache die Probe: Differenz + Subtrahend muss den Minuenden ergeben.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>E: $13-8=5$, 1 Übertrag<br>Z: $10-(4+1)=5$, 1 Übertrag<br>H: $10-(7+1)=2$, 1 Übertrag<br>T: $5-(1+1)=3$<br>Ergebnis: $3\,255$ – Probe: $3\,255 + 1\,748 = 5\,003$</p></div></details></div></div></div><div class="lvlbox" data-lvl="f"><div class="task"><p class="q"><span class="nr">1</span>$9\,500 - 3\,217 - 1\,845 = $ ? <span class="klein">(zwei Subtrahenden)</span></p><div class="fields"><div><input class="ans" inputmode="numeric" data-sol="4438" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp 1</summary><div class="in">Ziehe die Zahlen nacheinander ab: Vom Ergebnis der ersten Subtraktion ziehst du die nächste Zahl ab.</div></details><details class="tip"><summary>💡 Tipp 2</summary><div class="in">Du kannst auch zuerst alle Subtrahenden addieren und dann diese Summe vom Minuenden abziehen.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>$9\,500 - 3\,217 = 6\,283$<br>$6\,283 - 1\,845 = 4\,438$<br>oder: $3\,217 + 1\,845 = 5\,062$ und $9\,500 - 5\,062 = 4\,438$</p></div></details></div></div><div class="task"><p class="q"><span class="nr">2</span>$8\,421 - 2\,156 - 3\,088 = $ ?</p><div class="fields"><div><input class="ans" inputmode="numeric" data-sol="3177" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp 1</summary><div class="in">Ziehe die Zahlen nacheinander ab: Vom Ergebnis der ersten Subtraktion ziehst du die nächste Zahl ab.</div></details><details class="tip"><summary>💡 Tipp 2</summary><div class="in">Du kannst auch zuerst alle Subtrahenden addieren und dann diese Summe vom Minuenden abziehen.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>$8\,421 - 2\,156 = 6\,265$<br>$6\,265 - 3\,088 = 3\,177$</p></div></details></div></div></div><div class="lvlbox" data-lvl="p"><div class="task"><p class="q"><span class="nr">1</span>$12\,000 - 3\,456 - 2\,178 - 1\,899 = $ ? <span class="klein">(drei Subtrahenden)</span></p><div class="fields"><div><input class="ans" inputmode="numeric" data-sol="4467" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp 1</summary><div class="in">Ziehe die Zahlen nacheinander ab: Vom Ergebnis der ersten Subtraktion ziehst du die nächste Zahl ab.</div></details><details class="tip"><summary>💡 Tipp 2</summary><div class="in">Du kannst auch zuerst alle Subtrahenden addieren und dann diese Summe vom Minuenden abziehen.</div></details><details class="tip"><summary>💡 Tipp 3</summary><div class="in">Notiere jedes Zwischenergebnis sauber, bevor du weiterrechnest.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>$12\,000 - 3\,456 = 8\,544$<br>$8\,544 - 2\,178 = 6\,366$<br>$6\,366 - 1\,899 = 4\,467$</p></div></details></div></div><div class="task"><p class="q"><span class="nr">2</span>$9\,876 - 1\,234 - 2\,345 - 876 = $ ?</p><div class="fields"><div><input class="ans" inputmode="numeric" data-sol="5421" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp 1</summary><div class="in">Ziehe die Zahlen nacheinander ab: Vom Ergebnis der ersten Subtraktion ziehst du die nächste Zahl ab.</div></details><details class="tip"><summary>💡 Tipp 2</summary><div class="in">Du kannst auch zuerst alle Subtrahenden addieren und dann diese Summe vom Minuenden abziehen.</div></details><details class="tip"><summary>💡 Tipp 3</summary><div class="in">Die 876 ist nur dreistellig – ordne sie stellengerecht ein.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>$9\,876 - 1\,234 = 8\,642$<br>$8\,642 - 2\,345 = 6\,297$<br>$6\,297 - 876 = 5\,421$</p></div></details></div></div></div></section>
-<section class="card" id="k-mul" data-title="✖️ Multiplikation"><h2>✖️ Multiplikation</h2>
+<div class="levels"><button data-sp-attr='{"data-name": "Basics"}' type="button" class="lvl" data-lvl="g" data-name="Grundlagen"><span data-sp="de">⭐ Grundlagen</span><span data-sp="en">⭐ Basics</span></button><button data-sp-attr='{"data-name": "Advanced"}' type="button" class="lvl" data-lvl="f" data-name="Fortgeschritten"><span data-sp="de">⭐⭐ Fortgeschritten</span><span data-sp="en">⭐⭐ Advanced</span></button><button data-sp-attr='{"data-name": "Expert"}' type="button" class="lvl" data-lvl="p" data-name="Profi"><span data-sp="de">⭐⭐⭐ Profi</span><span data-sp="en">⭐⭐⭐ Expert</span></button></div><div class="lvlbox" data-lvl="g"><div class="task"><p class="q"><span class="nr">1</span>$7\,402 - 3\,856 = $ ?</p><div class="fields"><div><input data-sp-attr='{"aria-label": "Result"}' class="ans" inputmode="numeric" data-sol="3546" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp 1</span><span data-sp="en">💡 Hint 1</span></summary><div class="in"><span data-sp="de">Schreibe die Zahlen stellengerecht untereinander – der Subtrahend steht rechtsbündig, Einer unter Einer.</span><span data-sp="en">Write the numbers under each other in the right places – the subtrahend is lined up on the right, ones under ones.</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 2</span><span data-sp="en">💡 Hint 2</span></summary><div class="in"><span data-sp="de">Rechne von rechts nach links. Ist die obere Ziffer zu klein, rechnest du mit 10 mehr und notierst einen Übertrag 1 für die nächste Spalte.</span><span data-sp="en">Work from right to left. If the top digit is too small, you calculate with 10 more and write down a carry 1 for the next column.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p><span data-sp="de">E: $12-6=6$, 1 Übertrag<br>Z: $10-(5+1)=4$, 1 Übertrag<br>H: $14-(8+1)=5$, 1 Übertrag<br>T: $7-(3+1)=3$<br>Ergebnis: $3\,546$ – Probe: $3\,546 + 3\,856 = 7\,402$</span><span data-sp="en">O: $12-6=6$, carry 1<br>T: $10-(5+1)=4$, carry 1<br>H: $14-(8+1)=5$, carry 1<br>Th: $7-(3+1)=3$<br>Result: $3\,546$ – check: $3\,546 + 3\,856 = 7\,402$</span></p></div></details></div></div><div class="task"><p class="q"><span class="nr">2</span>$5\,003 - 1\,748 = $ ?</p><div class="fields"><div><input data-sp-attr='{"aria-label": "Result"}' class="ans" inputmode="numeric" data-sol="3255" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp 1</span><span data-sp="en">💡 Hint 1</span></summary><div class="in"><span data-sp="de">Schreibe die Zahlen stellengerecht untereinander – der Subtrahend steht rechtsbündig, Einer unter Einer.</span><span data-sp="en">Write the numbers under each other in the right places – the subtrahend is lined up on the right, ones under ones.</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 2</span><span data-sp="en">💡 Hint 2</span></summary><div class="in"><span data-sp="de">Rechne von rechts nach links. Ist die obere Ziffer zu klein, rechnest du mit 10 mehr und notierst einen Übertrag 1 für die nächste Spalte.</span><span data-sp="en">Work from right to left. If the top digit is too small, you calculate with 10 more and write down a carry 1 for the next column.</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 3</span><span data-sp="en">💡 Hint 3</span></summary><div class="in"><span data-sp="de">Mache die Probe: Differenz + Subtrahend muss den Minuenden ergeben.</span><span data-sp="en">Do the check: difference + subtrahend must give the minuend.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p><span data-sp="de">E: $13-8=5$, 1 Übertrag<br>Z: $10-(4+1)=5$, 1 Übertrag<br>H: $10-(7+1)=2$, 1 Übertrag<br>T: $5-(1+1)=3$<br>Ergebnis: $3\,255$ – Probe: $3\,255 + 1\,748 = 5\,003$</span><span data-sp="en">O: $13-8=5$, carry 1<br>T: $10-(4+1)=5$, carry 1<br>H: $10-(7+1)=2$, carry 1<br>Th: $5-(1+1)=3$<br>Result: $3\,255$ – check: $3\,255 + 1\,748 = 5\,003$</span></p></div></details></div></div></div><div class="lvlbox" data-lvl="f"><div class="task"><p class="q"><span data-sp="de"><span class="nr">1</span>$9\,500 - 3\,217 - 1\,845 = $ ? <span class="klein">(zwei Subtrahenden)</span></span><span data-sp="en"><span class="nr">1</span>$9\,500 - 3\,217 - 1\,845 = $ ? <span class="klein">(two subtrahends)</span></span></p><div class="fields"><div><input data-sp-attr='{"aria-label": "Result"}' class="ans" inputmode="numeric" data-sol="4438" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp 1</span><span data-sp="en">💡 Hint 1</span></summary><div class="in"><span data-sp="de">Ziehe die Zahlen nacheinander ab: Vom Ergebnis der ersten Subtraktion ziehst du die nächste Zahl ab.</span><span data-sp="en">Subtract the numbers one after the other: from the result of the first subtraction you take away the next number.</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 2</span><span data-sp="en">💡 Hint 2</span></summary><div class="in"><span data-sp="de">Du kannst auch zuerst alle Subtrahenden addieren und dann diese Summe vom Minuenden abziehen.</span><span data-sp="en">You can also add all the subtrahends first and then subtract this sum from the minuend.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p><span data-sp="de">$9\,500 - 3\,217 = 6\,283$<br>$6\,283 - 1\,845 = 4\,438$<br>oder: $3\,217 + 1\,845 = 5\,062$ und $9\,500 - 5\,062 = 4\,438$</span><span data-sp="en">$9\,500 - 3\,217 = 6\,283$<br>$6\,283 - 1\,845 = 4\,438$<br>or: $3\,217 + 1\,845 = 5\,062$ and $9\,500 - 5\,062 = 4\,438$</span></p></div></details></div></div><div class="task"><p class="q"><span class="nr">2</span>$8\,421 - 2\,156 - 3\,088 = $ ?</p><div class="fields"><div><input data-sp-attr='{"aria-label": "Result"}' class="ans" inputmode="numeric" data-sol="3177" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp 1</span><span data-sp="en">💡 Hint 1</span></summary><div class="in"><span data-sp="de">Ziehe die Zahlen nacheinander ab: Vom Ergebnis der ersten Subtraktion ziehst du die nächste Zahl ab.</span><span data-sp="en">Subtract the numbers one after the other: from the result of the first subtraction you take away the next number.</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 2</span><span data-sp="en">💡 Hint 2</span></summary><div class="in"><span data-sp="de">Du kannst auch zuerst alle Subtrahenden addieren und dann diese Summe vom Minuenden abziehen.</span><span data-sp="en">You can also add all the subtrahends first and then subtract this sum from the minuend.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p>$8\,421 - 2\,156 = 6\,265$<br>$6\,265 - 3\,088 = 3\,177$</p></div></details></div></div></div><div class="lvlbox" data-lvl="p"><div class="task"><p class="q"><span data-sp="de"><span class="nr">1</span>$12\,000 - 3\,456 - 2\,178 - 1\,899 = $ ? <span class="klein">(drei Subtrahenden)</span></span><span data-sp="en"><span class="nr">1</span>$12\,000 - 3\,456 - 2\,178 - 1\,899 = $ ? <span class="klein">(three subtrahends)</span></span></p><div class="fields"><div><input data-sp-attr='{"aria-label": "Result"}' class="ans" inputmode="numeric" data-sol="4467" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp 1</span><span data-sp="en">💡 Hint 1</span></summary><div class="in"><span data-sp="de">Ziehe die Zahlen nacheinander ab: Vom Ergebnis der ersten Subtraktion ziehst du die nächste Zahl ab.</span><span data-sp="en">Subtract the numbers one after the other: from the result of the first subtraction you take away the next number.</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 2</span><span data-sp="en">💡 Hint 2</span></summary><div class="in"><span data-sp="de">Du kannst auch zuerst alle Subtrahenden addieren und dann diese Summe vom Minuenden abziehen.</span><span data-sp="en">You can also add all the subtrahends first and then subtract this sum from the minuend.</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 3</span><span data-sp="en">💡 Hint 3</span></summary><div class="in"><span data-sp="de">Notiere jedes Zwischenergebnis sauber, bevor du weiterrechnest.</span><span data-sp="en">Write down each intermediate result neatly before you go on.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p>$12\,000 - 3\,456 = 8\,544$<br>$8\,544 - 2\,178 = 6\,366$<br>$6\,366 - 1\,899 = 4\,467$</p></div></details></div></div><div class="task"><p class="q"><span class="nr">2</span>$9\,876 - 1\,234 - 2\,345 - 876 = $ ?</p><div class="fields"><div><input data-sp-attr='{"aria-label": "Result"}' class="ans" inputmode="numeric" data-sol="5421" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp 1</span><span data-sp="en">💡 Hint 1</span></summary><div class="in"><span data-sp="de">Ziehe die Zahlen nacheinander ab: Vom Ergebnis der ersten Subtraktion ziehst du die nächste Zahl ab.</span><span data-sp="en">Subtract the numbers one after the other: from the result of the first subtraction you take away the next number.</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 2</span><span data-sp="en">💡 Hint 2</span></summary><div class="in"><span data-sp="de">Du kannst auch zuerst alle Subtrahenden addieren und dann diese Summe vom Minuenden abziehen.</span><span data-sp="en">You can also add all the subtrahends first and then subtract this sum from the minuend.</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 3</span><span data-sp="en">💡 Hint 3</span></summary><div class="in"><span data-sp="de">Die 876 ist nur dreistellig – ordne sie stellengerecht ein.</span><span data-sp="en">876 only has three digits – put it in the right places.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p>$9\,876 - 1\,234 = 8\,642$<br>$8\,642 - 2\,345 = 6\,297$<br>$6\,297 - 876 = 5\,421$</p></div></details></div></div></div></section>
+<section data-sp-attr='{"data-title": "✖️ Multiplication"}' class="card" id="k-mul" data-title="✖️ Multiplikation"><h2><span data-sp="de">✖️ Multiplikation</span><span data-sp="en">✖️ Multiplication</span></h2>
 <div class="info">
-  <p>Die Zahlen heißen <span class="fbg" tabindex="0">Faktoren<span class="tt">Die Zahlen, die multipliziert werden.</span></span>, das Ergebnis heißt <span class="fbg" tabindex="0">Produkt<span class="tt">Das Ergebnis einer Multiplikation.</span></span>. Wir schreiben das Malzeichen immer als $\cdot$.</p>
+  <p><span data-sp="de">Die Zahlen heißen <span class="fbg" tabindex="0">Faktoren<span class="tt">Die Zahlen, die multipliziert werden.</span></span>, das Ergebnis heißt <span class="fbg" tabindex="0">Produkt<span class="tt">Das Ergebnis einer Multiplikation.</span></span>. Wir schreiben das Malzeichen immer als $\cdot$.</span><span data-sp="en">The numbers are called <span class="fbg" tabindex="0">factors<span class="tt">The numbers that are multiplied.</span></span>, the result is called the <span class="fbg" tabindex="0">product<span class="tt">The result of a multiplication.</span></span>. We always write the multiplication sign as $\cdot$.</span></p>
   <div class="calc wide">
     <div class="row"><span class="op"></span><span class="cell">3</span><span class="cell">9</span><span class="cell">5</span><span class="cell hl">·</span><span class="cell hl">2</span><span class="cell hl">7</span></div>
     <div class="line"></div>
@@ -351,37 +589,38 @@
     <div class="line"></div>
     <div class="row"><span class="op"></span><span class="cell">1</span><span class="cell">0</span><span class="cell">6</span><span class="cell">6</span><span class="cell">5</span></div>
   </div>
-  <p>So geht's: erst $395 \cdot 2$ – die letzte Ziffer <b>0</b> steht unter der <b>2</b> (die 2 steht für 20). Dann $395 \cdot 7$ – die letzte Ziffer <b>5</b> steht unter der <b>7</b>. Zum Schluss beide Teilprodukte addieren.</p>
+  <p><span data-sp="de">So geht's: erst $395 \cdot 2$ – die letzte Ziffer <b>0</b> steht unter der <b>2</b> (die 2 steht für 20). Dann $395 \cdot 7$ – die letzte Ziffer <b>5</b> steht unter der <b>7</b>. Zum Schluss beide Teilprodukte addieren.</span><span data-sp="en">How it works: first $395 \cdot 2$ – the last digit <b>0</b> goes under the <b>2</b> (the 2 stands for 20). Then $395 \cdot 7$ – the last digit <b>5</b> goes under the <b>7</b>. Finally add both partial products.</span></p>
 </div>
-<div class="levels"><button type="button" class="lvl active" data-lvl="g" data-name="Grundlagen">⭐ Grundlagen</button><button type="button" class="lvl" data-lvl="f" data-name="Fortgeschritten">⭐⭐ Fortgeschritten</button><button type="button" class="lvl" data-lvl="p" data-name="Profi">⭐⭐⭐ Profi</button></div><div class="lvlbox" data-lvl="g"><div class="task"><p class="q"><span class="nr">1</span>$236 \cdot 4 = $ ?</p><div class="fields"><div><input class="ans" inputmode="numeric" data-sol="944" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp 1</summary><div class="in">Multipliziere jede Ziffer von 236 mit 4 – beginne bei den Einern.</div></details><details class="tip"><summary>💡 Tipp 2</summary><div class="in">Ist ein Teilergebnis 10 oder mehr, schreibst du die Einerziffer hin und addierst den Übertrag zur nächsten Stelle.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>E: $6 \cdot 4 = 24$ → 4, 2 Übertrag<br>Z: $3 \cdot 4 + 2 = 14$ → 4, 1 Übertrag<br>H: $2 \cdot 4 + 1 = 9$<br>Ergebnis: $944$</p></div></details></div></div><div class="task"><p class="q"><span class="nr">2</span>$53 \cdot 18 = $ ?</p><div class="fields"><div><input class="ans" inputmode="numeric" data-sol="954" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp 1</summary><div class="in">Multipliziere die erste Zahl nacheinander mit jeder Ziffer der zweiten Zahl – beginne mit der Ziffer ganz links.</div></details><details class="tip"><summary>💡 Tipp 2</summary><div class="in">Jedes neue Teilprodukt rückt eine Stelle nach rechts: Seine letzte Ziffer steht unter der Ziffer, mit der du gerade multiplizierst. Zum Schluss addierst du alle Teilprodukte.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>$53 \cdot 1 = 53$ → wegen der Zehnerstelle steht es als $530$<br>$53 \cdot 8 = 424$<br>$530 + 424 = 954$</p></div></details></div></div></div><div class="lvlbox" data-lvl="f"><div class="task"><p class="q"><span class="nr">1</span>$47 \cdot 326 = $ ? <span class="klein">(zweistellig mal dreistellig)</span></p><div class="fields"><div><input class="ans" inputmode="numeric" data-sol="15322" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp 1</summary><div class="in">Multipliziere die erste Zahl nacheinander mit jeder Ziffer der zweiten Zahl – beginne mit der Ziffer ganz links.</div></details><details class="tip"><summary>💡 Tipp 2</summary><div class="in">Jedes neue Teilprodukt rückt eine Stelle nach rechts: Seine letzte Ziffer steht unter der Ziffer, mit der du gerade multiplizierst. Zum Schluss addierst du alle Teilprodukte.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>$47 \cdot 3 = 141$ → $14\,100$<br>$47 \cdot 2 = 94$ → $940$<br>$47 \cdot 6 = 282$<br>$14\,100 + 940 + 282 = 15\,322$</p></div></details></div></div><div class="task"><p class="q"><span class="nr">2</span>$68 \cdot 215 = $ ?</p><div class="fields"><div><input class="ans" inputmode="numeric" data-sol="14620" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp 1</summary><div class="in">Multipliziere die erste Zahl nacheinander mit jeder Ziffer der zweiten Zahl – beginne mit der Ziffer ganz links.</div></details><details class="tip"><summary>💡 Tipp 2</summary><div class="in">Jedes neue Teilprodukt rückt eine Stelle nach rechts: Seine letzte Ziffer steht unter der Ziffer, mit der du gerade multiplizierst. Zum Schluss addierst du alle Teilprodukte.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>$68 \cdot 2 = 136$ → $13\,600$<br>$68 \cdot 1 = 68$ → $680$<br>$68 \cdot 5 = 340$<br>$13\,600 + 680 + 340 = 14\,620$</p></div></details></div></div></div><div class="lvlbox" data-lvl="p"><div class="task"><p class="q"><span class="nr">1</span>$234 \cdot 156 = $ ? <span class="klein">(dreistellig mal dreistellig)</span></p><div class="fields"><div><input class="ans" inputmode="numeric" data-sol="36504" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp 1</summary><div class="in">Multipliziere die erste Zahl nacheinander mit jeder Ziffer der zweiten Zahl – beginne mit der Ziffer ganz links.</div></details><details class="tip"><summary>💡 Tipp 2</summary><div class="in">Jedes neue Teilprodukt rückt eine Stelle nach rechts: Seine letzte Ziffer steht unter der Ziffer, mit der du gerade multiplizierst. Zum Schluss addierst du alle Teilprodukte.</div></details><details class="tip"><summary>💡 Tipp 3</summary><div class="in">Jetzt entstehen drei Teilprodukte – jedes rückt eine Stelle weiter nach rechts.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>$234 \cdot 1 = 234$ → $23\,400$<br>$234 \cdot 5 = 1\,170$ → $11\,700$<br>$234 \cdot 6 = 1\,404$<br>$23\,400 + 11\,700 + 1\,404 = 36\,504$</p></div></details></div></div><div class="task"><p class="q"><span class="nr">2</span>$405 \cdot 327 = $ ?</p><div class="fields"><div><input class="ans" inputmode="numeric" data-sol="132435" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp 1</summary><div class="in">Multipliziere die erste Zahl nacheinander mit jeder Ziffer der zweiten Zahl – beginne mit der Ziffer ganz links.</div></details><details class="tip"><summary>💡 Tipp 2</summary><div class="in">Jedes neue Teilprodukt rückt eine Stelle nach rechts: Seine letzte Ziffer steht unter der Ziffer, mit der du gerade multiplizierst. Zum Schluss addierst du alle Teilprodukte.</div></details><details class="tip"><summary>💡 Tipp 3</summary><div class="in">Achte auf die 0 in der Mitte von 405: $0$ mal eine Ziffer ist $0$ – den Übertrag von den Einern musst du aber trotzdem dazurechnen.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>$405 \cdot 3 = 1\,215$ → $121\,500$<br>$405 \cdot 2 = 810$ → $8\,100$<br>$405 \cdot 7 = 2\,835$<br>$121\,500 + 8\,100 + 2\,835 = 132\,435$</p></div></details></div></div></div></section>
+<div class="levels"><button data-sp-attr='{"data-name": "Basics"}' type="button" class="lvl" data-lvl="g" data-name="Grundlagen"><span data-sp="de">⭐ Grundlagen</span><span data-sp="en">⭐ Basics</span></button><button data-sp-attr='{"data-name": "Advanced"}' type="button" class="lvl" data-lvl="f" data-name="Fortgeschritten"><span data-sp="de">⭐⭐ Fortgeschritten</span><span data-sp="en">⭐⭐ Advanced</span></button><button data-sp-attr='{"data-name": "Expert"}' type="button" class="lvl" data-lvl="p" data-name="Profi"><span data-sp="de">⭐⭐⭐ Profi</span><span data-sp="en">⭐⭐⭐ Expert</span></button></div><div class="lvlbox" data-lvl="g"><div class="task"><p class="q"><span class="nr">1</span>$236 \cdot 4 = $ ?</p><div class="fields"><div><input data-sp-attr='{"aria-label": "Result"}' class="ans" inputmode="numeric" data-sol="944" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp 1</span><span data-sp="en">💡 Hint 1</span></summary><div class="in"><span data-sp="de">Multipliziere jede Ziffer von 236 mit 4 – beginne bei den Einern.</span><span data-sp="en">Multiply each digit of 236 by 4 – start with the ones.</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 2</span><span data-sp="en">💡 Hint 2</span></summary><div class="in"><span data-sp="de">Ist ein Teilergebnis 10 oder mehr, schreibst du die Einerziffer hin und addierst den Übertrag zur nächsten Stelle.</span><span data-sp="en">If a partial result is 10 or more, write down the ones digit and add the carry to the next place.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p><span data-sp="de">E: $6 \cdot 4 = 24$ → 4, 2 Übertrag<br>Z: $3 \cdot 4 + 2 = 14$ → 4, 1 Übertrag<br>H: $2 \cdot 4 + 1 = 9$<br>Ergebnis: $944$</span><span data-sp="en">O: $6 \cdot 4 = 24$ → 4, carry 2<br>T: $3 \cdot 4 + 2 = 14$ → 4, carry 1<br>H: $2 \cdot 4 + 1 = 9$<br>Result: $944$</span></p></div></details></div></div><div class="task"><p class="q"><span class="nr">2</span>$53 \cdot 18 = $ ?</p><div class="fields"><div><input data-sp-attr='{"aria-label": "Result"}' class="ans" inputmode="numeric" data-sol="954" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp 1</span><span data-sp="en">💡 Hint 1</span></summary><div class="in"><span data-sp="de">Multipliziere die erste Zahl nacheinander mit jeder Ziffer der zweiten Zahl – beginne mit der Ziffer ganz links.</span><span data-sp="en">Multiply the first number by each digit of the second number in turn – start with the digit on the far left.</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 2</span><span data-sp="en">💡 Hint 2</span></summary><div class="in"><span data-sp="de">Jedes neue Teilprodukt rückt eine Stelle nach rechts: Seine letzte Ziffer steht unter der Ziffer, mit der du gerade multiplizierst. Zum Schluss addierst du alle Teilprodukte.</span><span data-sp="en">Each new partial product moves one place to the right: its last digit goes under the digit you are multiplying by. Finally you add all the partial products.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p><span data-sp="de">$53 \cdot 1 = 53$ → wegen der Zehnerstelle steht es als $530$<br>$53 \cdot 8 = 424$<br>$530 + 424 = 954$</span><span data-sp="en">$53 \cdot 1 = 53$ → because of the tens place it is written as $530$<br>$53 \cdot 8 = 424$<br>$530 + 424 = 954$</span></p></div></details></div></div></div><div class="lvlbox" data-lvl="f"><div class="task"><p class="q"><span data-sp="de"><span class="nr">1</span>$47 \cdot 326 = $ ? <span class="klein">(zweistellig mal dreistellig)</span></span><span data-sp="en"><span class="nr">1</span>$47 \cdot 326 = $ ? <span class="klein">(two-digit times three-digit)</span></span></p><div class="fields"><div><input data-sp-attr='{"aria-label": "Result"}' class="ans" inputmode="numeric" data-sol="15322" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp 1</span><span data-sp="en">💡 Hint 1</span></summary><div class="in"><span data-sp="de">Multipliziere die erste Zahl nacheinander mit jeder Ziffer der zweiten Zahl – beginne mit der Ziffer ganz links.</span><span data-sp="en">Multiply the first number by each digit of the second number in turn – start with the digit on the far left.</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 2</span><span data-sp="en">💡 Hint 2</span></summary><div class="in"><span data-sp="de">Jedes neue Teilprodukt rückt eine Stelle nach rechts: Seine letzte Ziffer steht unter der Ziffer, mit der du gerade multiplizierst. Zum Schluss addierst du alle Teilprodukte.</span><span data-sp="en">Each new partial product moves one place to the right: its last digit goes under the digit you are multiplying by. Finally you add all the partial products.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p>$47 \cdot 3 = 141$ → $14\,100$<br>$47 \cdot 2 = 94$ → $940$<br>$47 \cdot 6 = 282$<br>$14\,100 + 940 + 282 = 15\,322$</p></div></details></div></div><div class="task"><p class="q"><span class="nr">2</span>$68 \cdot 215 = $ ?</p><div class="fields"><div><input data-sp-attr='{"aria-label": "Result"}' class="ans" inputmode="numeric" data-sol="14620" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp 1</span><span data-sp="en">💡 Hint 1</span></summary><div class="in"><span data-sp="de">Multipliziere die erste Zahl nacheinander mit jeder Ziffer der zweiten Zahl – beginne mit der Ziffer ganz links.</span><span data-sp="en">Multiply the first number by each digit of the second number in turn – start with the digit on the far left.</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 2</span><span data-sp="en">💡 Hint 2</span></summary><div class="in"><span data-sp="de">Jedes neue Teilprodukt rückt eine Stelle nach rechts: Seine letzte Ziffer steht unter der Ziffer, mit der du gerade multiplizierst. Zum Schluss addierst du alle Teilprodukte.</span><span data-sp="en">Each new partial product moves one place to the right: its last digit goes under the digit you are multiplying by. Finally you add all the partial products.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p>$68 \cdot 2 = 136$ → $13\,600$<br>$68 \cdot 1 = 68$ → $680$<br>$68 \cdot 5 = 340$<br>$13\,600 + 680 + 340 = 14\,620$</p></div></details></div></div></div><div class="lvlbox" data-lvl="p"><div class="task"><p class="q"><span data-sp="de"><span class="nr">1</span>$234 \cdot 156 = $ ? <span class="klein">(dreistellig mal dreistellig)</span></span><span data-sp="en"><span class="nr">1</span>$234 \cdot 156 = $ ? <span class="klein">(three-digit times three-digit)</span></span></p><div class="fields"><div><input data-sp-attr='{"aria-label": "Result"}' class="ans" inputmode="numeric" data-sol="36504" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp 1</span><span data-sp="en">💡 Hint 1</span></summary><div class="in"><span data-sp="de">Multipliziere die erste Zahl nacheinander mit jeder Ziffer der zweiten Zahl – beginne mit der Ziffer ganz links.</span><span data-sp="en">Multiply the first number by each digit of the second number in turn – start with the digit on the far left.</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 2</span><span data-sp="en">💡 Hint 2</span></summary><div class="in"><span data-sp="de">Jedes neue Teilprodukt rückt eine Stelle nach rechts: Seine letzte Ziffer steht unter der Ziffer, mit der du gerade multiplizierst. Zum Schluss addierst du alle Teilprodukte.</span><span data-sp="en">Each new partial product moves one place to the right: its last digit goes under the digit you are multiplying by. Finally you add all the partial products.</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 3</span><span data-sp="en">💡 Hint 3</span></summary><div class="in"><span data-sp="de">Jetzt entstehen drei Teilprodukte – jedes rückt eine Stelle weiter nach rechts.</span><span data-sp="en">Now there are three partial products – each moves one place further to the right.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p>$234 \cdot 1 = 234$ → $23\,400$<br>$234 \cdot 5 = 1\,170$ → $11\,700$<br>$234 \cdot 6 = 1\,404$<br>$23\,400 + 11\,700 + 1\,404 = 36\,504$</p></div></details></div></div><div class="task"><p class="q"><span class="nr">2</span>$405 \cdot 327 = $ ?</p><div class="fields"><div><input data-sp-attr='{"aria-label": "Result"}' class="ans" inputmode="numeric" data-sol="132435" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp 1</span><span data-sp="en">💡 Hint 1</span></summary><div class="in"><span data-sp="de">Multipliziere die erste Zahl nacheinander mit jeder Ziffer der zweiten Zahl – beginne mit der Ziffer ganz links.</span><span data-sp="en">Multiply the first number by each digit of the second number in turn – start with the digit on the far left.</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 2</span><span data-sp="en">💡 Hint 2</span></summary><div class="in"><span data-sp="de">Jedes neue Teilprodukt rückt eine Stelle nach rechts: Seine letzte Ziffer steht unter der Ziffer, mit der du gerade multiplizierst. Zum Schluss addierst du alle Teilprodukte.</span><span data-sp="en">Each new partial product moves one place to the right: its last digit goes under the digit you are multiplying by. Finally you add all the partial products.</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 3</span><span data-sp="en">💡 Hint 3</span></summary><div class="in"><span data-sp="de">Achte auf die 0 in der Mitte von 405: $0$ mal eine Ziffer ist $0$ – den Übertrag von den Einern musst du aber trotzdem dazurechnen.</span><span data-sp="en">Watch out for the 0 in the middle of 405: $0$ times a digit is $0$ – but you still have to add the carry from the ones.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p>$405 \cdot 3 = 1\,215$ → $121\,500$<br>$405 \cdot 2 = 810$ → $8\,100$<br>$405 \cdot 7 = 2\,835$<br>$121\,500 + 8\,100 + 2\,835 = 132\,435$</p></div></details></div></div></div></section>
 <section class="card" id="k-div" data-title="➗ Division"><h2>➗ Division</h2>
 <div class="info">
-  <p>Die erste Zahl heißt <span class="fbg" tabindex="0">Dividend<span class="tt">Die Zahl, die geteilt wird.</span></span>, die zweite <span class="fbg" tabindex="0">Divisor<span class="tt">Die Zahl, durch die geteilt wird.</span></span>, das Ergebnis <span class="fbg" tabindex="0">Quotient<span class="tt">Das Ergebnis einer Division.</span></span>. Bleibt etwas übrig, schreiben wir den <b>Rest</b> dazu.</p>
+  <p><span data-sp="de">Die erste Zahl heißt <span class="fbg" tabindex="0">Dividend<span class="tt">Die Zahl, die geteilt wird.</span></span>, die zweite <span class="fbg" tabindex="0">Divisor<span class="tt">Die Zahl, durch die geteilt wird.</span></span>, das Ergebnis <span class="fbg" tabindex="0">Quotient<span class="tt">Das Ergebnis einer Division.</span></span>. Bleibt etwas übrig, schreiben wir den <b>Rest</b> dazu.</span><span data-sp="en">The first number is called the <span class="fbg" tabindex="0">dividend<span class="tt">The number that is divided.</span></span>, the second the <span class="fbg" tabindex="0">divisor<span class="tt">The number you divide by.</span></span>, the result the <span class="fbg" tabindex="0">quotient<span class="tt">The result of a division.</span></span>. If something is left over, we write the <b>remainder</b> as well.</span></p>
   <div class="calc divi wide">
     <div class="row"><span class="cell">2</span><span class="cell">5</span><span class="cell">6</span><span class="res">: 19 = 13</span></div>
     <div class="row"><span class="op">−</span><span class="cell">1</span><span class="cell">9</span><span class="label">1 · 19</span></div>
     <div class="line" style="margin-left:1.7ch;width:3.4ch"></div>
-    <div class="row"><span class="cell"></span><span class="cell">6</span><span class="cell">6</span><span class="label">6 herunterholen</span></div>
+    <div class="row"><span class="cell"></span><span data-sp="de"><span class="cell">6</span><span class="cell">6</span><span class="label">6 herunterholen</span></span><span data-sp="en"><span class="cell">6</span><span class="cell">6</span><span class="label">bring down 6</span></span></div>
     <div class="row"><span class="op">−</span><span class="cell"></span><span class="cell">5</span><span class="cell">7</span><span class="label">3 · 19</span></div>
     <div class="line" style="margin-left:3.1ch;width:3.4ch"></div>
-    <div class="row"><span class="cell"></span><span class="cell"></span><span class="cell">9</span><span class="res klein2">→ Rest 9</span></div>
+    <div class="row"><span class="cell"></span><span class="cell"></span><span data-sp="de"><span class="cell">9</span><span class="res klein2">→ Rest 9</span></span><span data-sp="en"><span class="cell">9</span><span class="res klein2">→ remainder 9</span></span></div>
   </div>
-  <p>Schritt für Schritt: <b>teilen</b> ($25 : 19 = 1$), <b>malnehmen</b> ($1 \cdot 19 = 19$), <b>abziehen</b> ($25 - 19 = 6$), nächste Ziffer <b>herunterholen</b> – dann von vorn. Am Ende bleibt der Rest.</p>
+  <p><span data-sp="de">Schritt für Schritt: <b>teilen</b> ($25 : 19 = 1$), <b>malnehmen</b> ($1 \cdot 19 = 19$), <b>abziehen</b> ($25 - 19 = 6$), nächste Ziffer <b>herunterholen</b> – dann von vorn. Am Ende bleibt der Rest.</span><span data-sp="en">Step by step: <b>divide</b> ($25 : 19 = 1$), <b>multiply</b> ($1 \cdot 19 = 19$), <b>subtract</b> ($25 - 19 = 6$), <b>bring down</b> the next digit – then start again. At the end, the remainder is left.</span></p>
 </div>
-<div class="levels"><button type="button" class="lvl active" data-lvl="g" data-name="Grundlagen">⭐ Grundlagen</button><button type="button" class="lvl" data-lvl="f" data-name="Fortgeschritten">⭐⭐ Fortgeschritten</button><button type="button" class="lvl" data-lvl="p" data-name="Profi">⭐⭐⭐ Profi</button></div><div class="lvlbox" data-lvl="g"><div class="task"><p class="q"><span class="nr">1</span>$96 : 6 = $ ?</p><div class="fields"><div class="field"><label>Quotient</label><div><input class="ans" inputmode="numeric" data-sol="16" aria-label="Quotient" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="field"><label>Rest</label><div><input class="ans" inputmode="numeric" data-sol="0" aria-label="Rest" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp 1</summary><div class="in">Beginne links: Wie oft passt der Divisor in die ersten Ziffern des Dividenden?</div></details><details class="tip"><summary>💡 Tipp 2</summary><div class="in">Wiederhole immer: teilen – malnehmen – abziehen – nächste Ziffer herunterholen. Was am Ende übrig bleibt, ist der Rest. Probe: Quotient · Divisor + Rest = Dividend.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>$9 : 6 = 1$, Rest 3<br>6 herunterholen: $36 : 6 = 6$, Rest 0<br>Quotient $16$, Rest $0$ – Probe: $16 \cdot 6 = 96$</p></div></details></div></div><div class="task"><p class="q"><span class="nr">2</span>$148 : 7 = $ ?</p><div class="fields"><div class="field"><label>Quotient</label><div><input class="ans" inputmode="numeric" data-sol="21" aria-label="Quotient" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="field"><label>Rest</label><div><input class="ans" inputmode="numeric" data-sol="1" aria-label="Rest" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp 1</summary><div class="in">Beginne links: Wie oft passt der Divisor in die ersten Ziffern des Dividenden?</div></details><details class="tip"><summary>💡 Tipp 2</summary><div class="in">Wiederhole immer: teilen – malnehmen – abziehen – nächste Ziffer herunterholen. Was am Ende übrig bleibt, ist der Rest. Probe: Quotient · Divisor + Rest = Dividend.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>$14 : 7 = 2$, Rest 0<br>8 herunterholen: $8 : 7 = 1$, Rest 1<br>Quotient $21$, Rest $1$ – Probe: $21 \cdot 7 + 1 = 148$</p></div></details></div></div><div class="task"><p class="q"><span class="nr">3</span>$375 : 12 = $ ? <span class="klein">(durch eine zweistellige Zahl)</span></p><div class="fields"><div class="field"><label>Quotient</label><div><input class="ans" inputmode="numeric" data-sol="31" aria-label="Quotient" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="field"><label>Rest</label><div><input class="ans" inputmode="numeric" data-sol="3" aria-label="Rest" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp 1</summary><div class="in">Beginne links: Wie oft passt der Divisor in die ersten Ziffern des Dividenden?</div></details><details class="tip"><summary>💡 Tipp 2</summary><div class="in">Wiederhole immer: teilen – malnehmen – abziehen – nächste Ziffer herunterholen. Was am Ende übrig bleibt, ist der Rest. Probe: Quotient · Divisor + Rest = Dividend.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>$37 : 12 = 3$, denn $3 \cdot 12 = 36$; Rest 1<br>5 herunterholen: $15 : 12 = 1$, Rest 3<br>Quotient $31$, Rest $3$ – Probe: $31 \cdot 12 + 3 = 375$</p></div></details></div></div></div><div class="lvlbox" data-lvl="f"><div class="task"><p class="q"><span class="nr">1</span>$483 : 14 = $ ?</p><div class="fields"><div class="field"><label>Quotient</label><div><input class="ans" inputmode="numeric" data-sol="34" aria-label="Quotient" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="field"><label>Rest</label><div><input class="ans" inputmode="numeric" data-sol="7" aria-label="Rest" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp 1</summary><div class="in">Beginne links: Wie oft passt der Divisor in die ersten Ziffern des Dividenden?</div></details><details class="tip"><summary>💡 Tipp 2</summary><div class="in">Wiederhole immer: teilen – malnehmen – abziehen – nächste Ziffer herunterholen. Was am Ende übrig bleibt, ist der Rest. Probe: Quotient · Divisor + Rest = Dividend.</div></details><details class="tip"><summary>💡 Tipp 3</summary><div class="in">Schätze mit dem Einmaleins der 14: $14, 28, 42, 56, 70, …$</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>$48 : 14 = 3$, denn $3 \cdot 14 = 42$; Rest 6<br>3 herunterholen: $63 : 14 = 4$, denn $4 \cdot 14 = 56$; Rest 7<br>Quotient $34$, Rest $7$ – Probe: $34 \cdot 14 + 7 = 483$</p></div></details></div></div><div class="task"><p class="q"><span class="nr">2</span>$617 : 18 = $ ?</p><div class="fields"><div class="field"><label>Quotient</label><div><input class="ans" inputmode="numeric" data-sol="34" aria-label="Quotient" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="field"><label>Rest</label><div><input class="ans" inputmode="numeric" data-sol="5" aria-label="Rest" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp 1</summary><div class="in">Beginne links: Wie oft passt der Divisor in die ersten Ziffern des Dividenden?</div></details><details class="tip"><summary>💡 Tipp 2</summary><div class="in">Wiederhole immer: teilen – malnehmen – abziehen – nächste Ziffer herunterholen. Was am Ende übrig bleibt, ist der Rest. Probe: Quotient · Divisor + Rest = Dividend.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>$61 : 18 = 3$, denn $3 \cdot 18 = 54$; Rest 7<br>7 herunterholen: $77 : 18 = 4$, denn $4 \cdot 18 = 72$; Rest 5<br>Quotient $34$, Rest $5$ – Probe: $34 \cdot 18 + 5 = 617$</p></div></details></div></div></div><div class="lvlbox" data-lvl="p"><div class="task"><p class="q"><span class="nr">1</span>$5\,236 : 23 = $ ? <span class="klein">(vierstellig durch zweistellig)</span></p><div class="fields"><div class="field"><label>Quotient</label><div><input class="ans" inputmode="numeric" data-sol="227" aria-label="Quotient" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="field"><label>Rest</label><div><input class="ans" inputmode="numeric" data-sol="15" aria-label="Rest" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp 1</summary><div class="in">Beginne links: Wie oft passt der Divisor in die ersten Ziffern des Dividenden?</div></details><details class="tip"><summary>💡 Tipp 2</summary><div class="in">Wiederhole immer: teilen – malnehmen – abziehen – nächste Ziffer herunterholen. Was am Ende übrig bleibt, ist der Rest. Probe: Quotient · Divisor + Rest = Dividend.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>$52 : 23 = 2$, Rest 6<br>3 herunterholen: $63 : 23 = 2$, Rest 17<br>6 herunterholen: $176 : 23 = 7$, denn $7 \cdot 23 = 161$; Rest 15<br>Quotient $227$, Rest $15$ – Probe: $227 \cdot 23 + 15 = 5\,236$</p></div></details></div></div><div class="task"><p class="q"><span class="nr">2</span>$7\,890 : 36 = $ ?</p><div class="fields"><div class="field"><label>Quotient</label><div><input class="ans" inputmode="numeric" data-sol="219" aria-label="Quotient" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="field"><label>Rest</label><div><input class="ans" inputmode="numeric" data-sol="6" aria-label="Rest" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp 1</summary><div class="in">Beginne links: Wie oft passt der Divisor in die ersten Ziffern des Dividenden?</div></details><details class="tip"><summary>💡 Tipp 2</summary><div class="in">Wiederhole immer: teilen – malnehmen – abziehen – nächste Ziffer herunterholen. Was am Ende übrig bleibt, ist der Rest. Probe: Quotient · Divisor + Rest = Dividend.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>$78 : 36 = 2$, Rest 6<br>9 herunterholen: $69 : 36 = 1$, Rest 33<br>0 herunterholen: $330 : 36 = 9$, denn $9 \cdot 36 = 324$; Rest 6<br>Quotient $219$, Rest $6$ – Probe: $219 \cdot 36 + 6 = 7\,890$</p></div></details></div></div></div></section>
-<section class="card" id="k-pot" data-title="🔁 Wiederholung: Potenzen"><h2>🔁 Wiederholung: Potenzen</h2>
+<div class="levels"><button data-sp-attr='{"data-name": "Basics"}' type="button" class="lvl" data-lvl="g" data-name="Grundlagen"><span data-sp="de">⭐ Grundlagen</span><span data-sp="en">⭐ Basics</span></button><button data-sp-attr='{"data-name": "Advanced"}' type="button" class="lvl" data-lvl="f" data-name="Fortgeschritten"><span data-sp="de">⭐⭐ Fortgeschritten</span><span data-sp="en">⭐⭐ Advanced</span></button><button data-sp-attr='{"data-name": "Expert"}' type="button" class="lvl" data-lvl="p" data-name="Profi"><span data-sp="de">⭐⭐⭐ Profi</span><span data-sp="en">⭐⭐⭐ Expert</span></button></div><div class="lvlbox" data-lvl="g"><div class="task"><p class="q"><span class="nr">1</span>$96 : 6 = $ ?</p><div class="fields"><div class="field"><label>Quotient</label><div><input class="ans" inputmode="numeric" data-sol="16" aria-label="Quotient" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="field"><label><span data-sp="de">Rest</span><span data-sp="en">Remainder</span></label><div><input data-sp-attr='{"aria-label": "Remainder"}' class="ans" inputmode="numeric" data-sol="0" aria-label="Rest" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp 1</span><span data-sp="en">💡 Hint 1</span></summary><div class="in"><span data-sp="de">Beginne links: Wie oft passt der Divisor in die ersten Ziffern des Dividenden?</span><span data-sp="en">Start on the left: how many times does the divisor go into the first digits of the dividend?</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 2</span><span data-sp="en">💡 Hint 2</span></summary><div class="in"><span data-sp="de">Wiederhole immer: teilen – malnehmen – abziehen – nächste Ziffer herunterholen. Was am Ende übrig bleibt, ist der Rest. Probe: Quotient · Divisor + Rest = Dividend.</span><span data-sp="en">Always repeat: divide – multiply – subtract – bring down the next digit. What is left at the end is the remainder. Check: quotient · divisor + remainder = dividend.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p><span data-sp="de">$9 : 6 = 1$, Rest 3<br>6 herunterholen: $36 : 6 = 6$, Rest 0<br>Quotient $16$, Rest $0$ – Probe: $16 \cdot 6 = 96$</span><span data-sp="en">$9 : 6 = 1$, remainder 3<br>bring down 6: $36 : 6 = 6$, remainder 0<br>quotient $16$, remainder $0$ – check: $16 \cdot 6 = 96$</span></p></div></details></div></div><div class="task"><p class="q"><span class="nr">2</span>$148 : 7 = $ ?</p><div class="fields"><div class="field"><label>Quotient</label><div><input class="ans" inputmode="numeric" data-sol="21" aria-label="Quotient" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="field"><label><span data-sp="de">Rest</span><span data-sp="en">Remainder</span></label><div><input data-sp-attr='{"aria-label": "Remainder"}' class="ans" inputmode="numeric" data-sol="1" aria-label="Rest" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp 1</span><span data-sp="en">💡 Hint 1</span></summary><div class="in"><span data-sp="de">Beginne links: Wie oft passt der Divisor in die ersten Ziffern des Dividenden?</span><span data-sp="en">Start on the left: how many times does the divisor go into the first digits of the dividend?</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 2</span><span data-sp="en">💡 Hint 2</span></summary><div class="in"><span data-sp="de">Wiederhole immer: teilen – malnehmen – abziehen – nächste Ziffer herunterholen. Was am Ende übrig bleibt, ist der Rest. Probe: Quotient · Divisor + Rest = Dividend.</span><span data-sp="en">Always repeat: divide – multiply – subtract – bring down the next digit. What is left at the end is the remainder. Check: quotient · divisor + remainder = dividend.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p><span data-sp="de">$14 : 7 = 2$, Rest 0<br>8 herunterholen: $8 : 7 = 1$, Rest 1<br>Quotient $21$, Rest $1$ – Probe: $21 \cdot 7 + 1 = 148$</span><span data-sp="en">$14 : 7 = 2$, remainder 0<br>bring down 8: $8 : 7 = 1$, remainder 1<br>quotient $21$, remainder $1$ – check: $21 \cdot 7 + 1 = 148$</span></p></div></details></div></div><div class="task"><p class="q"><span data-sp="de"><span class="nr">3</span>$375 : 12 = $ ? <span class="klein">(durch eine zweistellige Zahl)</span></span><span data-sp="en"><span class="nr">3</span>$375 : 12 = $ ? <span class="klein">(by a two-digit number)</span></span></p><div class="fields"><div class="field"><label>Quotient</label><div><input class="ans" inputmode="numeric" data-sol="31" aria-label="Quotient" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="field"><label><span data-sp="de">Rest</span><span data-sp="en">Remainder</span></label><div><input data-sp-attr='{"aria-label": "Remainder"}' class="ans" inputmode="numeric" data-sol="3" aria-label="Rest" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp 1</span><span data-sp="en">💡 Hint 1</span></summary><div class="in"><span data-sp="de">Beginne links: Wie oft passt der Divisor in die ersten Ziffern des Dividenden?</span><span data-sp="en">Start on the left: how many times does the divisor go into the first digits of the dividend?</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 2</span><span data-sp="en">💡 Hint 2</span></summary><div class="in"><span data-sp="de">Wiederhole immer: teilen – malnehmen – abziehen – nächste Ziffer herunterholen. Was am Ende übrig bleibt, ist der Rest. Probe: Quotient · Divisor + Rest = Dividend.</span><span data-sp="en">Always repeat: divide – multiply – subtract – bring down the next digit. What is left at the end is the remainder. Check: quotient · divisor + remainder = dividend.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p><span data-sp="de">$37 : 12 = 3$, denn $3 \cdot 12 = 36$; Rest 1<br>5 herunterholen: $15 : 12 = 1$, Rest 3<br>Quotient $31$, Rest $3$ – Probe: $31 \cdot 12 + 3 = 375$</span><span data-sp="en">$37 : 12 = 3$, because $3 \cdot 12 = 36$; remainder 1<br>bring down 5: $15 : 12 = 1$, remainder 3<br>quotient $31$, remainder $3$ – check: $31 \cdot 12 + 3 = 375$</span></p></div></details></div></div></div><div class="lvlbox" data-lvl="f"><div class="task"><p class="q"><span class="nr">1</span>$483 : 14 = $ ?</p><div class="fields"><div class="field"><label>Quotient</label><div><input class="ans" inputmode="numeric" data-sol="34" aria-label="Quotient" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="field"><label><span data-sp="de">Rest</span><span data-sp="en">Remainder</span></label><div><input data-sp-attr='{"aria-label": "Remainder"}' class="ans" inputmode="numeric" data-sol="7" aria-label="Rest" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp 1</span><span data-sp="en">💡 Hint 1</span></summary><div class="in"><span data-sp="de">Beginne links: Wie oft passt der Divisor in die ersten Ziffern des Dividenden?</span><span data-sp="en">Start on the left: how many times does the divisor go into the first digits of the dividend?</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 2</span><span data-sp="en">💡 Hint 2</span></summary><div class="in"><span data-sp="de">Wiederhole immer: teilen – malnehmen – abziehen – nächste Ziffer herunterholen. Was am Ende übrig bleibt, ist der Rest. Probe: Quotient · Divisor + Rest = Dividend.</span><span data-sp="en">Always repeat: divide – multiply – subtract – bring down the next digit. What is left at the end is the remainder. Check: quotient · divisor + remainder = dividend.</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 3</span><span data-sp="en">💡 Hint 3</span></summary><div class="in"><span data-sp="de">Schätze mit dem Einmaleins der 14: $14, 28, 42, 56, 70, …$</span><span data-sp="en">Estimate with the 14 times table: $14, 28, 42, 56, 70, …$</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p><span data-sp="de">$48 : 14 = 3$, denn $3 \cdot 14 = 42$; Rest 6<br>3 herunterholen: $63 : 14 = 4$, denn $4 \cdot 14 = 56$; Rest 7<br>Quotient $34$, Rest $7$ – Probe: $34 \cdot 14 + 7 = 483$</span><span data-sp="en">$48 : 14 = 3$, because $3 \cdot 14 = 42$; remainder 6<br>bring down 3: $63 : 14 = 4$, because $4 \cdot 14 = 56$; remainder 7<br>quotient $34$, remainder $7$ – check: $34 \cdot 14 + 7 = 483$</span></p></div></details></div></div><div class="task"><p class="q"><span class="nr">2</span>$617 : 18 = $ ?</p><div class="fields"><div class="field"><label>Quotient</label><div><input class="ans" inputmode="numeric" data-sol="34" aria-label="Quotient" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="field"><label><span data-sp="de">Rest</span><span data-sp="en">Remainder</span></label><div><input data-sp-attr='{"aria-label": "Remainder"}' class="ans" inputmode="numeric" data-sol="5" aria-label="Rest" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp 1</span><span data-sp="en">💡 Hint 1</span></summary><div class="in"><span data-sp="de">Beginne links: Wie oft passt der Divisor in die ersten Ziffern des Dividenden?</span><span data-sp="en">Start on the left: how many times does the divisor go into the first digits of the dividend?</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 2</span><span data-sp="en">💡 Hint 2</span></summary><div class="in"><span data-sp="de">Wiederhole immer: teilen – malnehmen – abziehen – nächste Ziffer herunterholen. Was am Ende übrig bleibt, ist der Rest. Probe: Quotient · Divisor + Rest = Dividend.</span><span data-sp="en">Always repeat: divide – multiply – subtract – bring down the next digit. What is left at the end is the remainder. Check: quotient · divisor + remainder = dividend.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p><span data-sp="de">$61 : 18 = 3$, denn $3 \cdot 18 = 54$; Rest 7<br>7 herunterholen: $77 : 18 = 4$, denn $4 \cdot 18 = 72$; Rest 5<br>Quotient $34$, Rest $5$ – Probe: $34 \cdot 18 + 5 = 617$</span><span data-sp="en">$61 : 18 = 3$, because $3 \cdot 18 = 54$; remainder 7<br>bring down 7: $77 : 18 = 4$, because $4 \cdot 18 = 72$; remainder 5<br>quotient $34$, remainder $5$ – check: $34 \cdot 18 + 5 = 617$</span></p></div></details></div></div></div><div class="lvlbox" data-lvl="p"><div class="task"><p class="q"><span data-sp="de"><span class="nr">1</span>$5\,236 : 23 = $ ? <span class="klein">(vierstellig durch zweistellig)</span></span><span data-sp="en"><span class="nr">1</span>$5\,236 : 23 = $ ? <span class="klein">(four-digit by two-digit)</span></span></p><div class="fields"><div class="field"><label>Quotient</label><div><input class="ans" inputmode="numeric" data-sol="227" aria-label="Quotient" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="field"><label><span data-sp="de">Rest</span><span data-sp="en">Remainder</span></label><div><input data-sp-attr='{"aria-label": "Remainder"}' class="ans" inputmode="numeric" data-sol="15" aria-label="Rest" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp 1</span><span data-sp="en">💡 Hint 1</span></summary><div class="in"><span data-sp="de">Beginne links: Wie oft passt der Divisor in die ersten Ziffern des Dividenden?</span><span data-sp="en">Start on the left: how many times does the divisor go into the first digits of the dividend?</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 2</span><span data-sp="en">💡 Hint 2</span></summary><div class="in"><span data-sp="de">Wiederhole immer: teilen – malnehmen – abziehen – nächste Ziffer herunterholen. Was am Ende übrig bleibt, ist der Rest. Probe: Quotient · Divisor + Rest = Dividend.</span><span data-sp="en">Always repeat: divide – multiply – subtract – bring down the next digit. What is left at the end is the remainder. Check: quotient · divisor + remainder = dividend.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p><span data-sp="de">$52 : 23 = 2$, Rest 6<br>3 herunterholen: $63 : 23 = 2$, Rest 17<br>6 herunterholen: $176 : 23 = 7$, denn $7 \cdot 23 = 161$; Rest 15<br>Quotient $227$, Rest $15$ – Probe: $227 \cdot 23 + 15 = 5\,236$</span><span data-sp="en">$52 : 23 = 2$, remainder 6<br>bring down 3: $63 : 23 = 2$, remainder 17<br>bring down 6: $176 : 23 = 7$, because $7 \cdot 23 = 161$; remainder 15<br>quotient $227$, remainder $15$ – check: $227 \cdot 23 + 15 = 5\,236$</span></p></div></details></div></div><div class="task"><p class="q"><span class="nr">2</span>$7\,890 : 36 = $ ?</p><div class="fields"><div class="field"><label>Quotient</label><div><input class="ans" inputmode="numeric" data-sol="219" aria-label="Quotient" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="field"><label><span data-sp="de">Rest</span><span data-sp="en">Remainder</span></label><div><input data-sp-attr='{"aria-label": "Remainder"}' class="ans" inputmode="numeric" data-sol="6" aria-label="Rest" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp 1</span><span data-sp="en">💡 Hint 1</span></summary><div class="in"><span data-sp="de">Beginne links: Wie oft passt der Divisor in die ersten Ziffern des Dividenden?</span><span data-sp="en">Start on the left: how many times does the divisor go into the first digits of the dividend?</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 2</span><span data-sp="en">💡 Hint 2</span></summary><div class="in"><span data-sp="de">Wiederhole immer: teilen – malnehmen – abziehen – nächste Ziffer herunterholen. Was am Ende übrig bleibt, ist der Rest. Probe: Quotient · Divisor + Rest = Dividend.</span><span data-sp="en">Always repeat: divide – multiply – subtract – bring down the next digit. What is left at the end is the remainder. Check: quotient · divisor + remainder = dividend.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p><span data-sp="de">$78 : 36 = 2$, Rest 6<br>9 herunterholen: $69 : 36 = 1$, Rest 33<br>0 herunterholen: $330 : 36 = 9$, denn $9 \cdot 36 = 324$; Rest 6<br>Quotient $219$, Rest $6$ – Probe: $219 \cdot 36 + 6 = 7\,890$</span><span data-sp="en">$78 : 36 = 2$, remainder 6<br>bring down 9: $69 : 36 = 1$, remainder 33<br>bring down 0: $330 : 36 = 9$, because $9 \cdot 36 = 324$; remainder 6<br>quotient $219$, remainder $6$ – check: $219 \cdot 36 + 6 = 7\,890$</span></p></div></details></div></div></div></section>
+<section data-sp-attr='{"data-title": "🔁 Revision: powers"}' class="card" id="k-pot" data-title="🔁 Wiederholung: Potenzen"><h2><span data-sp="de">🔁 Wiederholung: Potenzen</span><span data-sp="en">🔁 Revision: powers</span></h2>
 <div class="info">
-  <p>Ein Produkt aus <b>gleichen Faktoren</b> schreibt man kurz als <span class="fbg" tabindex="0">Potenz<span class="tt">Kurzschreibweise für ein Produkt gleicher Faktoren.</span></span>. Die <b>Hochzahl</b> (Exponent) gibt an, wie oft die <b>Grundzahl</b> (Basis) als Faktor vorkommt.</p>
-  <p>Beispiel: $2 \cdot 2 \cdot 2 \cdot 2 \cdot 2 = 2^5 = 32$ (5-mal die 2)</p>
-  <p class="klein">Eingabe von Potenzen: Basis^Exponent, also z. B. <b>2^5</b>.</p>
+  <p><span data-sp="de">Ein Produkt aus <b>gleichen Faktoren</b> schreibt man kurz als <span class="fbg" tabindex="0">Potenz<span class="tt">Kurzschreibweise für ein Produkt gleicher Faktoren.</span></span>. Die <b>Hochzahl</b> (Exponent) gibt an, wie oft die <b>Grundzahl</b> (Basis) als Faktor vorkommt.</span><span data-sp="en">A product of <b>equal factors</b> is written in short as a <span class="fbg" tabindex="0">power<span class="tt">Short way of writing a product of equal factors.</span></span>. The <b>index</b> (exponent) tells you how many times the <b>base</b> appears as a factor.</span></p>
+  <p><span data-sp="de">Beispiel: $2 \cdot 2 \cdot 2 \cdot 2 \cdot 2 = 2^5 = 32$ (5-mal die 2)</span><span data-sp="en">Example: $2 \cdot 2 \cdot 2 \cdot 2 \cdot 2 = 2^5 = 32$ (the 2 five times)</span></p>
+  <p class="klein"><span data-sp="de">Eingabe von Potenzen: Basis^Exponent, also z. B. <b>2^5</b>.</span><span data-sp="en">Entering powers: base^exponent, e.g. <b>2^5</b>.</span></p>
 </div>
-<div class="levels"><button type="button" class="lvl active" data-lvl="g" data-name="Grundlagen">⭐ Grundlagen</button><button type="button" class="lvl" data-lvl="f" data-name="Fortgeschritten">⭐⭐ Fortgeschritten</button><button type="button" class="lvl" data-lvl="p" data-name="Profi">⭐⭐⭐ Profi</button></div><div class="lvlbox" data-lvl="g"><div class="task"><p class="q"><span class="nr">1</span>Schreibe als Potenz: $3 \cdot 3 \cdot 3 \cdot 3$</p><div class="fields"><div class="field"><label>Potenz</label><div><input class="ans" inputmode="text" data-sol="3^4" data-type="term" aria-label="Potenz" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp 1</summary><div class="in">Welche Zahl wird mit sich selbst multipliziert? Das ist die Basis.</div></details><details class="tip"><summary>💡 Tipp 2</summary><div class="in">Zähle, wie oft sie als Faktor vorkommt – das ist der Exponent.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>Basis 3, vier Faktoren → $3^4$</p></div></details></div></div><div class="task"><p class="q"><span class="nr">2</span>Berechne: $2^3 = $ ?</p><div class="fields"><div><input class="ans" inputmode="numeric" data-sol="8" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp</summary><div class="in">$2^3$ bedeutet: die 2 dreimal als Faktor.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>$2^3 = 2 \cdot 2 \cdot 2 = 8$</p></div></details></div></div></div><div class="lvlbox" data-lvl="f"><div class="task"><p class="q"><span class="nr">1</span>Berechne: $5^2 \cdot 2 = $ ?</p><div class="fields"><div><input class="ans" inputmode="numeric" data-sol="50" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp</summary><div class="in">Erst die Potenz ausrechnen, dann multiplizieren (Potenz vor Punkt).</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>$5^2 = 25$<br>$25 \cdot 2 = 50$</p></div></details></div></div><div class="task"><p class="q"><span class="nr">2</span>Berechne: $2^2 \cdot 10^2 = $ ?</p><div class="fields"><div><input class="ans" inputmode="numeric" data-sol="400" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp</summary><div class="in">Berechne beide Potenzen einzeln und multipliziere dann.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>$2^2 = 4$, $10^2 = 100$<br>$4 \cdot 100 = 400$</p></div></details></div></div></div><div class="lvlbox" data-lvl="p"><div class="task"><p class="q"><span class="nr">1</span>Berechne: $4^3 - 7^2 = $ ?</p><div class="fields"><div><input class="ans" inputmode="numeric" data-sol="15" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp</summary><div class="in">Beide Potenzen einzeln berechnen, dann subtrahieren.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>$4^3 = 64$, $7^2 = 49$<br>$64 - 49 = 15$</p></div></details></div></div><div class="task"><p class="q"><span class="nr">2</span>Berechne: $5^2 \cdot 10^3 = $ ?</p><div class="fields"><div><input class="ans" inputmode="numeric" data-sol="25000" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear">Leeren</button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary>💡 Tipp</summary><div class="in">$10^3$ ist eine 1 mit drei Nullen.</div></details><details class="sol"><summary>📘 Musterlösung</summary><div class="in"><p>$5^2 = 25$, $10^3 = 1\,000$<br>$25 \cdot 1\,000 = 25\,000$</p></div></details></div></div></div></section>
-<section class="card" id="ausw" data-title="🏁 Auswertung" data-ausw><h2>🏁 Auswertung</h2><div id="ausw-inhalt"></div></section>
+<div class="levels"><button data-sp-attr='{"data-name": "Basics"}' type="button" class="lvl" data-lvl="g" data-name="Grundlagen"><span data-sp="de">⭐ Grundlagen</span><span data-sp="en">⭐ Basics</span></button><button data-sp-attr='{"data-name": "Advanced"}' type="button" class="lvl" data-lvl="f" data-name="Fortgeschritten"><span data-sp="de">⭐⭐ Fortgeschritten</span><span data-sp="en">⭐⭐ Advanced</span></button><button data-sp-attr='{"data-name": "Expert"}' type="button" class="lvl" data-lvl="p" data-name="Profi"><span data-sp="de">⭐⭐⭐ Profi</span><span data-sp="en">⭐⭐⭐ Expert</span></button></div><div class="lvlbox" data-lvl="g"><div class="task"><p class="q"><span data-sp="de"><span class="nr">1</span>Schreibe als Potenz: $3 \cdot 3 \cdot 3 \cdot 3$</span><span data-sp="en"><span class="nr">1</span>Write as a power: $3 \cdot 3 \cdot 3 \cdot 3$</span></p><div class="fields"><div class="field"><label><span data-sp="de">Potenz</span><span data-sp="en">Power</span></label><div><input data-sp-attr='{"aria-label": "Power"}' class="ans" inputmode="text" data-sol="3^4" data-type="term" aria-label="Potenz" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp 1</span><span data-sp="en">💡 Hint 1</span></summary><div class="in"><span data-sp="de">Welche Zahl wird mit sich selbst multipliziert? Das ist die Basis.</span><span data-sp="en">Which number is multiplied by itself? That is the base.</span></div></details><details class="tip"><summary><span data-sp="de">💡 Tipp 2</span><span data-sp="en">💡 Hint 2</span></summary><div class="in"><span data-sp="de">Zähle, wie oft sie als Faktor vorkommt – das ist der Exponent.</span><span data-sp="en">Count how many times it appears as a factor – that is the exponent.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p><span data-sp="de">Basis 3, vier Faktoren → $3^4$</span><span data-sp="en">Base 3, four factors → $3^4$</span></p></div></details></div></div><div class="task"><p class="q"><span data-sp="de"><span class="nr">2</span>Berechne: $2^3 = $ ?</span><span data-sp="en"><span class="nr">2</span>Work out: $2^3 = $ ?</span></p><div class="fields"><div><input data-sp-attr='{"aria-label": "Result"}' class="ans" inputmode="numeric" data-sol="8" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></summary><div class="in"><span data-sp="de">$2^3$ bedeutet: die 2 dreimal als Faktor.</span><span data-sp="en">$2^3$ means: the 2 three times as a factor.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p>$2^3 = 2 \cdot 2 \cdot 2 = 8$</p></div></details></div></div></div><div class="lvlbox" data-lvl="f"><div class="task"><p class="q"><span data-sp="de"><span class="nr">1</span>Berechne: $5^2 \cdot 2 = $ ?</span><span data-sp="en"><span class="nr">1</span>Work out: $5^2 \cdot 2 = $ ?</span></p><div class="fields"><div><input data-sp-attr='{"aria-label": "Result"}' class="ans" inputmode="numeric" data-sol="50" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></summary><div class="in"><span data-sp="de">Erst die Potenz ausrechnen, dann multiplizieren (Potenz vor Punkt).</span><span data-sp="en">First work out the power, then multiply (powers before multiplication).</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p>$5^2 = 25$<br>$25 \cdot 2 = 50$</p></div></details></div></div><div class="task"><p class="q"><span data-sp="de"><span class="nr">2</span>Berechne: $2^2 \cdot 10^2 = $ ?</span><span data-sp="en"><span class="nr">2</span>Work out: $2^2 \cdot 10^2 = $ ?</span></p><div class="fields"><div><input data-sp-attr='{"aria-label": "Result"}' class="ans" inputmode="numeric" data-sol="400" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></summary><div class="in"><span data-sp="de">Berechne beide Potenzen einzeln und multipliziere dann.</span><span data-sp="en">Work out both powers separately and then multiply.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p>$2^2 = 4$, $10^2 = 100$<br>$4 \cdot 100 = 400$</p></div></details></div></div></div><div class="lvlbox" data-lvl="p"><div class="task"><p class="q"><span data-sp="de"><span class="nr">1</span>Berechne: $4^3 - 7^2 = $ ?</span><span data-sp="en"><span class="nr">1</span>Work out: $4^3 - 7^2 = $ ?</span></p><div class="fields"><div><input data-sp-attr='{"aria-label": "Result"}' class="ans" inputmode="numeric" data-sol="15" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></summary><div class="in"><span data-sp="de">Beide Potenzen einzeln berechnen, dann subtrahieren.</span><span data-sp="en">Work out both powers separately, then subtract.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p>$4^3 = 64$, $7^2 = 49$<br>$64 - 49 = 15$</p></div></details></div></div><div class="task"><p class="q"><span data-sp="de"><span class="nr">2</span>Berechne: $5^2 \cdot 10^3 = $ ?</span><span data-sp="en"><span class="nr">2</span>Work out: $5^2 \cdot 10^3 = $ ?</span></p><div class="fields"><div><input data-sp-attr='{"aria-label": "Result"}' class="ans" inputmode="numeric" data-sol="25000" aria-label="Ergebnis" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div><div class="btns"><button type="button" class="btn btn-check"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn btn-clear"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" aria-live="polite"></div><div class="help"><details class="tip"><summary><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></summary><div class="in"><span data-sp="de">$10^3$ ist eine 1 mit drei Nullen.</span><span data-sp="en">$10^3$ is a 1 with three zeros.</span></div></details><details class="sol"><summary><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></summary><div class="in"><p>$5^2 = 25$, $10^3 = 1\,000$<br>$25 \cdot 1\,000 = 25\,000$</p></div></details></div></div></div></section>
+<section data-sp-attr='{"data-title": "🏁 Results"}' class="card" id="ausw" data-title="🏁 Auswertung" data-ausw><h2><span data-sp="de">🏁 Auswertung</span><span data-sp="en">🏁 Results</span></h2><div id="ausw-inhalt"></div></section>
 
 </main>
 
 <div class="dino dino-ecke" title="Made by ASzym"><img class="dino-ikon" src="data:image/webp;base64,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" alt="Dino" width="72" height="72" draggable="false"><span class="bubble">Made by ASzym</span></div>
 
+<script>/* SPRACHE: Attribute (TEIL 3.9) */(function(){if(!window.SPRACHE||!SPRACHE.en)return;document.querySelectorAll('[data-sp-attr]').forEach(function(e){var m={};try{m=JSON.parse(e.getAttribute('data-sp-attr'));}catch(x){}Object.keys(m).forEach(function(k){if(k==='#text'){if(e.tagName==='TEXTAREA')e.value=m[k];else e.textContent=m[k];}else e.setAttribute(k,m[k]);});});})();</script>
 <script>
 /* ===== Lernseiten-Engine: Karten, Niveaustufen, Aufgaben, Auswertung ===== */
 (function(){
@@ -390,7 +629,7 @@ const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.from((r||document).querySelectorAll(s));
 
 function typeset(el){
-  if(window.MathJax && MathJax.typesetPromise){ MathJax.typesetPromise(el?[el]:undefined).catch(()=>{}); }
+  if(window.MathJax&&MathJax.typesetPromise){ MathJax.typesetPromise(el?[el]:undefined).catch(()=>{}); }
 }
 function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
 
@@ -444,16 +683,26 @@ function show(id){
 $$('[data-goto]').forEach(b=>b.addEventListener('click',()=>show(b.dataset.goto)));
 
 /* ---------- 3. Niveaustufen (dauerhaft sichtbare Buttons, Stand je Stufe bleibt erhalten) ---------- */
+/* Niveaustufen erst wählen (TEIL 2.3) */
+function nvHinweis(vor){
+  var p = document.createElement('p'), en = !!(window.SPRACHE && window.SPRACHE.en), SIE = false;
+  try { var m = document.querySelector('meta[name="klasse"]'); SIE = !!m && /^(EF|Q1|Q2)$/.test(m.content); } catch (e) {}
+  p.className = 'nv-hinweis';
+  p.textContent = '\uD83D\uDC47 ' + (en ? 'Choose your level.' : (SIE ? 'Wählen Sie die Schwierigkeitsstufe.' : 'Wähle die Schwierigkeitsstufe.'));
+  vor.parentNode.insertBefore(p, vor); return p;
+}
 $$('.levels').forEach(bar=>{
   const scope=bar.parentElement;
   const boxes=$$(':scope > .lvlbox',scope);
   const btns=$$('.lvl',bar);
+  const nvh=nvHinweis(bar);
   function set(lvl){
+    nvh.style.display=lvl?'none':'';
     btns.forEach(x=>x.classList.toggle('active',x.dataset.lvl===lvl));
     boxes.forEach(box=>{ box.style.display = box.dataset.lvl===lvl ? '' : 'none'; });
   }
   btns.forEach(b=>b.addEventListener('click',()=>{ set(b.dataset.lvl); update(); }));
-  set((btns.find(b=>b.classList.contains('active'))||btns[0]).dataset.lvl);
+  set(null);   /* keine Stufe vorausgewählt (TEIL 2.3) */
 });
 function activeTasks(card){
   return $$('.task',card).filter(t=>{ const box=t.closest('.lvlbox'); return !box || box.style.display!=='none'; });
@@ -500,10 +749,10 @@ $$('.task').forEach(t=>{
     if(t.dataset.locked) return;
     let ok=true;
     // Vollständigkeit
-    if(inputs.some(i=>i.value.trim()==='')){ say(fb,'note','Bitte fülle zuerst alle Felder aus.'); return; }
+    if(inputs.some(i=>i.value.trim()==='')){ say(fb,'note',SP('Bitte fülle zuerst alle Felder aus.', 'Please fill in all the boxes first.')); return; }
     let sel=[];
-    if(mcBox){ sel=$$('.mc.sel',mcBox); if(!sel.length){ say(fb,'note','Tippe zuerst eine Antwort an.'); return; } }
-    if(sb && $$('.slot',sb).some(s=>!$('.tok',s))){ say(fb,'note','Lege zuerst alle Kärtchen in die Felder.'); return; }
+    if(mcBox){ sel=$$('.mc.sel',mcBox); if(!sel.length){ say(fb,'note',SP('Tippe zuerst eine Antwort an.', 'Tap an answer first.')); return; } }
+    if(sb && $$('.slot',sb).some(s=>!$('.tok',s))){ say(fb,'note',SP('Lege zuerst alle Kärtchen in die Felder.', 'Put all the cards into the boxes first.')); return; }
 
     inputs.forEach(i=>{ const g=checkInput(i); i.classList.remove('ok','bad'); i.classList.add(g?'ok':'bad'); i.readOnly=true; if(!g) ok=false; });
     if(mcBox){
@@ -520,15 +769,15 @@ $$('.task').forEach(t=>{
     t.dataset.locked='1';
     t.dataset.state=ok?'ok':'bad';
     if(ok){
-      say(fb,'ok','✓ Richtig!'+(t.dataset.okmsg?' '+t.dataset.okmsg:''));
+      say(fb,'ok',SP('✓ Richtig!', '✓ Correct!')+(t.dataset.okmsg?' '+t.dataset.okmsg:''));
       clear && clear.classList.remove('show');
       if(t.dataset.reveal){ const r=document.getElementById(t.dataset.reveal); if(r){ r.style.display='block'; typeset(r);} }
     }else{
-      let base=t.dataset.hint || (sb ? 'Die Reihenfolge stimmt noch nicht – rot markierte Felder prüfen.'
-               : mcBox ? (multi ? 'Deine Auswahl stimmt noch nicht ganz.' : 'Das stimmt noch nicht.')
-               : 'Noch nicht richtig – die rot markierten Felder stimmen noch nicht.');
-      if(mcBox && multi && ok===false && sel.every(m=>m.dataset.ok==='1')) base='Richtig gewählt – aber es fehlt noch eine richtige Antwort.';
-      say(fb,'bad','✕ '+base+(help?' Die Tipps helfen dir.':'')+' Mit „Leeren“ versuchst du es neu.');
+      let base=t.dataset.hint || (sb ? SP('Die Reihenfolge stimmt noch nicht – rot markierte Felder prüfen.', 'The order is not right yet – check the boxes marked in red.')
+               : mcBox ? (multi ? SP('Deine Auswahl stimmt noch nicht ganz.', 'Your choice is not quite right yet.') : SP('Das stimmt noch nicht.', 'That is not right yet.'))
+               : SP('Noch nicht richtig – die rot markierten Felder stimmen noch nicht.', 'Not right yet – the boxes marked in red are not correct yet.'));
+      if(mcBox && multi && ok===false && sel.every(m=>m.dataset.ok==='1')) base=SP('Richtig gewählt – aber es fehlt noch eine richtige Antwort.', 'Correctly chosen – but one correct answer is still missing.');
+      say(fb,'bad','✕ '+base+(help?SP(' Die Tipps helfen dir.', ' The hints will help you.'):'')+SP(' Mit „Leeren“ versuchst du es neu.', ' With “Clear” you can try again.'));
       clear && clear.classList.add('show');
       if(help){ help.classList.add('show'); typeset(help); }
     }
@@ -579,23 +828,23 @@ function renderAusw(){
   evalCards().forEach(c=>{
     const ts=activeTasks(c); if(!ts.length) return;
     const lb=$('.levels .lvl.active',c);
-    const stufe=lb?' · Stufe: '+lb.dataset.name:'';
+    const stufe=lb?SP(' · Stufe: ', ' · Level: ')+lb.dataset.name:'';
     let rows='';
     ts.forEach((t,i)=>{
       const st=t.dataset.state; tot++; if(st==='ok') cor++; if(st) ans++;
-      const label=t.dataset.label||('Aufgabe '+(i+1));
+      const label=t.dataset.label||(SP('Aufgabe ', 'Task ')+(i+1));
       rows+='<li class="'+(st==='ok'?'r-ok':st==='bad'?'r-bad':'r-open')+'">'
         +(st==='ok'?'✓ ':st==='bad'?'✕ ':'○ ')+label
-        +(st==='bad'?' – noch nicht richtig':!st?' – noch nicht bearbeitet':' – richtig')+'</li>';
+        +(st==='bad'?SP(' – noch nicht richtig', ' – not right yet'):!st?SP(' – noch nicht bearbeitet', ' – not done yet'):SP(' – richtig', ' – correct'))+'</li>';
     });
     html+='<div class="aw-card"><h3>'+c.dataset.title+' <span class="aw-stufe">'+stufe+'</span></h3><ul>'+rows+'</ul></div>';
   });
   let msg;
-  if(tot===0) msg='Noch keine Aufgaben vorhanden.';
-  else if(ans<tot) msg='Es sind noch '+(tot-ans)+' Aufgabe(n) offen. Bearbeite sie auf den anderen Karten.';
-  else if(cor===tot) msg='🎉 Super! Alles richtig gelöst.';
-  else msg='Schau dir die rot markierten Aufgaben noch einmal an – mit „Leeren“ kannst du sie neu lösen.';
-  box.innerHTML='<div class="ausw-score">Richtig gelöst (in den gewählten Stufen):<span class="zahl">'+cor+' / '+tot+'</span>'+msg+'</div>'+html;
+  if(tot===0) msg=SP('Noch keine Aufgaben vorhanden.', 'There are no tasks yet.');
+  else if(ans<tot) msg=SP('Es sind noch ', 'There are still ')+(tot-ans)+SP(' Aufgabe(n) offen. Bearbeite sie auf den anderen Karten.', ' task(s) to do. Work on them on the other cards.');
+  else if(cor===tot) msg=SP('🎉 Super! Alles richtig gelöst.', '🎉 Great! Everything is correct.');
+  else msg=SP('Schau dir die rot markierten Aufgaben noch einmal an – mit „Leeren“ kannst du sie neu lösen.', 'Look at the tasks marked in red again – with “Clear” you can solve them again.');
+  box.innerHTML=SP('<div class="ausw-score">Richtig gelöst (in den gewählten Stufen):<span class="zahl">', '<div class="ausw-score">Solved correctly (at the chosen levels):<span class="zahl">')+cor+' / '+tot+'</span>'+msg+'</div>'+html;
 }
 
 window.LS={show,update,typeset,normalizeMul};
@@ -604,122 +853,137 @@ update();
 })();
 
 
-</script>
-<!-- ============================================================
-     BAUSTEIN: Neulade-Schutz Stufe 1  (v1, 16.10.2026)
-     Lernseiten-Anweisung TEIL 6 (sessionStorage).
-     Für bestehende Seiten, die NICHT mit dem Baukasten (helfer.js)
-     gebaut wurden und noch keinen eigenen sessionStorage-Schutz haben.
-     Einfügen: UNVERÄNDERT vor dem Navigations-Baustein bzw. vor dem T-Rex.
-     Wird vom Nachrüst-Skript am Marker BAUSTEIN/ENDE BAUSTEIN erkannt.
 
-     Leistet NUR Stufe 1: Feldwerte (input/textarea/select), Häkchen
-     (checkbox/radio) und die zuletzt offene Karte/Tab überstehen ein
-     Neuladen. Prüfergebnisse, MC-Markierungen und Zuordnungen kommen
-     NICHT zurück – dann erneut „Prüfen". Voller Schutz = Stufe 2 (Baukasten).
-
-     Eigenständig, greift nicht in die Seitenlogik ein:
-     - speichert bei jedem input/change/click (Leeren-Knöpfe inklusive),
-     - stellt beim Laden wieder her und per MutationObserver auch Felder,
-       die die Seite erst per JavaScript nachträglich erzeugt,
-     - Schlüssel pro Feld: id ODER name ODER data-k, sonst Positions-Index;
-       alle Zugriffe in try/catch; ausschließlich sessionStorage (TEIL 6).
-     ============================================================ -->
-<script>
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
 (function(){
-  "use strict";
-  var SCHLUESSEL = 'aszym:' +
-    ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v1';
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
 
-  function lies(){
-    try { var r = sessionStorage.getItem(SCHLUESSEL); return r ? JSON.parse(r) : {}; }
-    catch (e) { return {}; }
-  }
-  function schreib(d){
-    try { sessionStorage.setItem(SCHLUESSEL, JSON.stringify(d)); } catch (e) {}
-  }
-
-  // Stabiler Schlüssel je Feld. Bevorzugt id/name/data-k; sonst Tag+Position.
-  function feldKey(el, idx){
-    if (el.id) return '#' + el.id;
-    if (el.name) return 'n:' + el.name + ':' + idx;
-    if (el.getAttribute('data-k')) return 'k:' + el.getAttribute('data-k') + ':' + idx;
-    return 't:' + el.tagName + ':' + idx;
-  }
-
-  function alleFelder(){
-    // Felder der Seite – ohne die der Navigationsleiste/Feedback-Box (dino-*).
-    var out = [];
-    var liste = document.querySelectorAll('input, textarea, select');
-    for (var i = 0; i < liste.length; i++){
-      var el = liste[i];
-      if (el.closest && el.closest('.dino-nav, .dino-fb, .dino-home')) continue;
-      if (el.type === 'button' || el.type === 'submit' || el.type === 'file'
-          || el.type === 'hidden') continue;
-      out.push(el);
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
     }
-    return out;
+    return null;
   }
 
-  function sichern(){
-    var d = lies();
-    d.__f = d.__f || {};
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], key = feldKey(el, i);
-      if (el.type === 'checkbox' || el.type === 'radio') d.__f[key] = { c: !!el.checked };
-      else d.__f[key] = { v: el.value };
-    }
-    var aktiv = document.querySelector('.tab.aktiv, [data-ziel].aktiv, .karte.aktiv[id]');
-    if (aktiv) d.__karte = aktiv.id || aktiv.getAttribute('data-ziel') || null;
-    schreib(d);
-  }
-
-  function herstellen(){
-    var d = lies();
-    if (!d.__f) return;
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], s = d.__f[feldKey(el, i)];
-      if (!s) continue;
-      try {
-        if (el.type === 'checkbox' || el.type === 'radio'){
-          if (typeof s.c === 'boolean' && el.checked !== s.c){
-            el.checked = s.c;
-            el.dispatchEvent(new Event('change', { bubbles: true }));
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
           }
-        } else if (typeof s.v === 'string' && el.value !== s.v){
-          el.value = s.v;
-          el.dispatchEvent(new Event('input', { bubbles: true }));
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
         }
-      } catch (e) {}
+      }
+      aus += t.charAt(i); i++;
     }
+    return aus;
   }
 
-  // Laufendes Sichern – auch Klicks (Leeren-Knöpfe setzen nur value, feuern kein input).
-  document.addEventListener('input',  sichern, true);
-  document.addEventListener('change', sichern, true);
-  document.addEventListener('click',  function(){ setTimeout(sichern, 0); }, true);
-
-  function start(){
-    herstellen();
-    // Felder, die die Seite erst per JS nachträglich erzeugt, nachziehen.
-    try {
-      var mo = new MutationObserver(function(){ herstellen(); });
-      mo.observe(document.body, { childList: true, subtree: true });
-      // Beobachtung nach kurzer Einschwingzeit beenden (DOM ist dann aufgebaut).
-      setTimeout(function(){ try { mo.disconnect(); } catch (e) {} }, 4000);
-    } catch (e) {}
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
   }
-  if (document.readyState === 'loading')
-    document.addEventListener('DOMContentLoaded', start);
-  else start();
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
 })();
 </script>
-<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 1 ============ -->
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Navigationsleiste  (v8.1, 11.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -807,6 +1071,14 @@ update();
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -818,58 +1090,165 @@ update();
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function fahnen(){
+      if (!document.getElementById('trex') || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -893,8 +1272,12 @@ update();
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -1057,7 +1440,7 @@ update();
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -1108,6 +1491,8 @@ update();
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -1126,13 +1511,13 @@ update();
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -1149,7 +1534,7 @@ update();
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -1159,11 +1544,11 @@ update();
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });

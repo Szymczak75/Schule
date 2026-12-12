@@ -89,15 +89,252 @@
 })();
 </script>
 <!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Sachaufgaben – Übung</title>
 <meta name="description" content="Übungsseite für Klasse 5: Sachaufgaben systematisch lösen, mit umschaltbaren Niveaustufen und Wiederholung zur Teilbarkeit.">
+<meta name="description-en" content="Practice page for Year 5: solving word problems step by step, with switchable levels and revision on divisibility.">
 <meta name="keywords" content="Sachaufgaben, Textaufgaben, schriftliches Rechnen, Niveaustufen, Übung, Teilbarkeit, Primzahlen, Klasse 5">
 <meta name="typ" content="Übung">
 <meta name="klasse" content="5">
 <meta name="fach" content="mathe">
 <meta name="oberthema" content="Rechnen">
 <meta name="thema" content="Sachaufgaben systematisch lösen">
+<meta name="kernkompetenzen" content="passend: K5-5">
 <script>
   MathJax = {
     tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] },
@@ -107,16 +344,16 @@
 <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
 <style>
   :root{
-    --kopf:#1B6FB3;            /* Blau (Übung) */
-    --kopf-dunkel:#15568C;
-    --kopf-hell:#E8F1FA;
-    --bg:#F4F9FE;
+    --kopf:#2f5fa6;            /* Blau (Übung) */
+    --kopf-dunkel:#1f4680;
+    --kopf-hell:#e6eefb;
+    --bg:#f6f8fb;
     --karte:#FFFFFF;
-    --rand:#CFE0F0;
+    --rand:#e6eefb;
     --text:#22303C;
     --gruen-bg:#1E8E3E;
     --rot:#D32020;
-    --orange:#E8902E;
+    --orange:#b8860b;
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
   html,body{margin:0; padding:0;}
@@ -127,7 +364,7 @@
   }
   header{background:var(--kopf); color:#fff; padding:18px 20px; box-shadow:0 2px 8px rgba(0,0,0,.15);}
   header h1{margin:0; font-size:1.45rem;}
-  header .sub{margin-top:4px; font-size:.95rem; opacity:.95;}
+  header .sub{margin-top:4px; font-size:1rem; opacity:.95;}
   .wrap{max-width:1000px; margin:0 auto; padding:16px;}
 
   .tabs{display:flex; flex-wrap:wrap; gap:8px; margin:16px 0;}
@@ -158,7 +395,7 @@
   .niveau-optionen.offen{display:flex;}
   .niv-btn{
     flex:1 1 30%; min-height:44px; border:2px solid var(--rand); background:#fff;
-    border-radius:10px; font-weight:700; padding:10px; cursor:pointer; font-size:.98rem;
+    border-radius:10px; font-weight:700; padding:10px; cursor:pointer; font-size:1rem;
   }
   .niv-btn.aktiv{background:var(--kopf); color:#fff; border-color:var(--kopf-dunkel);}
 
@@ -180,7 +417,7 @@
   .feedback{margin-top:10px; padding:12px 14px; border-radius:10px; font-weight:700; display:none;}
   .feedback.richtig{display:block; background:var(--gruen-bg); color:#fff;}
   .feedback.falsch{display:block; background:var(--rot); color:#fff;}
-  .feedback .loesung{font-weight:600; margin-top:6px; font-size:.97rem;}
+  .feedback .loesung{font-weight:600; margin-top:6px; font-size:1rem;}
 
   .mc-opt{display:block; width:100%; text-align:left; border:2px solid var(--rand); background:#fff;
     border-radius:12px; padding:14px; margin:8px 0; font-size:1rem; cursor:pointer; min-height:48px;}
@@ -188,10 +425,10 @@
   .mc-opt.richtig{border-color:var(--gruen-bg); background:var(--gruen-bg); color:#fff;}
   .mc-opt.falsch{border-color:var(--rot); background:var(--rot); color:#fff;}
 
-  details{margin:8px 0; border:1px solid var(--rand); border-radius:10px; padding:4px 10px; background:#FAFCFF;}
+  details{margin:8px 0; border:1px solid var(--rand); border-radius:10px; padding:4px 10px; background:#f6f8fb;}
   summary{cursor:pointer; font-weight:700; color:var(--kopf-dunkel); min-height:40px; display:flex; align-items:center;}
 
-  .hint-klein{font-size:.9rem; color:#5a6b7a;}
+  .hint-klein{font-size:1rem; color:#5a6b7a;}
 
   /* Auswertung */
   .auswert-zeile{display:flex; justify-content:space-between; padding:10px 12px; border-radius:8px; margin:6px 0; background:var(--kopf-hell);}
@@ -208,7 +445,8 @@
 
   #trex{position:fixed; right:14px; bottom:80px; font-size:1.8rem; cursor:pointer; z-index:50; user-select:none;}
   #trexTip{position:fixed; right:14px; bottom:120px; background:#222; color:#fff; padding:6px 10px;
-    border-radius:8px; font-size:.85rem; display:none; z-index:50;}
+    border-radius:8px; font-size:1rem; display:none; z-index:50;}
+.nv-hinweis{margin:10px 0 4px;font-weight:700}
 </style>
 <style id="dino-stil">
 /* Markenzeichen: feiernder Dino (Lernseiten-Anweisung 8.3) */
@@ -221,217 +459,218 @@
 </head>
 <body>
 <header>
-  <h1>🧩 Sachaufgaben – Übung</h1>
-  <div class="sub">Mathematik · Klasse 5 · Übung mit Niveaustufen</div>
+  <h1><span data-sp="de">🧩 Sachaufgaben – Übung</span><span data-sp="en">🧩 Word problems – Practice</span></h1>
+  <div class="sub"><span data-sp="de">Mathematik · Klasse 5 · Übung mit Niveaustufen</span><span data-sp="en">Maths · Year 5 · Practice with levels</span></div>
 </header>
 
 <div class="wrap">
   <div class="tabs" id="tabs">
-    <button class="tab aktiv" data-k="0">① Aufgabe A</button>
-    <button class="tab" data-k="1">② Aufgabe B</button>
-    <button class="tab" data-k="2">🔁 Wiederholung</button>
-    <button class="tab" data-k="3">📊 Auswertung</button>
+    <button class="tab aktiv" data-k="0"><span data-sp="de">① Aufgabe A</span><span data-sp="en">① Task A</span></button>
+    <button class="tab" data-k="1"><span data-sp="de">② Aufgabe B</span><span data-sp="en">② Task B</span></button>
+    <button class="tab" data-k="2"><span data-sp="de">🔁 Wiederholung</span><span data-sp="en">🔁 Revision</span></button>
+    <button class="tab" data-k="3"><span data-sp="de">📊 Auswertung</span><span data-sp="en">📊 Results</span></button>
   </div>
 
   <!-- ============ KARTE 0: Aufgabe A ============ -->
   <section class="karte aktiv" data-k="0">
-    <h2>Aufgabe A – Geld &amp; Einkauf</h2>
+    <h2><span data-sp="de">Aufgabe A – Geld &amp; Einkauf</span><span data-sp="en">Task A – Money &amp; shopping</span></h2>
     <div class="niveau-karte" data-niv="A">
-      <div class="niveau-kopf"><span>Niveaustufe wählen</span><span>antippen ▾</span></div>
-      <div class="niveau-optionen">
-        <button class="niv-btn aktiv" data-niv="A" data-s="0">Grundlagen</button>
-        <button class="niv-btn" data-niv="A" data-s="1">Fortgeschritten</button>
-        <button class="niv-btn" data-niv="A" data-s="2">Profi</button>
+      <p class="nv-hinweis"><span data-sp="de">👇 Wähle die Schwierigkeitsstufe.</span><span data-sp="en">👇 Choose your level.</span></p>
+      <div class="niveau-optionen offen">
+        <button class="niv-btn" data-niv="A" data-s="0"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+        <button class="niv-btn" data-niv="A" data-s="1"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+        <button class="niv-btn" data-niv="A" data-s="2"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
       </div>
     </div>
 
     <!-- Grundlagen -->
-    <div class="stufe-block aktiv" data-niv="A" data-s="0">
+    <div class="stufe-block" data-niv="A" data-s="0">
       <div class="box">
-        Ein Schreibwarenladen verkauft Hefte für <b>3 €</b> pro Stück. Eine Schule kauft <b>124 Hefte</b>.
-        <b>Wie viel Euro muss die Schule bezahlen?</b>
+        <span data-sp="de">Ein Schreibwarenladen verkauft Hefte für <b>3 €</b> pro Stück. Eine Schule kauft <b>124 Hefte</b>.
+        <b>Wie viel Euro muss die Schule bezahlen?</b></span><span data-sp="en">A stationery shop sells exercise books for <b>3 €</b> each. A school buys <b>124 exercise books</b>. <b>How many euros does the school have to pay?</b></span>
       </div>
-      <p class="hint-klein">Tipp: Rechne schriftlich – Anzahl mal Preis.</p>
+      <p class="hint-klein"><span data-sp="de">Tipp: Rechne schriftlich – Anzahl mal Preis.</span><span data-sp="en">Tip: use written multiplication – number times price.</span></p>
       <input type="number" id="A0" inputmode="numeric" placeholder="… €">
       <div class="feedback" id="fbA0"></div>
       <div style="margin-top:8px">
-        <button class="btn btn-pruef" onclick="pruef('A',0,372,'fbA0','A0','leerA0','$124 \\cdot 3 = 372$ €.')">Prüfen</button>
-        <button class="btn btn-leer" id="leerA0" style="display:none" onclick="leer('A',0,'fbA0','A0','leerA0')">Leeren</button>
+        <button class="btn btn-pruef" onclick="pruef('A',0,372,'fbA0','A0','leerA0','$124 \\cdot 3 = 372$ €.')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn btn-leer" id="leerA0" style="display:none" onclick="leer('A',0,'fbA0','A0','leerA0')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
-      <details style="margin-top:8px"><summary>Hinweis anzeigen</summary><p>Multipliziere die Heftzahl mit dem Preis. Schreib es schriftlich untereinander.</p></details>
+      <details style="margin-top:8px"><summary><span data-sp="de">Hinweis anzeigen</span><span data-sp="en">Show hint</span></summary><p><span data-sp="de">Multipliziere die Heftzahl mit dem Preis. Schreib es schriftlich untereinander.</span><span data-sp="en">Multiply the number of exercise books by the price. Write it down in columns.</span></p></details>
     </div>
 
     <!-- Fortgeschritten -->
     <div class="stufe-block" data-niv="A" data-s="1">
       <div class="box">
-        Ein Sportverein bestellt <b>18 Trikots</b> zu je <b>24 €</b>. Der Versand kostet <b>15 €</b>. Der Vereinswimpel im Schaufenster kostet 9 €.
-        <b>Wie viel Euro muss der Verein insgesamt bezahlen?</b>
+        <span data-sp="de">Ein Sportverein bestellt <b>18 Trikots</b> zu je <b>24 €</b>. Der Versand kostet <b>15 €</b>. Der Vereinswimpel im Schaufenster kostet 9 €.
+        <b>Wie viel Euro muss der Verein insgesamt bezahlen?</b></span><span data-sp="en">A sports club orders <b>18 shirts</b> at <b>24 €</b> each. Delivery costs <b>15 €</b>. The club pennant in the shop window costs 9 €. <b>How many euros does the club have to pay altogether?</b></span>
       </div>
-      <p class="hint-klein">Achtung: Nicht jede Zahl wird gebraucht. Rechne schriftlich.</p>
+      <p class="hint-klein"><span data-sp="de">Achtung: Nicht jede Zahl wird gebraucht. Rechne schriftlich.</span><span data-sp="en">Careful: not every number is needed. Use written methods.</span></p>
       <input type="number" id="A1" inputmode="numeric" placeholder="… €">
       <div class="feedback" id="fbA1"></div>
       <div style="margin-top:8px">
-        <button class="btn btn-pruef" onclick="pruef('A',1,447,'fbA1','A1','leerA1','$18 \\cdot 24 = 432$ €, dazu der Versand: $432 + 15 = 447$ €. Der Wimpel (9 €) gehört nicht zur Bestellung.')">Prüfen</button>
-        <button class="btn btn-leer" id="leerA1" style="display:none" onclick="leer('A',1,'fbA1','A1','leerA1')">Leeren</button>
+        <button class="btn btn-pruef" onclick="pruef('A',1,447,'fbA1','A1','leerA1','$18 \\cdot 24 = 432$ €, dazu der Versand: $432 + 15 = 447$ €. Der Wimpel (9 €) gehört nicht zur Bestellung.')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn btn-leer" id="leerA1" style="display:none" onclick="leer('A',1,'fbA1','A1','leerA1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
-      <details style="margin-top:8px"><summary>Tipp 1</summary><p>Welche Angabe gehört gar nicht zur Bestellung?</p></details>
-      <details><summary>Tipp 2</summary><p>Erst die Trikots zusammen ($18 \cdot 24$), dann den Versand dazu.</p></details>
+      <details style="margin-top:8px"><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><p><span data-sp="de">Welche Angabe gehört gar nicht zur Bestellung?</span><span data-sp="en">Which piece of information does not belong to the order at all?</span></p></details>
+      <details><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><p><span data-sp="de">Erst die Trikots zusammen ($18 \cdot 24$), dann den Versand dazu.</span><span data-sp="en">First the shirts together ($18 \cdot 24$), then add the delivery.</span></p></details>
     </div>
 
     <!-- Profi -->
     <div class="stufe-block" data-niv="A" data-s="2">
       <div class="box">
-        Eine Klasse plant eine Fahrt. Der Bus kostet <b>360 €</b>, dazu kommen <b>25 Eintrittskarten</b> zu je <b>12 €</b>. Die Klassenkasse zahlt <b>60 €</b> dazu. Den Rest teilen sich die <b>25 Kinder</b> gleichmäßig.
-        <b>Wie viel Euro muss jedes Kind bezahlen?</b>
+        <span data-sp="de">Eine Klasse plant eine Fahrt. Der Bus kostet <b>360 €</b>, dazu kommen <b>25 Eintrittskarten</b> zu je <b>12 €</b>. Die Klassenkasse zahlt <b>60 €</b> dazu. Den Rest teilen sich die <b>25 Kinder</b> gleichmäßig.
+        <b>Wie viel Euro muss jedes Kind bezahlen?</b></span><span data-sp="en">A class is planning a trip. The bus costs <b>360 €</b>, plus <b>25 entrance tickets</b> at <b>12 €</b> each. The class fund pays <b>60 €</b>. The <b>25 children</b> share the rest equally. <b>How many euros does each child have to pay?</b></span>
       </div>
-      <p class="hint-klein">Mehrere Schritte. Rechne schriftlich und überlege am Ende: Ist das Ergebnis sinnvoll?</p>
+      <p class="hint-klein"><span data-sp="de">Mehrere Schritte. Rechne schriftlich und überlege am Ende: Ist das Ergebnis sinnvoll?</span><span data-sp="en">Several steps. Use written methods and think at the end: does the result make sense?</span></p>
       <input type="number" id="A2" inputmode="numeric" placeholder="… €">
       <div class="feedback" id="fbA2"></div>
       <div style="margin-top:8px">
-        <button class="btn btn-pruef" onclick="pruef('A',2,24,'fbA2','A2','leerA2','Eintritt: $25 \\cdot 12 = 300$ €. Gesamt: $360 + 300 = 660$ €. Abzüglich Kasse: $660 - 60 = 600$ €. Pro Kind: $600 : 25 = 24$ €.')">Prüfen</button>
-        <button class="btn btn-leer" id="leerA2" style="display:none" onclick="leer('A',2,'fbA2','A2','leerA2')">Leeren</button>
+        <button class="btn btn-pruef" onclick="pruef('A',2,24,'fbA2','A2','leerA2','Eintritt: $25 \\cdot 12 = 300$ €. Gesamt: $360 + 300 = 660$ €. Abzüglich Kasse: $660 - 60 = 600$ €. Pro Kind: $600 : 25 = 24$ €.')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn btn-leer" id="leerA2" style="display:none" onclick="leer('A',2,'fbA2','A2','leerA2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
-      <details style="margin-top:8px"><summary>Tipp 1</summary><p>Rechne zuerst die Kosten der Eintrittskarten aus.</p></details>
-      <details><summary>Tipp 2</summary><p>Addiere Bus und Eintritte, ziehe dann den Zuschuss der Kasse ab.</p></details>
-      <details><summary>Tipp 3</summary><p>Teile den verbleibenden Betrag durch die Anzahl der Kinder.</p></details>
+      <details style="margin-top:8px"><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><p><span data-sp="de">Rechne zuerst die Kosten der Eintrittskarten aus.</span><span data-sp="en">First work out the cost of the entrance tickets.</span></p></details>
+      <details><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><p><span data-sp="de">Addiere Bus und Eintritte, ziehe dann den Zuschuss der Kasse ab.</span><span data-sp="en">Add the bus and the tickets, then subtract the money from the class fund.</span></p></details>
+      <details><summary><span data-sp="de">Tipp 3</span><span data-sp="en">Hint 3</span></summary><p><span data-sp="de">Teile den verbleibenden Betrag durch die Anzahl der Kinder.</span><span data-sp="en">Divide the remaining amount by the number of children.</span></p></details>
     </div>
   </section>
 
   <!-- ============ KARTE 1: Aufgabe B ============ -->
   <section class="karte" data-k="1">
-    <h2>Aufgabe B – Mengen verteilen</h2>
+    <h2><span data-sp="de">Aufgabe B – Mengen verteilen</span><span data-sp="en">Task B – Sharing quantities</span></h2>
     <div class="niveau-karte" data-niv="B">
-      <div class="niveau-kopf"><span>Niveaustufe wählen</span><span>antippen ▾</span></div>
-      <div class="niveau-optionen">
-        <button class="niv-btn aktiv" data-niv="B" data-s="0">Grundlagen</button>
-        <button class="niv-btn" data-niv="B" data-s="1">Fortgeschritten</button>
-        <button class="niv-btn" data-niv="B" data-s="2">Profi</button>
+      <p class="nv-hinweis"><span data-sp="de">👇 Wähle die Schwierigkeitsstufe.</span><span data-sp="en">👇 Choose your level.</span></p>
+      <div class="niveau-optionen offen">
+        <button class="niv-btn" data-niv="B" data-s="0"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+        <button class="niv-btn" data-niv="B" data-s="1"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+        <button class="niv-btn" data-niv="B" data-s="2"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
       </div>
     </div>
 
-    <div class="stufe-block aktiv" data-niv="B" data-s="0">
+    <div class="stufe-block" data-niv="B" data-s="0">
       <div class="box">
-        Eine Gärtnerei hat <b>96 Tulpen</b>. Sie werden gleichmäßig auf <b>8 Beete</b> verteilt.
-        <b>Wie viele Tulpen kommen in jedes Beet?</b>
+        <span data-sp="de">Eine Gärtnerei hat <b>96 Tulpen</b>. Sie werden gleichmäßig auf <b>8 Beete</b> verteilt.
+        <b>Wie viele Tulpen kommen in jedes Beet?</b></span><span data-sp="en">A garden centre has <b>96 tulips</b>. They are shared equally among <b>8 flower beds</b>. <b>How many tulips go into each bed?</b></span>
       </div>
-      <input type="number" id="B0" inputmode="numeric" placeholder="Anzahl">
+      <input data-sp-attr='{"placeholder": "Number"}' type="number" id="B0" inputmode="numeric" placeholder="Anzahl">
       <div class="feedback" id="fbB0"></div>
       <div style="margin-top:8px">
-        <button class="btn btn-pruef" onclick="pruef('B',0,12,'fbB0','B0','leerB0','$96 : 8 = 12$ Tulpen pro Beet.')">Prüfen</button>
-        <button class="btn btn-leer" id="leerB0" style="display:none" onclick="leer('B',0,'fbB0','B0','leerB0')">Leeren</button>
+        <button class="btn btn-pruef" onclick="pruef('B',0,12,'fbB0','B0','leerB0','$96 : 8 = 12$ Tulpen pro Beet.')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn btn-leer" id="leerB0" style="display:none" onclick="leer('B',0,'fbB0','B0','leerB0')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
-      <details style="margin-top:8px"><summary>Hinweis anzeigen</summary><p>Gleichmäßig verteilen heißt teilen: Anzahl geteilt durch die Beete.</p></details>
+      <details style="margin-top:8px"><summary><span data-sp="de">Hinweis anzeigen</span><span data-sp="en">Show hint</span></summary><p><span data-sp="de">Gleichmäßig verteilen heißt teilen: Anzahl geteilt durch die Beete.</span><span data-sp="en">Sharing equally means dividing: the number divided by the beds.</span></p></details>
     </div>
 
     <div class="stufe-block" data-niv="B" data-s="1">
       <div class="box">
-        Eine Druckerei stapelt <b>1 250 Flyer</b>. In jede Kiste passen <b>50 Flyer</b>. Jede Kiste wiegt leer 200 g.
-        <b>Wie viele Kisten werden vollständig gefüllt?</b>
+        <span data-sp="de">Eine Druckerei stapelt <b>1 250 Flyer</b>. In jede Kiste passen <b>50 Flyer</b>. Jede Kiste wiegt leer 200 g.
+        <b>Wie viele Kisten werden vollständig gefüllt?</b></span><span data-sp="en">A print shop stacks <b>1 250 flyers</b>. <b>50 flyers</b> fit into each box. Each empty box weighs 200 g. <b>How many boxes are filled completely?</b></span>
       </div>
-      <p class="hint-klein">Achtung: Eine Angabe brauchst du nicht. Rechne schriftlich.</p>
-      <input type="number" id="B1" inputmode="numeric" placeholder="Anzahl Kisten">
+      <p class="hint-klein"><span data-sp="de">Achtung: Eine Angabe brauchst du nicht. Rechne schriftlich.</span><span data-sp="en">Careful: you do not need one piece of information. Use written methods.</span></p>
+      <input data-sp-attr='{"placeholder": "Number of boxes"}' type="number" id="B1" inputmode="numeric" placeholder="Anzahl Kisten">
       <div class="feedback" id="fbB1"></div>
       <div style="margin-top:8px">
-        <button class="btn btn-pruef" onclick="pruef('B',1,25,'fbB1','B1','leerB1','$1250 : 50 = 25$ Kisten. Das Gewicht (200 g) wird nicht gebraucht.')">Prüfen</button>
-        <button class="btn btn-leer" id="leerB1" style="display:none" onclick="leer('B',1,'fbB1','B1','leerB1')">Leeren</button>
+        <button class="btn btn-pruef" onclick="pruef('B',1,25,'fbB1','B1','leerB1','$1250 : 50 = 25$ Kisten. Das Gewicht (200 g) wird nicht gebraucht.')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn btn-leer" id="leerB1" style="display:none" onclick="leer('B',1,'fbB1','B1','leerB1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
-      <details style="margin-top:8px"><summary>Tipp 1</summary><p>Welche Angabe ist für die Frage überflüssig?</p></details>
-      <details><summary>Tipp 2</summary><p>Teile die Gesamtzahl der Flyer durch die Anzahl pro Kiste.</p></details>
+      <details style="margin-top:8px"><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><p><span data-sp="de">Welche Angabe ist für die Frage überflüssig?</span><span data-sp="en">Which piece of information is not needed for the question?</span></p></details>
+      <details><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><p><span data-sp="de">Teile die Gesamtzahl der Flyer durch die Anzahl pro Kiste.</span><span data-sp="en">Divide the total number of flyers by the number per box.</span></p></details>
     </div>
 
     <div class="stufe-block" data-niv="B" data-s="2">
       <div class="box">
-        Eine Schule sammelt <b>1 632 Pfandflaschen</b>. Sie werden gleichmäßig auf <b>6 Klassen</b> verteilt. Jede Klasse packt ihre Flaschen in Beutel zu je <b>8 Flaschen</b>.
-        <b>Wie viele volle Beutel hat eine Klasse?</b>
+        <span data-sp="de">Eine Schule sammelt <b>1 632 Pfandflaschen</b>. Sie werden gleichmäßig auf <b>6 Klassen</b> verteilt. Jede Klasse packt ihre Flaschen in Beutel zu je <b>8 Flaschen</b>.
+        <b>Wie viele volle Beutel hat eine Klasse?</b></span><span data-sp="en">A school collects <b>1 632 deposit bottles</b>. They are shared equally among <b>6 classes</b>. Each class packs its bottles into bags of <b>8 bottles</b> each. <b>How many full bags does one class have?</b></span>
       </div>
-      <p class="hint-klein">Zwei Schritte, schriftlich rechnen. Prüfe am Ende, ob die Zahl realistisch ist.</p>
-      <input type="number" id="B2" inputmode="numeric" placeholder="Anzahl Beutel">
+      <p class="hint-klein"><span data-sp="de">Zwei Schritte, schriftlich rechnen. Prüfe am Ende, ob die Zahl realistisch ist.</span><span data-sp="en">Two steps, use written methods. At the end, check whether the number is realistic.</span></p>
+      <input data-sp-attr='{"placeholder": "Number of bags"}' type="number" id="B2" inputmode="numeric" placeholder="Anzahl Beutel">
       <div class="feedback" id="fbB2"></div>
       <div style="margin-top:8px">
-        <button class="btn btn-pruef" onclick="pruef('B',2,34,'fbB2','B2','leerB2','Pro Klasse: $1632 : 6 = 272$ Flaschen. In Beutel: $272 : 8 = 34$ volle Beutel.')">Prüfen</button>
-        <button class="btn btn-leer" id="leerB2" style="display:none" onclick="leer('B',2,'fbB2','B2','leerB2')">Leeren</button>
+        <button class="btn btn-pruef" onclick="pruef('B',2,34,'fbB2','B2','leerB2','Pro Klasse: $1632 : 6 = 272$ Flaschen. In Beutel: $272 : 8 = 34$ volle Beutel.')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn btn-leer" id="leerB2" style="display:none" onclick="leer('B',2,'fbB2','B2','leerB2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
-      <details style="margin-top:8px"><summary>Tipp 1</summary><p>Wie viele Flaschen bekommt zuerst eine einzelne Klasse?</p></details>
-      <details><summary>Tipp 2</summary><p>Teile diese Zahl dann durch die Beutelgröße.</p></details>
+      <details style="margin-top:8px"><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><p><span data-sp="de">Wie viele Flaschen bekommt zuerst eine einzelne Klasse?</span><span data-sp="en">How many bottles does a single class get first?</span></p></details>
+      <details><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><p><span data-sp="de">Teile diese Zahl dann durch die Beutelgröße.</span><span data-sp="en">Then divide this number by the bag size.</span></p></details>
     </div>
   </section>
 
   <!-- ============ KARTE 2: Wiederholung ============ -->
   <section class="karte" data-k="2">
-    <h2>🔁 Wiederholung: Teilbarkeit &amp; Primzahlen</h2>
-    <p class="hint-klein">Ein früheres Thema – damit es sitzt.</p>
+    <h2><span data-sp="de">🔁 Wiederholung: Teilbarkeit &amp; Primzahlen</span><span data-sp="en">🔁 Revision: divisibility &amp; prime numbers</span></h2>
+    <p class="hint-klein"><span data-sp="de">Ein früheres Thema – damit es sitzt.</span><span data-sp="en">An earlier topic – so that it sticks.</span></p>
     <div class="niveau-karte" data-niv="W">
-      <div class="niveau-kopf"><span>Niveaustufe wählen</span><span>antippen ▾</span></div>
-      <div class="niveau-optionen">
-        <button class="niv-btn aktiv" data-niv="W" data-s="0">Grundlagen</button>
-        <button class="niv-btn" data-niv="W" data-s="1">Fortgeschritten</button>
-        <button class="niv-btn" data-niv="W" data-s="2">Profi</button>
+      <p class="nv-hinweis"><span data-sp="de">👇 Wähle die Schwierigkeitsstufe.</span><span data-sp="en">👇 Choose your level.</span></p>
+      <div class="niveau-optionen offen">
+        <button class="niv-btn" data-niv="W" data-s="0"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+        <button class="niv-btn" data-niv="W" data-s="1"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+        <button class="niv-btn" data-niv="W" data-s="2"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
       </div>
     </div>
 
     <!-- Grundlagen: MC -->
-    <div class="stufe-block aktiv" data-niv="W" data-s="0">
-      <div class="box">Welche dieser Zahlen ist <b>durch 5 teilbar</b>?</div>
+    <div class="stufe-block" data-niv="W" data-s="0">
+      <div class="box"><span data-sp="de">Welche dieser Zahlen ist <b>durch 5 teilbar</b>?</span><span data-sp="en">Which of these numbers is <b>divisible by 5</b>?</span></div>
       <div id="mcW0"></div>
       <div class="feedback" id="fbW0"></div>
       <div style="margin-top:8px">
-        <button class="btn btn-pruef" onclick="pruefMC('W0')">Prüfen</button>
-        <button class="btn btn-leer" id="leerW0" style="display:none" onclick="leerMC('W0')">Leeren</button>
+        <button class="btn btn-pruef" onclick="pruefMC('W0')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn btn-leer" id="leerW0" style="display:none" onclick="leerMC('W0')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
-      <details style="margin-top:8px"><summary>Hinweis anzeigen</summary><p>Durch 5 teilbar sind Zahlen, die auf 0 oder 5 enden.</p></details>
+      <details style="margin-top:8px"><summary><span data-sp="de">Hinweis anzeigen</span><span data-sp="en">Show hint</span></summary><p><span data-sp="de">Durch 5 teilbar sind Zahlen, die auf 0 oder 5 enden.</span><span data-sp="en">Numbers that end in 0 or 5 are divisible by 5.</span></p></details>
     </div>
 
     <!-- Fortgeschritten: Texteingabe -->
     <div class="stufe-block" data-niv="W" data-s="1">
-      <div class="box">Nenne die <b>kleinste Primzahl</b>, die <b>größer als 20</b> ist.</div>
-      <input type="number" id="W1" inputmode="numeric" placeholder="Zahl">
+      <div class="box"><span data-sp="de">Nenne die <b>kleinste Primzahl</b>, die <b>größer als 20</b> ist.</span><span data-sp="en">Give the <b>smallest prime number</b> that is <b>greater than 20</b>.</span></div>
+      <input data-sp-attr='{"placeholder": "Number"}' type="number" id="W1" inputmode="numeric" placeholder="Zahl">
       <div class="feedback" id="fbW1"></div>
       <div style="margin-top:8px">
-        <button class="btn btn-pruef" onclick="pruef('W',1,23,'fbW1','W1','leerW1','23 ist die kleinste Primzahl über 20 (21 = 3·7, 22 ist gerade, 23 ist prim).')">Prüfen</button>
-        <button class="btn btn-leer" id="leerW1" style="display:none" onclick="leer('W',1,'fbW1','W1','leerW1')">Leeren</button>
+        <button class="btn btn-pruef" onclick="pruef('W',1,23,'fbW1','W1','leerW1','23 ist die kleinste Primzahl über 20 (21 = 3·7, 22 ist gerade, 23 ist prim).')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn btn-leer" id="leerW1" style="display:none" onclick="leer('W',1,'fbW1','W1','leerW1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
-      <details style="margin-top:8px"><summary>Tipp 1</summary><p>Eine Primzahl hat nur die Teiler 1 und sich selbst.</p></details>
-      <details><summary>Tipp 2</summary><p>Prüfe der Reihe nach 21, 22, 23 … Welche hat keine weiteren Teiler?</p></details>
+      <details style="margin-top:8px"><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><p><span data-sp="de">Eine Primzahl hat nur die Teiler 1 und sich selbst.</span><span data-sp="en">A prime number only has the factors 1 and itself.</span></p></details>
+      <details><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><p><span data-sp="de">Prüfe der Reihe nach 21, 22, 23 … Welche hat keine weiteren Teiler?</span><span data-sp="en">Check 21, 22, 23 … one after the other. Which one has no other factors?</span></p></details>
     </div>
 
     <!-- Profi: Mehrfachauswahl -->
     <div class="stufe-block" data-niv="W" data-s="2">
-      <div class="box">Welche Zahlen sind <b>durch 3 teilbar</b>? (Mehrere richtig – tippe alle an.)</div>
+      <div class="box"><span data-sp="de">Welche Zahlen sind <b>durch 3 teilbar</b>? (Mehrere richtig – tippe alle an.)</span><span data-sp="en">Which numbers are <b>divisible by 3</b>? (Several are correct – tap all of them.)</span></div>
       <div id="mcW2"></div>
       <div class="feedback" id="fbW2"></div>
       <div style="margin-top:8px">
-        <button class="btn btn-pruef" onclick="pruefMulti('W2')">Prüfen</button>
-        <button class="btn btn-leer" id="leerW2" style="display:none" onclick="leerMulti('W2')">Leeren</button>
+        <button class="btn btn-pruef" onclick="pruefMulti('W2')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn btn-leer" id="leerW2" style="display:none" onclick="leerMulti('W2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
-      <details style="margin-top:8px"><summary>Tipp 1</summary><p>Durch 3 teilbar ist eine Zahl, wenn ihre Quersumme durch 3 teilbar ist.</p></details>
-      <details><summary>Tipp 2</summary><p>Bilde bei jeder Zahl die Quersumme und prüfe sie.</p></details>
+      <details style="margin-top:8px"><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><p><span data-sp="de">Durch 3 teilbar ist eine Zahl, wenn ihre Quersumme durch 3 teilbar ist.</span><span data-sp="en">A number is divisible by 3 if its digit sum is divisible by 3.</span></p></details>
+      <details><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><p><span data-sp="de">Bilde bei jeder Zahl die Quersumme und prüfe sie.</span><span data-sp="en">Work out the digit sum of each number and check it.</span></p></details>
     </div>
   </section>
 
   <!-- ============ KARTE 3: Auswertung ============ -->
   <section class="karte" data-k="3">
-    <h2>📊 Auswertung</h2>
-    <p>Hier siehst du, wie es lief. Du wertest jeweils die <b>aktuell eingestellte</b> Niveaustufe aus.</p>
+    <h2><span data-sp="de">📊 Auswertung</span><span data-sp="en">📊 Results</span></h2>
+    <p><span data-sp="de">Hier siehst du, wie es lief. Du wertest jeweils die <b>aktuell eingestellte</b> Niveaustufe aus.</span><span data-sp="en">Here you can see how it went. Each task is evaluated at the level that is <b>currently selected</b>.</span></p>
     <div id="auswertListe"></div>
     <div id="gesamt"></div>
-    <p class="hint-klein" style="margin-top:14px">Tipp: Wechsle auf den anderen Karten die Niveaustufe und probiere die schwereren Aufgaben – jede Stufe wird einzeln gespeichert.</p>
+    <p class="hint-klein" style="margin-top:14px"><span data-sp="de">Tipp: Wechsle auf den anderen Karten die Niveaustufe und probiere die schwereren Aufgaben – jede Stufe wird einzeln gespeichert.</span><span data-sp="en">Tip: switch the level on the other cards and try the harder tasks – each level is saved separately.</span></p>
   </section>
 </div>
 
 <div id="weiterWrap">
-  <button class="btn" id="weiterBtn" onclick="window.location.href='#'">Weiter zur nächsten Seite →</button>
+  <button class="btn" id="weiterBtn" onclick="window.location.href='https://szymczak75.github.io/Schule/dino_hub.html?klasse=5'"><span data-sp="de">Weiter zur Übersicht Klasse 5 →</span><span data-sp="en">On to the overview for Year 5 →</span></button>
 </div>
 
 <div class="dino-tipp-fest" id="trexTip">Made by ASzym</div>
 <div class="dino-ecke" id="trex"><img class="dino-ikon" src="data:image/webp;base64,UklGRg4XAABXRUJQVlA4WAoAAAAQAAAAjwAAjwAAQUxQSEUIAAABoIVt2+I0+mZCQhoI1IvXoKV+udBu3d3d3V2g7u7u7u7u7tBVmkrqF1YWhwjzHWRmMpP/yx7tQURMAPxfYN2y/y00JV8f8eWd0hgD8ulkcMbA4GD/PG7CsOwPe/rDwU4U7r7rQezz0zPqGACAC+i+/q7pw4e/r8yvb3AH2mU2xLS+sriGd6wo+ut4hC5kbowFJVNO1uHpg7CviLe95XAdv6HMuJPRuSj7a1eOvtC396PPGOQ0/4aq/uwMALze19fXwFGlL+9bJIyXUeIlqvx50qAFey49e/rs+ooqHE3OcstQ9dxclDTVcAflzerJXkWEX2QpZXhjibo9ou4ILrWPo2GCsIpzzlhl4OZ75lQbuvgeCrzKdvwDP3Wt4CtLV236rQQ7srgACJwel42I2YlbPKV0dQ/ECcimvS8FrczomDIEJEtuSkBmk6pTAJ3TEdEepRHjW75Ghh/lI6FiPCJa2oN4px/I8jwgsWVW8t2vGClWxYQsZ7WmodTs+sYqCxuIeJ9Epu1PFtbPS4D8XllsIWLqvTGBlHhdRAJtb/rq6aiZRAFixnwdGVFIZGJdKgxXqRAGUVHsAxVJEVQ0SKdiq46KQQIRMeFA5QKkMa4NkLmOhtQxPBna0ySkjtcCHWcpEJZ4wH8LfFyf/4+B34d4kqE5RAOmR3lSAR0SacDM+Xq2GkZ6S2i6xNGAmeOYyns7q4ME5LlGBP5dnKXumXg+nwQspSI1gpn2kXs/Iubc2D6+mEjbLCLeBjNjRknrcBH/GBoSegGznU1i1k0FRGAxBUJMOw070PiHyA5fEK/8jb30PaHAst+fDsJwkNSsZc32okceYLpqEtqsiNuloFQ0YwcDgPHWmbHT+l3O2sNJQYcUtsyLQhgr3D2UA2Pz2iCz5Ae2UHjZVceUksNyGUNMWVWQCD6PSG8bc2jfnY8ETdudgQ6h79lD22AKvFZ9sz1rCgDcfIE9XEeBdhtiXCMAgOKv2bP0oQB6Z6Re83KATonMHfclIahVjVoaEX5AImPPwoFaTZe/mXpWCQgut/dfZoQr5YH1sOqcAqBvvNtkZeNhaL7goKDgQh7s6I+8Cpbj2be1CIBHse4rr/z1PVU823W+XntlMplM0dvKMeLdZ0ua/eaEIlJFVtaWcNT7hUeI1oyyuozMyz5sBL9BRPxaRYrzAHFdSJvJ3YwgXTnJ9eIqsAFNExEtQ3gpSa71mXfZaJmnkSob53q/qjJS3IxCRiNwOsKMjrFFpaonu97XUowEnlgw8nRtpwpcRtH0+lIdLK73ugAjnBcPet6pqTYxe0+pqej6p7SMOO8RVK5E/c8oOVWC38dAFNBYdFVs3OcvKCmMkSgZ43qpDWkodBHlvygqFnEv1/XM40YsW7Nm0cAanmyNsMlL7gCOmrYmZNBuR8fcpMV6pnai/LO+Dnz/eGT6V10mtIV4B26PE8lHmhiB75+IjA9hwafvvUYGAIDJgjzE1Kv9Bicg47ZuDHhuSsfE0Q7BD51BtGQg6wlVGIB+OfitmgOMy3WKwOjCLJR98eZiPofQN0jvLt5VuOpLJ/pJ6EPyB2gcFiG99n7gqk0+of2EhLT2pJQ1l4yPYQCg89KpUHLCzI6hOigfjYg5TsEMiaz5V8nY51Ou5/Izd8909lAq4B6ixXx0xDVExJ/OBezJFDnmXeIGFW+v/rAhIsY3UapjDjrmCg53nAND/78R8V01gJD9NhpkbucUmomyVysAUGZDzIUGAAD5In/QcsnTGQ9vjcNyWVm9FQGPQgYQ5SNOZ1DyuoADb+DFwrY82FZbA7BMVmyoMrKNrXf/k5qd+N5KwttCABC+9tYyPwfDIUT8OTsfjJZ1SKsagEdQneaV6/0ko8lbRGG3NwDU/xcR0Xo8dIQgI3cIuGrhP0h4mR+afUBEzBkDwK1FUeEfE8r8Eu4yBWNIuKBt8gFF/w4Dv2gxJ096KhfS31ue8T4JsaOjUXIVNEhTIqc3KM4ty+ggL89lEtAuSH2tPQeVfOWnlE9QGzPeKeenl9EkkQa5gjlZkUhQ2LDHnIJo/2IaIZXvCrrFD+FKeYxPQsef7aSGWtzDQk4p4CbZETG1KydR+Am6xZjioHxXKyJ+LQ2SXbPdQs5wUHEEfr+XnN1cQncU3eJZHzV+m1PN2GRxmETJT27hWwSozoFkL6s7sEzm1JO5At3hMR9wXf0ld/CqNLiwz1M3YK4Pruz3B31xPcClw76Rl9yXcy3/P6lLmaAF1zY+Ji6urxZcXHuCti89eXD5+aQ9q8eB6zfPoMtyJBRYLPScrE9jfIDNWURlHKnCAaPhHyiy3OxgAHYnWcmxPB5cAFjOe5KYlOuDCgHjpe4TkvPH6oZGYL/CSxqE9N93dA7igMTydwTWrElvjk9u7KcBMoNXJyvz7IYpxaaSLe3Huzu7orpVK6QFWnVtb2crMVMfUrvnmBVbL1y6+dGu0J16pYO8eSA55KUSs0CU1+kMYXPe5SpymAey+2YqYOstJsqV3KPIcqCZ12jqmlDBL+GywEOZmQRpinecvvPo8U+o5D6tHF3+jglK2HuTw5Vb/d6CSme2A0l9zchTb5JQybT61Gi6mFDFpwXFuHLbkwRU+Hs4MdzQRFRzAYi3f4fKxwYQ0+YnqplSX6zdV1TxcV5air1EVR/nEyn/D6p5WU/LTFR3NThqd6L78H+lTnpLkYo/1LnkSUrLLHXu5xMZKaiznSNlHKqa0R8c+d2o7hQgdZEqGTM9RXwfqWMuT0vT7ygonPvrQV89iOZ/oUraWI4WTfUBCg/sWzMvSPKz0mxWpTMedtOBG/aq36Wz0k0Kwv8fAgBWUDggog4AALA7AJ0BKpAAkAA+kTqYSCWjIqEulgugsBIJaA3GL+AQLO0y0PSP9j50lx/027bGz7oM4/pD/SfsC/qp03PMP5vPpV9AD/DdSd6AH6Z9bt/bv+xhLn9w+ivyZ/z/5H+d/kM93e4Hrm5S+sTNd+KP2nmT3l/EnUC9l/67evbQ+gF3n76zU18KazRQA/Tvor/+XmS+sfYJ/nP9561nob/so3GyVeOMjGAy5Vl7QF2zF7oPxne9ABlIp2AJcIYbzJvw2qZquw/tE6fsy9iP2IZiXTKHLK5sdlnTQBhM+jkN2nLN7oaO+/j5nquJFAR/uvxaBSOTs7el5f08HNGIsL9wr64311I950KRnCJd25VrDC5I7XBOXSH4xj9/vzYsRx9LkcwiAPo+Eknvqbf1sc0ApZ4Z440x+UoUj5ogo8rt22cpcy8z3roZXA38vJVv+LjYnnlx3+QE357lEmO67S5Nv51VGU1qU/80rAW6YGGJhTwl4uvdXxaIUTrKxFUBRUeN7/+5oGN6kivZZtEip4BDH9bsOsph79r9yPHAvKt8V8hnBt5EZw3NL1F9SZmwtq0bnirJjVmTUslXOnxhhbzL+8rtHvaLZfmMkrpJ3H8/3UgRY8tBXB1faKJvGjQOUhJCqp8ooO1ZMgD+/bVN/6t6qiv9ZU2rZbynXXgRY9X9SQjYDwn/+e4o3nDdDo6Blo98ezNFpL9pnVv38jLDV1YahJfoHEJB1ax+BgpFis+zllErMsJbyafCvxi0TOyM4qIvtpybnIsn69RLgy7AV+4HwAgdcZ3AFqtz5AaRSEA5fLiYswwotMBqdT7lgqhB4t0DOrbcD61dhkJ9/qn6CvDlzwxo2DxuGtGXQODJoBHUTc1FM77Z3UiYQkLK5w57jvstUrP132/zPJAOYBZvpgYDk7//eGvxWv/94e6fhfR+Ed/e/+/7/ydzQH7/zSKjrmEAHZAAKpWeK3DFHikMU/eqa3zM3xPxCWiPaZpog+Ut4XIlfjaJ1e0iPzMxv/7u+wV2d4waR//AnllHh+m1IpiWqMKbE7PAr3V4QEdmKhs8G/fhpYaDmtxei8rVv9ccgl99c28G65YQ5rC+EYBw+wyQhHKwSo4NbOi6nL8lCRj7UYFJlhgjYa4VXhwT58zDN/s/9mXzMDBVheXcFRxW0ywUzKnlefFDwn+khsPA9EcxeiyZAdPknEn/SNh2t/1MFxmOgnL7N5pbRd0CcE46Wbvo0DOMufoWXxHlGh8Sd0+sdb7jh9kfFAoMHozUMjt39fT5W5mXjZ/CYIp3BwImYGlILGnF6jTueUks8EQDwmXs0I1lGVFty//Doae5h1d8e9jTM+/uLN276Tk5KBbu1+FHs56Q0L4/WmddhNVd35j4COiKm6fdFwiATlwR4Aqg+bOEBJKVb5nj9szrileEuEtt0XZu4pS62vcJ+2YMgAsnEKsxEbBa5jHOtATRaLweFVSAnJxKDI2QVNXbwbH7vof4ZacgQqE87Acg7B6QJWpRwCwSIxsq2kRXHPNKGMWPh0CGXNJI3Ah4OIL4XCpLfUqtaNtmGBUhD51a7DqKUwqRx/aiX8NAfBaDzk45QJSK0m0LkGZX1LgESQL105/tgQZASaMnzLSh32M6Zk/smwRWHBrZ1zl6NS8BF6KLUn867B83vyWPlWFYuVDRD/OYLs/fxto/5d8sEmt39AOc/Jx6r//w12hjz5w7AM3NJFj76n5L2rVKJ6xcVMhom63uIEBlxHwhY0Uq035agH+ifam1VGcsrIVx7ODkDclZ8xAGU9/i57JdWQ2i6yUciME7gqnHf3N85zPhmT3Kwn0LRz9odYyjoRuUvEy24Q6vrsoK8rQTxxxwSTnUaY+Xq8po/0yW/1E7u7TfzUc2A3YMVk9I5yLgHpuojzd26jihTp2OXGb50YsaxNd+RZFGlISE0IAlOw9COgbM2MEtNqLrFOuPotlh8GDpACIfxD9zKx/CZ83WVbYzZZuZnAvi4OI6i65UJZVKBjhLg65MNPhLIsSWwpdl46h2li6GMvAspuqsUc7223G1vtRJmcDrM+FufiN5gq8GC3wHaVpx2LfJ7GB8gDdT3m1Zq1vPNwdvreGsJ3P2Dy4MFw9Zr5WXygi1lto43cIG3I6RuSPq8nMBWW3Q+kelzCSe5RDup9IPii070jRPSeiv9QRynD05X+WCysUPUVM3ohTRpWHMXh9HH/hq+eV3JlSJVFJq869wMd3tZMv5JkvMbY1lGMAxCSvshVcaV/TpYTCBWikocdO5AbpN2+k7Cbch25E1jiiay/JYrXAQWPGkoobeJtGWZNnTrOIVcEHUVSFlY/51tUQaJMlS9C2BhGSbsOCRGqTe7WScgb4s0f/tBWG7ARfVzuw8+tV85h5fHAyvEYX5SwA89M/TztIWno641WZYNXYw20+B9ywI1qywJkPlKPFunQOKzk7GMuUTt0LxgU+frtE7l/HoTQEFjFyBmlMcBYLa4oz1R5ntav7VCmbR0aKTzUIRFfkk7OMFp/aN4Ba22+dGPXOKm0jHFP8Yxm9vhgkqKlKRi50K/QYXYLqX+7q1bB+sG4+O36Av45/g5s0wXfdOKId6q8oUd9cXnlQy5sWt4c8Z8oURzUrD2410ICZBf2qyMyqWb014pPCjWtFWaF66dfYfkByyWK3+AhW1Y2cqoyDPVQ9GIGMO/d1Lih2urWV0h6OuMs16JiD3aEX9/4ncjTc21ZaKqcVGFwM13oh53fsKuaMMFX68cKLHEm7FvPHjF/oGwfSegMX8tIB0SMNPp1+sMnnEbAI42r9frdA1pFBd5S4rqwYtOreADWm0iXWxoUO6vjlaBklHA0QACGlo4JErryna9sghsN7rFK1GFrnEtT4NRkNsasbUW+HuRleMy3n/PAg1YjCNhHVz3nuN4AedBkhbpL1MfSNi78u+rDbYDa0Hn8PNftYmVrbugeBGt1Kb1QXzyDg/QsH7KKknpr0MIfUBz9h5ilyToU6VBMOs2J/ZaZkMGvuz/pWCcA4Q6DTzDkevZbEb72TK9FuY66dbuY0xkMzjhqf+A7//yT/5H7/+RbnueE5MWr5zGWantD117JA77bMkTT3pNfYqJPyg31+Nx3Tkp87lGpP/V6qHa8XkWIZiheWMMNROdOWoSY6Hiev6DpfY3yhYyBcv6yvTno97dGsMo/dZX7h9/MJFxBHCx3V0FACtxcK+vpHT85GURvo6PRCR81MQn197il0JHcXE8l3tnmQz4B+V4mzqfgRL/QAltD2a46ti5/+1v6LJy/lFn5iARwYR+/Q6RzPqixrBVCqrt12Vj6aLYQ9Bv7wVKcGrFw7jLptr/io0EHUDugsQ19mOYPffbDLvNHOiHUhdenDoGIvbk7Nde1yJ1jNPNnEwnY1RI6ZqO5YwaVctQLgQM1kryQqOR41hJ1f1AX4eTGzzh+oX0bTvlKscCl9MYnLtHpUZ2X6wpz9KHFZ5/9nfEVfrRpTUKmslycOaRtY4kNy9mfoL6GWmRqQKavWmdcLVPug+S4j1kfamuf94ehUPSS7qkIzmNTFaKHEOcd57OVEffRW5TcqAsWtAnFWapK4e8odPxKkrndyVrQh9odRcyPT5w9CKMhm12FiZp5er8mmK0J2fyyq9GQq1qqguNaTTmhHFSqO9C90fopwXyU/xaW74dRDznLlGITL027Ehu7r9GqVOLVOa5xJd8ekUFLuW/ZzYFF3jfnAOhx4D9cBYztHvQOzxSm/oL5KfkaLG1hBCummCiQS0sojnD/DjgpLd7uh2/xk1/BjcCGCC/T41/OnSK5LiFknirWjgd7BECmhcncqKKWqvMbBmu4cOUGDnDMLge1/BQCWhg5uBtA6q05iWPGK/7qjs8t9/WBSadA/tWeVFWVY6/KmlrU55u0OAuQqj1EzRJm7CGwf/2Et/8Xj69C8NmqTw8gmPvNMUJ+biPiYcXjQF6H8eEAVme3MSgL6tzXHuBi/zTYKpRaD/FWcK2QC5snu8mk/vud6e+GBhgoncIXQO3K+J7WZ+kmkMVufAadJtwxdfuJP6Pkkw7IAbx0vLMPbv/oz8/KnBE4TPhz74LFsQtOb5SO0lBIB1QIJbNX8A1VdOdhPNfGk0UihJuFpAzUzyJW/qzQ+K5dOSaM1ZgvITZH6xYperoC0PaAcOla0kjSxgu/rXKLvhv7aEBiGMqg0APrSb+uv8xySFqvx+Pje8C/HdjRpYH+7+3Yajk4/+T0ftrBnlRonlEQ3QjCUUxvMgAvk79ylth7MivDu0PM44Fn32cBkbf/5K6zH2DAt9qgttU9e64SvjhEFH3qQyyvLHtIgus6RUjjbWGrV08dAtr94Srb+4EZCM4qQZ+yobVjpqprmw/jWgV23hv9fMHb4iBeUal/NUJ7ILmTXtcPbAriw8CVfpY71He5Wcm7aPClgij23gFMuYMGqL+G+KA4reg8m49qHSWirqjo0q1SHPyiuqwrGMrFco38z6XUM+Lb0sy8AL0bpx1iPF53Gb9km0f/DJNcZfYRjt/LWJ85f42Vu5t8BTuRyMefJ8yCVwOX7azYvH9kQvpttn/l/1rVy+tARPoHToWMLoJQo+9vpxnwsDBmUsOxb0Y7jcfHfqwNGUcg42zl76T8VqaJ8Hx/PjPatBTcHoLKWO5n7LTe9GZ9u+jWfuxsi1fw+t+CH9cpKkwv+0T33sLmyEdCSrt2T/SCem12AxPNSWlhAawHxpKGEmvnOnMYIEuCSc5oX/M21isAmGTdkjFmM+kDpgJx6YfY/aYhBZh8efIdmrhHGUhuKZ5JQ5N4AlSNXQXnl9X2xcuxr9q3Cmv4H/6yv5fyN1Dpe53PdDnV9nWCQHkKlCAX1STDAZNF92YOOj2azwJJ8y1yCqUAcTd1HOmw4nGDcao7NSdu82Y3WMJyhu+YGckT86Gsn5dhRZ2npidfqBg4fWIznxfISmOJCiZyuz9X/jwy7wth+eO1Js60yq/NoMI0cNOgAAAAAA" alt="Dino" width="72" height="72" draggable="false"></div>
 
+<script>/* SPRACHE: Attribute (TEIL 3.9) */(function(){if(!window.SPRACHE||!SPRACHE.en)return;document.querySelectorAll('[data-sp-attr]').forEach(function(e){var m={};try{m=JSON.parse(e.getAttribute('data-sp-attr'));}catch(x){}Object.keys(m).forEach(function(k){if(k==='#text'){if(e.tagName==='TEXTAREA')e.value=m[k];else e.textContent=m[k];}else e.setAttribute(k,m[k]);});});})();</script>
 <script>
 // ====== Zustand: je Aufgabe × Stufe getrennt ======
 const ST = {}; // key z.B. "A-0" -> {wert, geprueft, richtig}
 function key(t,s){return t+'-'+s;}
 function getZ(t,s){const k=key(t,s); if(!ST[k])ST[k]={wert:'',geprueft:false,richtig:false}; return ST[k];}
 
-const niveau = {A:0, B:0, W:0}; // aktuell gewählte Stufe je Aufgabe
+const niveau = {A:null, B:null, W:null}; // gewählte Stufe je Aufgabe – keine vorausgewählt (TEIL 2.3)
 
 // ====== Tabs ======
 const tabs=[...document.querySelectorAll('.tab')];
@@ -450,7 +689,7 @@ tabs.forEach(t=>t.addEventListener('click',()=>{
 document.querySelectorAll('.niveau-karte').forEach(nk=>{
   const kopf=nk.querySelector('.niveau-kopf');
   const opts=nk.querySelector('.niveau-optionen');
-  kopf.addEventListener('click',()=>opts.classList.toggle('offen'));
+  if(kopf) kopf.addEventListener('click',()=>opts.classList.toggle('offen'));
 });
 document.querySelectorAll('.niv-btn').forEach(b=>{
   b.addEventListener('click',()=>{
@@ -459,6 +698,7 @@ document.querySelectorAll('.niv-btn').forEach(b=>{
     // Buttons
     document.querySelectorAll('.niv-btn[data-niv="'+t+'"]').forEach(x=>x.classList.remove('aktiv'));
     b.classList.add('aktiv');
+    const nvh=b.closest('.niveau-karte').querySelector('.nv-hinweis'); if(nvh) nvh.style.display='none';
     // Blöcke ein-/ausblenden (NICHT neu initialisieren)
     document.querySelectorAll('.stufe-block[data-niv="'+t+'"]').forEach(x=>x.classList.remove('aktiv'));
     document.querySelector('.stufe-block[data-niv="'+t+'"][data-s="'+s+'"]').classList.add('aktiv');
@@ -470,14 +710,14 @@ document.querySelectorAll('.niv-btn').forEach(b=>{
 function pruef(t,s,loesung,fbId,inId,leerId,wegText){
   const inp=document.getElementById(inId);
   const v=inp.value.trim().replace(',','.');
-  if(v===''){alert('Bitte zuerst etwas eintragen.');return;}
+  if(v===''){alert(SP('Bitte zuerst etwas eintragen.', 'Please enter something first.'));return;}
   const z=getZ(t,s);
   z.wert=v; z.geprueft=true;
   z.richtig=(Math.abs(parseFloat(v)-loesung)<0.001);
   const fb=document.getElementById(fbId);
-  if(z.richtig){fb.className='feedback richtig'; fb.innerHTML='✅ Richtig! '+wegText;
+  if(z.richtig){fb.className='feedback richtig'; fb.innerHTML=SP('✅ Richtig! ', '✅ Correct! ')+wegText;
     const lb=document.getElementById(leerId); if(lb)lb.style.display='none';}
-  else{fb.className='feedback falsch'; fb.innerHTML='❌ Das passt noch nicht.<div class="loesung">Schau dir die Tipps an und rechne nochmal. Der letzte Tipp zeigt den Weg.</div>';
+  else{fb.className='feedback falsch'; fb.innerHTML=SP('❌ Das passt noch nicht.<div class="loesung">Schau dir die Tipps an und rechne nochmal. Der letzte Tipp zeigt den Weg.</div>', '❌ That is not right yet.<div class="loesung">Look at the hints and work it out again. The last hint shows the way.</div>');
     document.getElementById(leerId).style.display='inline-block';}
   if(window.MathJax&&MathJax.typesetPromise)MathJax.typesetPromise([fb]);
   pruefWeiter();
@@ -493,7 +733,7 @@ function leer(t,s,fbId,inId,leerId){
 // ====== MC (eine richtige) – Wiederholung Grundlagen ======
 const mcDaten={
   W0:{el:'mcW0', opt:['64','85','97','38'], richtig:1, fb:'fbW0', leer:'leerW0', t:'W', s:0,
-      loesung:'85 endet auf 5 und ist durch 5 teilbar.'}
+      loesung:SP('85 endet auf 5 und ist durch 5 teilbar.', '85 ends in 5 and is divisible by 5.')}
 };
 Object.values(mcDaten).forEach(d=>{
   const box=document.getElementById(d.el);
@@ -511,7 +751,7 @@ Object.values(mcDaten).forEach(d=>{
 });
 function pruefMC(id){
   const d=mcDaten[id]; const z=getZ(d.t,d.s);
-  if(z.wahl===undefined){alert('Bitte eine Antwort antippen.');return;}
+  if(z.wahl===undefined){alert(SP('Bitte eine Antwort antippen.', 'Please tap an answer.'));return;}
   z.geprueft=true; z.richtig=(z.wahl===d.richtig);
   const box=document.getElementById(d.el);
   [...box.children].forEach((c,i)=>{
@@ -519,8 +759,8 @@ function pruefMC(id){
     else if(i===z.wahl)c.classList.add('falsch');
   });
   const fb=document.getElementById(d.fb);
-  if(z.richtig){fb.className='feedback richtig'; fb.innerHTML='✅ Richtig! '+d.loesung;}
-  else{fb.className='feedback falsch'; fb.innerHTML='❌ Nicht ganz.<div class="loesung">Richtig ist: '+d.opt[d.richtig]+'. '+d.loesung+'</div>';
+  if(z.richtig){fb.className='feedback richtig'; fb.innerHTML=SP('✅ Richtig! ', '✅ Correct! ')+d.loesung;}
+  else{fb.className='feedback falsch'; fb.innerHTML=SP('❌ Nicht ganz.<div class="loesung">Richtig ist: ', '❌ Not quite.<div class="loesung">The correct answer is: ')+d.opt[d.richtig]+'. '+d.loesung+'</div>';
     document.getElementById(d.leer).style.display='inline-block';}
   pruefWeiter();
 }
@@ -537,7 +777,7 @@ function leerMC(id){
 // ====== Mehrfachauswahl – Wiederholung Profi ======
 const multiDaten={
   W2:{el:'mcW2', opt:['81','100','54','47','123'], richtig:[0,2,4], fb:'fbW2', leer:'leerW2', t:'W', s:2,
-      loesung:'Durch 3 teilbar: 81 (Quersumme 9), 54 (9) und 123 (6). 100 (1) und 47 (11) nicht.'}
+      loesung:SP('Durch 3 teilbar: 81 (Quersumme 9), 54 (9) und 123 (6). 100 (1) und 47 (11) nicht.', 'Divisible by 3: 81 (digit sum 9), 54 (9) and 123 (6). Not 100 (1) and 47 (11).')}
 };
 Object.values(multiDaten).forEach(d=>{
   const box=document.getElementById(d.el);
@@ -555,7 +795,7 @@ Object.values(multiDaten).forEach(d=>{
 });
 function pruefMulti(id){
   const d=multiDaten[id]; const z=getZ(d.t,d.s);
-  if(!z.wahl||z.wahl.size===0){alert('Bitte mindestens eine Antwort antippen.');return;}
+  if(!z.wahl||z.wahl.size===0){alert(SP('Bitte mindestens eine Antwort antippen.', 'Please tap at least one answer.'));return;}
   z.geprueft=true;
   const soll=new Set(d.richtig);
   let ok = z.wahl.size===soll.size && [...z.wahl].every(i=>soll.has(i));
@@ -566,8 +806,8 @@ function pruefMulti(id){
     else if(z.wahl.has(i))c.classList.add('falsch');
   });
   const fb=document.getElementById(d.fb);
-  if(ok){fb.className='feedback richtig'; fb.innerHTML='✅ Alles richtig! '+d.loesung;}
-  else{fb.className='feedback falsch'; fb.innerHTML='❌ Noch nicht alle korrekt.<div class="loesung">'+d.loesung+'</div>';
+  if(ok){fb.className='feedback richtig'; fb.innerHTML=SP('✅ Alles richtig! ', '✅ All correct! ')+d.loesung;}
+  else{fb.className='feedback falsch'; fb.innerHTML=SP('❌ Noch nicht alle korrekt.<div class="loesung">', '❌ Not all correct yet.<div class="loesung">')+d.loesung+'</div>';
     document.getElementById(d.leer).style.display='inline-block';}
   pruefWeiter();
 }
@@ -585,25 +825,26 @@ function leerMulti(id){
 function baueAuswertung(){
   const liste=document.getElementById('auswertListe');
   liste.innerHTML='';
-  const namen={A:'Aufgabe A', B:'Aufgabe B', W:'Wiederholung'};
-  const stufenName=['Grundlagen','Fortgeschritten','Profi'];
+  const namen={A:SP('Aufgabe A', 'Task A'), B:SP('Aufgabe B', 'Task B'), W:SP('Wiederholung', 'Revision')};
+  const stufenName=[SP('Grundlagen','Basics'),SP('Fortgeschritten','Advanced'),SP('Profi','Expert')];
   let ok=0, total=0;
   ['A','B','W'].forEach(t=>{
-    const s=niveau[t]; const z=getZ(t,s);
-    total++;
-    const status = z.geprueft ? (z.richtig?'<span class="stat-ok">✓ richtig</span>':'<span class="stat-no">✗ falsch</span>') : '<span class="hint-klein">noch offen</span>';
+    const s=niveau[t]; total++;
+    if(s===null){ const row=document.createElement('div'); row.className='auswert-zeile'; row.innerHTML='<span>'+namen[t]+SP('</span><span class="hint-klein">noch keine Stufe gewählt</span>', '</span><span class="hint-klein">no level chosen yet</span>'); liste.appendChild(row); return; }
+    const z=getZ(t,s);
+    const status = z.geprueft ? (z.richtig?'<span class="stat-ok">✓ richtig</span>':'<span class="stat-no">✗ falsch</span>') : SP('<span class="hint-klein">noch offen</span>', '<span class="hint-klein">still to do</span>');
     if(z.geprueft&&z.richtig)ok++;
     const row=document.createElement('div');
     row.className='auswert-zeile';
     row.innerHTML='<span>'+namen[t]+' · '+stufenName[s]+'</span>'+status;
     liste.appendChild(row);
   });
-  document.getElementById('gesamt').textContent='Richtig gelöst: '+ok+' von '+total;
+  document.getElementById('gesamt').textContent=SP('Richtig gelöst: ', 'Solved correctly: ')+ok+SP(' von ', ' of ')+total;
 }
 
 // ====== Weiter-Button ======
 function alleGeprueftRichtig(t){
-  const s=niveau[t]; const z=getZ(t,s);
+  const s=niveau[t]; if(s===null) return false; const z=getZ(t,s);
   return z.geprueft && z.richtig;
 }
 function pruefWeiter(){
@@ -628,122 +869,137 @@ trex.addEventListener('mouseover',()=>trexTip.style.display='block');
 trex.addEventListener('mouseout',()=>trexTip.style.display='none');
 
 pruefWeiter();
-</script>
-<!-- ============================================================
-     BAUSTEIN: Neulade-Schutz Stufe 1  (v1, 16.10.2026)
-     Lernseiten-Anweisung TEIL 6 (sessionStorage).
-     Für bestehende Seiten, die NICHT mit dem Baukasten (helfer.js)
-     gebaut wurden und noch keinen eigenen sessionStorage-Schutz haben.
-     Einfügen: UNVERÄNDERT vor dem Navigations-Baustein bzw. vor dem T-Rex.
-     Wird vom Nachrüst-Skript am Marker BAUSTEIN/ENDE BAUSTEIN erkannt.
 
-     Leistet NUR Stufe 1: Feldwerte (input/textarea/select), Häkchen
-     (checkbox/radio) und die zuletzt offene Karte/Tab überstehen ein
-     Neuladen. Prüfergebnisse, MC-Markierungen und Zuordnungen kommen
-     NICHT zurück – dann erneut „Prüfen". Voller Schutz = Stufe 2 (Baukasten).
-
-     Eigenständig, greift nicht in die Seitenlogik ein:
-     - speichert bei jedem input/change/click (Leeren-Knöpfe inklusive),
-     - stellt beim Laden wieder her und per MutationObserver auch Felder,
-       die die Seite erst per JavaScript nachträglich erzeugt,
-     - Schlüssel pro Feld: id ODER name ODER data-k, sonst Positions-Index;
-       alle Zugriffe in try/catch; ausschließlich sessionStorage (TEIL 6).
-     ============================================================ -->
-<script>
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
 (function(){
-  "use strict";
-  var SCHLUESSEL = 'aszym:' +
-    ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v1';
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
 
-  function lies(){
-    try { var r = sessionStorage.getItem(SCHLUESSEL); return r ? JSON.parse(r) : {}; }
-    catch (e) { return {}; }
-  }
-  function schreib(d){
-    try { sessionStorage.setItem(SCHLUESSEL, JSON.stringify(d)); } catch (e) {}
-  }
-
-  // Stabiler Schlüssel je Feld. Bevorzugt id/name/data-k; sonst Tag+Position.
-  function feldKey(el, idx){
-    if (el.id) return '#' + el.id;
-    if (el.name) return 'n:' + el.name + ':' + idx;
-    if (el.getAttribute('data-k')) return 'k:' + el.getAttribute('data-k') + ':' + idx;
-    return 't:' + el.tagName + ':' + idx;
-  }
-
-  function alleFelder(){
-    // Felder der Seite – ohne die der Navigationsleiste/Feedback-Box (dino-*).
-    var out = [];
-    var liste = document.querySelectorAll('input, textarea, select');
-    for (var i = 0; i < liste.length; i++){
-      var el = liste[i];
-      if (el.closest && el.closest('.dino-nav, .dino-fb, .dino-home')) continue;
-      if (el.type === 'button' || el.type === 'submit' || el.type === 'file'
-          || el.type === 'hidden') continue;
-      out.push(el);
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
     }
-    return out;
+    return null;
   }
 
-  function sichern(){
-    var d = lies();
-    d.__f = d.__f || {};
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], key = feldKey(el, i);
-      if (el.type === 'checkbox' || el.type === 'radio') d.__f[key] = { c: !!el.checked };
-      else d.__f[key] = { v: el.value };
-    }
-    var aktiv = document.querySelector('.tab.aktiv, [data-ziel].aktiv, .karte.aktiv[id]');
-    if (aktiv) d.__karte = aktiv.id || aktiv.getAttribute('data-ziel') || null;
-    schreib(d);
-  }
-
-  function herstellen(){
-    var d = lies();
-    if (!d.__f) return;
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], s = d.__f[feldKey(el, i)];
-      if (!s) continue;
-      try {
-        if (el.type === 'checkbox' || el.type === 'radio'){
-          if (typeof s.c === 'boolean' && el.checked !== s.c){
-            el.checked = s.c;
-            el.dispatchEvent(new Event('change', { bubbles: true }));
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
           }
-        } else if (typeof s.v === 'string' && el.value !== s.v){
-          el.value = s.v;
-          el.dispatchEvent(new Event('input', { bubbles: true }));
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
         }
-      } catch (e) {}
+      }
+      aus += t.charAt(i); i++;
     }
+    return aus;
   }
 
-  // Laufendes Sichern – auch Klicks (Leeren-Knöpfe setzen nur value, feuern kein input).
-  document.addEventListener('input',  sichern, true);
-  document.addEventListener('change', sichern, true);
-  document.addEventListener('click',  function(){ setTimeout(sichern, 0); }, true);
-
-  function start(){
-    herstellen();
-    // Felder, die die Seite erst per JS nachträglich erzeugt, nachziehen.
-    try {
-      var mo = new MutationObserver(function(){ herstellen(); });
-      mo.observe(document.body, { childList: true, subtree: true });
-      // Beobachtung nach kurzer Einschwingzeit beenden (DOM ist dann aufgebaut).
-      setTimeout(function(){ try { mo.disconnect(); } catch (e) {} }, 4000);
-    } catch (e) {}
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
   }
-  if (document.readyState === 'loading')
-    document.addEventListener('DOMContentLoaded', start);
-  else start();
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
 })();
 </script>
-<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 1 ============ -->
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Navigationsleiste  (v8.1, 11.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -831,6 +1087,14 @@ pruefWeiter();
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -842,58 +1106,165 @@ pruefWeiter();
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function fahnen(){
+      if (!document.getElementById('trex') || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -917,8 +1288,12 @@ pruefWeiter();
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -1081,7 +1456,7 @@ pruefWeiter();
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -1132,6 +1507,8 @@ pruefWeiter();
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -1150,13 +1527,13 @@ pruefWeiter();
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -1173,7 +1550,7 @@ pruefWeiter();
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -1183,11 +1560,11 @@ pruefWeiter();
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });

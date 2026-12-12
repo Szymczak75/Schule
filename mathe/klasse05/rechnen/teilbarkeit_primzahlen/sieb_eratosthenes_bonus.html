@@ -89,35 +89,274 @@
 })();
 </script>
 <!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <meta name="description" content="Interaktive Übung zum Sieb des Eratosthenes – Primzahlen selbst entdecken">
+<meta name="description-en" content="Interactive practice on the sieve of Eratosthenes – discover prime numbers yourself">
 <meta name="keywords" content="Primzahlen, Sieb, Eratosthenes, Teilermenge, Primzahlzwillinge, unendlich, Mathematik">
-<meta name="typ" content="Übung">
+<meta name="typ" content="Bonus">
 <meta name="klasse" content="5">
 <meta name="fach" content="mathe">
+<meta name="thema" content="Teilbarkeit und Primzahlen">
+<meta name="kernkompetenzen" content="passend: K5-5">
+<meta name="oberthema" content="Rechnen">
 <title>Das Sieb des Eratosthenes</title>
 <style>
 :root {
   --bg:#f4f1ec; --surface:#fff; --surface2:#ede9e1; --border:#d4ccbc;
-  --head:#d97b3a; --headtx:#fff;
-  --acc:#c0621a; --acc2:#5a7fc1;
+  --head:#b8860b; --headtx:#fff;
+  --acc:#b8860b; --acc2:#2f5fa6;
   --pbg:#c8f0d0; --pbd:#3a9e5a; --ptx:#1a5c30;
-  --cbg:#fde9c8; --cbd:#c0621a; --ctx:#7a3800;
+  --cbg:#fdf3d9; --cbd:#b8860b; --ctx:#96690a;
   --rbg:#e8e4db; --rtx:#b0a898;
   --text:#2a2520; --muted:#8a7f72;
   --red:#c0392b; --green:#27ae60; --r:10px;
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-body{font-family:Georgia,serif;background:var(--bg);color:var(--text);min-height:100vh}
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
 
 /* HEADER */
 .hdr{background:var(--head);padding:.75rem 1rem .6rem;border-bottom:3px solid rgba(0,0,0,.15)}
 .hdr h1{font-size:1.25rem;color:var(--headtx);text-align:center;letter-spacing:.04em;margin-bottom:.15rem}
-.hdr .sub{text-align:center;color:rgba(255,255,255,.82);font-size:.78rem;margin-bottom:.55rem}
+.hdr .sub{text-align:center;color:rgba(255,255,255,.82);font-size:1rem;margin-bottom:.55rem}
 .tabs{display:flex;gap:.4rem;justify-content:center}
 .tab{flex:1;max-width:160px;min-height:44px;border:2px solid rgba(255,255,255,.4);
   background:rgba(255,255,255,.15);color:rgba(255,255,255,.85);border-radius:var(--r);
-  font-size:.8rem;cursor:pointer;transition:all .2s;padding:.4rem .5rem;font-family:inherit}
+  font-size:1rem;cursor:pointer;transition:all .2s;padding:.4rem .5rem;font-family:inherit}
 .tab.active{background:#fff;color:var(--acc);border-color:#fff;font-weight:bold}
 .tab.locked{opacity:.4;cursor:not-allowed}
 
@@ -128,7 +367,7 @@ body{font-family:Georgia,serif;background:var(--bg);color:var(--text);min-height
 
 /* ERARBEITUNG header accent */
 .era-hdr{background:var(--cbg);border-left:4px solid var(--cbd);border-radius:var(--r);
-  padding:.6rem .9rem;margin-bottom:.6rem;color:var(--ctx);font-size:.95rem;line-height:1.5}
+  padding:.6rem .9rem;margin-bottom:.6rem;color:var(--ctx);font-size:1rem;line-height:1.5}
 .era-hdr strong{color:var(--acc)}
 
 /* QUESTION PANEL above sieve */
@@ -136,20 +375,20 @@ body{font-family:Georgia,serif;background:var(--bg);color:var(--text);min-height
   padding:.8rem 1rem;margin-bottom:.6rem;display:none;
   box-shadow:0 2px 8px rgba(192,98,26,.15)}
 .qpanel.on{display:block}
-.qpanel-title{font-size:.8rem;color:var(--acc);font-weight:bold;text-transform:uppercase;
+.qpanel-title{font-size:1rem;color:var(--acc);font-weight:bold;text-transform:uppercase;
   letter-spacing:.06em;margin-bottom:.5rem}
 
 /* TASK BANNER */
 .task{background:var(--cbg);border-left:4px solid var(--cbd);border-radius:var(--r);
-  padding:.5rem .8rem;margin-bottom:.4rem;font-size:.9rem;line-height:1.4;min-height:44px;
+  padding:.5rem .8rem;margin-bottom:.4rem;font-size:1rem;line-height:1.4;min-height:44px;
   display:flex;align-items:center;color:var(--ctx)}
 
 /* LEGEND */
-.legend{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:.4rem;font-size:.7rem;
+.legend{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:.4rem;font-size:1rem;
   align-items:center;color:var(--muted)}
 .ldot{width:12px;height:12px;border-radius:2px;flex-shrink:0}
 .sreset{min-height:36px;padding:.25rem .65rem;background:#fff;color:var(--red);
-  border:1.5px solid var(--red);border-radius:7px;font-size:.75rem;cursor:pointer;font-family:inherit}
+  border:1.5px solid var(--red);border-radius:7px;font-size:1rem;cursor:pointer;font-family:inherit}
 
 /* SIEVE */
 .sieve-grid{display:grid;grid-template-columns:repeat(10,1fr);gap:2px;margin-bottom:.5rem}
@@ -164,28 +403,28 @@ body{font-family:Georgia,serif;background:var(--bg);color:var(--text);min-height
 .sc.clickable{cursor:pointer}
 .sc.clickable:active{transform:scale(.8)}
 .sc.autoremove{animation:ar .38s ease forwards}
-@keyframes ar{0%{background:#fbd5a8;color:#7a3800}100%{background:var(--rbg);color:var(--rtx)}}
+@keyframes ar{0%{background:#b8860b;color:#96690a}100%{background:var(--rbg);color:var(--rtx)}}
 .sc.wrongclick{animation:ws .28s ease}
 @keyframes ws{0%,100%{transform:scale(1)}40%{transform:scale(.72) rotate(-5deg)}70%{transform:scale(.72) rotate(5deg)}}
 
 /* INPUT / BUTTON shared */
 .qrow{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin-bottom:.45rem}
-.qlabel{font-size:.95rem;color:var(--text);font-weight:bold}
+.qlabel{font-size:1rem;color:var(--text);font-weight:bold}
 .numinput{width:80px;background:var(--surface2);border:2px solid var(--border);border-radius:7px;
   color:var(--text);font-size:1.05rem;padding:.3rem .4rem;font-family:inherit;min-height:44px;text-align:center}
 .numinput:focus{outline:none;border-color:var(--acc)}
 .numinput.ok{border-color:var(--green);background:#eafaf1}
 .numinput.err{border-color:var(--red);background:#fdf0ee}
 .qbtn{min-height:44px;padding:.35rem 1rem;background:var(--acc);color:#fff;border:none;
-  border-radius:8px;font-size:.9rem;font-weight:bold;cursor:pointer;font-family:inherit}
+  border-radius:8px;font-size:1rem;font-weight:bold;cursor:pointer;font-family:inherit}
 .qbtn:active{opacity:.8}.qbtn:disabled{opacity:.4;cursor:not-allowed}
 .mcrow{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.4rem}
 .mcbtn{min-height:44px;padding:.4rem 1.3rem;background:var(--surface2);border:2px solid var(--border);
-  border-radius:8px;color:var(--text);font-size:.92rem;cursor:pointer;font-family:inherit;font-weight:bold}
+  border-radius:8px;color:var(--text);font-size:1rem;cursor:pointer;font-family:inherit;font-weight:bold}
 .mcbtn:active{opacity:.75}
 .mcbtn.ok{border-color:var(--green);background:#eafaf1;color:var(--green)}
 .mcbtn.err{border-color:var(--red);background:#fdf0ee;color:var(--red)}
-.fb{padding:.45rem .75rem;border-radius:7px;font-size:.88rem;margin-top:.3rem;line-height:1.4}
+.fb{padding:.45rem .75rem;border-radius:7px;font-size:1rem;margin-top:.3rem;line-height:1.4}
 .fb.ok{background:#eafaf1;color:#1a6b3c;border:1.5px solid var(--green)}
 .fb.err{background:#fdf0ee;color:#a02020;border:1.5px solid var(--red)}
 
@@ -193,53 +432,53 @@ body{font-family:Georgia,serif;background:var(--bg);color:var(--text);min-height
 .qs{margin-top:.65rem;display:none}
 .qcard{background:var(--surface);border-radius:var(--r);padding:.7rem .9rem;margin-bottom:.5rem;
   border-left:3px solid var(--acc2);box-shadow:0 1px 4px rgba(0,0,0,.07)}
-.qcard-title{font-size:.75rem;color:var(--acc2);font-weight:bold;text-transform:uppercase;
+.qcard-title{font-size:1rem;color:var(--acc2);font-weight:bold;text-transform:uppercase;
   letter-spacing:.05em;margin-bottom:.4rem}
-.qtext{font-size:.9rem;line-height:1.55;margin-bottom:.45rem}
+.qtext{font-size:1rem;line-height:1.55;margin-bottom:.45rem}
 .qtextarea{width:100%;background:var(--surface2);border:2px solid var(--border);border-radius:8px;
-  color:var(--text);font-size:.92rem;padding:.45rem .65rem;font-family:inherit;min-height:72px;resize:vertical}
+  color:var(--text);font-size:1rem;padding:.45rem .65rem;font-family:inherit;min-height:72px;resize:vertical}
 .qtextarea:focus{outline:none;border-color:var(--acc)}
 .qtextarea.ok{border-color:var(--green);background:#eafaf1}
 .qtextarea.err{border-color:var(--red);background:#fdf0ee}
 .btnrow{display:flex;gap:.45rem;flex-wrap:wrap;margin-top:.35rem}
 .chkbtn{min-height:44px;padding:.35rem .9rem;background:var(--acc2);color:#fff;border:none;
-  border-radius:8px;font-size:.85rem;font-weight:bold;cursor:pointer;font-family:inherit}
+  border-radius:8px;font-size:1rem;font-weight:bold;cursor:pointer;font-family:inherit}
 .chkbtn:active{opacity:.8}
 .clrbtn{min-height:44px;padding:.35rem .8rem;background:#fff;color:var(--red);
-  border:1.5px solid var(--red);border-radius:8px;font-size:.82rem;cursor:pointer;
+  border:1.5px solid var(--red);border-radius:8px;font-size:1rem;cursor:pointer;
   font-family:inherit;display:none}
 .htoggle{background:none;border:1px dashed var(--muted);color:var(--muted);border-radius:7px;
-  padding:.28rem .75rem;font-size:.78rem;cursor:pointer;min-height:36px;font-family:inherit;
+  padding:.28rem .75rem;font-size:1rem;cursor:pointer;min-height:36px;font-family:inherit;
   margin-top:.35rem;width:100%;text-align:left}
 .hcontent{display:none}
 .hcontent.open{display:block}
 .hstep{background:var(--surface2);border-radius:7px;padding:.45rem .65rem;margin-top:.35rem;
-  font-size:.84rem;color:var(--muted);line-height:1.5;border-left:2px solid var(--border)}
-.hstep .hl{font-size:.7rem;color:var(--acc);font-weight:bold;margin-bottom:.15rem}
+  font-size:1rem;color:var(--muted);line-height:1.5;border-left:2px solid var(--border)}
+.hstep .hl{font-size:1rem;color:var(--acc);font-weight:bold;margin-bottom:.15rem}
 
 .divrow{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;margin-bottom:.4rem}
 .ntag{background:var(--acc);color:#fff;font-weight:bold;padding:.18rem .55rem;
-  border-radius:5px;font-size:.85rem;white-space:nowrap}
+  border-radius:5px;font-size:1rem;white-space:nowrap}
 .divinput{flex:1;min-width:130px;background:var(--surface2);border:2px solid var(--border);
-  border-radius:8px;color:var(--text);font-size:.92rem;padding:.4rem .55rem;
+  border-radius:8px;color:var(--text);font-size:1rem;padding:.4rem .55rem;
   font-family:inherit;min-height:44px}
 .divinput:focus{outline:none;border-color:var(--acc)}
 .divinput.ok{border-color:var(--green);background:#eafaf1}
 .divinput.err{border-color:var(--red);background:#fdf0ee}
 
-.pair-table{width:100%;border-collapse:collapse;margin-top:.35rem;font-size:.83rem}
+.pair-table{width:100%;border-collapse:collapse;margin-top:.35rem;font-size:1rem}
 .pair-table th{background:var(--surface2);padding:.3rem .45rem;text-align:left;
-  color:var(--acc2);font-size:.74rem;border-bottom:1px solid var(--border)}
+  color:var(--acc2);font-size:1rem;border-bottom:1px solid var(--border)}
 .pair-table td{padding:.25rem .45rem;border-bottom:1px solid var(--border)}
 .pinput{background:var(--surface2);border:1.5px solid var(--border);border-radius:5px;
-  color:var(--text);font-size:.85rem;padding:.22rem .38rem;width:100%;min-height:36px;font-family:inherit}
+  color:var(--text);font-size:1rem;padding:.22rem .38rem;width:100%;min-height:36px;font-family:inherit}
 .pinput:focus{outline:none;border-color:var(--acc)}
 .pinput.ok{border-color:var(--green);background:#eafaf1}
 .pinput.err{border-color:var(--red);background:#fdf0ee}
 
 .badge{display:inline-flex;align-items:center;gap:.35rem;background:#eafaf1;
   border:1.5px solid var(--green);color:var(--ptx);border-radius:20px;
-  padding:.3rem .85rem;font-size:.83rem;font-weight:bold;margin-top:.4rem}
+  padding:.3rem .85rem;font-size:1rem;font-weight:bold;margin-top:.4rem}
 
 /* ERARBEITUNG card styles */
 .era-step{background:var(--surface);border-radius:var(--r);padding:.75rem .9rem;
@@ -247,18 +486,18 @@ body{font-family:Georgia,serif;background:var(--bg);color:var(--text);min-height
   box-shadow:0 1px 4px rgba(0,0,0,.06)}
 .era-step-num{display:inline-flex;align-items:center;justify-content:center;
   width:26px;height:26px;border-radius:50%;background:var(--head);color:#fff;
-  font-weight:bold;font-size:.8rem;flex-shrink:0;margin-right:.4rem}
+  font-weight:bold;font-size:1rem;flex-shrink:0;margin-right:.4rem}
 .era-q{background:var(--surface2);border-radius:8px;padding:.6rem .8rem;margin-top:.5rem;
   border:1px solid var(--border)}
-.era-q .qlabel{font-size:.88rem}
+.era-q .qlabel{font-size:1rem}
 .step-input{background:#fff;border:2px solid var(--border);border-radius:7px;
-  color:var(--text);font-size:.95rem;padding:.35rem .5rem;font-family:inherit;
+  color:var(--text);font-size:1rem;padding:.35rem .5rem;font-family:inherit;
   min-height:44px;text-align:center;width:80px}
 .step-input:focus{outline:none;border-color:var(--acc)}
 .step-input.ok{border-color:var(--green);background:#eafaf1}
 .step-input.err{border-color:var(--red);background:#fdf0ee}
 .step-textarea{width:100%;background:#fff;border:2px solid var(--border);border-radius:7px;
-  color:var(--text);font-size:.9rem;padding:.4rem .6rem;font-family:inherit;
+  color:var(--text);font-size:1rem;padding:.4rem .6rem;font-family:inherit;
   min-height:64px;resize:vertical}
 .step-textarea:focus{outline:none;border-color:var(--acc)}
 .step-textarea.ok{border-color:var(--green);background:#eafaf1}
@@ -268,7 +507,7 @@ body{font-family:Georgia,serif;background:var(--bg);color:var(--text);min-height
 /* TREX */
 #trex{position:fixed;bottom:.65rem;right:.65rem;font-size:1.2rem;cursor:pointer;z-index:100}
 #trex-tip{position:fixed;bottom:2.5rem;right:.65rem;background:var(--acc);color:#fff;
-  font-size:.68rem;font-weight:bold;padding:.22rem .6rem;border-radius:6px;
+  font-size:1rem;font-weight:bold;padding:.22rem .6rem;border-radius:6px;
   display:none;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.2)}
 </style>
 <style id="dino-stil">
@@ -311,17 +550,24 @@ body{font-family:Georgia,serif;background:var(--bg);color:var(--text);min-height
 </script>
 <style>input.zu{cursor:default}</style>
 <!-- ===== ENDE BAUSTEIN iPad-Feldsperre ===== -->
+<script>
+  MathJax = {
+    tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] },
+    svg: { fontCache: 'global' }
+  };
+</script>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
 </head>
 <body>
 
 <div class="hdr">
-  <h1>Das Sieb des Eratosthenes</h1>
-  <p class="sub">Primzahlen selbst entdecken</p>
+  <h1><span data-sp="de">Das Sieb des Eratosthenes</span><span data-sp="en">The sieve of Eratosthenes</span></h1>
+  <p class="sub"><span data-sp="de">Primzahlen selbst entdecken</span><span data-sp="en">Discover prime numbers yourself</span></p>
   <div class="tabs">
-    <button class="tab active" id="btn-G" onclick="switchTab('G')">🟡 Grundlagen</button>
-    <button class="tab locked"  id="btn-F" onclick="switchTab('F')">🔒 Fortgeschritten</button>
-    <button class="tab locked"  id="btn-P" onclick="switchTab('P')">🔒 Profi</button>
-    <button class="tab locked"  id="btn-E" onclick="switchTab('E')">🔒 ∞ Primzahlen</button>
+    <button class="tab active" id="btn-G" onclick="switchTab('G')"><span data-sp="de">🟡 Grundlagen</span><span data-sp="en">🟡 Basics</span></button>
+    <button class="tab locked"  id="btn-F" onclick="switchTab('F')"><span data-sp="de">🔒 Fortgeschritten</span><span data-sp="en">🔒 Advanced</span></button>
+    <button class="tab locked"  id="btn-P" onclick="switchTab('P')"><span data-sp="de">🔒 Profi</span><span data-sp="en">🔒 Expert</span></button>
+    <button class="tab locked"  id="btn-E" onclick="switchTab('E')"><span data-sp="de">🔒 ∞ Primzahlen</span><span data-sp="en">🔒 ∞ Prime numbers</span></button>
   </div>
 </div>
 
@@ -330,56 +576,56 @@ body{font-family:Georgia,serif;background:var(--bg);color:var(--text);min-height
 <!-- ══════════════════ GRUNDLAGEN ══════════════════ -->
 <div class="card active" id="card-G">
   <div class="qpanel" id="qpanel-G">
-    <div class="qpanel-title">❓ Überprüfung</div>
+    <div class="qpanel-title"><span data-sp="de">❓ Überprüfung</span><span data-sp="en">❓ Check</span></div>
     <div id="qpanel-body-G"></div>
   </div>
-  <div class="task" id="task-G">Klicke auf die <strong style="margin:0 .2rem">1</strong> – sie ist keine Primzahl.</div>
+  <div class="task" id="task-G"><span data-sp="de">Klicke auf die <strong style="margin:0 .2rem">1</strong> – sie ist keine Primzahl.</span><span data-sp="en">Click on the <strong style="margin:0 .2rem">1</strong> – it is not a prime number.</span></div>
   <div class="legend">
     <div class="legend" style="gap:.4rem">
-      <span style="display:flex;align-items:center;gap:.25rem"><span class="ldot" style="background:var(--surface);border:1px solid var(--border)"></span>offen</span>
-      <span style="display:flex;align-items:center;gap:.25rem"><span class="ldot" style="background:var(--rbg)"></span>gestrichen</span>
-      <span style="display:flex;align-items:center;gap:.25rem"><span class="ldot" style="background:var(--pbg);border:1px solid var(--pbd)"></span>Primzahl</span>
-      <span style="display:flex;align-items:center;gap:.25rem"><span class="ldot" style="background:var(--cbg);border:1px solid var(--cbd)"></span>aktuelle Primzahl</span>
-      <span style="margin-left:auto"><button class="sreset" onclick="resetG()">↺ Neu</button></span>
+      <span style="display:flex;align-items:center;gap:.25rem"><span class="ldot" style="background:var(--surface);border:1px solid var(--border)"></span><span data-sp="de">offen</span><span data-sp="en">open</span></span>
+      <span style="display:flex;align-items:center;gap:.25rem"><span class="ldot" style="background:var(--rbg)"></span><span data-sp="de">gestrichen</span><span data-sp="en">crossed out</span></span>
+      <span style="display:flex;align-items:center;gap:.25rem"><span class="ldot" style="background:var(--pbg);border:1px solid var(--pbd)"></span><span data-sp="de">Primzahl</span><span data-sp="en">prime number</span></span>
+      <span style="display:flex;align-items:center;gap:.25rem"><span class="ldot" style="background:var(--cbg);border:1px solid var(--cbd)"></span><span data-sp="de">aktuelle Primzahl</span><span data-sp="en">current prime number</span></span>
+      <span style="margin-left:auto"><button class="sreset" onclick="resetG()"><span data-sp="de">↺ Neu</span><span data-sp="en">↺ New</span></button></span>
     </div>
   </div>
   <div class="sieve-grid" id="grid-G"></div>
 
   <div class="qs" id="qs-G">
     <div class="qcard">
-      <div class="qcard-title">Aufgabe 1 – Wie viele Primzahlen?</div>
-      <div class="qtext">Zähle die grün markierten Zahlen. Wie viele Primzahlen gibt es bis 100?</div>
+      <div class="qcard-title"><span data-sp="de">Aufgabe 1 – Wie viele Primzahlen?</span><span data-sp="en">Task 1 – How many prime numbers?</span></div>
+      <div class="qtext"><span data-sp="de">Zähle die grün markierten Zahlen. Wie viele Primzahlen gibt es bis 100?</span><span data-sp="en">Count the numbers marked in green. How many prime numbers are there up to 100?</span></div>
       <div class="qrow">
-        <span class="qlabel">Anzahl:</span>
+        <span class="qlabel"><span data-sp="de">Anzahl:</span><span data-sp="en">Number:</span></span>
         <input class="numinput" id="g-count" inputmode="numeric" type="text" autocomplete="off">
         <button class="qbtn" onclick="checkCount()">✓</button>
       </div>
       <div id="g-count-fb"></div>
-      <button class="htoggle" onclick="toggleH('h-count')">💡 Tipp</button>
+      <button class="htoggle" onclick="toggleH('h-count')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
       <div class="hcontent" id="h-count">
-        <div class="hstep"><div class="hl">Hinweis</div>Zähle systematisch Zeile für Zeile. Oder: Denke daran, dass 2 die einzige gerade Primzahl ist!</div>
-        <div class="hstep"><div class="hl">Lösung</div>Es gibt genau <strong>25</strong> Primzahlen bis 100.</div>
+        <div class="hstep"><div class="hl"><span data-sp="de">Hinweis</span><span data-sp="en">Hint</span></div><span data-sp="de">Zähle systematisch Zeile für Zeile. Oder: Denke daran, dass 2 die einzige gerade Primzahl ist!</span><span data-sp="en">Count systematically row by row. Or: remember that 2 is the only even prime number!</span></div>
+        <div class="hstep"><div class="hl"><span data-sp="de">Lösung</span><span data-sp="en">Solution</span></div><span data-sp="de">Es gibt genau</span><span data-sp="en">There are exactly</span> <strong>25</strong> <span data-sp="de">Primzahlen bis 100.</span><span data-sp="en">prime numbers up to 100.</span></div>
       </div>
     </div>
     <div class="qcard">
-      <div class="qcard-title">Aufgabe 2 – Beobachtung</div>
-      <div class="qtext">Was ist das Besondere an den grün markierten Zahlen?</div>
-      <textarea class="qtextarea" id="g-q1" rows="3" placeholder="Schreibe hier …"></textarea>
+      <div class="qcard-title"><span data-sp="de">Aufgabe 2 – Beobachtung</span><span data-sp="en">Task 2 – Observation</span></div>
+      <div class="qtext"><span data-sp="de">Was ist das Besondere an den grün markierten Zahlen?</span><span data-sp="en">What is special about the numbers marked in green?</span></div>
+      <textarea data-sp-attr='{"placeholder": "Write here …"}' class="qtextarea" id="g-q1" rows="3" placeholder="Schreibe hier …"></textarea>
       <div class="btnrow">
-        <button class="chkbtn" onclick="checkFree('g-q1','g-q1-fb','g-q1-clr',['teiler','primzahl','genau zwei','nur zwei','nicht teilbar','durch sich'])">Prüfen</button>
-        <button class="clrbtn" id="g-q1-clr" onclick="clearTA('g-q1','g-q1-fb','g-q1-clr')">Leeren</button>
+        <button class="chkbtn" onclick="checkFree('g-q1','g-q1-fb','g-q1-clr',['teiler','primzahl','genau zwei','nur zwei','nicht teilbar','durch sich'])"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="clrbtn" id="g-q1-clr" onclick="clearTA('g-q1','g-q1-fb','g-q1-clr')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div id="g-q1-fb"></div>
-      <button class="htoggle" onclick="toggleH('h-g-q1')">💡 Tipp</button>
+      <button class="htoggle" onclick="toggleH('h-g-q1')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
       <div class="hcontent" id="h-g-q1">
-        <div class="hstep"><div class="hl">Hinweis 1</div>Versuche, eine grüne Zahl durch andere zu teilen – was fällt auf?</div>
-        <div class="hstep"><div class="hl">Hinweis 2</div>Wie viele Teiler hat z.B. 7 oder 13?</div>
-        <div class="hstep"><div class="hl">Lösung</div>Die übrigen Zahlen sind <strong>Primzahlen</strong> – sie haben genau zwei Teiler: 1 und sich selbst.</div>
+        <div class="hstep"><div class="hl"><span data-sp="de">Hinweis 1</span><span data-sp="en">Hint 1</span></div><span data-sp="de">Versuche, eine grüne Zahl durch andere zu teilen – was fällt auf?</span><span data-sp="en">Try to divide a green number by others – what do you notice?</span></div>
+        <div class="hstep"><div class="hl"><span data-sp="de">Hinweis 2</span><span data-sp="en">Hint 2</span></div><span data-sp="de">Wie viele Teiler hat z.B. 7 oder 13?</span><span data-sp="en">How many factors do, for example, 7 or 13 have?</span></div>
+        <div class="hstep"><div class="hl"><span data-sp="de">Lösung</span><span data-sp="en">Solution</span></div><span data-sp="de">Die übrigen Zahlen sind</span><span data-sp="en">The remaining numbers are</span> <strong><span data-sp="de">Primzahlen</span><span data-sp="en">prime numbers</span></strong> <span data-sp="de">– sie haben genau zwei Teiler: 1 und sich selbst.</span><span data-sp="en">– they have exactly two factors: 1 and themselves.</span></div>
       </div>
     </div>
     <div class="qcard">
-      <div class="qcard-title">Aufgabe 3 – Teilermenge</div>
-      <div class="qtext">Notiere die Teilermenge, z.B. <code>T(6) = {1, 2, 3, 6}</code></div>
+      <div class="qcard-title"><span data-sp="de">Aufgabe 3 – Teilermenge</span><span data-sp="en">Task 3 – Set of factors</span></div>
+      <div class="qtext"><span data-sp="de">Notiere die Teilermenge, z.B. <code>T(6) = {1, 2, 3, 6}</code></span><span data-sp="en">Write down the set of factors, e.g. <code>T(6) = {1, 2, 3, 6}</code></span></div>
       <div class="divrow"><span class="ntag">T(12)</span><input class="divinput" id="d12" placeholder="{ … }"><button class="qbtn" onclick="checkDiv('d12','d12-fb','d12-clr',[1,2,3,4,6,12])">✓</button><button class="clrbtn" id="d12-clr" onclick="clearDiv('d12','d12-fb','d12-clr')">✕</button></div>
       <div id="d12-fb"></div>
       <div class="divrow"><span class="ntag">T(17)</span><input class="divinput" id="d17" placeholder="{ … }"><button class="qbtn" onclick="checkDiv('d17','d17-fb','d17-clr',[1,17])">✓</button><button class="clrbtn" id="d17-clr" onclick="clearDiv('d17','d17-fb','d17-clr')">✕</button></div>
@@ -388,177 +634,177 @@ body{font-family:Georgia,serif;background:var(--bg);color:var(--text);min-height
       <div id="d36-fb"></div>
       <div class="divrow"><span class="ntag">T(97)</span><input class="divinput" id="d97" placeholder="{ … }"><button class="qbtn" onclick="checkDiv('d97','d97-fb','d97-clr',[1,97])">✓</button><button class="clrbtn" id="d97-clr" onclick="clearDiv('d97','d97-fb','d97-clr')">✕</button></div>
       <div id="d97-fb"></div>
-      <button class="htoggle" onclick="toggleH('h-div')">💡 Was ist eine Teilermenge?</button>
+      <button class="htoggle" onclick="toggleH('h-div')"><span data-sp="de">💡 Was ist eine Teilermenge?</span><span data-sp="en">💡 What is a set of factors?</span></button>
       <div class="hcontent" id="h-div">
-        <div class="hstep"><div class="hl">Erklärung</div>T(n) enthält alle Zahlen, durch die n ohne Rest teilbar ist.</div>
-        <div class="hstep"><div class="hl">Tipp</div>Teiler kommen paarweise – du musst nur bis zur Hälfte prüfen!</div>
+        <div class="hstep"><div class="hl"><span data-sp="de">Erklärung</span><span data-sp="en">Explanation</span></div><span data-sp="de">T(n) enthält alle Zahlen, durch die n ohne Rest teilbar ist.</span><span data-sp="en">T(n) contains all the numbers that n can be divided by without a remainder.</span></div>
+        <div class="hstep"><div class="hl"><span data-sp="de">Tipp</span><span data-sp="en">Tip</span></div><span data-sp="de">Teiler kommen paarweise – du musst nur bis zur Hälfte prüfen!</span><span data-sp="en">Factors come in pairs – you only need to check up to half!</span></div>
       </div>
     </div>
-    <div id="g-done-badge" style="display:none"><div class="badge">✅ Grundlagen fertig! Fortgeschritten &amp; ∞ freigeschaltet.</div></div>
+    <div id="g-done-badge" style="display:none"><div class="badge"><span data-sp="de">✅ Grundlagen fertig! Fortgeschritten &amp; ∞ freigeschaltet.</span><span data-sp="en">✅ Basics done! Advanced &amp; ∞ unlocked.</span></div></div>
   </div>
 </div>
 
 <!-- ══════════════════ FORTGESCHRITTEN ══════════════════ -->
 <div class="card" id="card-F">
-  <div class="task" id="task-F">Sieb bis 100 – alle Vielfachen bereits gestrichen. Suche die Primzahlzwillinge!</div>
+  <div class="task" id="task-F"><span data-sp="de">Sieb bis 100 – alle Vielfachen bereits gestrichen. Suche die Primzahlzwillinge!</span><span data-sp="en">Sieve up to 100 – all multiples are already crossed out. Find the twin primes!</span></div>
   <div class="legend">
-    <span style="display:flex;align-items:center;gap:.25rem"><span class="ldot" style="background:var(--pbg);border:1px solid var(--pbd)"></span>Primzahl</span>
-    <span style="display:flex;align-items:center;gap:.25rem"><span class="ldot" style="background:var(--rbg)"></span>gestrichen</span>
+    <span style="display:flex;align-items:center;gap:.25rem"><span class="ldot" style="background:var(--pbg);border:1px solid var(--pbd)"></span><span data-sp="de">Primzahl</span><span data-sp="en">prime number</span></span>
+    <span style="display:flex;align-items:center;gap:.25rem"><span class="ldot" style="background:var(--rbg)"></span><span data-sp="de">gestrichen</span><span data-sp="en">crossed out</span></span>
   </div>
   <div class="sieve-grid" id="grid-F"></div>
   <div class="qs" id="qs-F">
     <div class="qcard">
-      <div class="qcard-title">Primzahlzwillinge bis 100</div>
-      <div class="qtext"><strong>Primzahlzwillinge</strong> sind zwei Primzahlen mit Abstand 2 – z.B. (11 | 13). Finde alle bis 100!</div>
+      <div class="qcard-title"><span data-sp="de">Primzahlzwillinge bis 100</span><span data-sp="en">Twin primes up to 100</span></div>
+      <div class="qtext"><span data-sp="de"><strong>Primzahlzwillinge</strong> sind zwei Primzahlen mit Abstand 2 – z.B. (11 | 13). Finde alle bis 100!</span><span data-sp="en"><strong>Twin primes</strong> are two prime numbers with a difference of 2 – e.g. (11 | 13). Find all of them up to 100!</span></div>
       <table class="pair-table">
-        <thead><tr><th>#</th><th>Kleinere Primzahl</th><th>Größere Primzahl</th></tr></thead>
+        <thead><tr><th>#</th><th><span data-sp="de">Kleinere Primzahl</span><span data-sp="en">Smaller prime number</span></th><th><span data-sp="de">Größere Primzahl</span><span data-sp="en">Larger prime number</span></th></tr></thead>
         <tbody id="twins-tbody"></tbody>
       </table>
       <div class="btnrow" style="margin-top:.45rem">
-        <button class="chkbtn" onclick="checkTwins()">Alle prüfen</button>
-        <button class="qbtn" style="background:var(--surface2);border:1px solid var(--border);color:var(--text);font-weight:normal" onclick="addTwinRow()">+ Zeile</button>
+        <button class="chkbtn" onclick="checkTwins()"><span data-sp="de">Alle prüfen</span><span data-sp="en">Check all</span></button>
+        <button class="qbtn" style="background:var(--surface2);border:1px solid var(--border);color:var(--text);font-weight:normal" onclick="addTwinRow()"><span data-sp="de">+ Zeile</span><span data-sp="en">+ Row</span></button>
       </div>
       <div id="twins-fb"></div>
-      <button class="htoggle" onclick="toggleH('h-twins')">💡 Tipp</button>
+      <button class="htoggle" onclick="toggleH('h-twins')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
       <div class="hcontent" id="h-twins">
-        <div class="hstep"><div class="hl">Hinweis</div>Welche zwei grünen Zahlen haben genau Abstand 2?</div>
-        <div class="hstep"><div class="hl">Lösung</div>(3|5), (5|7), (11|13), (17|19), (29|31), (41|43), (59|61), (71|73)</div>
+        <div class="hstep"><div class="hl"><span data-sp="de">Hinweis</span><span data-sp="en">Hint</span></div><span data-sp="de">Welche zwei grünen Zahlen haben genau Abstand 2?</span><span data-sp="en">Which two green numbers have a difference of exactly 2?</span></div>
+        <div class="hstep"><div class="hl"><span data-sp="de">Lösung</span><span data-sp="en">Solution</span></div>(3|5), (5|7), (11|13), (17|19), (29|31), (41|43), (59|61), (71|73)</div>
       </div>
     </div>
-    <div id="f-done-badge" style="display:none"><div class="badge">✅ Fortgeschritten fertig! Profi freigeschaltet.</div></div>
+    <div id="f-done-badge" style="display:none"><div class="badge"><span data-sp="de">✅ Fortgeschritten fertig! Profi freigeschaltet.</span><span data-sp="en">✅ Advanced done! Expert unlocked.</span></div></div>
   </div>
 </div>
 
 <!-- ══════════════════ PROFI ══════════════════ -->
 <div class="card" id="card-P">
-  <div class="task" id="task-P">Sieb bis 100 – alle Primzahlen markiert. Untersuche Primzahl-Drillinge!</div>
+  <div class="task" id="task-P"><span data-sp="de">Sieb bis 100 – alle Primzahlen markiert. Untersuche Primzahl-Drillinge!</span><span data-sp="en">Sieve up to 100 – all prime numbers marked. Investigate prime triplets!</span></div>
   <div class="legend">
-    <span style="display:flex;align-items:center;gap:.25rem"><span class="ldot" style="background:var(--pbg);border:1px solid var(--pbd)"></span>Primzahl</span>
-    <span style="display:flex;align-items:center;gap:.25rem"><span class="ldot" style="background:var(--rbg)"></span>gestrichen</span>
+    <span style="display:flex;align-items:center;gap:.25rem"><span class="ldot" style="background:var(--pbg);border:1px solid var(--pbd)"></span><span data-sp="de">Primzahl</span><span data-sp="en">prime number</span></span>
+    <span style="display:flex;align-items:center;gap:.25rem"><span class="ldot" style="background:var(--rbg)"></span><span data-sp="de">gestrichen</span><span data-sp="en">crossed out</span></span>
   </div>
   <div class="sieve-grid" id="grid-P"></div>
   <div class="qs" id="qs-P">
     <div class="qcard">
-      <div class="qcard-title">Aufgabe 1 – Primzahl-Drillinge</div>
-      <div class="qtext"><strong>Primzahl-Drillinge</strong> wären (p | p+2 | p+4). Gibt es solche für p &gt; 5? Was beobachtest du?</div>
-      <textarea class="qtextarea" id="p-q1" rows="3" placeholder="Schreibe hier …"></textarea>
+      <div class="qcard-title"><span data-sp="de">Aufgabe 1 – Primzahl-Drillinge</span><span data-sp="en">Task 1 – Prime triplets</span></div>
+      <div class="qtext"><span data-sp="de"><strong>Primzahl-Drillinge</strong> wären (p | p+2 | p+4). Gibt es solche für p &gt; 5? Was beobachtest du?</span><span data-sp="en"><strong>Prime triplets</strong> would be (p | p+2 | p+4). Are there any for p &gt; 5? What do you notice?</span></div>
+      <textarea data-sp-attr='{"placeholder": "Write here …"}' class="qtextarea" id="p-q1" rows="3" placeholder="Schreibe hier …"></textarea>
       <div class="btnrow">
-        <button class="chkbtn" onclick="checkFree('p-q1','p-q1-fb','p-q1-clr',['nein','keine','nicht','gibt es nicht','durch 3','unmöglich'])">Prüfen</button>
-        <button class="clrbtn" id="p-q1-clr" onclick="clearTA('p-q1','p-q1-fb','p-q1-clr')">Leeren</button>
+        <button class="chkbtn" onclick="checkFree('p-q1','p-q1-fb','p-q1-clr',['nein','keine','nicht','gibt es nicht','durch 3','unmöglich'])"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="clrbtn" id="p-q1-clr" onclick="clearTA('p-q1','p-q1-fb','p-q1-clr')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div id="p-q1-fb"></div>
-      <button class="htoggle" onclick="toggleH('h-p1')">💡 Tipp</button>
+      <button class="htoggle" onclick="toggleH('h-p1')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
       <div class="hcontent" id="h-p1">
-        <div class="hstep"><div class="hl">Hinweis</div>Prüfe z.B. 5, 7, 9 – ist 9 grün? Oder 11, 13, 15?</div>
-        <div class="hstep"><div class="hl">Lösung</div>Für p &gt; 5 gibt es keine Drillinge: von drei aufeinanderfolgenden ungeraden Zahlen ist immer genau eine durch 3 teilbar.</div>
+        <div class="hstep"><div class="hl"><span data-sp="de">Hinweis</span><span data-sp="en">Hint</span></div><span data-sp="de">Prüfe z.B. 5, 7, 9 – ist 9 grün? Oder 11, 13, 15?</span><span data-sp="en">Check e.g. 5, 7, 9 – is 9 green? Or 11, 13, 15?</span></div>
+        <div class="hstep"><div class="hl"><span data-sp="de">Lösung</span><span data-sp="en">Solution</span></div><span data-sp="de">Für p</span><span data-sp="en">For p</span> &gt; <span data-sp="de">5 gibt es keine Drillinge: von drei aufeinanderfolgenden ungeraden Zahlen ist immer genau eine durch 3 teilbar.</span><span data-sp="en">5 there are no triplets: of three consecutive odd numbers, exactly one is always divisible by 3.</span></div>
       </div>
     </div>
     <div class="qcard">
-      <div class="qcard-title">Aufgabe 2 – Warum klappt es nicht?</div>
-      <div class="qtext">Erkläre mathematisch: Warum können (p | p+2 | p+4) nicht alle Primzahlen sein (außer 3, 5, 7)?</div>
-      <textarea class="qtextarea" id="p-q2" rows="3" placeholder="Begründe …"></textarea>
+      <div class="qcard-title"><span data-sp="de">Aufgabe 2 – Warum klappt es nicht?</span><span data-sp="en">Task 2 – Why does it not work?</span></div>
+      <div class="qtext"><span data-sp="de">Erkläre mathematisch: Warum können (p | p+2 | p+4) nicht alle Primzahlen sein (außer 3, 5, 7)?</span><span data-sp="en">Explain mathematically: why can (p | p+2 | p+4) not all be prime numbers (except 3, 5, 7)?</span></div>
+      <textarea data-sp-attr='{"placeholder": "Give a reason …"}' class="qtextarea" id="p-q2" rows="3" placeholder="Begründe …"></textarea>
       <div class="btnrow">
-        <button class="chkbtn" onclick="checkFree('p-q2','p-q2-fb','p-q2-clr',['durch 3','quersumme','vielfaches','rest','immer eine','genau eine'])">Prüfen</button>
-        <button class="clrbtn" id="p-q2-clr" onclick="clearTA('p-q2','p-q2-fb','p-q2-clr')">Leeren</button>
+        <button class="chkbtn" onclick="checkFree('p-q2','p-q2-fb','p-q2-clr',['durch 3','quersumme','vielfaches','rest','immer eine','genau eine'])"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="clrbtn" id="p-q2-clr" onclick="clearTA('p-q2','p-q2-fb','p-q2-clr')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div id="p-q2-fb"></div>
-      <button class="htoggle" id="btn-h-p2-1" onclick="toggleSingleH('h-p2-1')">💡 Tipp 1 – Ausprobieren</button>
+      <button class="htoggle" id="btn-h-p2-1" onclick="toggleSingleH('h-p2-1')"><span data-sp="de">💡 Tipp 1 – Ausprobieren</span><span data-sp="en">💡 Hint 1 – Trying out</span></button>
       <div class="hcontent" id="h-p2-1">
-        <div class="hstep"><div class="hl">Schritt 1</div>Notiere drei aufeinanderfolgende ungerade Zahlen, z.B. 9, 11, 13. Berechne die Quersumme jeder der drei Zahlen.</div>
+        <div class="hstep"><div class="hl"><span data-sp="de">Schritt 1</span><span data-sp="en">Step 1</span></div><span data-sp="de">Notiere drei aufeinanderfolgende ungerade Zahlen, z.B. 9, 11, 13. Berechne die Quersumme jeder der drei Zahlen.</span><span data-sp="en">Write down three consecutive odd numbers, e.g. 9, 11, 13. Work out the digit sum of each of the three numbers.</span></div>
       </div>
-      <button class="htoggle" id="btn-h-p2-2" style="display:none" onclick="toggleSingleH('h-p2-2')">💡 Tipp 2 – Muster erkennen</button>
+      <button class="htoggle" id="btn-h-p2-2" style="display:none" onclick="toggleSingleH('h-p2-2')"><span data-sp="de">💡 Tipp 2 – Muster erkennen</span><span data-sp="en">💡 Hint 2 – Spotting the pattern</span></button>
       <div class="hcontent" id="h-p2-2">
-        <div class="hstep"><div class="hl">Schritt 2</div>Fällt dir auf, dass bei jeder Dreierkette immer genau eine Quersumme durch 3 teilbar ist? Das ist kein Zufall!</div>
+        <div class="hstep"><div class="hl"><span data-sp="de">Schritt 2</span><span data-sp="en">Step 2</span></div><span data-sp="de">Fällt dir auf, dass bei jeder Dreierkette immer genau eine Quersumme durch 3 teilbar ist? Das ist kein Zufall!</span><span data-sp="en">Do you notice that in every chain of three, exactly one digit sum is always divisible by 3? That is no coincidence!</span></div>
       </div>
-      <button class="htoggle" id="btn-h-p2-3" style="display:none" onclick="toggleSingleH('h-p2-3')">💡 Tipp 3 – Vollständige Begründung</button>
+      <button class="htoggle" id="btn-h-p2-3" style="display:none" onclick="toggleSingleH('h-p2-3')"><span data-sp="de">💡 Tipp 3 – Vollständige Begründung</span><span data-sp="en">💡 Hint 3 – Complete reasoning</span></button>
       <div class="hcontent" id="h-p2-3">
-        <div class="hstep"><div class="hl">Vollständige Begründung</div>Drei aufeinanderfolgende ungerade Zahlen lassen sich schreiben als n, n+2, n+4. Ihre Reste bei Division durch 3 sind stets {0, 1, 2} – also ist genau eine davon durch 3 teilbar. Ein Vielfaches von 3, das größer als 3 ist, kann keine Primzahl sein.</div>
+        <div class="hstep"><div class="hl"><span data-sp="de">Vollständige Begründung</span><span data-sp="en">Complete reasoning</span></div><span data-sp="de">Drei aufeinanderfolgende ungerade Zahlen lassen sich schreiben als n, n+2, n+4. Ihre Reste bei Division durch 3 sind stets {0, 1, 2} – also ist genau eine davon durch 3 teilbar. Ein Vielfaches von 3, das größer als 3 ist, kann keine Primzahl sein.</span><span data-sp="en">Three consecutive odd numbers can be written as n, n+2, n+4. Their remainders when divided by 3 are always {0, 1, 2} – so exactly one of them is divisible by 3. A multiple of 3 that is greater than 3 cannot be a prime number.</span></div>
       </div>
     </div>
-    <div id="p-done-badge" style="display:none"><div class="badge">✅ Profi abgeschlossen! 🏆</div></div>
+    <div id="p-done-badge" style="display:none"><div class="badge"><span data-sp="de">✅ Profi abgeschlossen! 🏆</span><span data-sp="en">✅ Expert finished! 🏆</span></div></div>
   </div>
 </div>
 
 <!-- ══════════════════ ERARBEITUNG: UNENDLICH VIELE PRIMZAHLEN ══════════════════ -->
 <div class="card" id="card-E">
   <div class="era-hdr">
-    <strong>Gibt es unendlich viele Primzahlen?</strong><br>
-    Eine Frage, die Menschen seit über 2000 Jahren beschäftigt – und die du jetzt selbst erkunden kannst.
+    <span data-sp="de"><strong>Gibt es unendlich viele Primzahlen?</strong><br>
+    Eine Frage, die Menschen seit über 2000 Jahren beschäftigt – und die du jetzt selbst erkunden kannst.</span><span data-sp="en"><strong>Are there infinitely many prime numbers?</strong><br> A question that has kept people busy for over 2000 years – and that you can now explore yourself.</span>
   </div>
 
   <!-- Schritt 1 -->
   <div class="era-step" id="era-s1">
-    <div style="font-size:.9rem;line-height:1.6;margin-bottom:.5rem">
-      <span class="era-step-num">1</span>
-      <strong>Schaue dir die Primzahlen bis 100 an.</strong> Werden sie mit zunehmender Größe häufiger oder seltener?
+    <div style="font-size:1rem;line-height:1.6;margin-bottom:.5rem">
+      <span data-sp="de"><span class="era-step-num">1</span>
+      <strong>Schaue dir die Primzahlen bis 100 an.</strong> Werden sie mit zunehmender Größe häufiger oder seltener?</span><span data-sp="en"><span class="era-step-num">1</span> <strong>Look at the prime numbers up to 100.</strong> Do they become more frequent or rarer as they get larger?</span>
     </div>
     <div class="era-q">
       <div class="qrow">
-        <span class="qlabel" style="font-size:.88rem">Wie viele Primzahlen gibt es zwischen 1 und 50?</span>
+        <span class="qlabel" style="font-size:1rem"><span data-sp="de">Wie viele Primzahlen gibt es zwischen 1 und 50?</span><span data-sp="en">How many prime numbers are there between 1 and 50?</span></span>
         <input class="step-input" id="e-s1a" inputmode="numeric" type="text">
         <button class="qbtn" onclick="checkEraStep('e-s1a',15,'e-s1a-fb')">✓</button>
       </div>
       <div id="e-s1a-fb"></div>
       <div class="qrow" style="margin-top:.4rem">
-        <span class="qlabel" style="font-size:.88rem">Wie viele Primzahlen gibt es zwischen 51 und 100?</span>
+        <span class="qlabel" style="font-size:1rem"><span data-sp="de">Wie viele Primzahlen gibt es zwischen 51 und 100?</span><span data-sp="en">How many prime numbers are there between 51 and 100?</span></span>
         <input class="step-input" id="e-s1b" inputmode="numeric" type="text">
         <button class="qbtn" onclick="checkEraStep('e-s1b',10,'e-s1b-fb')">✓</button>
       </div>
       <div id="e-s1b-fb"></div>
     </div>
     <div id="era-s1-next" style="display:none">
-      <div class="fb ok" style="margin-top:.5rem">✅ Genau! In der zweiten Hälfte gibt es weniger Primzahlen – sie werden mit zunehmender Größe <strong>seltener</strong>. Aber hören sie irgendwann ganz auf?</div>
-      <button class="qbtn" style="margin-top:.5rem" onclick="eraUnlock(2)">Weiter →</button>
+      <div class="fb ok" style="margin-top:.5rem"><span data-sp="de">✅ Genau! In der zweiten Hälfte gibt es weniger Primzahlen – sie werden mit zunehmender Größe <strong>seltener</strong>. Aber hören sie irgendwann ganz auf?</span><span data-sp="en">✅ Exactly! There are fewer prime numbers in the second half – they become <strong>rarer</strong> as they get larger. But do they ever stop completely?</span></div>
+      <button class="qbtn" style="margin-top:.5rem" onclick="eraUnlock(2)"><span data-sp="de">Weiter →</span><span data-sp="en">Next →</span></button>
     </div>
   </div>
 
   <!-- Schritt 2 -->
   <div class="era-step era-locked" id="era-s2">
-    <div style="font-size:.9rem;line-height:1.6;margin-bottom:.5rem">
+    <div style="font-size:1rem;line-height:1.6;margin-bottom:.5rem">
       <span class="era-step-num">2</span>
-      <strong>Euklids Idee (ca. 300 v. Chr.):</strong> Angenommen, es gäbe nur endlich viele Primzahlen. Nenn sie p₁, p₂, …, pₙ. Dann bilde die Zahl:<br>
+      <strong><span data-sp="de">Euklids Idee (ca. 300 v. Chr.):</span><span data-sp="en">Euclid's idea (around 300 BC):</span></strong> <span data-sp="de">Angenommen, es gäbe nur endlich viele Primzahlen. Nenn sie p₁, p₂, …, pₙ. Dann bilde die Zahl:</span><span data-sp="en">Suppose there were only finitely many prime numbers. Call them p₁, p₂, …, pₙ. Then form the number:</span><br>
       <div style="text-align:center;font-size:1.05rem;margin:.5rem 0;padding:.4rem;background:var(--surface2);border-radius:6px">
         M = p₁ · p₂ · … · pₙ + 1
       </div>
-      M ist entweder selbst eine Primzahl – oder hat einen Primteiler. Was gilt für diesen Primteiler?
+      <span data-sp="de">M ist entweder selbst eine Primzahl – oder hat einen Primteiler. Was gilt für diesen Primteiler?</span><span data-sp="en">M is either a prime number itself – or it has a prime factor. What is true for this prime factor?</span>
     </div>
     <div class="era-q">
-      <textarea class="step-textarea" id="e-s2" rows="2" placeholder="Was fällt dir auf? Kann dieser Primteiler in der Liste p₁ … pₙ stehen?"></textarea>
+      <textarea data-sp-attr='{"placeholder": "What do you notice? Can this prime factor be in the list p₁ … pₙ?"}' class="step-textarea" id="e-s2" rows="2" placeholder="Was fällt dir auf? Kann dieser Primteiler in der Liste p₁ … pₙ stehen?"></textarea>
       <div class="btnrow">
-        <button class="qbtn" onclick="checkEraFree('e-s2','e-s2-fb',['nicht','nein','rest 1','teilt nicht','neu','außerhalb','fehlt'])">Prüfen</button>
-        <button class="clrbtn" id="e-s2-clr" style="display:none" onclick="clearEra('e-s2','e-s2-fb','e-s2-clr')">Leeren</button>
+        <button class="qbtn" onclick="checkEraFree('e-s2','e-s2-fb',['nicht','nein','rest 1','teilt nicht','neu','außerhalb','fehlt'])"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="clrbtn" id="e-s2-clr" style="display:none" onclick="clearEra('e-s2','e-s2-fb','e-s2-clr')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div id="e-s2-fb"></div>
     </div>
     <div id="era-s2-next" style="display:none">
-      <div class="fb ok" style="margin-top:.5rem">✅ Richtig! Jede Primzahl aus der Liste teilt M−1, also lässt M bei Division durch sie den Rest 1 – kein Primteiler aus der Liste teilt M. Also muss es eine neue Primzahl geben, die nicht in der Liste stand. Widerspruch!</div>
-      <button class="htoggle" onclick="toggleH('h-euklid')" style="margin-top:.4rem">💡 Beispiel nachrechnen</button>
+      <div class="fb ok" style="margin-top:.5rem"><span data-sp="de">✅ Richtig! Jede Primzahl aus der Liste teilt M−1, also lässt M bei Division durch sie den Rest 1 – kein Primteiler aus der Liste teilt M. Also muss es eine neue Primzahl geben, die nicht in der Liste stand. Widerspruch!</span><span data-sp="en">✅ Correct! Every prime number in the list divides M−1, so M leaves the remainder 1 when divided by it – no prime factor from the list divides M. So there must be a new prime number that was not in the list. Contradiction!</span></div>
+      <button class="htoggle" onclick="toggleH('h-euklid')" style="margin-top:.4rem"><span data-sp="de">💡 Beispiel nachrechnen</span><span data-sp="en">💡 Work through an example</span></button>
       <div class="hcontent" id="h-euklid">
-        <div class="hstep"><div class="hl">Beispiel</div>Angenommen, die einzigen Primzahlen wären 2, 3, 5. Dann: M = 2·3·5 + 1 = 31. Ist 31 durch 2, 3 oder 5 teilbar? Nein! 31 ist selbst eine Primzahl – und stand nicht in der Liste. Die Liste war also unvollständig.</div>
+        <div class="hstep"><div class="hl"><span data-sp="de">Beispiel</span><span data-sp="en">Example</span></div><span data-sp="de">Angenommen, die einzigen Primzahlen wären 2, 3, 5. Dann: M = 2·3·5 + 1 = 31. Ist 31 durch 2, 3 oder 5 teilbar? Nein! 31 ist selbst eine Primzahl – und stand nicht in der Liste. Die Liste war also unvollständig.</span><span data-sp="en">Suppose the only prime numbers were 2, 3, 5. Then: M = 2·3·5 + 1 = 31. Is 31 divisible by 2, 3 or 5? No! 31 is a prime number itself – and was not in the list. So the list was incomplete.</span></div>
       </div>
-      <button class="qbtn" style="margin-top:.5rem" onclick="eraUnlock(3)">Weiter →</button>
+      <button class="qbtn" style="margin-top:.5rem" onclick="eraUnlock(3)"><span data-sp="de">Weiter →</span><span data-sp="en">Next →</span></button>
     </div>
   </div>
 
   <!-- Schritt 3 -->
   <div class="era-step era-locked" id="era-s3">
-    <div style="font-size:.9rem;line-height:1.6;margin-bottom:.5rem">
-      <span class="era-step-num">3</span>
-      <strong>Der Widerspruch:</strong> Egal welche endliche Liste von Primzahlen wir aufstellen – Euklids Konstruktion liefert immer eine Zahl, die einen <em>neuen</em> Primteiler haben muss. Die Liste kann also nie vollständig sein.
+    <div style="font-size:1rem;line-height:1.6;margin-bottom:.5rem">
+      <span data-sp="de"><span class="era-step-num">3</span>
+      <strong>Der Widerspruch:</strong> Egal welche endliche Liste von Primzahlen wir aufstellen – Euklids Konstruktion liefert immer eine Zahl, die einen <em>neuen</em> Primteiler haben muss. Die Liste kann also nie vollständig sein.</span><span data-sp="en"><span class="era-step-num">3</span> <strong>The contradiction:</strong> Whatever finite list of prime numbers we make – Euclid's construction always gives a number that must have a <em>new</em> prime factor. So the list can never be complete.</span>
     </div>
     <div class="era-q">
-      <div style="font-size:.88rem;margin-bottom:.4rem">Was folgt daraus?</div>
+      <div style="font-size:1rem;margin-bottom:.4rem"><span data-sp="de">Was folgt daraus?</span><span data-sp="en">What follows from this?</span></div>
       <div class="mcrow" id="mc-era-s3">
-        <button class="mcbtn" onclick="checkEraMC(0)">Es gibt endlich viele Primzahlen.</button>
-        <button class="mcbtn" onclick="checkEraMC(1)">Es gibt unendlich viele Primzahlen.</button>
-        <button class="mcbtn" onclick="checkEraMC(2)">Man kann keine Aussage treffen.</button>
+        <button class="mcbtn" onclick="checkEraMC(0)"><span data-sp="de">Es gibt endlich viele Primzahlen.</span><span data-sp="en">There are finitely many prime numbers.</span></button>
+        <button class="mcbtn" onclick="checkEraMC(1)"><span data-sp="de">Es gibt unendlich viele Primzahlen.</span><span data-sp="en">There are infinitely many prime numbers.</span></button>
+        <button class="mcbtn" onclick="checkEraMC(2)"><span data-sp="de">Man kann keine Aussage treffen.</span><span data-sp="en">You cannot say anything.</span></button>
       </div>
       <div id="mc-era-s3-fb"></div>
     </div>
     <div id="era-s3-next" style="display:none">
-      <div class="fb ok" style="margin-top:.5rem">🎉 Genau! Euklid hat damit bewiesen: Es gibt <strong>unendlich viele Primzahlen</strong>. Dieser Beweis ist über 2300 Jahre alt – und gilt heute noch.</div>
-      <div class="era-q" style="margin-top:.5rem;font-size:.88rem;line-height:1.6">
-        <strong>Übrigens:</strong> Primzahlen werden zwar immer seltener, aber sie hören nie auf. Mathematiker suchen bis heute nach immer größeren Primzahlen – die derzeit größte bekannte Primzahl hat über 41 Millionen Stellen!
+      <div class="fb ok" style="margin-top:.5rem"><span data-sp="de">🎉 Genau! Euklid hat damit bewiesen: Es gibt <strong>unendlich viele Primzahlen</strong>. Dieser Beweis ist über 2300 Jahre alt – und gilt heute noch.</span><span data-sp="en">🎉 Exactly! Euclid proved: there are <strong>infinitely many prime numbers</strong>. This proof is over 2300 years old – and is still true today.</span></div>
+      <div class="era-q" style="margin-top:.5rem;font-size:1rem;line-height:1.6">
+        <span data-sp="de"><strong>Übrigens:</strong> Primzahlen werden zwar immer seltener, aber sie hören nie auf. Mathematiker suchen bis heute nach immer größeren Primzahlen – die derzeit größte bekannte Primzahl hat über 41 Millionen Stellen!</span><span data-sp="en"><strong>By the way:</strong> prime numbers do become rarer and rarer, but they never stop. Mathematicians are still looking for ever larger prime numbers – the largest known prime number at the moment has more than 41 million digits!</span>
       </div>
     </div>
   </div>
@@ -570,6 +816,7 @@ body{font-family:Georgia,serif;background:var(--bg);color:var(--text);min-height
 <div class="dino-ecke" id="trex" onclick="trexClick()"><img class="dino-ikon" src="data:image/webp;base64,UklGRg4XAABXRUJQVlA4WAoAAAAQAAAAjwAAjwAAQUxQSEUIAAABoIVt2+I0+mZCQhoI1IvXoKV+udBu3d3d3V2g7u7u7u7u7tBVmkrqF1YWhwjzHWRmMpP/yx7tQURMAPxfYN2y/y00JV8f8eWd0hgD8ulkcMbA4GD/PG7CsOwPe/rDwU4U7r7rQezz0zPqGACAC+i+/q7pw4e/r8yvb3AH2mU2xLS+sriGd6wo+ut4hC5kbowFJVNO1uHpg7CviLe95XAdv6HMuJPRuSj7a1eOvtC396PPGOQ0/4aq/uwMALze19fXwFGlL+9bJIyXUeIlqvx50qAFey49e/rs+ooqHE3OcstQ9dxclDTVcAflzerJXkWEX2QpZXhjibo9ou4ILrWPo2GCsIpzzlhl4OZ75lQbuvgeCrzKdvwDP3Wt4CtLV236rQQ7srgACJwel42I2YlbPKV0dQ/ECcimvS8FrczomDIEJEtuSkBmk6pTAJ3TEdEepRHjW75Ghh/lI6FiPCJa2oN4px/I8jwgsWVW8t2vGClWxYQsZ7WmodTs+sYqCxuIeJ9Epu1PFtbPS4D8XllsIWLqvTGBlHhdRAJtb/rq6aiZRAFixnwdGVFIZGJdKgxXqRAGUVHsAxVJEVQ0SKdiq46KQQIRMeFA5QKkMa4NkLmOhtQxPBna0ySkjtcCHWcpEJZ4wH8LfFyf/4+B34d4kqE5RAOmR3lSAR0SacDM+Xq2GkZ6S2i6xNGAmeOYyns7q4ME5LlGBP5dnKXumXg+nwQspSI1gpn2kXs/Iubc2D6+mEjbLCLeBjNjRknrcBH/GBoSegGznU1i1k0FRGAxBUJMOw070PiHyA5fEK/8jb30PaHAst+fDsJwkNSsZc32okceYLpqEtqsiNuloFQ0YwcDgPHWmbHT+l3O2sNJQYcUtsyLQhgr3D2UA2Pz2iCz5Ae2UHjZVceUksNyGUNMWVWQCD6PSG8bc2jfnY8ETdudgQ6h79lD22AKvFZ9sz1rCgDcfIE9XEeBdhtiXCMAgOKv2bP0oQB6Z6Re83KATonMHfclIahVjVoaEX5AImPPwoFaTZe/mXpWCQgut/dfZoQr5YH1sOqcAqBvvNtkZeNhaL7goKDgQh7s6I+8Cpbj2be1CIBHse4rr/z1PVU823W+XntlMplM0dvKMeLdZ0ua/eaEIlJFVtaWcNT7hUeI1oyyuozMyz5sBL9BRPxaRYrzAHFdSJvJ3YwgXTnJ9eIqsAFNExEtQ3gpSa71mXfZaJmnkSob53q/qjJS3IxCRiNwOsKMjrFFpaonu97XUowEnlgw8nRtpwpcRtH0+lIdLK73ugAjnBcPet6pqTYxe0+pqej6p7SMOO8RVK5E/c8oOVWC38dAFNBYdFVs3OcvKCmMkSgZ43qpDWkodBHlvygqFnEv1/XM40YsW7Nm0cAanmyNsMlL7gCOmrYmZNBuR8fcpMV6pnai/LO+Dnz/eGT6V10mtIV4B26PE8lHmhiB75+IjA9hwafvvUYGAIDJgjzE1Kv9Bicg47ZuDHhuSsfE0Q7BD51BtGQg6wlVGIB+OfitmgOMy3WKwOjCLJR98eZiPofQN0jvLt5VuOpLJ/pJ6EPyB2gcFiG99n7gqk0+of2EhLT2pJQ1l4yPYQCg89KpUHLCzI6hOigfjYg5TsEMiaz5V8nY51Ou5/Izd8909lAq4B6ixXx0xDVExJ/OBezJFDnmXeIGFW+v/rAhIsY3UapjDjrmCg53nAND/78R8V01gJD9NhpkbucUmomyVysAUGZDzIUGAAD5In/QcsnTGQ9vjcNyWVm9FQGPQgYQ5SNOZ1DyuoADb+DFwrY82FZbA7BMVmyoMrKNrXf/k5qd+N5KwttCABC+9tYyPwfDIUT8OTsfjJZ1SKsagEdQneaV6/0ko8lbRGG3NwDU/xcR0Xo8dIQgI3cIuGrhP0h4mR+afUBEzBkDwK1FUeEfE8r8Eu4yBWNIuKBt8gFF/w4Dv2gxJ096KhfS31ue8T4JsaOjUXIVNEhTIqc3KM4ty+ggL89lEtAuSH2tPQeVfOWnlE9QGzPeKeenl9EkkQa5gjlZkUhQ2LDHnIJo/2IaIZXvCrrFD+FKeYxPQsef7aSGWtzDQk4p4CbZETG1KydR+Am6xZjioHxXKyJ+LQ2SXbPdQs5wUHEEfr+XnN1cQncU3eJZHzV+m1PN2GRxmETJT27hWwSozoFkL6s7sEzm1JO5At3hMR9wXf0ld/CqNLiwz1M3YK4Pruz3B31xPcClw76Rl9yXcy3/P6lLmaAF1zY+Ji6urxZcXHuCti89eXD5+aQ9q8eB6zfPoMtyJBRYLPScrE9jfIDNWURlHKnCAaPhHyiy3OxgAHYnWcmxPB5cAFjOe5KYlOuDCgHjpe4TkvPH6oZGYL/CSxqE9N93dA7igMTydwTWrElvjk9u7KcBMoNXJyvz7IYpxaaSLe3Huzu7orpVK6QFWnVtb2crMVMfUrvnmBVbL1y6+dGu0J16pYO8eSA55KUSs0CU1+kMYXPe5SpymAey+2YqYOstJsqV3KPIcqCZ12jqmlDBL+GywEOZmQRpinecvvPo8U+o5D6tHF3+jglK2HuTw5Vb/d6CSme2A0l9zchTb5JQybT61Gi6mFDFpwXFuHLbkwRU+Hs4MdzQRFRzAYi3f4fKxwYQ0+YnqplSX6zdV1TxcV5air1EVR/nEyn/D6p5WU/LTFR3NThqd6L78H+lTnpLkYo/1LnkSUrLLHXu5xMZKaiznSNlHKqa0R8c+d2o7hQgdZEqGTM9RXwfqWMuT0vT7ygonPvrQV89iOZ/oUraWI4WTfUBCg/sWzMvSPKz0mxWpTMedtOBG/aq36Wz0k0Kwv8fAgBWUDggog4AALA7AJ0BKpAAkAA+kTqYSCWjIqEulgugsBIJaA3GL+AQLO0y0PSP9j50lx/027bGz7oM4/pD/SfsC/qp03PMP5vPpV9AD/DdSd6AH6Z9bt/bv+xhLn9w+ivyZ/z/5H+d/kM93e4Hrm5S+sTNd+KP2nmT3l/EnUC9l/67evbQ+gF3n76zU18KazRQA/Tvor/+XmS+sfYJ/nP9561nob/so3GyVeOMjGAy5Vl7QF2zF7oPxne9ABlIp2AJcIYbzJvw2qZquw/tE6fsy9iP2IZiXTKHLK5sdlnTQBhM+jkN2nLN7oaO+/j5nquJFAR/uvxaBSOTs7el5f08HNGIsL9wr64311I950KRnCJd25VrDC5I7XBOXSH4xj9/vzYsRx9LkcwiAPo+Eknvqbf1sc0ApZ4Z440x+UoUj5ogo8rt22cpcy8z3roZXA38vJVv+LjYnnlx3+QE357lEmO67S5Nv51VGU1qU/80rAW6YGGJhTwl4uvdXxaIUTrKxFUBRUeN7/+5oGN6kivZZtEip4BDH9bsOsph79r9yPHAvKt8V8hnBt5EZw3NL1F9SZmwtq0bnirJjVmTUslXOnxhhbzL+8rtHvaLZfmMkrpJ3H8/3UgRY8tBXB1faKJvGjQOUhJCqp8ooO1ZMgD+/bVN/6t6qiv9ZU2rZbynXXgRY9X9SQjYDwn/+e4o3nDdDo6Blo98ezNFpL9pnVv38jLDV1YahJfoHEJB1ax+BgpFis+zllErMsJbyafCvxi0TOyM4qIvtpybnIsn69RLgy7AV+4HwAgdcZ3AFqtz5AaRSEA5fLiYswwotMBqdT7lgqhB4t0DOrbcD61dhkJ9/qn6CvDlzwxo2DxuGtGXQODJoBHUTc1FM77Z3UiYQkLK5w57jvstUrP132/zPJAOYBZvpgYDk7//eGvxWv/94e6fhfR+Ed/e/+/7/ydzQH7/zSKjrmEAHZAAKpWeK3DFHikMU/eqa3zM3xPxCWiPaZpog+Ut4XIlfjaJ1e0iPzMxv/7u+wV2d4waR//AnllHh+m1IpiWqMKbE7PAr3V4QEdmKhs8G/fhpYaDmtxei8rVv9ccgl99c28G65YQ5rC+EYBw+wyQhHKwSo4NbOi6nL8lCRj7UYFJlhgjYa4VXhwT58zDN/s/9mXzMDBVheXcFRxW0ywUzKnlefFDwn+khsPA9EcxeiyZAdPknEn/SNh2t/1MFxmOgnL7N5pbRd0CcE46Wbvo0DOMufoWXxHlGh8Sd0+sdb7jh9kfFAoMHozUMjt39fT5W5mXjZ/CYIp3BwImYGlILGnF6jTueUks8EQDwmXs0I1lGVFty//Doae5h1d8e9jTM+/uLN276Tk5KBbu1+FHs56Q0L4/WmddhNVd35j4COiKm6fdFwiATlwR4Aqg+bOEBJKVb5nj9szrileEuEtt0XZu4pS62vcJ+2YMgAsnEKsxEbBa5jHOtATRaLweFVSAnJxKDI2QVNXbwbH7vof4ZacgQqE87Acg7B6QJWpRwCwSIxsq2kRXHPNKGMWPh0CGXNJI3Ah4OIL4XCpLfUqtaNtmGBUhD51a7DqKUwqRx/aiX8NAfBaDzk45QJSK0m0LkGZX1LgESQL105/tgQZASaMnzLSh32M6Zk/smwRWHBrZ1zl6NS8BF6KLUn867B83vyWPlWFYuVDRD/OYLs/fxto/5d8sEmt39AOc/Jx6r//w12hjz5w7AM3NJFj76n5L2rVKJ6xcVMhom63uIEBlxHwhY0Uq035agH+ifam1VGcsrIVx7ODkDclZ8xAGU9/i57JdWQ2i6yUciME7gqnHf3N85zPhmT3Kwn0LRz9odYyjoRuUvEy24Q6vrsoK8rQTxxxwSTnUaY+Xq8po/0yW/1E7u7TfzUc2A3YMVk9I5yLgHpuojzd26jihTp2OXGb50YsaxNd+RZFGlISE0IAlOw9COgbM2MEtNqLrFOuPotlh8GDpACIfxD9zKx/CZ83WVbYzZZuZnAvi4OI6i65UJZVKBjhLg65MNPhLIsSWwpdl46h2li6GMvAspuqsUc7223G1vtRJmcDrM+FufiN5gq8GC3wHaVpx2LfJ7GB8gDdT3m1Zq1vPNwdvreGsJ3P2Dy4MFw9Zr5WXygi1lto43cIG3I6RuSPq8nMBWW3Q+kelzCSe5RDup9IPii070jRPSeiv9QRynD05X+WCysUPUVM3ohTRpWHMXh9HH/hq+eV3JlSJVFJq869wMd3tZMv5JkvMbY1lGMAxCSvshVcaV/TpYTCBWikocdO5AbpN2+k7Cbch25E1jiiay/JYrXAQWPGkoobeJtGWZNnTrOIVcEHUVSFlY/51tUQaJMlS9C2BhGSbsOCRGqTe7WScgb4s0f/tBWG7ARfVzuw8+tV85h5fHAyvEYX5SwA89M/TztIWno641WZYNXYw20+B9ywI1qywJkPlKPFunQOKzk7GMuUTt0LxgU+frtE7l/HoTQEFjFyBmlMcBYLa4oz1R5ntav7VCmbR0aKTzUIRFfkk7OMFp/aN4Ba22+dGPXOKm0jHFP8Yxm9vhgkqKlKRi50K/QYXYLqX+7q1bB+sG4+O36Av45/g5s0wXfdOKId6q8oUd9cXnlQy5sWt4c8Z8oURzUrD2410ICZBf2qyMyqWb014pPCjWtFWaF66dfYfkByyWK3+AhW1Y2cqoyDPVQ9GIGMO/d1Lih2urWV0h6OuMs16JiD3aEX9/4ncjTc21ZaKqcVGFwM13oh53fsKuaMMFX68cKLHEm7FvPHjF/oGwfSegMX8tIB0SMNPp1+sMnnEbAI42r9frdA1pFBd5S4rqwYtOreADWm0iXWxoUO6vjlaBklHA0QACGlo4JErryna9sghsN7rFK1GFrnEtT4NRkNsasbUW+HuRleMy3n/PAg1YjCNhHVz3nuN4AedBkhbpL1MfSNi78u+rDbYDa0Hn8PNftYmVrbugeBGt1Kb1QXzyDg/QsH7KKknpr0MIfUBz9h5ilyToU6VBMOs2J/ZaZkMGvuz/pWCcA4Q6DTzDkevZbEb72TK9FuY66dbuY0xkMzjhqf+A7//yT/5H7/+RbnueE5MWr5zGWantD117JA77bMkTT3pNfYqJPyg31+Nx3Tkp87lGpP/V6qHa8XkWIZiheWMMNROdOWoSY6Hiev6DpfY3yhYyBcv6yvTno97dGsMo/dZX7h9/MJFxBHCx3V0FACtxcK+vpHT85GURvo6PRCR81MQn197il0JHcXE8l3tnmQz4B+V4mzqfgRL/QAltD2a46ti5/+1v6LJy/lFn5iARwYR+/Q6RzPqixrBVCqrt12Vj6aLYQ9Bv7wVKcGrFw7jLptr/io0EHUDugsQ19mOYPffbDLvNHOiHUhdenDoGIvbk7Nde1yJ1jNPNnEwnY1RI6ZqO5YwaVctQLgQM1kryQqOR41hJ1f1AX4eTGzzh+oX0bTvlKscCl9MYnLtHpUZ2X6wpz9KHFZ5/9nfEVfrRpTUKmslycOaRtY4kNy9mfoL6GWmRqQKavWmdcLVPug+S4j1kfamuf94ehUPSS7qkIzmNTFaKHEOcd57OVEffRW5TcqAsWtAnFWapK4e8odPxKkrndyVrQh9odRcyPT5w9CKMhm12FiZp5er8mmK0J2fyyq9GQq1qqguNaTTmhHFSqO9C90fopwXyU/xaW74dRDznLlGITL027Ehu7r9GqVOLVOa5xJd8ekUFLuW/ZzYFF3jfnAOhx4D9cBYztHvQOzxSm/oL5KfkaLG1hBCummCiQS0sojnD/DjgpLd7uh2/xk1/BjcCGCC/T41/OnSK5LiFknirWjgd7BECmhcncqKKWqvMbBmu4cOUGDnDMLge1/BQCWhg5uBtA6q05iWPGK/7qjs8t9/WBSadA/tWeVFWVY6/KmlrU55u0OAuQqj1EzRJm7CGwf/2Et/8Xj69C8NmqTw8gmPvNMUJ+biPiYcXjQF6H8eEAVme3MSgL6tzXHuBi/zTYKpRaD/FWcK2QC5snu8mk/vud6e+GBhgoncIXQO3K+J7WZ+kmkMVufAadJtwxdfuJP6Pkkw7IAbx0vLMPbv/oz8/KnBE4TPhz74LFsQtOb5SO0lBIB1QIJbNX8A1VdOdhPNfGk0UihJuFpAzUzyJW/qzQ+K5dOSaM1ZgvITZH6xYperoC0PaAcOla0kjSxgu/rXKLvhv7aEBiGMqg0APrSb+uv8xySFqvx+Pje8C/HdjRpYH+7+3Yajk4/+T0ftrBnlRonlEQ3QjCUUxvMgAvk79ylth7MivDu0PM44Fn32cBkbf/5K6zH2DAt9qgttU9e64SvjhEFH3qQyyvLHtIgus6RUjjbWGrV08dAtr94Srb+4EZCM4qQZ+yobVjpqprmw/jWgV23hv9fMHb4iBeUal/NUJ7ILmTXtcPbAriw8CVfpY71He5Wcm7aPClgij23gFMuYMGqL+G+KA4reg8m49qHSWirqjo0q1SHPyiuqwrGMrFco38z6XUM+Lb0sy8AL0bpx1iPF53Gb9km0f/DJNcZfYRjt/LWJ85f42Vu5t8BTuRyMefJ8yCVwOX7azYvH9kQvpttn/l/1rVy+tARPoHToWMLoJQo+9vpxnwsDBmUsOxb0Y7jcfHfqwNGUcg42zl76T8VqaJ8Hx/PjPatBTcHoLKWO5n7LTe9GZ9u+jWfuxsi1fw+t+CH9cpKkwv+0T33sLmyEdCSrt2T/SCem12AxPNSWlhAawHxpKGEmvnOnMYIEuCSc5oX/M21isAmGTdkjFmM+kDpgJx6YfY/aYhBZh8efIdmrhHGUhuKZ5JQ5N4AlSNXQXnl9X2xcuxr9q3Cmv4H/6yv5fyN1Dpe53PdDnV9nWCQHkKlCAX1STDAZNF92YOOj2azwJJ8y1yCqUAcTd1HOmw4nGDcao7NSdu82Y3WMJyhu+YGckT86Gsn5dhRZ2npidfqBg4fWIznxfISmOJCiZyuz9X/jwy7wth+eO1Js60yq/NoMI0cNOgAAAAAA" alt="Dino" width="72" height="72" draggable="false"></div>
 <div class="dino-tipp-fest" id="trex-tip">Made by ASzym</div>
 
+<script>/* SPRACHE: Attribute (TEIL 3.9) */(function(){if(!window.SPRACHE||!SPRACHE.en)return;document.querySelectorAll('[data-sp-attr]').forEach(function(e){var m={};try{m=JSON.parse(e.getAttribute('data-sp-attr'));}catch(x){}Object.keys(m).forEach(function(k){if(k==='#text'){if(e.tagName==='TEXTAREA')e.value=m[k];else e.textContent=m[k];}else e.setAttribute(k,m[k]);});});})();</script>
 <script>
 // ════════════════════════════════════════════════
 // SIEVE ENGINE  (G: interactive 1-100, F/P: pre-built)
@@ -655,7 +902,7 @@ function handleClick(n){
       c.className='sc removed';
       Gs.clicks++;
       if(Gs.clicks>=MANUAL) autoComplete(p);
-      else{ syncGrid('G'); setTask('G',`Noch <strong>${MANUAL-Gs.clicks}</strong> Vielfache von <strong>${p}</strong> anklicken …`); }
+      else{ syncGrid('G'); setTask('G',SP(`Noch <strong>${MANUAL-Gs.clicks}</strong> Vielfache von <strong>${p}</strong> anklicken …`, `Click <strong>${MANUAL-Gs.clicks}</strong> more multiples of <strong>${p}</strong> …`)); }
     } else if(st[n]==='active') shakeCell('G',n);
   }
 }
@@ -670,7 +917,7 @@ function startMultiples(p){
   if(st[p]==='active') st[p]='curprime';
   Gs.curP=p; Gs.phase='multiples'; Gs.clicks=0;
   syncGrid('G');
-  setTask('G',`Klicke die ersten <strong>5 Vielfachen von ${p}</strong> weg: ${p*2}, ${p*3}, ${p*4}, ${p*5}, ${p*6}`);
+  setTask('G',SP(`Klicke die ersten <strong>5 Vielfachen von ${p}</strong> weg: ${p*2}, ${p*3}, ${p*4}, ${p*5}, ${p*6}`, `Click away the first <strong>5 multiples of ${p}</strong>: ${p*2}, ${p*3}, ${p*4}, ${p*5}, ${p*6}`));
   let active=0;
   for(let m=p*2;m<=LIMIT;m+=p) if(st[m]==='active') active++;
   if(active===0) afterMultiples(p);
@@ -681,7 +928,7 @@ function autoComplete(p){
   autoRunning=true;
   const toRemove=[];
   for(let m=p*2;m<=LIMIT;m+=p) if(st[m]==='active') toRemove.push(m);
-  setTask('G',`Die restlichen Vielfachen von <strong>${p}</strong> werden automatisch gestrichen …`);
+  setTask('G',SP(`Die restlichen Vielfachen von <strong>${p}</strong> werden automatisch gestrichen …`, `The remaining multiples of <strong>${p}</strong> are crossed out automatically …`));
   let i=0;
   function next(){
     if(i>=toRemove.length){ autoRunning=false; afterMultiples(p); return; }
@@ -706,13 +953,18 @@ function showCheckPanel(p){
   const body=document.getElementById('qpanel-body-G');
   panel.classList.add('on');
   panel.scrollIntoView({behavior:'smooth',block:'nearest'});
-  body.innerHTML=`
+  body.innerHTML=SP(`
     <div class="qrow">
       <span class="qlabel">Berechne: ${p}² =</span>
       <input class="numinput" id="sq-G" inputmode="numeric" type="text" autocomplete="off">
       <button class="qbtn" id="sqbtn" onclick="checkSq(${p},${sq})">✓</button>
-    </div><div id="sq-fb"></div>`;
-  setTask('G',`Alle Vielfachen von ${p} gestrichen ✓ — beantworte die Frage oben.`);
+    </div><div id="sq-fb"></div>`, `
+    <div class="qrow">
+      <span class="qlabel">Work out: ${p}² =</span>
+      <input class="numinput" id="sq-G" inputmode="numeric" type="text" autocomplete="off">
+      <button class="qbtn" id="sqbtn" onclick="checkSq(${p},${sq})">✓</button>
+    </div><div id="sq-fb"></div>`);
+  setTask('G',SP(`Alle Vielfachen von ${p} gestrichen ✓ — beantworte die Frage oben.`, `All multiples of ${p} crossed out ✓ — answer the question above.`));
   setTimeout(()=>{ const e=document.getElementById('sq-G'); if(e)e.focus(); },150);
 }
 
@@ -723,18 +975,25 @@ function checkSq(p,sq){
   if(val===sq){
     inp.classList.add('ok'); inp.readOnly=true;
     document.getElementById('sqbtn').disabled=true;
-    fb.innerHTML=`<div class="fb ok">✅ Richtig! ${p}² = ${sq}</div>`;
-    document.getElementById('qpanel-body-G').innerHTML+=`
+    fb.innerHTML=SP(`<div class="fb ok">✅ Richtig! ${p}² = ${sq}</div>`, `<div class="fb ok">✅ Correct! ${p}² = ${sq}</div>`);
+    document.getElementById('qpanel-body-G').innerHTML+=SP(`
       <div class="qrow" style="margin-top:.5rem">
         <span class="qlabel">Ist ${p}² = ${sq} größer als ${LIMIT}?</span>
       </div>
       <div class="mcrow" id="mc-sq">
         <button class="mcbtn" onclick="checkGt(${sq},${p},true)">Ja → fertig!</button>
         <button class="mcbtn" onclick="checkGt(${sq},${p},false)">Nein → weiter</button>
-      </div><div id="gt-fb"></div>`;
+      </div><div id="gt-fb"></div>`, `
+      <div class="qrow" style="margin-top:.5rem">
+        <span class="qlabel">Is ${p}² = ${sq} greater than ${LIMIT}?</span>
+      </div>
+      <div class="mcrow" id="mc-sq">
+        <button class="mcbtn" onclick="checkGt(${sq},${p},true)">Yes → done!</button>
+        <button class="mcbtn" onclick="checkGt(${sq},${p},false)">No → keep going</button>
+      </div><div id="gt-fb"></div>`);
   } else {
     inp.classList.add('err');
-    fb.innerHTML=`<div class="fb err">❌ Noch einmal versuchen.</div>`;
+    fb.innerHTML=SP(`<div class="fb err">❌ Noch einmal versuchen.</div>`, `<div class="fb err">❌ Try again.</div>`);
     setTimeout(()=>{ inp.value=''; inp.classList.remove('err'); fb.innerHTML=''; inp.focus(); },1200);
   }
 }
@@ -749,22 +1008,27 @@ function checkGt(sq,p,userYes){
   });
   const fb=document.getElementById('gt-fb');
   if(ok&&isGt){
-    fb.innerHTML=`<div class="fb ok">✅ Richtig! ${sq} > ${LIMIT} — alle übrigen Zahlen sind Primzahlen!</div>`;
+    fb.innerHTML=SP(`<div class="fb ok">✅ Richtig! ${sq} > ${LIMIT} — alle übrigen Zahlen sind Primzahlen!</div>`, `<div class="fb ok">✅ Correct! ${sq} > ${LIMIT} — all the remaining numbers are prime numbers!</div>`);
     setTimeout(()=>finishSieve(),800);
   } else if(ok&&!isGt){
-    fb.innerHTML=`<div class="fb ok">✅ Richtig! ${sq} ≤ ${LIMIT} — weiter sieben.</div>`;
+    fb.innerHTML=SP(`<div class="fb ok">✅ Richtig! ${sq} ≤ ${LIMIT} — weiter sieben.</div>`, `<div class="fb ok">✅ Correct! ${sq} ≤ ${LIMIT} — keep sieving.</div>`);
     let nextP=p+1;
     while(nextP<=LIMIT&&st[nextP]!=='active') nextP++;
     if(nextP>LIMIT){ finishSieve(); return; }
-    document.getElementById('qpanel-body-G').innerHTML+=`
+    document.getElementById('qpanel-body-G').innerHTML+=SP(`
       <div class="qrow" style="margin-top:.5rem">
         <span class="qlabel">Welche Zahl kommt als nächste Primzahl?</span>
         <input class="numinput" id="np-G" inputmode="numeric" type="text" autocomplete="off">
         <button class="qbtn" id="npbtn" onclick="checkNextP(${nextP},${p})">✓</button>
-      </div><div id="np-fb"></div>`;
+      </div><div id="np-fb"></div>`, `
+      <div class="qrow" style="margin-top:.5rem">
+        <span class="qlabel">Which number is the next prime number?</span>
+        <input class="numinput" id="np-G" inputmode="numeric" type="text" autocomplete="off">
+        <button class="qbtn" id="npbtn" onclick="checkNextP(${nextP},${p})">✓</button>
+      </div><div id="np-fb"></div>`);
     setTimeout(()=>{ const e=document.getElementById('np-G'); if(e)e.focus(); },100);
   } else {
-    fb.innerHTML=`<div class="fb err">❌ Schau nochmal: ${sq} ${isGt?'>':'≤'} ${LIMIT}.</div>`;
+    fb.innerHTML=SP(`<div class="fb err">❌ Schau nochmal: ${sq} ${isGt?'>':'≤'} ${LIMIT}.</div>`, `<div class="fb err">❌ Look again: ${sq} ${isGt?'>':'≤'} ${LIMIT}.</div>`);
     setTimeout(()=>{ fb.innerHTML=''; mc.querySelectorAll('button').forEach(b=>{b.disabled=false;b.className='mcbtn';}); },1500);
   }
 }
@@ -776,12 +1040,12 @@ function checkNextP(nextP,oldP){
   if(val===nextP){
     inp.classList.add('ok'); inp.readOnly=true;
     document.getElementById('npbtn').disabled=true;
-    fb.innerHTML=`<div class="fb ok">✅ Genau! ${nextP} ist die nächste Primzahl.</div>`;
+    fb.innerHTML=SP(`<div class="fb ok">✅ Genau! ${nextP} ist die nächste Primzahl.</div>`, `<div class="fb ok">✅ Exactly! ${nextP} is the next prime number.</div>`);
     if(st[oldP]==='curprime') st[oldP]='prime';
     setTimeout(()=>{ document.getElementById('qpanel-G').classList.remove('on'); startMultiples(nextP); },700);
   } else {
     inp.classList.add('err');
-    fb.innerHTML=`<div class="fb err">❌ Schau ins Sieb – welche Zahl ist noch nicht gestrichen?</div>`;
+    fb.innerHTML=SP(`<div class="fb err">❌ Schau ins Sieb – welche Zahl ist noch nicht gestrichen?</div>`, `<div class="fb err">❌ Look at the sieve – which number has not been crossed out yet?</div>`);
     setTimeout(()=>{ inp.value=''; inp.classList.remove('err'); fb.innerHTML=''; inp.focus(); },1500);
   }
 }
@@ -791,7 +1055,7 @@ function finishSieve(){
   Gs.phase='done';
   document.getElementById('qpanel-G').classList.remove('on');
   syncGrid('G');
-  setTask('G','🎉 Fertig! Alle grünen Zahlen bis 100 sind Primzahlen.');
+  setTask('G',SP('🎉 Fertig! Alle grünen Zahlen bis 100 sind Primzahlen.', '🎉 Done! All the green numbers up to 100 are prime numbers.'));
   document.getElementById('qs-G').style.display='block';
 }
 
@@ -812,7 +1076,7 @@ function resetG(){
   ['g-q1-clr','d12-clr','d17-clr','d36-clr','d97-clr'].forEach(id=>{ const e=document.getElementById(id);if(e)e.style.display='none'; });
   document.getElementById('g-done-badge').style.display='none';
   buildGrid('G',true);
-  setTask('G','Klicke auf die <strong style="margin:0 .2rem">1</strong> – sie ist keine Primzahl.');
+  setTask('G',SP('Klicke auf die <strong style="margin:0 .2rem">1</strong> – sie ist keine Primzahl.', 'Click on the <strong style="margin:0 .2rem">1</strong> – it is not a prime number.'));
 }
 
 // ── TAB SWITCHING ──
@@ -839,13 +1103,13 @@ function checkGDone(){
   const divOk   = ['d12','d17','d36','d97'].every(id=>document.getElementById(id).classList.contains('ok'));
   if(countOk&&q1ok&&divOk){
     document.getElementById('g-done-badge').style.display='block';
-    unlockTab('F','🟠 Fortgeschritten');
-    unlockTab('E','∞ Primzahlen');
+    unlockTab('F',SP('🟠 Fortgeschritten', '🟠 Advanced'));
+    unlockTab('E',SP('∞ Primzahlen', '∞ Prime numbers'));
   }
 }
 function checkFDone(){
   document.getElementById('f-done-badge').style.display='block';
-  unlockTab('P','🔴 Profi');
+  unlockTab('P',SP('🔴 Profi', '🔴 Expert'));
 }
 function checkPDone(){
   const q1=document.getElementById('p-q1').classList.contains('ok');
@@ -860,11 +1124,11 @@ function checkCount(){
   const fb=document.getElementById('g-count-fb');
   if(val===25){
     inp.classList.add('ok'); inp.readOnly=true;
-    fb.innerHTML='<div class="fb ok">✅ Genau! Es gibt 25 Primzahlen bis 100.</div>';
+    fb.innerHTML=SP('<div class="fb ok">✅ Genau! Es gibt 25 Primzahlen bis 100.</div>', '<div class="fb ok">✅ Exactly! There are 25 prime numbers up to 100.</div>');
     checkGDone();
   } else {
     inp.classList.add('err');
-    fb.innerHTML='<div class="fb err">❌ Nicht ganz – zähle nochmal, oder schau dir den Tipp an.</div>';
+    fb.innerHTML=SP('<div class="fb err">❌ Nicht ganz – zähle nochmal, oder schau dir den Tipp an.</div>', '<div class="fb err">❌ Not quite – count again, or look at the hint.</div>');
     setTimeout(()=>{ inp.value=''; inp.classList.remove('err'); fb.innerHTML=''; },1500);
   }
 }
@@ -877,13 +1141,13 @@ function checkFree(id,fbId,clrId,kw){
   const el=document.getElementById(id);
   if(ok){
     el.classList.add('ok'); el.readOnly=true;
-    document.getElementById(fbId).innerHTML='<div class="fb ok">✅ Sehr gut!</div>';
+    document.getElementById(fbId).innerHTML=SP('<div class="fb ok">✅ Sehr gut!</div>', '<div class="fb ok">✅ Very good!</div>');
     document.getElementById(clrId).style.display='none';
     if(id.startsWith('g-')) checkGDone();
     if(id.startsWith('p-')) checkPDone();
   } else {
     el.classList.add('err');
-    document.getElementById(fbId).innerHTML='<div class="fb err">❌ Schau dir den Tipp an.</div>';
+    document.getElementById(fbId).innerHTML=SP('<div class="fb err">❌ Schau dir den Tipp an.</div>', '<div class="fb err">❌ Look at the hint.</div>');
     document.getElementById(clrId).style.display='inline-block';
   }
 }
@@ -901,12 +1165,12 @@ function checkDiv(id,fbId,clrId,correct){
   const el=document.getElementById(id);
   if(ok){
     el.classList.add('ok'); el.readOnly=true;
-    document.getElementById(fbId).innerHTML=`<div class="fb ok">✅ Richtig! T = {${correct.join(', ')}}</div>`;
+    document.getElementById(fbId).innerHTML=SP(`<div class="fb ok">✅ Richtig! T = {${correct.join(', ')}}</div>`, `<div class="fb ok">✅ Correct! T = {${correct.join(', ')}}</div>`);
     document.getElementById(clrId).style.display='none';
     checkGDone();
   } else {
     el.classList.add('err');
-    document.getElementById(fbId).innerHTML=`<div class="fb err">❌ Richtig wäre: {${correct.join(', ')}}</div>`;
+    document.getElementById(fbId).innerHTML=SP(`<div class="fb err">❌ Richtig wäre: {${correct.join(', ')}}</div>`, `<div class="fb err">❌ The correct answer would be: {${correct.join(', ')}}</div>`);
     document.getElementById(clrId).style.display='inline-block';
   }
 }
@@ -931,10 +1195,10 @@ function checkTwins(){
   const missing=TWINS100.filter(([x,y])=>!entered.some(([a,b])=>a===x&&b===y));
   const fb=document.getElementById('twins-fb');
   if(missing.length===0&&entered.length>=TWINS100.length){
-    fb.innerHTML=`<div class="fb ok">✅ Alle ${TWINS100.length} Zwillinge bis 100 gefunden!</div>`;
+    fb.innerHTML=SP(`<div class="fb ok">✅ Alle ${TWINS100.length} Zwillinge bis 100 gefunden!</div>`, `<div class="fb ok">✅ You found all ${TWINS100.length} twin primes up to 100!</div>`);
     checkFDone();
   } else {
-    fb.innerHTML=`<div class="fb err">❌ ${missing.length} Zwilling(e) fehlen noch.</div>`;
+    fb.innerHTML=SP(`<div class="fb err">❌ ${missing.length} Zwilling(e) fehlen noch.</div>`, `<div class="fb err">❌ ${missing.length} twin pair(s) still missing.</div>`);
   }
 }
 
@@ -947,14 +1211,14 @@ function checkEraStep(id,correct,fbId){
   const fb=document.getElementById(fbId);
   if(val===correct){
     inp.classList.add('ok'); inp.readOnly=true;
-    fb.innerHTML=`<div class="fb ok">✅ Richtig! ${correct} Primzahlen.</div>`;
+    fb.innerHTML=SP(`<div class="fb ok">✅ Richtig! ${correct} Primzahlen.</div>`, `<div class="fb ok">✅ Correct! ${correct} prime numbers.</div>`);
     // check if both s1 inputs done
     const a=document.getElementById('e-s1a').classList.contains('ok');
     const b=document.getElementById('e-s1b').classList.contains('ok');
     if(a&&b) document.getElementById('era-s1-next').style.display='block';
   } else {
     inp.classList.add('err');
-    fb.innerHTML=`<div class="fb err">❌ Nicht ganz – probiere es erneut.</div>`;
+    fb.innerHTML=SP(`<div class="fb err">❌ Nicht ganz – probiere es erneut.</div>`, `<div class="fb err">❌ Not quite – try again.</div>`);
     setTimeout(()=>{ inp.value=''; inp.classList.remove('err'); fb.innerHTML=''; },1400);
   }
 }
@@ -966,12 +1230,12 @@ function checkEraFree(id,fbId,kw){
   const el=document.getElementById(id);
   if(ok){
     el.classList.add('ok'); el.readOnly=true;
-    document.getElementById(fbId).innerHTML='<div class="fb ok">✅ Gut erkannt!</div>';
+    document.getElementById(fbId).innerHTML=SP('<div class="fb ok">✅ Gut erkannt!</div>', '<div class="fb ok">✅ Well spotted!</div>');
     document.getElementById('e-s2-clr').style.display='none';
     document.getElementById('era-s2-next').style.display='block';
   } else {
     el.classList.add('err');
-    document.getElementById(fbId).innerHTML='<div class="fb err">❌ Denk nochmal nach – kann der Primteiler von M in der Liste stehen?</div>';
+    document.getElementById(fbId).innerHTML=SP('<div class="fb err">❌ Denk nochmal nach – kann der Primteiler von M in der Liste stehen?</div>', '<div class="fb err">❌ Think again – can the prime factor of M be in the list?</div>');
     document.getElementById('e-s2-clr').style.display='inline-block';
   }
 }
@@ -993,11 +1257,11 @@ function checkEraMC(idx){
   // correct is idx 1
   const fb=document.getElementById('mc-era-s3-fb');
   if(idx===1){
-    fb.innerHTML='<div class="fb ok">✅ Richtig!</div>';
+    fb.innerHTML=SP('<div class="fb ok">✅ Richtig!</div>', '<div class="fb ok">✅ Correct!</div>');
     setTimeout(()=>document.getElementById('era-s3-next').style.display='block',500);
   } else {
     btns[idx].classList.remove('ok'); btns[idx].classList.add('err');
-    fb.innerHTML='<div class="fb err">❌ Schau nochmal – was zeigt Euklids Konstruktion?</div>';
+    fb.innerHTML=SP('<div class="fb err">❌ Schau nochmal – was zeigt Euklids Konstruktion?</div>', '<div class="fb err">❌ Look again – what does Euclid\'s construction show?</div>');
     setTimeout(()=>{ fb.innerHTML=''; btns.forEach(b=>{b.disabled=false;b.className='mcbtn';}); },1600);
   }
 }
@@ -1007,14 +1271,14 @@ function toggleH(id){
   const el=document.getElementById(id); el.classList.toggle('open');
   const btn=el.previousElementSibling;
   if(btn&&btn.classList.contains('htoggle'))
-    btn.textContent=el.classList.contains('open')?'🔼 Tipp ausblenden':'💡 '+btn.textContent.replace(/^(💡 |🔼 Tipp ausblenden)/,'');
+    btn.textContent=el.classList.contains('open')?SP('🔼 Tipp ausblenden', '🔼 Hide hint'):'💡 '+btn.textContent.replace(/^(💡 |🔼 Tipp ausblenden)/,'');
 }
 function toggleSingleH(id){
   const el=document.getElementById(id); el.classList.toggle('open');
   const btn=document.getElementById('btn-'+id);
   const open=el.classList.contains('open');
-  btn.textContent=open?'🔼 Tipp ausblenden':btn.textContent.replace(/^🔼 Tipp ausblenden/,'💡 '+({
-    'h-p2-1':'Tipp 1 – Ausprobieren','h-p2-2':'Tipp 2 – Muster erkennen','h-p2-3':'Tipp 3 – Vollständige Begründung'
+  btn.textContent=open?SP('🔼 Tipp ausblenden', '🔼 Hide hint'):btn.textContent.replace(/^🔼 Tipp ausblenden/,'💡 '+({
+    'h-p2-1':SP('Tipp 1 – Ausprobieren', 'Hint 1 – Trying out'),'h-p2-2':SP('Tipp 2 – Muster erkennen', 'Hint 2 – Spotting the pattern'),'h-p2-3':SP('Tipp 3 – Vollständige Begründung', 'Hint 3 – Complete reasoning')
   }[id]||''));
   if(open){ const nm={'h-p2-1':'btn-h-p2-2','h-p2-2':'btn-h-p2-3'}; const nb=nm[id]&&document.getElementById(nm[id]); if(nb)nb.style.display='block'; }
 }
@@ -1023,122 +1287,137 @@ function setTask(lv,html){ document.getElementById('task-'+lv).innerHTML=html; }
 function trexClick(){ const t=document.getElementById('trex-tip'); t.style.display='block'; setTimeout(()=>t.style.display='none',2500); }
 
 document.addEventListener('DOMContentLoaded',initAll);
-</script>
-<!-- ============================================================
-     BAUSTEIN: Neulade-Schutz Stufe 1  (v1, 16.10.2026)
-     Lernseiten-Anweisung TEIL 6 (sessionStorage).
-     Für bestehende Seiten, die NICHT mit dem Baukasten (helfer.js)
-     gebaut wurden und noch keinen eigenen sessionStorage-Schutz haben.
-     Einfügen: UNVERÄNDERT vor dem Navigations-Baustein bzw. vor dem T-Rex.
-     Wird vom Nachrüst-Skript am Marker BAUSTEIN/ENDE BAUSTEIN erkannt.
 
-     Leistet NUR Stufe 1: Feldwerte (input/textarea/select), Häkchen
-     (checkbox/radio) und die zuletzt offene Karte/Tab überstehen ein
-     Neuladen. Prüfergebnisse, MC-Markierungen und Zuordnungen kommen
-     NICHT zurück – dann erneut „Prüfen". Voller Schutz = Stufe 2 (Baukasten).
-
-     Eigenständig, greift nicht in die Seitenlogik ein:
-     - speichert bei jedem input/change/click (Leeren-Knöpfe inklusive),
-     - stellt beim Laden wieder her und per MutationObserver auch Felder,
-       die die Seite erst per JavaScript nachträglich erzeugt,
-     - Schlüssel pro Feld: id ODER name ODER data-k, sonst Positions-Index;
-       alle Zugriffe in try/catch; ausschließlich sessionStorage (TEIL 6).
-     ============================================================ -->
-<script>
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
 (function(){
-  "use strict";
-  var SCHLUESSEL = 'aszym:' +
-    ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v1';
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
 
-  function lies(){
-    try { var r = sessionStorage.getItem(SCHLUESSEL); return r ? JSON.parse(r) : {}; }
-    catch (e) { return {}; }
-  }
-  function schreib(d){
-    try { sessionStorage.setItem(SCHLUESSEL, JSON.stringify(d)); } catch (e) {}
-  }
-
-  // Stabiler Schlüssel je Feld. Bevorzugt id/name/data-k; sonst Tag+Position.
-  function feldKey(el, idx){
-    if (el.id) return '#' + el.id;
-    if (el.name) return 'n:' + el.name + ':' + idx;
-    if (el.getAttribute('data-k')) return 'k:' + el.getAttribute('data-k') + ':' + idx;
-    return 't:' + el.tagName + ':' + idx;
-  }
-
-  function alleFelder(){
-    // Felder der Seite – ohne die der Navigationsleiste/Feedback-Box (dino-*).
-    var out = [];
-    var liste = document.querySelectorAll('input, textarea, select');
-    for (var i = 0; i < liste.length; i++){
-      var el = liste[i];
-      if (el.closest && el.closest('.dino-nav, .dino-fb, .dino-home')) continue;
-      if (el.type === 'button' || el.type === 'submit' || el.type === 'file'
-          || el.type === 'hidden') continue;
-      out.push(el);
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
     }
-    return out;
+    return null;
   }
 
-  function sichern(){
-    var d = lies();
-    d.__f = d.__f || {};
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], key = feldKey(el, i);
-      if (el.type === 'checkbox' || el.type === 'radio') d.__f[key] = { c: !!el.checked };
-      else d.__f[key] = { v: el.value };
-    }
-    var aktiv = document.querySelector('.tab.aktiv, [data-ziel].aktiv, .karte.aktiv[id]');
-    if (aktiv) d.__karte = aktiv.id || aktiv.getAttribute('data-ziel') || null;
-    schreib(d);
-  }
-
-  function herstellen(){
-    var d = lies();
-    if (!d.__f) return;
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], s = d.__f[feldKey(el, i)];
-      if (!s) continue;
-      try {
-        if (el.type === 'checkbox' || el.type === 'radio'){
-          if (typeof s.c === 'boolean' && el.checked !== s.c){
-            el.checked = s.c;
-            el.dispatchEvent(new Event('change', { bubbles: true }));
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
           }
-        } else if (typeof s.v === 'string' && el.value !== s.v){
-          el.value = s.v;
-          el.dispatchEvent(new Event('input', { bubbles: true }));
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
         }
-      } catch (e) {}
+      }
+      aus += t.charAt(i); i++;
     }
+    return aus;
   }
 
-  // Laufendes Sichern – auch Klicks (Leeren-Knöpfe setzen nur value, feuern kein input).
-  document.addEventListener('input',  sichern, true);
-  document.addEventListener('change', sichern, true);
-  document.addEventListener('click',  function(){ setTimeout(sichern, 0); }, true);
-
-  function start(){
-    herstellen();
-    // Felder, die die Seite erst per JS nachträglich erzeugt, nachziehen.
-    try {
-      var mo = new MutationObserver(function(){ herstellen(); });
-      mo.observe(document.body, { childList: true, subtree: true });
-      // Beobachtung nach kurzer Einschwingzeit beenden (DOM ist dann aufgebaut).
-      setTimeout(function(){ try { mo.disconnect(); } catch (e) {} }, 4000);
-    } catch (e) {}
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
   }
-  if (document.readyState === 'loading')
-    document.addEventListener('DOMContentLoaded', start);
-  else start();
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
 })();
 </script>
-<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 1 ============ -->
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Navigationsleiste  (v8.1, 11.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -1226,6 +1505,14 @@ document.addEventListener('DOMContentLoaded',initAll);
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -1237,58 +1524,165 @@ document.addEventListener('DOMContentLoaded',initAll);
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function fahnen(){
+      if (!document.getElementById('trex') || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -1312,8 +1706,12 @@ document.addEventListener('DOMContentLoaded',initAll);
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -1476,7 +1874,7 @@ document.addEventListener('DOMContentLoaded',initAll);
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -1527,6 +1925,8 @@ document.addEventListener('DOMContentLoaded',initAll);
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -1545,13 +1945,13 @@ document.addEventListener('DOMContentLoaded',initAll);
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -1568,7 +1968,7 @@ document.addEventListener('DOMContentLoaded',initAll);
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -1578,11 +1978,11 @@ document.addEventListener('DOMContentLoaded',initAll);
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });

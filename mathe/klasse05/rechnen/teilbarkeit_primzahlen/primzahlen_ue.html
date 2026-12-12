@@ -89,94 +89,334 @@
 })();
 </script>
 <!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <meta name="description" content="Interaktive Übungsseite zu Teilermenge, Primzahlen und Primfaktorzerlegung für Klasse 5">
+<meta name="description-en" content="Interactive practice page on sets of factors, prime numbers and prime factorisation for Year 5">
 <meta name="keywords" content="Primzahlen, Teilermenge, Primfaktorzerlegung, Teilbarkeit, Klasse 5, Mathematik">
 <meta name="typ" content="Übung">
 <meta name="klasse" content="5">
 <meta name="fach" content="mathe">
+<meta name="thema" content="Teilbarkeit und Primzahlen">
+<meta name="kernkompetenzen" content="passend: K5-5">
+<meta name="oberthema" content="Rechnen">
 <title>Übung: Teiler, Primzahlen & Primfaktorzerlegung – Kl. 5</title>
 <script>
 MathJax = { tex: { inlineMath: [["$","$"],["\\(","\\)"]] }, svg: { fontCache:"global" } };
 </script>
 <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
 <style>
-:root{--bg:#f0f4ff;--card:#fff;--pri:#3a56d4;--pril:#6b82e8;--prid:#2440b0;--sec:#e05a0e;--acc:#27ae60;--txt:#1e2340;--txtl:#5a6080;--bdr:#dce3f8;--ok:#1e8449;--okbg:#d4efdf;--no:#c0392b;--nobg:#fadbd8;--shd:0 6px 24px rgba(58,86,212,.1);--r:16px}
+:root{--bg:#f6f8fb;--card:#fff;--pri:#2f5fa6;--pril:#dbe3ee;--prid:#2f5fa6;--sec:#b8860b;--acc:#27ae60;--txt:#22303f;--txtl:#5a6080;--bdr:#e6eefb;--ok:#1e8449;--okbg:#d4efdf;--no:#c0392b;--nobg:#fadbd8;--shd:0 6px 24px rgba(58,86,212,.1);--r:16px}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-body{font-family:"Nunito",sans-serif;background:var(--bg);color:var(--txt);font-size:17px;min-height:100vh;padding-bottom:100px}
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt);font-size:17px;min-height:100vh;padding-bottom:100px}
 .ph{background:linear-gradient(135deg,var(--prid),var(--pri) 60%,var(--pril));color:#fff;padding:24px 20px 30px;text-align:center}
-.ph h1{font-family:"Fredoka One",cursive;font-size:1.85rem;margin-bottom:4px}
-.ph .sub{font-size:.92rem;opacity:.82}
-.badge{display:inline-block;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);border-radius:20px;padding:3px 14px;font-size:.8rem;font-weight:800;margin-bottom:10px}
+.ph h1{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:1.85rem;margin-bottom:4px}
+.ph .sub{font-size:1rem;opacity:.82}
+.badge{display:inline-block;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);border-radius:20px;padding:3px 14px;font-size:1rem;font-weight:800;margin-bottom:10px}
+.lvlbar .nv-hinweis{flex-basis:100%;margin:0;font-weight:700}
 .lvlbar{background:#fff;border-bottom:2px solid var(--bdr);padding:10px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;position:sticky;top:0;z-index:100}
-.lvllbl{font-size:.82rem;font-weight:800;color:var(--txtl);text-transform:uppercase;letter-spacing:.5px;white-space:nowrap}
+.lvllbl{font-size:1rem;font-weight:800;color:var(--txtl);text-transform:uppercase;letter-spacing:.5px;white-space:nowrap}
 .pills{display:flex;gap:6px;flex-wrap:wrap}
-.pill{min-height:36px;padding:6px 16px;border-radius:20px;border:2px solid var(--bdr);background:#fff;font-family:"Nunito",sans-serif;font-weight:800;font-size:.85rem;color:var(--txtl);cursor:pointer;transition:all .18s;white-space:nowrap}
+.pill{min-height:36px;padding:6px 16px;border-radius:20px;border:2px solid var(--bdr);background:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-weight:800;font-size:1rem;color:var(--txtl);cursor:pointer;transition:all .18s;white-space:nowrap}
 .pill.aG{background:var(--acc);color:#fff;border-color:var(--acc)}
 .pill.aF{background:var(--pri);color:#fff;border-color:var(--pri)}
 .pill.aP{background:var(--sec);color:#fff;border-color:var(--sec)}
 .tabbar{background:#fff;border-bottom:2px solid var(--bdr);padding:0 12px;display:flex;gap:4px;overflow-x:auto;-webkit-overflow-scrolling:touch}
 .tabbar::-webkit-scrollbar{display:none}
-.tabbtn{flex-shrink:0;padding:13px 16px 11px;border:none;background:none;font-family:"Nunito",sans-serif;font-size:.88rem;font-weight:800;color:var(--txtl);cursor:pointer;border-bottom:3px solid transparent;transition:all .2s;white-space:nowrap;min-height:44px}
+.tabbtn{flex-shrink:0;padding:13px 16px 11px;border:none;background:none;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:1rem;font-weight:800;color:var(--txtl);cursor:pointer;border-bottom:3px solid transparent;transition:all .2s;white-space:nowrap;min-height:44px}
 .tabbtn.on{color:var(--pri);border-bottom-color:var(--pri)}
 .tchk{color:var(--acc);margin-left:4px}
 .panel{display:none;padding:20px 16px;max-width:760px;margin:0 auto}
 .panel.on{display:block}
 .card{background:var(--card);border-radius:var(--r);box-shadow:var(--shd);padding:22px 20px;margin-bottom:20px;border:1.5px solid var(--bdr)}
-.ctit{font-family:"Fredoka One",cursive;font-size:1.2rem;color:var(--pri);margin-bottom:16px;display:flex;align-items:center;gap:8px}
+.ctit{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:1.2rem;color:var(--pri);margin-bottom:16px;display:flex;align-items:center;gap:8px}
 .lc{display:none}.lc.on{display:block}
 .auf{margin-bottom:22px;padding-bottom:18px;border-bottom:1px dashed var(--bdr)}
 .auf:last-of-type{border-bottom:none;margin-bottom:0}
-.anum{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:var(--pri);color:#fff;font-size:.82rem;font-weight:900;margin-right:6px;flex-shrink:0}
+.anum{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:var(--pri);color:#fff;font-size:1rem;font-weight:900;margin-right:6px;flex-shrink:0}
 .atxt{font-weight:700;font-size:1rem;line-height:1.55;margin-bottom:12px;display:flex;align-items:flex-start;gap:4px}
 .mco{display:flex;flex-direction:column;gap:8px}
-.mco button{min-height:52px;padding:12px 16px;border-radius:10px;border:2px solid var(--bdr);background:#fff;font-family:"Nunito",sans-serif;font-size:.95rem;font-weight:700;cursor:pointer;text-align:left;transition:all .18s;display:flex;align-items:center;gap:10px}
+.mco button{min-height:52px;padding:12px 16px;border-radius:10px;border:2px solid var(--bdr);background:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:1rem;font-weight:700;cursor:pointer;text-align:left;transition:all .18s;display:flex;align-items:center;gap:10px}
 .mco button.ok{border-color:var(--ok);background:var(--okbg);color:var(--ok)}
 .mco button.no{border-color:var(--no);background:var(--nobg);color:var(--no)}
-.pool{display:flex;flex-wrap:wrap;gap:8px;min-height:52px;padding:8px;background:#f8f9ff;border:2px dashed var(--bdr);border-radius:10px;margin-bottom:8px}
-.zlbl{font-weight:800;font-size:.85rem;color:var(--txtl);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px}
-.zone{display:flex;flex-wrap:wrap;gap:8px;min-height:52px;padding:8px;border:2px dashed var(--pril);border-radius:10px;background:#f0f4ff;cursor:pointer}
-.zone.pz{border-color:var(--sec);background:#fff5f0}
+.pool{display:flex;flex-wrap:wrap;gap:8px;min-height:52px;padding:8px;background:#f6f8fb;border:2px dashed var(--bdr);border-radius:10px;margin-bottom:8px}
+.zlbl{font-weight:800;font-size:1rem;color:var(--txtl);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px}
+.zone{display:flex;flex-wrap:wrap;gap:8px;min-height:52px;padding:8px;border:2px dashed var(--pril);border-radius:10px;background:#f6f8fb;cursor:pointer}
+.zone.pz{border-color:var(--sec);background:#fdf3d9}
 .chip{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;padding:0 14px;border-radius:10px;font-weight:800;font-size:1rem;cursor:pointer;border:2px solid var(--bdr);background:#fff;transition:all .18s;user-select:none}
 .chip.sel{background:var(--pri);color:#fff;border-color:var(--pri);transform:scale(1.05)}
 .chip.inz{background:#fff;border-color:var(--pri);color:var(--pri)}
 .chip.inz.pz{border-color:var(--sec);color:var(--sec)}
-.mi{font-family:"Nunito",sans-serif;font-size:1.05rem;font-weight:700;border:2px solid var(--bdr);border-radius:10px;padding:10px 14px;min-width:100px;max-width:220px;outline:none;transition:border-color .2s;background:#fff}
+.mi{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:1.05rem;font-weight:700;border:2px solid var(--bdr);border-radius:10px;padding:10px 14px;min-width:100px;max-width:220px;outline:none;transition:border-color .2s;background:#fff}
 .mi:focus{border-color:var(--pri)}
 .mi.ok{border-color:var(--ok);background:var(--okbg);color:var(--ok)}
 .mi.no{border-color:var(--no);background:var(--nobg);color:var(--no)}
 .ir{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}
-.btn{min-height:48px;padding:12px 22px;border-radius:12px;border:none;font-family:"Nunito",sans-serif;font-weight:800;font-size:1rem;cursor:pointer;transition:all .18s}
+.btn{min-height:48px;padding:12px 22px;border-radius:12px;border:none;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-weight:800;font-size:1rem;cursor:pointer;transition:all .18s}
 .btn:active{transform:scale(.97)}
 .btnp{background:var(--pri);color:#fff}
 .btno{background:#fff;border:2px solid var(--bdr);color:var(--txt)}
-.btns{min-height:40px;padding:8px 16px;font-size:.9rem}
-.bchk{background:var(--pri);color:#fff;min-height:44px;padding:10px 20px;font-size:.95rem;border:none;border-radius:10px;font-family:"Nunito",sans-serif;font-weight:800;cursor:pointer}
-.fb{display:none;border-radius:10px;padding:12px 16px;margin-top:10px;font-weight:700;font-size:.95rem;line-height:1.5}
+.btns{min-height:40px;padding:8px 16px;font-size:1rem}
+.bchk{background:var(--pri);color:#fff;min-height:44px;padding:10px 20px;font-size:1rem;border:none;border-radius:10px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-weight:800;cursor:pointer}
+.fb{display:none;border-radius:10px;padding:12px 16px;margin-top:10px;font-weight:700;font-size:1rem;line-height:1.5}
 .fb.on{display:block}
 .fb.ok{background:var(--okbg);color:#1a6e3a;border:2px solid var(--ok)}
 .fb.no{background:var(--nobg);color:#922b21;border:2px solid var(--no)}
-.hint-btn{background:none;border:1.5px dashed #a0b0e0;border-radius:10px;padding:10px 16px;font-family:"Nunito",sans-serif;font-size:.9rem;font-weight:700;color:var(--pri);cursor:pointer;margin:10px 0;width:100%;text-align:left;min-height:44px;display:flex;align-items:center;gap:8px}
-.hint-box{display:none;background:#f4f7ff;border:1.5px solid #c0cff8;border-radius:10px;padding:12px 16px;margin-top:4px;font-size:.92rem;line-height:1.7}
+.hint-btn{background:none;border:1.5px dashed #dbe3ee;border-radius:10px;padding:10px 16px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:1rem;font-weight:700;color:var(--pri);cursor:pointer;margin:10px 0;width:100%;text-align:left;min-height:44px;display:flex;align-items:center;gap:8px}
+.hint-box{display:none;background:#f6f8fb;border:1.5px solid #e6eefb;border-radius:10px;padding:12px 16px;margin-top:4px;font-size:1rem;line-height:1.7}
 .hint-box.on{display:block}
-.hs{border-bottom:1px dashed #c0cff8;padding-bottom:8px;margin-bottom:8px;font-size:.88rem}
+.hs{border-bottom:1px dashed #e6eefb;padding-bottom:8px;margin-bottom:8px;font-size:1rem}
 .hs:last-child{border:none;margin-bottom:0;padding-bottom:0}
-.hsl{font-weight:900;font-size:.78rem;text-transform:uppercase;letter-spacing:.5px;color:var(--pri);margin-bottom:3px}
-.wbdg{display:inline-flex;align-items:center;gap:6px;background:linear-gradient(135deg,#fff8e8,#fdebd0);border:2px solid #e0a050;border-radius:10px;padding:6px 14px;font-size:.82rem;font-weight:800;color:#9a5010;margin-bottom:14px}
+.hsl{font-weight:900;font-size:1rem;text-transform:uppercase;letter-spacing:.5px;color:var(--pri);margin-bottom:3px}
+.wbdg{display:inline-flex;align-items:center;gap:6px;background:linear-gradient(135deg,#fdf3d9,#fdf3d9);border:2px solid #b8860b;border-radius:10px;padding:6px 14px;font-size:1rem;font-weight:800;color:#b8860b;margin-bottom:14px}
 .pbar-wrap{background:var(--bdr);border-radius:20px;height:8px;margin-bottom:6px;overflow:hidden}
 .pbar{height:100%;border-radius:20px;background:linear-gradient(90deg,var(--pri),var(--pril));transition:width .4s}
-.ptxt{font-size:.8rem;font-weight:700;color:var(--txtl);text-align:right}
-.infobox{background:#f0f4ff;border-left:4px solid var(--pri);border-radius:8px;padding:12px 16px;margin:10px 0;font-size:.93rem;line-height:1.6}
-.nota{font-family:"Courier New",monospace;background:#eef1fb;border-radius:4px;padding:2px 7px;font-size:.9rem;font-weight:700}
+.ptxt{font-size:1rem;font-weight:700;color:var(--txtl);text-align:right}
+.infobox{background:#f6f8fb;border-left:4px solid var(--pri);border-radius:8px;padding:12px 16px;margin:10px 0;font-size:1rem;line-height:1.6}
+.nota{font-family:"Courier New",monospace;background:#f6f8fb;border-radius:4px;padding:2px 7px;font-size:1rem;font-weight:700}
 .tg{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 .tc{min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center;padding:0 12px;border-radius:10px;font-weight:800;font-size:1rem;cursor:pointer;border:2px solid var(--bdr);background:#fff;transition:all .18s}
 .tc.sel{background:var(--pri);color:#fff;border-color:var(--pri);transform:scale(1.05)}
 .tc.ok{background:var(--okbg);color:var(--ok);border-color:var(--ok)}
 .tc.no{background:var(--nobg);color:var(--no);border-color:var(--no)}
-#wbtn{display:none;position:fixed;bottom:20px;left:50%;transform:translateX(-50%);width:calc(100% - 40px);max-width:400px;min-height:56px;background:linear-gradient(135deg,var(--acc),#1a7a3a);color:#fff;border:none;border-radius:16px;font-family:"Fredoka One",cursive;font-size:1.2rem;cursor:pointer;box-shadow:0 4px 20px rgba(39,174,96,.4);z-index:200}
+#wbtn{display:none;position:fixed;bottom:20px;left:50%;transform:translateX(-50%);width:calc(100% - 40px);max-width:400px;min-height:56px;background:linear-gradient(135deg,var(--acc),#1a7a3a);color:#fff;border:none;border-radius:16px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:1.2rem;cursor:pointer;box-shadow:0 4px 20px rgba(39,174,96,.4);z-index:200}
 #wbtn:active{transform:translateX(-50%) scale(.97)}
 .trex{position:fixed;bottom:16px;right:16px;font-size:1.6rem;cursor:pointer;z-index:300;user-select:none}
-.trex-tip{position:fixed;bottom:60px;right:16px;background:#222;color:#fff;padding:6px 12px;border-radius:8px;font-size:.78rem;font-weight:700;display:none;z-index:301;white-space:nowrap}
+.trex-tip{position:fixed;bottom:60px;right:16px;background:#222;color:#fff;padding:6px 12px;border-radius:8px;font-size:1rem;font-weight:700;display:none;z-index:301;white-space:nowrap}
 .trex-tip.on{display:block}
 </style>
 <style id="dino-stil">
@@ -216,6 +456,125 @@ body{font-family:"Nunito",sans-serif;background:var(--bg);color:var(--txt);font-
     P.__dinoSperre=true;
   }catch(e){}
 })();
+
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
+(function(){
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
+
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
+    }
+    return null;
+  }
+
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
+          }
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
+        }
+      }
+      aus += t.charAt(i); i++;
+    }
+    return aus;
+  }
+
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
+  }
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
+})();
 </script>
 <style>input.zu{cursor:default}</style>
 <!-- ===== ENDE BAUSTEIN iPad-Feldsperre ===== -->
@@ -223,60 +582,61 @@ body{font-family:"Nunito",sans-serif;background:var(--bg);color:var(--txt);font-
 <body>
 
 <div class="ph">
-  <div class="badge">✏️ Übung · Kl. 5 · Kapitel 6</div>
-  <h1>Teiler, Primzahlen &amp; Primfaktorzerlegung</h1>
-  <div class="sub">Wähle dein Niveau – du kannst jederzeit wechseln</div>
+  <div class="badge"><span data-sp="de">✏️ Übung · Kl. 5 · Kapitel 6</span><span data-sp="en">✏️ Practice · Year 5 · Chapter 6</span></div>
+  <h1><span data-sp="de">Teiler, Primzahlen &amp; Primfaktorzerlegung</span><span data-sp="en">Factors, prime numbers &amp; prime factorisation</span></h1>
+  <div class="sub"><span data-sp="de">Wähle dein Niveau – du kannst jederzeit wechseln</span><span data-sp="en">Choose your level – you can switch at any time</span></div>
 </div>
 
 <div class="lvlbar">
-  <span class="lvllbl">Niveau:</span>
+  <p class="nv-hinweis" id="nv-hinweis"><span data-sp="de">👇 Wähle die Schwierigkeitsstufe.</span><span data-sp="en">👇 Choose your level.</span></p>
+  <span class="lvllbl"><span data-sp="de">Niveau:</span><span data-sp="en">Level:</span></span>
   <div class="pills">
-    <button class="pill aG" id="pG" onclick="setLvl('G')">⭐ Grundlagen</button>
-    <button class="pill" id="pF" onclick="setLvl('F')">⭐⭐ Fortgeschritten</button>
-    <button class="pill" id="pP" onclick="setLvl('P')">⭐⭐⭐ Profi</button>
+    <button class="pill" id="pG" onclick="setLvl('G')"><span data-sp="de">⭐ Grundlagen</span><span data-sp="en">⭐ Basics</span></button>
+    <button class="pill" id="pF" onclick="setLvl('F')"><span data-sp="de">⭐⭐ Fortgeschritten</span><span data-sp="en">⭐⭐ Advanced</span></button>
+    <button class="pill" id="pP" onclick="setLvl('P')"><span data-sp="de">⭐⭐⭐ Profi</span><span data-sp="en">⭐⭐⭐ Expert</span></button>
   </div>
 </div>
 
 <div class="tabbar">
-  <button class="tabbtn on" id="tn1" onclick="showTab('t1',this)">① Teilermenge</button>
-  <button class="tabbtn" id="tn2" onclick="showTab('t2',this)">② Primzahlen</button>
-  <button class="tabbtn" id="tn3" onclick="showTab('t3',this)">③ Primfaktorzerlegung</button>
-  <button class="tabbtn" id="tn4" onclick="showTab('t4',this)">↩ Wiederholung</button>
-  <button class="tabbtn" id="tn5" onclick="showTab('t5',this)">🏆 Auswertung</button>
+  <button class="tabbtn on" id="tn1" onclick="showTab('t1',this)"><span data-sp="de">① Teilermenge</span><span data-sp="en">① Set of factors</span></button>
+  <button class="tabbtn" id="tn2" onclick="showTab('t2',this)"><span data-sp="de">② Primzahlen</span><span data-sp="en">② Prime numbers</span></button>
+  <button class="tabbtn" id="tn3" onclick="showTab('t3',this)"><span data-sp="de">③ Primfaktorzerlegung</span><span data-sp="en">③ Prime factorisation</span></button>
+  <button class="tabbtn" id="tn4" onclick="showTab('t4',this)"><span data-sp="de">↩ Wiederholung</span><span data-sp="en">↩ Revision</span></button>
+  <button class="tabbtn" id="tn5" onclick="showTab('t5',this)"><span data-sp="de">🏆 Auswertung</span><span data-sp="en">🏆 Results</span></button>
 </div>
 
 <!-- ══ TAB 1: TEILERMENGE ══ -->
 <div id="t1" class="panel on">
   <div style="margin-bottom:8px">
     <div class="pbar-wrap"><div class="pbar" id="pb1" style="width:0%"></div></div>
-    <div class="ptxt" id="pt1">0 / 3 erledigt</div>
+    <div class="ptxt" id="pt1"><span data-sp="de">0 / 3 erledigt</span><span data-sp="en">0 / 3 done</span></div>
   </div>
   <div class="card">
-    <div class="ctit">📦 Teilermenge bestimmen</div>
+    <div class="ctit"><span data-sp="de">📦 Teilermenge bestimmen</span><span data-sp="en">📦 Finding the set of factors</span></div>
 
-    <div class="lc on" id="lc1G">
+    <div class="lc" id="lc1G">
       <div class="auf">
-        <div class="atxt"><span class="anum">1</span>Welche Zahlen sind Teiler von 24? Tippe alle an!</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">1</span>Welche Zahlen sind Teiler von 24? Tippe alle an!</span><span data-sp="en"><span class="anum">1</span>Which numbers are factors of 24? Tap all of them!</span></div>
         <div class="tg" id="tg11G"></div>
-        <button class="bchk btns" style="margin-top:8px" onclick="chkChips('11G')">Überprüfen</button>
+        <button class="bchk btns" style="margin-top:8px" onclick="chkChips('11G')"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
         <div class="fb" id="fb11G"></div>
       </div>
       <div class="auf">
-        <div class="atxt"><span class="anum">2</span>Schreibe die Teilermenge von 16 auf.</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">2</span>Schreibe die Teilermenge von 16 auf.</span><span data-sp="en"><span class="anum">2</span>Write down the set of factors of 16.</span></div>
         <div class="ir">
           <span style="font-weight:800">\(T_{16}=\{\ \)</span>
           <input class="mi" id="i12G" type="text" placeholder="1;2;…" style="flex:1;max-width:210px">
           <span style="font-weight:800">\(\ \}\)</span>
         </div>
-        <button class="bchk btns" onclick="chkSet('12G')">Überprüfen</button>
+        <button class="bchk btns" onclick="chkSet('12G')"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
         <div class="fb" id="fb12G"></div>
       </div>
       <div class="auf">
-        <div class="atxt"><span class="anum">3</span>Wie viele Teiler hat die Zahl 9?</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">3</span>Wie viele Teiler hat die Zahl 9?</span><span data-sp="en"><span class="anum">3</span>How many factors does the number 9 have?</span></div>
         <div class="mco" id="mc13G">
-          <button onclick="chkMC(this,'mc13G',false,'Schreibe T₉ auf – wie viele Einträge hat die Menge?')">2 Teiler</button>
-          <button onclick="chkMC(this,'mc13G',true,'T₉ = {1; 3; 9} – das sind genau 3 Teiler.')">3 Teiler</button>
-          <button onclick="chkMC(this,'mc13G',false,'Schreibe T₉ auf – wie viele Einträge hat die Menge?')">4 Teiler</button>
+          <button onclick="chkMC(this,'mc13G',false,'Schreibe T₉ auf – wie viele Einträge hat die Menge?')"><span data-sp="de">2 Teiler</span><span data-sp="en">2 factors</span></button>
+          <button onclick="chkMC(this,'mc13G',true,'T₉ = {1; 3; 9} – das sind genau 3 Teiler.')"><span data-sp="de">3 Teiler</span><span data-sp="en">3 factors</span></button>
+          <button onclick="chkMC(this,'mc13G',false,'Schreibe T₉ auf – wie viele Einträge hat die Menge?')"><span data-sp="de">4 Teiler</span><span data-sp="en">4 factors</span></button>
         </div>
         <div class="fb" id="fbmc13G"></div>
       </div>
@@ -284,29 +644,29 @@ body{font-family:"Nunito",sans-serif;background:var(--bg);color:var(--txt);font-
 
     <div class="lc" id="lc1F">
       <div class="auf">
-        <div class="atxt"><span class="anum">1</span>Bestimme die Teilermenge von 36 vollständig.</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">1</span>Bestimme die Teilermenge von 36 vollständig.</span><span data-sp="en"><span class="anum">1</span>Find the complete set of factors of 36.</span></div>
         <div class="ir">
           <span style="font-weight:800">\(T_{36}=\{\ \)</span>
           <input class="mi" id="i11F" type="text" placeholder="1;2;3;…" style="flex:1;max-width:260px">
           <span style="font-weight:800">\(\ \}\)</span>
         </div>
-        <button class="bchk btns" onclick="chkSet('11F')">Überprüfen</button>
+        <button class="bchk btns" onclick="chkSet('11F')"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
         <div class="fb" id="fb11F"></div>
       </div>
       <div class="auf">
-        <div class="atxt"><span class="anum">2</span>Welche Aussage über \(T_{48}\) stimmt?</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">2</span>Welche Aussage über \(T_{48}\) stimmt?</span><span data-sp="en"><span class="anum">2</span>Which statement about \(T_{48}\) is true?</span></div>
         <div class="mco" id="mc12F">
-          <button onclick="chkMC(this,'mc12F',false,'48 ÷ 7 = 6 Rest 6 – 7 ist kein Teiler.')">7 ist ein Element von \(T_{48}\).</button>
-          <button onclick="chkMC(this,'mc12F',true,'48 ÷ 16 = 3 – kein Rest, also ist 16 ein Teiler.')">16 ist ein Element von \(T_{48}\).</button>
-          <button onclick="chkMC(this,'mc12F',false,'T₄₈ hat 10 Teiler, nicht 6.')">Die Teilermenge von 48 hat genau 6 Elemente.</button>
+          <button onclick="chkMC(this,'mc12F',false,'48 ÷ 7 = 6 Rest 6 – 7 ist kein Teiler.')"><span data-sp="de">7 ist ein Element von \(T_{48}\).</span><span data-sp="en">7 is an element of \(T_{48}\).</span></button>
+          <button onclick="chkMC(this,'mc12F',true,'48 ÷ 16 = 3 – kein Rest, also ist 16 ein Teiler.')"><span data-sp="de">16 ist ein Element von \(T_{48}\).</span><span data-sp="en">16 is an element of \(T_{48}\).</span></button>
+          <button onclick="chkMC(this,'mc12F',false,'T₄₈ hat 10 Teiler, nicht 6.')"><span data-sp="de">Die Teilermenge von 48 hat genau 6 Elemente.</span><span data-sp="en">The set of factors of 48 has exactly 6 elements.</span></button>
         </div>
         <div class="fb" id="fbmc12F"></div>
       </div>
       <div class="auf">
-        <div class="atxt"><span class="anum">3</span>Eine Zahl hat genau die Teiler 1, 5 und 25. Welche Zahl ist das?</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">3</span>Eine Zahl hat genau die Teiler 1, 5 und 25. Welche Zahl ist das?</span><span data-sp="en"><span class="anum">3</span>A number has exactly the factors 1, 5 and 25. Which number is it?</span></div>
         <div class="ir">
           <input class="mi" id="i13F" inputmode="numeric" type="text" placeholder="?" style="max-width:120px">
-          <button class="bchk btns" onclick="chkExact('13F')">Überprüfen</button>
+          <button class="bchk btns" onclick="chkExact('13F')"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
         </div>
         <div class="fb" id="fb13F"></div>
       </div>
@@ -314,34 +674,34 @@ body{font-family:"Nunito",sans-serif;background:var(--bg);color:var(--txt);font-
 
     <div class="lc" id="lc1P">
       <div class="auf">
-        <div class="atxt"><span class="anum">1</span>Bestimme die Teilermenge von 60 vollständig.</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">1</span>Bestimme die Teilermenge von 60 vollständig.</span><span data-sp="en"><span class="anum">1</span>Find the complete set of factors of 60.</span></div>
         <div class="ir">
           <span style="font-weight:800">\(T_{60}=\{\ \)</span>
           <input class="mi" id="i11P" type="text" placeholder="1;2;3;…" style="flex:1;max-width:280px">
           <span style="font-weight:800">\(\ \}\)</span>
         </div>
-        <button class="bchk btns" onclick="chkSet('11P')">Überprüfen</button>
+        <button class="bchk btns" onclick="chkSet('11P')"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
         <div class="fb" id="fb11P"></div>
       </div>
       <div class="auf">
-        <div class="atxt"><span class="anum">2</span>Zwei Zahlen haben die gemeinsamen Teiler 1, 2 und 4. Eine Zahl ist 12 – welche Zahl kleiner als 12 könnte die andere sein?</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">2</span>Zwei Zahlen haben die gemeinsamen Teiler 1, 2 und 4. Eine Zahl ist 12 – welche Zahl kleiner als 12 könnte die andere sein?</span><span data-sp="en"><span class="anum">2</span>Two numbers have the common factors 1, 2 and 4. One number is 12 – which number smaller than 12 could the other one be?</span></div>
         <div class="ir">
           <input class="mi" id="i12P" inputmode="numeric" type="text" placeholder="?" style="max-width:120px">
-          <button class="bchk btns" onclick="chkExact('12P')">Überprüfen</button>
+          <button class="bchk btns" onclick="chkExact('12P')"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
         </div>
         <div class="fb" id="fb12P"></div>
       </div>
       <div class="auf">
-        <div class="atxt"><span class="anum">3</span>Welche natürlichen Zahlen größer 1 haben genau zwei Teiler und sind gleichzeitig Teiler von 30? Nenne alle (Semikolon-getrennt).</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">3</span>Welche natürlichen Zahlen größer 1 haben genau zwei Teiler und sind gleichzeitig Teiler von 30? Nenne alle (Semikolon-getrennt).</span><span data-sp="en"><span class="anum">3</span>Which natural numbers greater than 1 have exactly two factors and are also factors of 30? Give all of them (separated by semicolons).</span></div>
         <div class="ir">
           <input class="mi" id="i13P" type="text" placeholder="z. B. 2;3" style="flex:1;max-width:220px">
-          <button class="bchk btns" onclick="chkSet('13P')">Überprüfen</button>
+          <button class="bchk btns" onclick="chkSet('13P')"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
         </div>
         <div class="fb" id="fb13P"></div>
-        <button class="hint-btn" onclick="togHint('h13P')">💡 Tipp</button>
+        <button class="hint-btn" onclick="togHint('h13P')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
         <div class="hint-box" id="h13P">
-          <div class="hs"><div class="hsl">Tipp 1</div>Zahlen mit genau 2 Teilern sind Primzahlen.</div>
-          <div class="hs"><div class="hsl">Tipp 2</div>Welche Primzahlen teilen 30? Schreibe T₃₀ auf und markiere die Primzahlen.</div>
+          <div class="hs"><div class="hsl"><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></div><span data-sp="de">Zahlen mit genau 2 Teilern sind Primzahlen.</span><span data-sp="en">Numbers with exactly 2 factors are prime numbers.</span></div>
+          <div class="hs"><div class="hsl"><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></div><span data-sp="de">Welche Primzahlen teilen 30? Schreibe T₃₀ auf und markiere die Primzahlen.</span><span data-sp="en">Which prime numbers divide 30? Write down T₃₀ and mark the prime numbers.</span></div>
         </div>
       </div>
     </div>
@@ -352,30 +712,30 @@ body{font-family:"Nunito",sans-serif;background:var(--bg);color:var(--txt);font-
 <div id="t2" class="panel">
   <div style="margin-bottom:8px">
     <div class="pbar-wrap"><div class="pbar" id="pb2" style="width:0%"></div></div>
-    <div class="ptxt" id="pt2">0 / 3 erledigt</div>
+    <div class="ptxt" id="pt2"><span data-sp="de">0 / 3 erledigt</span><span data-sp="en">0 / 3 done</span></div>
   </div>
   <div class="card">
-    <div class="ctit">⭐ Primzahlen erkennen &amp; anwenden</div>
+    <div class="ctit"><span data-sp="de">⭐ Primzahlen erkennen &amp; anwenden</span><span data-sp="en">⭐ Recognising &amp; using prime numbers</span></div>
 
-    <div class="lc on" id="lc2G">
+    <div class="lc" id="lc2G">
       <div class="auf">
-        <div class="atxt"><span class="anum">1</span>Sortiere: Primzahl oder keine Primzahl?<br><em style="font-size:.87rem;color:var(--txtl)">Tippe eine Zahl an – dann tippe das richtige Feld.</em></div>
+        <div class="atxt"><span data-sp="de"><span class="anum">1</span>Sortiere: Primzahl oder keine Primzahl?<br><em style="font-size:1rem;color:var(--txtl)">Tippe eine Zahl an – dann tippe das richtige Feld.</em></span><span data-sp="en"><span class="anum">1</span>Sort: prime number or not a prime number?<br><em style="font-size:1rem;color:var(--txtl)">Tap a number – then tap the right box.</em></span></div>
         <div class="pool" id="sort21G-pool"></div>
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           <div style="flex:1;min-width:130px">
-            <div class="zlbl">✅ Primzahl</div>
+            <div class="zlbl"><span data-sp="de">✅ Primzahl</span><span data-sp="en">✅ Prime number</span></div>
             <div class="zone pz" id="sort21G-prim" onclick="dropZone('sort21G','prim')"></div>
           </div>
           <div style="flex:1;min-width:130px">
-            <div class="zlbl">❌ Keine Primzahl</div>
+            <div class="zlbl"><span data-sp="de">❌ Keine Primzahl</span><span data-sp="en">❌ Not a prime number</span></div>
             <div class="zone" id="sort21G-noprim" onclick="dropZone('sort21G','noprim')"></div>
           </div>
         </div>
-        <button class="bchk btns" style="margin-top:10px" onclick="chkSort('sort21G')">Überprüfen</button>
+        <button class="bchk btns" style="margin-top:10px" onclick="chkSort('sort21G')"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
         <div class="fb" id="fbsort21G"></div>
       </div>
       <div class="auf">
-        <div class="atxt"><span class="anum">2</span>Welche der folgenden Zahlen ist eine Primzahl?</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">2</span>Welche der folgenden Zahlen ist eine Primzahl?</span><span data-sp="en"><span class="anum">2</span>Which of the following numbers is a prime number?</span></div>
         <div class="mco" id="mc22G">
           <button onclick="chkMC(this,'mc22G',false,'27 = 3 · 9 – hat mehr als 2 Teiler.')">27</button>
           <button onclick="chkMC(this,'mc22G',false,'33 = 3 · 11 – hat mehr als 2 Teiler.')">33</button>
@@ -385,10 +745,10 @@ body{font-family:"Nunito",sans-serif;background:var(--bg);color:var(--txt);font-
         <div class="fb" id="fbmc22G"></div>
       </div>
       <div class="auf">
-        <div class="atxt"><span class="anum">3</span>Nenne die kleinste Primzahl, die größer als 10 ist.</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">3</span>Nenne die kleinste Primzahl, die größer als 10 ist.</span><span data-sp="en"><span class="anum">3</span>Give the smallest prime number that is greater than 10.</span></div>
         <div class="ir">
           <input class="mi" id="i23G" inputmode="numeric" type="text" placeholder="?" style="max-width:100px">
-          <button class="bchk btns" onclick="chkExact('23G')">Überprüfen</button>
+          <button class="bchk btns" onclick="chkExact('23G')"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
         </div>
         <div class="fb" id="fb23G"></div>
       </div>
@@ -396,81 +756,81 @@ body{font-family:"Nunito",sans-serif;background:var(--bg);color:var(--txt);font-
 
     <div class="lc" id="lc2F">
       <div class="auf">
-        <div class="atxt"><span class="anum">1</span>Sortiere alle Zahlen in die richtige Gruppe:<br><em style="font-size:.87rem;color:var(--txtl)">Tippe eine Zahl an – dann tippe das Zielfeld.</em></div>
+        <div class="atxt"><span data-sp="de"><span class="anum">1</span>Sortiere alle Zahlen in die richtige Gruppe:<br><em style="font-size:1rem;color:var(--txtl)">Tippe eine Zahl an – dann tippe das Zielfeld.</em></span><span data-sp="en"><span class="anum">1</span>Sort all the numbers into the right group:<br><em style="font-size:1rem;color:var(--txtl)">Tap a number – then tap the target box.</em></span></div>
         <div class="pool" id="sort21F-pool"></div>
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           <div style="flex:1;min-width:130px">
-            <div class="zlbl">✅ Primzahl</div>
+            <div class="zlbl"><span data-sp="de">✅ Primzahl</span><span data-sp="en">✅ Prime number</span></div>
             <div class="zone pz" id="sort21F-prim" onclick="dropZone('sort21F','prim')"></div>
           </div>
           <div style="flex:1;min-width:130px">
-            <div class="zlbl">❌ Keine Primzahl</div>
+            <div class="zlbl"><span data-sp="de">❌ Keine Primzahl</span><span data-sp="en">❌ Not a prime number</span></div>
             <div class="zone" id="sort21F-noprim" onclick="dropZone('sort21F','noprim')"></div>
           </div>
         </div>
-        <button class="bchk btns" style="margin-top:10px" onclick="chkSort('sort21F')">Überprüfen</button>
+        <button class="bchk btns" style="margin-top:10px" onclick="chkSort('sort21F')"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
         <div class="fb" id="fbsort21F"></div>
       </div>
       <div class="auf">
-        <div class="atxt"><span class="anum">2</span>Welche Aussage ist richtig?</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">2</span>Welche Aussage ist richtig?</span><span data-sp="en"><span class="anum">2</span>Which statement is correct?</span></div>
         <div class="mco" id="mc22F">
-          <button onclick="chkMC(this,'mc22F',false,'Nicht jede ungerade Zahl ist prim – z. B. 9 = 3 · 3.')">Jede ungerade Zahl ist eine Primzahl.</button>
-          <button onclick="chkMC(this,'mc22F',false,'Die 2 ist eine Primzahl – sie hat genau die Teiler 1 und 2.')">Es gibt keine gerade Primzahl.</button>
-          <button onclick="chkMC(this,'mc22F',true,'Es gibt unendlich viele Primzahlen – bewiesen seit der Antike!')">Es gibt unendlich viele Primzahlen.</button>
-          <button onclick="chkMC(this,'mc22F',false,'Die 1 hat nur einen Teiler – keine Primzahl.')">Die 1 ist eine Primzahl.</button>
+          <button onclick="chkMC(this,'mc22F',false,'Nicht jede ungerade Zahl ist prim – z. B. 9 = 3 · 3.')"><span data-sp="de">Jede ungerade Zahl ist eine Primzahl.</span><span data-sp="en">Every odd number is a prime number.</span></button>
+          <button onclick="chkMC(this,'mc22F',false,'Die 2 ist eine Primzahl – sie hat genau die Teiler 1 und 2.')"><span data-sp="de">Es gibt keine gerade Primzahl.</span><span data-sp="en">There is no even prime number.</span></button>
+          <button onclick="chkMC(this,'mc22F',true,'Es gibt unendlich viele Primzahlen – bewiesen seit der Antike!')"><span data-sp="de">Es gibt unendlich viele Primzahlen.</span><span data-sp="en">There are infinitely many prime numbers.</span></button>
+          <button onclick="chkMC(this,'mc22F',false,'Die 1 hat nur einen Teiler – keine Primzahl.')"><span data-sp="de">Die 1 ist eine Primzahl.</span><span data-sp="en">1 is a prime number.</span></button>
         </div>
         <div class="fb" id="fbmc22F"></div>
       </div>
       <div class="auf">
-        <div class="atxt"><span class="anum">3</span>Wie viele Primzahlen gibt es zwischen 20 und 40?</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">3</span>Wie viele Primzahlen gibt es zwischen 20 und 40?</span><span data-sp="en"><span class="anum">3</span>How many prime numbers are there between 20 and 40?</span></div>
         <div class="ir">
           <input class="mi" id="i23F" inputmode="numeric" type="text" placeholder="?" style="max-width:100px">
-          <button class="bchk btns" onclick="chkExact('23F')">Überprüfen</button>
+          <button class="bchk btns" onclick="chkExact('23F')"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
         </div>
         <div class="fb" id="fb23F"></div>
-        <button class="hint-btn" onclick="togHint('h23F')">💡 Tipp</button>
+        <button class="hint-btn" onclick="togHint('h23F')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
         <div class="hint-box" id="h23F">
-          <div class="hs"><div class="hsl">Tipp 1</div>Streiche alle geraden Zahlen und Vielfache von 3 und 5.</div>
-          <div class="hs"><div class="hsl">Tipp 2</div>21=3·7, 25=5·5, 27=3·9, 33=3·11, 35=5·7, 39=3·13 sind keine Primzahlen.</div>
+          <div class="hs"><div class="hsl"><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></div><span data-sp="de">Streiche alle geraden Zahlen und Vielfache von 3 und 5.</span><span data-sp="en">Cross out all even numbers and multiples of 3 and 5.</span></div>
+          <div class="hs"><div class="hsl"><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></div><span data-sp="de">21=3·7, 25=5·5, 27=3·9, 33=3·11, 35=5·7, 39=3·13 sind keine Primzahlen.</span><span data-sp="en">21=3·7, 25=5·5, 27=3·9, 33=3·11, 35=5·7, 39=3·13 are not prime numbers.</span></div>
         </div>
       </div>
     </div>
 
     <div class="lc" id="lc2P">
       <div class="auf">
-        <div class="atxt"><span class="anum">1</span>Primzahlzwillinge sind Paare mit Abstand 2. Nenne alle bis 50 (Format: 3;5 | 5;7 | …).</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">1</span>Primzahlzwillinge sind Paare mit Abstand 2. Nenne alle bis 50 (Format: 3;5 | 5;7 | …).</span><span data-sp="en"><span class="anum">1</span>Twin primes are pairs with a difference of 2. Give all of them up to 50 (format: 3;5 | 5;7 | …).</span></div>
         <div class="ir">
           <input class="mi" id="i21P" type="text" placeholder="3;5 | 5;7 | …" style="flex:1;max-width:300px">
-          <button class="bchk btns" onclick="chkTwins()">Überprüfen</button>
+          <button class="bchk btns" onclick="chkTwins()"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
         </div>
         <div class="fb" id="fb21P"></div>
-        <button class="hint-btn" onclick="togHint('h21P')">💡 Tipp</button>
+        <button class="hint-btn" onclick="togHint('h21P')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
         <div class="hint-box" id="h21P">
-          <div class="hs"><div class="hsl">Tipp 1</div>Schreibe alle Primzahlen bis 50 auf und suche Paare mit Abstand 2.</div>
-          <div class="hs"><div class="hsl">Tipp 2</div>Starte bei 3;5 – dann 5;7 – dann weitersuchen ab 11…</div>
+          <div class="hs"><div class="hsl"><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></div><span data-sp="de">Schreibe alle Primzahlen bis 50 auf und suche Paare mit Abstand 2.</span><span data-sp="en">Write down all prime numbers up to 50 and look for pairs with a difference of 2.</span></div>
+          <div class="hs"><div class="hsl"><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></div><span data-sp="de">Starte bei 3;5 – dann 5;7 – dann weitersuchen ab 11…</span><span data-sp="en">Start with 3;5 – then 5;7 – then keep looking from 11…</span></div>
         </div>
       </div>
       <div class="auf">
-        <div class="atxt"><span class="anum">2</span>Welche Aussage ist wahr?</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">2</span>Welche Aussage ist wahr?</span><span data-sp="en"><span class="anum">2</span>Which statement is true?</span></div>
         <div class="mco" id="mc22P">
-          <button onclick="chkMC(this,'mc22P',false,'2+3=5 (prim), aber 3+5=8 (nicht prim). Nicht immer.')">Die Summe zweier Primzahlen ist immer eine Primzahl.</button>
-          <button onclick="chkMC(this,'mc22P',true,'Jede Primzahl &gt; 2 ist ungerade. Ungerade + Ungerade = Gerade &gt; 2, nie prim.')">Die Summe zweier Primzahlen größer 2 ist nie eine Primzahl.</button>
-          <button onclick="chkMC(this,'mc22P',false,'Die 2 ist gerade und trotzdem prim – Gegenbeispiel!')">Alle Primzahlen sind ungerade.</button>
-          <button onclick="chkMC(this,'mc22P',false,'2·3=6 ist nicht prim – Gegenbeispiel!')">Das Produkt zweier Primzahlen ist immer eine Primzahl.</button>
+          <button onclick="chkMC(this,'mc22P',false,'2+3=5 (prim), aber 3+5=8 (nicht prim). Nicht immer.')"><span data-sp="de">Die Summe zweier Primzahlen ist immer eine Primzahl.</span><span data-sp="en">The sum of two prime numbers is always a prime number.</span></button>
+          <button onclick="chkMC(this,'mc22P',true,'Jede Primzahl &gt; 2 ist ungerade. Ungerade + Ungerade = Gerade &gt; 2, nie prim.')"><span data-sp="de">Die Summe zweier Primzahlen größer 2 ist nie eine Primzahl.</span><span data-sp="en">The sum of two prime numbers greater than 2 is never a prime number.</span></button>
+          <button onclick="chkMC(this,'mc22P',false,'Die 2 ist gerade und trotzdem prim – Gegenbeispiel!')"><span data-sp="de">Alle Primzahlen sind ungerade.</span><span data-sp="en">All prime numbers are odd.</span></button>
+          <button onclick="chkMC(this,'mc22P',false,'2·3=6 ist nicht prim – Gegenbeispiel!')"><span data-sp="de">Das Produkt zweier Primzahlen ist immer eine Primzahl.</span><span data-sp="en">The product of two prime numbers is always a prime number.</span></button>
         </div>
         <div class="fb" id="fbmc22P"></div>
       </div>
       <div class="auf">
-        <div class="atxt"><span class="anum">3</span>Welche Primzahlen reichen, um zu zeigen, dass 97 eine Primzahl ist? (Semikolon-getrennt)</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">3</span>Welche Primzahlen reichen, um zu zeigen, dass 97 eine Primzahl ist? (Semikolon-getrennt)</span><span data-sp="en"><span class="anum">3</span>Which prime numbers are enough to show that 97 is a prime number? (separated by semicolons)</span></div>
         <div class="ir">
           <input class="mi" id="i23P" type="text" placeholder="2;3;5;7" style="max-width:180px">
-          <button class="bchk btns" onclick="chk97()">Überprüfen</button>
+          <button class="bchk btns" onclick="chk97()"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
         </div>
         <div class="fb" id="fb23P"></div>
-        <button class="hint-btn" onclick="togHint('h23P')">💡 Tipp</button>
+        <button class="hint-btn" onclick="togHint('h23P')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
         <div class="hint-box" id="h23P">
-          <div class="hs"><div class="hsl">Tipp 1</div>Es reicht, Primzahlen bis zur Wurzel von 97 zu prüfen.</div>
-          <div class="hs"><div class="hsl">Tipp 2</div>\(\sqrt{97}pprox9{,}8\) – also nur Primzahlen bis 9 nötig.</div>
+          <div class="hs"><div class="hsl"><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></div><span data-sp="de">Es reicht, Primzahlen bis zur Wurzel von 97 zu prüfen.</span><span data-sp="en">It is enough to check prime numbers up to the square root of 97.</span></div>
+          <div class="hs"><div class="hsl"><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></div><span data-sp="de">\(\sqrt{97}\approx9{,}8\) – also nur Primzahlen bis 9 nötig.</span><span data-sp="en">\(\sqrt{97}\approx9.8\) – so you only need prime numbers up to 9.</span></div>
         </div>
       </div>
     </div>
@@ -481,14 +841,14 @@ body{font-family:"Nunito",sans-serif;background:var(--bg);color:var(--txt);font-
 <div id="t3" class="panel">
   <div style="margin-bottom:8px">
     <div class="pbar-wrap"><div class="pbar" id="pb3" style="width:0%"></div></div>
-    <div class="ptxt" id="pt3">0 / 3 erledigt</div>
+    <div class="ptxt" id="pt3"><span data-sp="de">0 / 3 erledigt</span><span data-sp="en">0 / 3 done</span></div>
   </div>
   <div class="card">
-    <div class="ctit">🌳 Primfaktorzerlegung</div>
+    <div class="ctit"><span data-sp="de">🌳 Primfaktorzerlegung</span><span data-sp="en">🌳 Prime factorisation</span></div>
 
-    <div class="lc on" id="lc3G">
+    <div class="lc" id="lc3G">
       <div class="auf">
-        <div class="atxt"><span class="anum">1</span>Welche ist die korrekte Primfaktorzerlegung von 18?</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">1</span>Welche ist die korrekte Primfaktorzerlegung von 18?</span><span data-sp="en"><span class="anum">1</span>Which is the correct prime factorisation of 18?</span></div>
         <div class="mco" id="mc31G">
           <button onclick="chkMC(this,'mc31G',false,'6 ist keine Primzahl – weiter zerlegen!')">18 = 3 · 6</button>
           <button onclick="chkMC(this,'mc31G',true,'2 · 3 · 3 = 18 und alle Faktoren sind Primzahlen!')">18 = 2 · 3 · 3</button>
@@ -498,25 +858,25 @@ body{font-family:"Nunito",sans-serif;background:var(--bg);color:var(--txt);font-
         <div class="fb" id="fbmc31G"></div>
       </div>
       <div class="auf">
-        <div class="atxt"><span class="anum">2</span>Gib die Primfaktorzerlegung von 12 an.<br><em style="font-size:.87rem;color:var(--txtl)">Format: <span class="nota">2·2·3</span></em></div>
+        <div class="atxt"><span data-sp="de"><span class="anum">2</span>Gib die Primfaktorzerlegung von 12 an.<br><em style="font-size:1rem;color:var(--txtl)">Format: <span class="nota">2·2·3</span></em></span><span data-sp="en"><span class="anum">2</span>Give the prime factorisation of 12.<br><em style="font-size:1rem;color:var(--txtl)">Format: <span class="nota">2·2·3</span></em></span></div>
         <div class="ir">
           <span style="font-weight:800">12 = </span>
           <input class="mi" id="i32G" type="text" placeholder="?">
-          <button class="bchk btns" onclick="chkPFZ('32G')">Überprüfen</button>
+          <button class="bchk btns" onclick="chkPFZ('32G')"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
         </div>
         <div class="fb" id="fb32G"></div>
-        <button class="hint-btn" onclick="togHint('h32G')">💡 Tipp</button>
+        <button class="hint-btn" onclick="togHint('h32G')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
         <div class="hint-box" id="h32G">
-          <div class="hs"><div class="hsl">Tipp 1</div>Starte mit dem kleinsten Primteiler: Ist 12 durch 2 teilbar?</div>
-          <div class="hs"><div class="hsl">Tipp 2</div>12 ÷ 2 = 6. Ist 6 selbst durch 2 teilbar?</div>
+          <div class="hs"><div class="hsl"><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></div><span data-sp="de">Starte mit dem kleinsten Primteiler: Ist 12 durch 2 teilbar?</span><span data-sp="en">Start with the smallest prime factor: is 12 divisible by 2?</span></div>
+          <div class="hs"><div class="hsl"><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></div><span data-sp="de">12 ÷ 2 = 6. Ist 6 selbst durch 2 teilbar?</span><span data-sp="en">12 ÷ 2 = 6. Is 6 itself divisible by 2?</span></div>
         </div>
       </div>
       <div class="auf">
-        <div class="atxt"><span class="anum">3</span>Schreibe in Potenzschreibweise: 20 = ?<br><em style="font-size:.87rem;color:var(--txtl)">Format: <span class="nota">2^2·5</span></em></div>
+        <div class="atxt"><span data-sp="de"><span class="anum">3</span>Schreibe in Potenzschreibweise: 20 = ?<br><em style="font-size:1rem;color:var(--txtl)">Format: <span class="nota">2^2·5</span></em></span><span data-sp="en"><span class="anum">3</span>Write in index form: 20 = ?<br><em style="font-size:1rem;color:var(--txtl)">Format: <span class="nota">2^2·5</span></em></span></div>
         <div class="ir">
           <span style="font-weight:800">20 = </span>
           <input class="mi" id="i33G" type="text" placeholder="?">
-          <button class="bchk btns" onclick="chkPow('33G')">Überprüfen</button>
+          <button class="bchk btns" onclick="chkPow('33G')"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
         </div>
         <div class="fb" id="fb33G"></div>
       </div>
@@ -524,7 +884,7 @@ body{font-family:"Nunito",sans-serif;background:var(--bg);color:var(--txt);font-
 
     <div class="lc" id="lc3F">
       <div class="auf">
-        <div class="atxt"><span class="anum">1</span>Primfaktorzerlegung in Potenzschreibweise (<span class="nota">2^3·3^2</span>):</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">1</span>Primfaktorzerlegung in Potenzschreibweise (<span class="nota">2^3·3^2</span>):</span><span data-sp="en"><span class="anum">1</span>Prime factorisation in index form (<span class="nota">2^3·3^2</span>):</span></div>
         <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
           <div class="ir" style="flex-wrap:nowrap">
             <span style="font-weight:800;min-width:55px">72 = </span>
@@ -541,19 +901,19 @@ body{font-family:"Nunito",sans-serif;background:var(--bg);color:var(--txt);font-
         </div>
       </div>
       <div class="auf">
-        <div class="atxt"><span class="anum">2</span>Die Primfaktorzerlegung einer Zahl ist \(2^2 \cdot 7\). Welche Zahl ist das?</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">2</span>Die Primfaktorzerlegung einer Zahl ist \(2^2 \cdot 7\). Welche Zahl ist das?</span><span data-sp="en"><span class="anum">2</span>The prime factorisation of a number is \(2^2 \cdot 7\). Which number is it?</span></div>
         <div class="ir">
           <input class="mi" id="i32F" inputmode="numeric" type="text" placeholder="?" style="max-width:120px">
-          <button class="bchk btns" onclick="chkExact('32F')">Überprüfen</button>
+          <button class="bchk btns" onclick="chkExact('32F')"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
         </div>
         <div class="fb" id="fb32F"></div>
       </div>
       <div class="auf">
-        <div class="atxt"><span class="anum">3</span>Welche Aussage über \(126 = 2 \cdot 3^2 \cdot 7\) ist richtig?</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">3</span>Welche Aussage über \(126 = 2 \cdot 3^2 \cdot 7\) ist richtig?</span><span data-sp="en"><span class="anum">3</span>Which statement about \(126 = 2 \cdot 3^2 \cdot 7\) is correct?</span></div>
         <div class="mco" id="mc33F">
-          <button onclick="chkMC(this,'mc33F',false,'4 = 2² – der Faktor 2 kommt nur einmal vor, daher ist 4 kein Teiler.')">4 ist ein Teiler von 126.</button>
-          <button onclick="chkMC(this,'mc33F',true,'9 = 3² steckt in der Zerlegung – also ist 9 ein Teiler.')">9 ist ein Teiler von 126.</button>
-          <button onclick="chkMC(this,'mc33F',false,'5 taucht nicht in der Primfaktorzerlegung auf.')">5 ist ein Teiler von 126.</button>
+          <button onclick="chkMC(this,'mc33F',false,'4 = 2² – der Faktor 2 kommt nur einmal vor, daher ist 4 kein Teiler.')"><span data-sp="de">4 ist ein Teiler von 126.</span><span data-sp="en">4 is a factor of 126.</span></button>
+          <button onclick="chkMC(this,'mc33F',true,'9 = 3² steckt in der Zerlegung – also ist 9 ein Teiler.')"><span data-sp="de">9 ist ein Teiler von 126.</span><span data-sp="en">9 is a factor of 126.</span></button>
+          <button onclick="chkMC(this,'mc33F',false,'5 taucht nicht in der Primfaktorzerlegung auf.')"><span data-sp="de">5 ist ein Teiler von 126.</span><span data-sp="en">5 is a factor of 126.</span></button>
         </div>
         <div class="fb" id="fbmc33F"></div>
       </div>
@@ -561,7 +921,7 @@ body{font-family:"Nunito",sans-serif;background:var(--bg);color:var(--txt);font-
 
     <div class="lc" id="lc3P">
       <div class="auf">
-        <div class="atxt"><span class="anum">1</span>Zerlege in Primfaktoren (Potenzschreibweise):</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">1</span>Zerlege in Primfaktoren (Potenzschreibweise):</span><span data-sp="en"><span class="anum">1</span>Split into prime factors (index form):</span></div>
         <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
           <div class="ir" style="flex-wrap:nowrap">
             <span style="font-weight:800;min-width:65px">360 = </span>
@@ -578,18 +938,18 @@ body{font-family:"Nunito",sans-serif;background:var(--bg);color:var(--txt);font-
         </div>
       </div>
       <div class="auf">
-        <div class="atxt"><span class="anum">2</span>Wie viele Teiler hat \(2^3 \cdot 3 \cdot 5\)?<br><em style="font-size:.87rem;color:var(--txtl)">Tipp: (3+1)·(1+1)·(1+1)</em></div>
+        <div class="atxt"><span data-sp="de"><span class="anum">2</span>Wie viele Teiler hat \(2^3 \cdot 3 \cdot 5\)?<br><em style="font-size:1rem;color:var(--txtl)">Tipp: (3+1)·(1+1)·(1+1)</em></span><span data-sp="en"><span class="anum">2</span>How many factors does \(2^3 \cdot 3 \cdot 5\) have?<br><em style="font-size:1rem;color:var(--txtl)">Tip: (3+1)·(1+1)·(1+1)</em></span></div>
         <div class="ir">
           <input class="mi" id="i32P" inputmode="numeric" type="text" placeholder="?" style="max-width:100px">
-          <button class="bchk btns" onclick="chkExact('32P')">Überprüfen</button>
+          <button class="bchk btns" onclick="chkExact('32P')"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
         </div>
         <div class="fb" id="fb32P"></div>
       </div>
       <div class="auf">
-        <div class="atxt"><span class="anum">3</span>Welche Zahl hat die Primfaktorzerlegung \(3^2 \cdot 5 \cdot 11\)?</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">3</span>Welche Zahl hat die Primfaktorzerlegung \(3^2 \cdot 5 \cdot 11\)?</span><span data-sp="en"><span class="anum">3</span>Which number has the prime factorisation \(3^2 \cdot 5 \cdot 11\)?</span></div>
         <div class="ir">
           <input class="mi" id="i33P" inputmode="numeric" type="text" placeholder="?" style="max-width:120px">
-          <button class="bchk btns" onclick="chkExact('33P')">Überprüfen</button>
+          <button class="bchk btns" onclick="chkExact('33P')"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
         </div>
         <div class="fb" id="fb33P"></div>
       </div>
@@ -601,33 +961,33 @@ body{font-family:"Nunito",sans-serif;background:var(--bg);color:var(--txt);font-
 <div id="t4" class="panel">
   <div style="margin-bottom:8px">
     <div class="pbar-wrap"><div class="pbar" id="pb4" style="width:0%"></div></div>
-    <div class="ptxt" id="pt4">0 / 3 erledigt</div>
+    <div class="ptxt" id="pt4"><span data-sp="de">0 / 3 erledigt</span><span data-sp="en">0 / 3 done</span></div>
   </div>
   <div class="card">
-    <div class="ctit">↩ Wiederholung: Teilbarkeitsregeln</div>
-    <div class="wbdg">📚 Wiederholung · Kap. 5 · S. 100–103</div>
-    <div class="infobox"><strong>Kurzübersicht:</strong> ÷2: letzte Ziffer gerade &nbsp;·&nbsp; ÷3: Quersumme durch 3 &nbsp;·&nbsp; ÷5: endet auf 0 oder 5 &nbsp;·&nbsp; ÷10: endet auf 0</div>
+    <div class="ctit"><span data-sp="de">↩ Wiederholung: Teilbarkeitsregeln</span><span data-sp="en">↩ Revision: divisibility rules</span></div>
+    <div class="wbdg"><span data-sp="de">📚 Wiederholung · Kap. 5 · S. 100–103</span><span data-sp="en">📚 Revision · Ch. 5 · pp. 100–103</span></div>
+    <div class="infobox"><span data-sp="de"><strong>Kurzübersicht:</strong> ÷2: letzte Ziffer gerade &nbsp;·&nbsp; ÷3: Quersumme durch 3 &nbsp;·&nbsp; ÷5: endet auf 0 oder 5 &nbsp;·&nbsp; ÷10: endet auf 0</span><span data-sp="en"><strong>Quick overview:</strong> ÷2: last digit even &nbsp;·&nbsp; ÷3: digit sum divisible by 3 &nbsp;·&nbsp; ÷5: ends in 0 or 5 &nbsp;·&nbsp; ÷10: ends in 0</span></div>
 
-    <div class="lc on" id="lc4G">
+    <div class="lc" id="lc4G">
       <div class="auf">
-        <div class="atxt"><span class="anum">1</span>Ist 234 durch 2 teilbar?</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">1</span>Ist 234 durch 2 teilbar?</span><span data-sp="en"><span class="anum">1</span>Is 234 divisible by 2?</span></div>
         <div class="mco" id="mc41G">
-          <button onclick="chkMC(this,'mc41G',true,'Die letzte Ziffer (4) ist gerade – 234 ist durch 2 teilbar.')">Ja</button>
-          <button onclick="chkMC(this,'mc41G',false,'Die letzte Ziffer ist 4 – eine gerade Zahl, also doch teilbar.')">Nein</button>
+          <button onclick="chkMC(this,'mc41G',true,'Die letzte Ziffer (4) ist gerade – 234 ist durch 2 teilbar.')"><span data-sp="de">Ja</span><span data-sp="en">Yes</span></button>
+          <button onclick="chkMC(this,'mc41G',false,'Die letzte Ziffer ist 4 – eine gerade Zahl, also doch teilbar.')"><span data-sp="de">Nein</span><span data-sp="en">No</span></button>
         </div>
         <div class="fb" id="fbmc41G"></div>
       </div>
       <div class="auf">
-        <div class="atxt"><span class="anum">2</span>Ist 135 durch 3 teilbar? Berechne die Quersumme.</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">2</span>Ist 135 durch 3 teilbar? Berechne die Quersumme.</span><span data-sp="en"><span class="anum">2</span>Is 135 divisible by 3? Work out the digit sum.</span></div>
         <div class="ir">
-          <span style="font-weight:700">Quersumme = </span>
+          <span style="font-weight:700"><span data-sp="de">Quersumme =</span><span data-sp="en">Digit sum =</span> </span>
           <input class="mi" id="i42G" inputmode="numeric" type="text" placeholder="?" style="max-width:90px">
-          <button class="bchk btns" onclick="chkExact('42G')">Überprüfen</button>
+          <button class="bchk btns" onclick="chkExact('42G')"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
         </div>
         <div class="fb" id="fb42G"></div>
       </div>
       <div class="auf">
-        <div class="atxt"><span class="anum">3</span>Welche der folgenden Zahlen ist durch 5 teilbar?</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">3</span>Welche der folgenden Zahlen ist durch 5 teilbar?</span><span data-sp="en"><span class="anum">3</span>Which of the following numbers is divisible by 5?</span></div>
         <div class="mco" id="mc43G">
           <button onclick="chkMC(this,'mc43G',false,'723 endet auf 3 – nicht durch 5 teilbar.')">723</button>
           <button onclick="chkMC(this,'mc43G',true,'485 endet auf 5 – durch 5 teilbar!')">485</button>
@@ -639,13 +999,13 @@ body{font-family:"Nunito",sans-serif;background:var(--bg);color:var(--txt);font-
 
     <div class="lc" id="lc4F">
       <div class="auf">
-        <div class="atxt"><span class="anum">1</span>Durch welche der Zahlen 2, 3, 5, 10 ist 810 teilbar? Wähle alle zutreffenden.</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">1</span>Durch welche der Zahlen 2, 3, 5, 10 ist 810 teilbar? Wähle alle zutreffenden.</span><span data-sp="en"><span class="anum">1</span>By which of the numbers 2, 3, 5, 10 is 810 divisible? Choose all that apply.</span></div>
         <div class="tg" id="tg41F"></div>
-        <button class="bchk btns" style="margin-top:8px" onclick="chkChips('41F')">Überprüfen</button>
+        <button class="bchk btns" style="margin-top:8px" onclick="chkChips('41F')"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
         <div class="fb" id="fb41F"></div>
       </div>
       <div class="auf">
-        <div class="atxt"><span class="anum">2</span>Eine Zahl ist durch 2 und durch 3 teilbar. Durch welche weitere Zahl ist sie dann sicher auch teilbar?</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">2</span>Eine Zahl ist durch 2 und durch 3 teilbar. Durch welche weitere Zahl ist sie dann sicher auch teilbar?</span><span data-sp="en"><span class="anum">2</span>A number is divisible by 2 and by 3. By which other number is it then certainly divisible too?</span></div>
         <div class="mco" id="mc42F">
           <button onclick="chkMC(this,'mc42F',false,'Durch 5 muss man extra prüfen – folgt nicht aus ÷2 und ÷3.')">5</button>
           <button onclick="chkMC(this,'mc42F',true,'Durch 2 und 3 teilbar → auch durch 6 teilbar.')">6</button>
@@ -654,11 +1014,11 @@ body{font-family:"Nunito",sans-serif;background:var(--bg);color:var(--txt);font-
         <div class="fb" id="fbmc42F"></div>
       </div>
       <div class="auf">
-        <div class="atxt"><span class="anum">3</span>Ist 4512 durch 3 teilbar? Zeige es mit der Quersumme.</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">3</span>Ist 4512 durch 3 teilbar? Zeige es mit der Quersumme.</span><span data-sp="en"><span class="anum">3</span>Is 4512 divisible by 3? Show it with the digit sum.</span></div>
         <div class="ir">
-          <span style="font-weight:700">QS = </span>
+          <span style="font-weight:700"><span data-sp="de">QS =</span><span data-sp="en">DS =</span> </span>
           <input class="mi" id="i43F" inputmode="numeric" type="text" placeholder="?" style="max-width:90px">
-          <button class="bchk btns" onclick="chkExact('43F')">Überprüfen</button>
+          <button class="bchk btns" onclick="chkExact('43F')"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
         </div>
         <div class="fb" id="fb43F"></div>
       </div>
@@ -666,30 +1026,30 @@ body{font-family:"Nunito",sans-serif;background:var(--bg);color:var(--txt);font-
 
     <div class="lc" id="lc4P">
       <div class="auf">
-        <div class="atxt"><span class="anum">1</span>Die Zahl \(45\square\) soll durch 2 und durch 3 teilbar sein. Welche Ziffer kann □ sein? (Alle Möglichkeiten, Semikolon-getrennt)</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">1</span>Die Zahl \(45\square\) soll durch 2 und durch 3 teilbar sein. Welche Ziffer kann □ sein? (Alle Möglichkeiten, Semikolon-getrennt)</span><span data-sp="en"><span class="anum">1</span>The number \(45\square\) should be divisible by 2 and by 3. Which digit can □ be? (All possibilities, separated by semicolons)</span></div>
         <div class="ir">
           <input class="mi" id="i41P" type="text" placeholder="z. B. 0;6" style="max-width:160px">
-          <button class="bchk btns" onclick="chkSet('41P')">Überprüfen</button>
+          <button class="bchk btns" onclick="chkSet('41P')"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
         </div>
         <div class="fb" id="fb41P"></div>
-        <button class="hint-btn" onclick="togHint('h41P')">💡 Tipp</button>
+        <button class="hint-btn" onclick="togHint('h41P')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
         <div class="hint-box" id="h41P">
-          <div class="hs"><div class="hsl">Tipp 1</div>÷2: Einerstelle muss gerade sein (0, 2, 4, 6, 8).</div>
-          <div class="hs"><div class="hsl">Tipp 2</div>÷3: Quersumme 4+5+□ muss durch 3 teilbar sein. Welche geraden Ziffern erfüllen das?</div>
+          <div class="hs"><div class="hsl"><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></div><span data-sp="de">÷2: Einerstelle muss gerade sein (0, 2, 4, 6, 8).</span><span data-sp="en">÷2: the ones digit must be even (0, 2, 4, 6, 8).</span></div>
+          <div class="hs"><div class="hsl"><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></div><span data-sp="de">÷3: Quersumme 4+5+□ muss durch 3 teilbar sein. Welche geraden Ziffern erfüllen das?</span><span data-sp="en">÷3: the digit sum 4+5+□ must be divisible by 3. Which even digits do that?</span></div>
         </div>
       </div>
       <div class="auf">
-        <div class="atxt"><span class="anum">2</span>Welche Ziffer □ macht \(3\,\square\,7\,2\) durch 9 teilbar?</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">2</span>Welche Ziffer □ macht \(3\,\square\,7\,2\) durch 9 teilbar?</span><span data-sp="en"><span class="anum">2</span>Which digit □ makes \(3\,\square\,7\,2\) divisible by 9?</span></div>
         <div class="ir">
           <input class="mi" id="i42P" inputmode="numeric" type="text" placeholder="?" style="max-width:80px">
-          <button class="bchk btns" onclick="chkExact('42P')">Überprüfen</button>
+          <button class="bchk btns" onclick="chkExact('42P')"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
         </div>
         <div class="fb" id="fb42P"></div>
       </div>
       <div class="auf">
-        <div class="atxt"><span class="anum">3</span>Durch welche einstelligen Zahlen ist 2520 teilbar? Wähle alle zutreffenden.</div>
+        <div class="atxt"><span data-sp="de"><span class="anum">3</span>Durch welche einstelligen Zahlen ist 2520 teilbar? Wähle alle zutreffenden.</span><span data-sp="en"><span class="anum">3</span>By which one-digit numbers is 2520 divisible? Choose all that apply.</span></div>
         <div class="tg" id="tg43P"></div>
-        <button class="bchk btns" style="margin-top:8px" onclick="chkChips('43P')">Überprüfen</button>
+        <button class="bchk btns" style="margin-top:8px" onclick="chkChips('43P')"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
         <div class="fb" id="fb43P"></div>
       </div>
     </div>
@@ -699,130 +1059,26 @@ body{font-family:"Nunito",sans-serif;background:var(--bg);color:var(--txt);font-
 <!-- ══ TAB 5: AUSWERTUNG ══ -->
 <div id="t5" class="panel">
   <div class="card">
-    <div class="ctit">🏆 Deine Auswertung</div>
+    <div class="ctit"><span data-sp="de">🏆 Deine Auswertung</span><span data-sp="en">🏆 Your results</span></div>
     <div id="auw">
-      <p style="color:var(--txtl);font-size:.95rem">Bearbeite alle vier Karten – dann erscheint hier deine Auswertung.</p>
+      <p style="color:var(--txtl);font-size:1rem"><span data-sp="de">Bearbeite alle vier Karten – dann erscheint hier deine Auswertung.</span><span data-sp="en">Work on all four cards – then your results will appear here.</span></p>
     </div>
-    <button class="btn btno btns" style="margin-top:16px" onclick="buildAuw()">📊 Jetzt auswerten</button>
+    <button class="btn btno btns" style="margin-top:16px" onclick="buildAuw()"><span data-sp="de">📊 Jetzt auswerten</span><span data-sp="en">📊 Show results now</span></button>
   </div>
 </div>
 
-<button id="wbtn" onclick="location.href='#'">Weiter ➜</button>
+<button id="wbtn" onclick="location.href='https://szymczak75.github.io/Schule/dino_hub.html?klasse=5'"><span data-sp="de">Weiter zur Übersicht Klasse 5 ➜</span><span data-sp="en">On to the overview for Year 5 ➜</span></button>
 <!-- ============================================================
-     BAUSTEIN: Neulade-Schutz Stufe 1  (v1, 16.10.2026)
-     Lernseiten-Anweisung TEIL 6 (sessionStorage).
-     Für bestehende Seiten, die NICHT mit dem Baukasten (helfer.js)
-     gebaut wurden und noch keinen eigenen sessionStorage-Schutz haben.
-     Einfügen: UNVERÄNDERT vor dem Navigations-Baustein bzw. vor dem T-Rex.
-     Wird vom Nachrüst-Skript am Marker BAUSTEIN/ENDE BAUSTEIN erkannt.
-
-     Leistet NUR Stufe 1: Feldwerte (input/textarea/select), Häkchen
-     (checkbox/radio) und die zuletzt offene Karte/Tab überstehen ein
-     Neuladen. Prüfergebnisse, MC-Markierungen und Zuordnungen kommen
-     NICHT zurück – dann erneut „Prüfen". Voller Schutz = Stufe 2 (Baukasten).
-
-     Eigenständig, greift nicht in die Seitenlogik ein:
-     - speichert bei jedem input/change/click (Leeren-Knöpfe inklusive),
-     - stellt beim Laden wieder her und per MutationObserver auch Felder,
-       die die Seite erst per JavaScript nachträglich erzeugt,
-     - Schlüssel pro Feld: id ODER name ODER data-k, sonst Positions-Index;
-       alle Zugriffe in try/catch; ausschließlich sessionStorage (TEIL 6).
-     ============================================================ -->
-<script>
-(function(){
-  "use strict";
-  var SCHLUESSEL = 'aszym:' +
-    ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v1';
-
-  function lies(){
-    try { var r = sessionStorage.getItem(SCHLUESSEL); return r ? JSON.parse(r) : {}; }
-    catch (e) { return {}; }
-  }
-  function schreib(d){
-    try { sessionStorage.setItem(SCHLUESSEL, JSON.stringify(d)); } catch (e) {}
-  }
-
-  // Stabiler Schlüssel je Feld. Bevorzugt id/name/data-k; sonst Tag+Position.
-  function feldKey(el, idx){
-    if (el.id) return '#' + el.id;
-    if (el.name) return 'n:' + el.name + ':' + idx;
-    if (el.getAttribute('data-k')) return 'k:' + el.getAttribute('data-k') + ':' + idx;
-    return 't:' + el.tagName + ':' + idx;
-  }
-
-  function alleFelder(){
-    // Felder der Seite – ohne die der Navigationsleiste/Feedback-Box (dino-*).
-    var out = [];
-    var liste = document.querySelectorAll('input, textarea, select');
-    for (var i = 0; i < liste.length; i++){
-      var el = liste[i];
-      if (el.closest && el.closest('.dino-nav, .dino-fb, .dino-home')) continue;
-      if (el.type === 'button' || el.type === 'submit' || el.type === 'file'
-          || el.type === 'hidden') continue;
-      out.push(el);
-    }
-    return out;
-  }
-
-  function sichern(){
-    var d = lies();
-    d.__f = d.__f || {};
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], key = feldKey(el, i);
-      if (el.type === 'checkbox' || el.type === 'radio') d.__f[key] = { c: !!el.checked };
-      else d.__f[key] = { v: el.value };
-    }
-    var aktiv = document.querySelector('.tab.aktiv, [data-ziel].aktiv, .karte.aktiv[id]');
-    if (aktiv) d.__karte = aktiv.id || aktiv.getAttribute('data-ziel') || null;
-    schreib(d);
-  }
-
-  function herstellen(){
-    var d = lies();
-    if (!d.__f) return;
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], s = d.__f[feldKey(el, i)];
-      if (!s) continue;
-      try {
-        if (el.type === 'checkbox' || el.type === 'radio'){
-          if (typeof s.c === 'boolean' && el.checked !== s.c){
-            el.checked = s.c;
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-        } else if (typeof s.v === 'string' && el.value !== s.v){
-          el.value = s.v;
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      } catch (e) {}
-    }
-  }
-
-  // Laufendes Sichern – auch Klicks (Leeren-Knöpfe setzen nur value, feuern kein input).
-  document.addEventListener('input',  sichern, true);
-  document.addEventListener('change', sichern, true);
-  document.addEventListener('click',  function(){ setTimeout(sichern, 0); }, true);
-
-  function start(){
-    herstellen();
-    // Felder, die die Seite erst per JS nachträglich erzeugt, nachziehen.
-    try {
-      var mo = new MutationObserver(function(){ herstellen(); });
-      mo.observe(document.body, { childList: true, subtree: true });
-      // Beobachtung nach kurzer Einschwingzeit beenden (DOM ist dann aufgebaut).
-      setTimeout(function(){ try { mo.disconnect(); } catch (e) {} }, 4000);
-    } catch (e) {}
-  }
-  if (document.readyState === 'loading')
-    document.addEventListener('DOMContentLoaded', start);
-  else start();
-})();
-</script>
-<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 1 ============ -->
-<!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Navigationsleiste  (v8.1, 11.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -910,6 +1166,14 @@ body{font-family:"Nunito",sans-serif;background:var(--bg);color:var(--txt);font-
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -921,58 +1185,165 @@ body{font-family:"Nunito",sans-serif;background:var(--bg);color:var(--txt);font-
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function fahnen(){
+      if (!document.getElementById('trex') || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -996,8 +1367,12 @@ body{font-family:"Nunito",sans-serif;background:var(--bg);color:var(--txt);font-
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -1160,7 +1535,7 @@ body{font-family:"Nunito",sans-serif;background:var(--bg);color:var(--txt);font-
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -1211,6 +1586,8 @@ body{font-family:"Nunito",sans-serif;background:var(--bg);color:var(--txt);font-
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -1229,13 +1606,13 @@ body{font-family:"Nunito",sans-serif;background:var(--bg);color:var(--txt);font-
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -1252,7 +1629,7 @@ body{font-family:"Nunito",sans-serif;background:var(--bg);color:var(--txt);font-
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -1262,11 +1639,11 @@ body{font-family:"Nunito",sans-serif;background:var(--bg);color:var(--txt);font-
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });
@@ -1288,7 +1665,7 @@ function arrFilter(arr, fn) { var r=[]; for(var i=0;i<arr.length;i++){if(fn(arr[
 function arrIncludes(arr, v) { return arr.indexOf(v) > -1; }
 
 
-var LVL = "G";
+var LVL = null;   /* keine Stufe vorausgewählt (TEIL 2.3) */
 var done = {};
 var subDone = {};
 var TAB_N = {1:3,2:3,3:3,4:3};
@@ -1297,16 +1674,16 @@ var TAB_N = {1:3,2:3,3:3,4:3};
 var A = {
   // exact answers
   ex: {
-    "13F":  {a:"25",  ok:"T₂₅ = {1; 5; 25} – genau drei Teiler.",       no:"Welche Zahl ist selbst in der Menge und hat 1 und 5 als Teiler?"},
-    "12P":  {a:"8",   ok:"T₁₂={1;2;3;4;6;12}, T₈={1;2;4;8} – gemeinsame Teiler 1,2,4.", no:"Schreibe T₁₂ auf und suche eine Zahl < 12 mit Teilern 1, 2 und 4."},
-    "23G":  {a:"11",  ok:"11 ist die kleinste Primzahl größer als 10.",   no:"Prüfe: Welche Zahl nach 10 hat genau 2 Teiler?"},
-    "23F":  {a:"4",   ok:"23, 29, 31, 37 – das sind 4 Primzahlen.",       no:"Liste auf: 21,22,23,… Welche haben genau 2 Teiler?"},
-    "32F":  {a:"28",  ok:"2² · 7 = 4 · 7 = 28.",                          no:"Berechne: 2² = 4, dann 4 · 7 = ?"},
-    "32P":  {a:"16",  ok:"(3+1)·(1+1)·(1+1) = 4·2·2 = 16 Teiler.",      no:"Für jeden Primfaktor pⁿ gibt es (n+1) Möglichkeiten."},
-    "33P":  {a:"495", ok:"3²·5·11 = 9·5·11 = 45·11 = 495.",              no:"Schritt für Schritt: 3²=9, dann 9·5=45, dann 45·11=?"},
-    "42G":  {a:"9",   ok:"1+3+5 = 9, durch 3 teilbar → 135 ÷ 3 = 45.",   no:"Addiere alle Ziffern: 1 + 3 + 5 = ?"},
-    "43F":  {a:"12",  ok:"4+5+1+2 = 12, durch 3 teilbar – 4512 ÷ 3 = 1504.", no:"Addiere alle Ziffern von 4512."},
-    "42P":  {a:"6",   ok:"3+6+7+2 = 18, durch 9 teilbar – Ziffer 6.",    no:"Berechne: 3+□+7+2 = 12+□. Welche Ziffer macht die Summe durch 9 teilbar?"}
+    "13F":  {a:"25",  ok:SP("T₂₅ = {1; 5; 25} – genau drei Teiler.", "T₂₅ = {1; 5; 25} – exactly three factors."),       no:SP("Welche Zahl ist selbst in der Menge und hat 1 und 5 als Teiler?", "Which number is itself in the set and has 1 and 5 as factors?")},
+    "12P":  {a:"8",   ok:SP("T₁₂={1;2;3;4;6;12}, T₈={1;2;4;8} – gemeinsame Teiler 1,2,4.", "T₁₂={1;2;3;4;6;12}, T₈={1;2;4;8} – common factors 1,2,4."), no:SP("Schreibe T₁₂ auf und suche eine Zahl < 12 mit Teilern 1, 2 und 4.", "Write down T₁₂ and look for a number < 12 with the factors 1, 2 and 4.")},
+    "23G":  {a:"11",  ok:SP("11 ist die kleinste Primzahl größer als 10.", "11 is the smallest prime number greater than 10."),   no:SP("Prüfe: Welche Zahl nach 10 hat genau 2 Teiler?", "Check: which number after 10 has exactly 2 factors?")},
+    "23F":  {a:"4",   ok:SP("23, 29, 31, 37 – das sind 4 Primzahlen.", "23, 29, 31, 37 – that is 4 prime numbers."),       no:SP("Liste auf: 21,22,23,… Welche haben genau 2 Teiler?", "List them: 21,22,23,… Which ones have exactly 2 factors?")},
+    "32F":  {a:"28",  ok:"2² · 7 = 4 · 7 = 28.",                          no:SP("Berechne: 2² = 4, dann 4 · 7 = ?", "Work out: 2² = 4, then 4 · 7 = ?")},
+    "32P":  {a:"16",  ok:SP("(3+1)·(1+1)·(1+1) = 4·2·2 = 16 Teiler.", "(3+1)·(1+1)·(1+1) = 4·2·2 = 16 factors."),      no:SP("Für jeden Primfaktor pⁿ gibt es (n+1) Möglichkeiten.", "For each prime factor pⁿ there are (n+1) possibilities.")},
+    "33P":  {a:"495", ok:"3²·5·11 = 9·5·11 = 45·11 = 495.",              no:SP("Schritt für Schritt: 3²=9, dann 9·5=45, dann 45·11=?", "Step by step: 3²=9, then 9·5=45, then 45·11=?")},
+    "42G":  {a:"9",   ok:SP("1+3+5 = 9, durch 3 teilbar → 135 ÷ 3 = 45.", "1+3+5 = 9, divisible by 3 → 135 ÷ 3 = 45."),   no:SP("Addiere alle Ziffern: 1 + 3 + 5 = ?", "Add all the digits: 1 + 3 + 5 = ?")},
+    "43F":  {a:"12",  ok:SP("4+5+1+2 = 12, durch 3 teilbar – 4512 ÷ 3 = 1504.", "4+5+1+2 = 12, divisible by 3 – 4512 ÷ 3 = 1504."), no:SP("Addiere alle Ziffern von 4512.", "Add all the digits of 4512.")},
+    "42P":  {a:"6",   ok:SP("3+6+7+2 = 18, durch 9 teilbar – Ziffer 6.", "3+6+7+2 = 18, divisible by 9 – digit 6."),    no:SP("Berechne: 3+□+7+2 = 12+□. Welche Ziffer macht die Summe durch 9 teilbar?", "Work out: 3+□+7+2 = 12+□. Which digit makes the sum divisible by 9?")}
   },
   // set answers (array of numbers)
   set: {
@@ -1350,7 +1727,7 @@ function resetInput(iid,fid){
   var f=document.getElementById(fid);if(f){f.className="fb";f.innerHTML="";}
 }
 function mkReset(iid,fid){
-  return "<button class='btn btno btns' style='margin-top:10px;display:block' data-i='"+iid+"' data-f='"+fid+"' onclick='resetInput(this.dataset.i,this.dataset.f)'>🔄 Eingabe leeren</button>";
+  return "<button class='btn btno btns' style='margin-top:10px;display:block' data-i='"+iid+"' data-f='"+fid+SP("' onclick='resetInput(this.dataset.i,this.dataset.f)'>🔄 Eingabe leeren</button>", "' onclick='resetInput(this.dataset.i,this.dataset.f)'>🔄 Clear entry</button>");
 }
 
 function markDone(tab,idx){
@@ -1367,7 +1744,7 @@ function updProg(tab){
   var c=countDone(tab),tot=TAB_N[tab],pct=Math.round(c/tot*100);
   var b=document.getElementById("pb"+tab),t=document.getElementById("pt"+tab);
   if(b)b.style.width=pct+"%";
-  if(t)t.textContent=c+" / "+tot+" erledigt";
+  if(t)t.textContent=c+" / "+tot+SP(" erledigt", " done");
   if(c===tot){
     var btn=document.getElementById("tn"+tab);
     if(btn&&!btn.querySelector(".tchk")){var sp=document.createElement("span");sp.className="tchk";sp.textContent=" ✓";btn.appendChild(sp);}
@@ -1390,6 +1767,7 @@ function showTab(id,btn){
 
 function setLvl(l){
   LVL=l;
+  document.getElementById('nv-hinweis').style.display='none';
   var _lvls=["G","F","P"];
   for(var _li=0;_li<_lvls.length;_li++){
     var x=_lvls[_li];
@@ -1399,7 +1777,7 @@ function setLvl(l){
   qsaEach(".lc", function(e){e.classList.remove("on");});
   (function(){ var _all=document.querySelectorAll(".lc"); for(var _i=0;_i<_all.length;_i++){ if(_all[_i].id && _all[_i].id.slice(-1)===l) _all[_i].classList.add("on"); } })();
   updAllProg();
-  if(window.MathJax)MathJax.typesetPromise();
+  if(window.MathJax&&MathJax.typesetPromise)MathJax.typesetPromise();
 }
 
 // ── MC ────────────────────────────────────────────────
@@ -1417,7 +1795,7 @@ function chkMC(btn,gid,ok,msg){
     btn.classList.add("no");
     if(fb){
       fb.className="fb on no";
-      fb.innerHTML="❌ "+msg+"<button class='btn btno btns' style='margin-top:10px;display:block' data-g='"+gid+"' onclick='resetMC(this.dataset.g)'>🔄 Antwort leeren</button>";
+      fb.innerHTML="❌ "+msg+"<button class='btn btno btns' style='margin-top:10px;display:block' data-g='"+gid+SP("' onclick='resetMC(this.dataset.g)'>🔄 Antwort leeren</button>", "' onclick='resetMC(this.dataset.g)'>🔄 Clear answer</button>");
     }
     btns.forEach(function(b){b.disabled=true;});
     setTimeout(function(){btns.forEach(function(b){b.disabled=false;});},700);
@@ -1457,16 +1835,16 @@ function chkSet(key){
   inp.className="mi "+(ok?"ok":"no");
   fb.className="fb on "+(ok?"ok":"no");
   if(ok){
-    fb.innerHTML="✅ Perfekt! Alle Teiler richtig.";
+    fb.innerHTML=SP("✅ Perfekt! Alle Teiler richtig.", "✅ Perfect! All factors correct.");
     var m=key.match(/^(\d)(\d)([GFP])$/);
     if(m)markDone(parseInt(m[1]),parseInt(m[2]));
   } else {
     var miss=arrFilter(exp, function(n){return !arrIncludes(got, n);});
     var extra=arrFilter(got, function(n){return !arrIncludes(exp, n);});
     var h="";
-    if(miss.length)h+=" Fehlend: "+miss.length+" Zahl(en).";
-    if(extra.length)h+=" Nicht korrekt: "+extra.join(", ")+".";
-    fb.innerHTML="❌ Noch nicht ganz."+h+mkReset("i"+key,"fb"+key);
+    if(miss.length)h+=SP(" Fehlend: ", " Missing: ")+miss.length+SP(" Zahl(en).", " number(s).");
+    if(extra.length)h+=SP(" Nicht korrekt: ", " Not correct: ")+extra.join(", ")+".";
+    fb.innerHTML=SP("❌ Noch nicht ganz.", "❌ Not quite yet.")+h+mkReset("i"+key,"fb"+key);
   }
 }
 
@@ -1493,12 +1871,12 @@ function chkChips(key){
   });
   var fb=document.getElementById(fid);if(!fb)return;
   if(allOk){
-    fb.className="fb on ok";fb.innerHTML="✅ Alle richtigen Teiler gefunden!";
+    fb.className="fb on ok";fb.innerHTML=SP("✅ Alle richtigen Teiler gefunden!", "✅ You found all the correct factors!");
     var m=key.match(/^(\d)(\d)([GFP])$/);
     if(m)markDone(parseInt(m[1]),parseInt(m[2]));
   } else {
     fb.className="fb on no";
-    fb.innerHTML="❌ Noch nicht ganz. Falsch markierte oder fehlende Teiler.<button class='btn btno btns' style='margin-top:8px;display:block' data-g='"+gid+"' data-f='"+fid+"' onclick='resetChips(this.dataset.g,this.dataset.f)'>🔄 Auswahl leeren</button>";
+    fb.innerHTML=SP("❌ Noch nicht ganz. Falsch markierte oder fehlende Teiler.<button class='btn btno btns' style='margin-top:8px;display:block' data-g='", "❌ Not quite yet. Wrongly marked or missing factors.<button class='btn btno btns' style='margin-top:8px;display:block' data-g='")+gid+"' data-f='"+fid+SP("' onclick='resetChips(this.dataset.g,this.dataset.f)'>🔄 Auswahl leeren</button>", "' onclick='resetChips(this.dataset.g,this.dataset.f)'>🔄 Clear selection</button>");
   }
 }
 function resetChips(gid,fid){
@@ -1530,16 +1908,16 @@ function chkPFZ(key){
   var inp=document.getElementById("i"+key),fb=document.getElementById("fb"+key);if(!inp||!fb)return;
   var ok=mapsEq(parseFact(inp.value,false),buildMap(corr));
   inp.className="mi "+(ok?"ok":"no");fb.className="fb on "+(ok?"ok":"no");
-  if(ok){fb.innerHTML="✅ Richtig! Alle Primfaktoren stimmen.";var m=key.match(/^(\d)(\d)([GFP])$/);if(m)markDone(parseInt(m[1]),parseInt(m[2]));}
-  else{fb.innerHTML="❌ Nicht ganz. Sind alle Faktoren Primzahlen?"+mkReset("i"+key,"fb"+key);}
+  if(ok){fb.innerHTML=SP("✅ Richtig! Alle Primfaktoren stimmen.", "✅ Correct! All prime factors are right.");var m=key.match(/^(\d)(\d)([GFP])$/);if(m)markDone(parseInt(m[1]),parseInt(m[2]));}
+  else{fb.innerHTML=SP("❌ Nicht ganz. Sind alle Faktoren Primzahlen?", "❌ Not quite. Are all the factors prime numbers?")+mkReset("i"+key,"fb"+key);}
 }
 function chkPow(key){
   var corr=A.pow[key];if(!corr)return;
   var inp=document.getElementById("i"+key),fb=document.getElementById("fb"+key);if(!inp||!fb)return;
   var ok=mapsEq(parseFact(inp.value,true),buildMap(corr));
   inp.className="mi "+(ok?"ok":"no");fb.className="fb on "+(ok?"ok":"no");
-  if(ok){fb.innerHTML="✅ Perfekte Potenzschreibweise!";var m=key.match(/^(\d)(\d)([GFP])$/);if(m)markDone(parseInt(m[1]),parseInt(m[2]));}
-  else{fb.innerHTML="❌ Noch nicht. Wie oft kommt jeder Primfaktor vor?"+mkReset("i"+key,"fb"+key);}
+  if(ok){fb.innerHTML=SP("✅ Perfekte Potenzschreibweise!", "✅ Perfect index form!");var m=key.match(/^(\d)(\d)([GFP])$/);if(m)markDone(parseInt(m[1]),parseInt(m[2]));}
+  else{fb.innerHTML=SP("❌ Noch nicht. Wie oft kommt jeder Primfaktor vor?", "❌ Not yet. How many times does each prime factor appear?")+mkReset("i"+key,"fb"+key);}
 }
 function chkSubPow(key){
   var corr=A.pow[key];if(!corr)return;
@@ -1547,14 +1925,14 @@ function chkSubPow(key){
   var ok=mapsEq(parseFact(inp.value,true),buildMap(corr));
   inp.className="mi "+(ok?"ok":"no");fb.className="fb on "+(ok?"ok":"no");
   if(ok){
-    fb.innerHTML="✅ Richtig!";
+    fb.innerHTML=SP("✅ Richtig!", "✅ Correct!");
     subDone[key]=true;
     // parent: strip last letter to get tab-idx-lvl
     var parent=key.replace(/[ab]$/,"");
     var sA=parent+"a",sB=parent+"b";
     if(subDone[sA]&&subDone[sB]){var m=parent.match(/^(\d)(\d)([GFP])$/);if(m)markDone(parseInt(m[1]),parseInt(m[2]));}
   } else {
-    fb.innerHTML="❌ Noch nicht. Zähle Primfaktoren sorgfältig."+mkReset("i"+key,"fb"+key);
+    fb.innerHTML=SP("❌ Noch nicht. Zähle Primfaktoren sorgfältig.", "❌ Not yet. Count the prime factors carefully.")+mkReset("i"+key,"fb"+key);
   }
 }
 
@@ -1599,7 +1977,7 @@ function dropZone(id,tgt){
 function chkSort(id){
   var ans=A.sort[id];if(!ans)return;
   var s=SS[id],fb=document.getElementById("fb"+id);
-  if(s.pool.length>0){fb.className="fb on no";fb.innerHTML="❌ Ordne erst alle Zahlen zu!";return;}
+  if(s.pool.length>0){fb.className="fb on no";fb.innerHTML=SP("❌ Ordne erst alle Zahlen zu!", "❌ Put all the numbers in place first!");return;}
   var ps=ans.prim;var ns=ans.noprim;
   var ok=ans.prim.every(function(n){return s.prim.indexOf(n)>-1;})&&
          !s.prim.some(function(n){return arrIncludes(ns, n);})&&
@@ -1607,12 +1985,12 @@ function chkSort(id){
          !s.noprim.some(function(n){return arrIncludes(ps, n);});
   fb.className="fb on "+(ok?"ok":"no");
   if(ok){
-    fb.innerHTML="✅ Super sortiert!";
+    fb.innerHTML=SP("✅ Super sortiert!", "✅ Well sorted!");
     var m=id.match(/sort(\d)(\d)([GFP])$/);if(m)markDone(parseInt(m[1]),parseInt(m[2]));
   } else {
     var wrong=s.prim.filter(function(n){return arrIncludes(ns, n);}).concat(s.noprim.filter(function(n){return arrIncludes(ps, n);}));
-    fb.innerHTML="❌ Nicht ganz. Falsch einsortiert: "+wrong.join(", ")+
-      "<button class='btn btno btns' style='margin-top:8px;display:block' data-s='"+id+"' onclick='resetSort(this.dataset.s)'>🔄 Neu sortieren</button>";
+    fb.innerHTML=SP("❌ Nicht ganz. Falsch einsortiert: ", "❌ Not quite. Sorted wrongly: ")+wrong.join(", ")+
+      "<button class='btn btno btns' style='margin-top:8px;display:block' data-s='"+id+SP("' onclick='resetSort(this.dataset.s)'>🔄 Neu sortieren</button>", "' onclick='resetSort(this.dataset.s)'>🔄 Sort again</button>");
   }
 }
 function resetSort(id){
@@ -1630,35 +2008,35 @@ function chkTwins(){
   var found=correct.filter(function(p){return nums.indexOf(p[0])>-1&&nums.indexOf(p[1])>-1;});
   var ok=found.length===correct.length;
   inp.className="mi "+(ok?"ok":"no");fb.className="fb on "+(ok?"ok":"no");
-  if(ok){fb.innerHTML="✅ Alle 6 Paare: (3;5),(5;7),(11;13),(17;19),(29;31),(41;43)";markDone(2,1);}
-  else{fb.innerHTML="❌ Noch nicht vollständig. "+found.length+"/"+correct.length+" Paare gefunden."+mkReset("i21P","fb21P");}
+  if(ok){fb.innerHTML=SP("✅ Alle 6 Paare: (3;5),(5;7),(11;13),(17;19),(29;31),(41;43)", "✅ All 6 pairs: (3;5),(5;7),(11;13),(17;19),(29;31),(41;43)");markDone(2,1);}
+  else{fb.innerHTML=SP("❌ Noch nicht vollständig. ", "❌ Not complete yet. ")+found.length+"/"+correct.length+SP(" Paare gefunden.", " pairs found.")+mkReset("i21P","fb21P");}
 }
 function chk97(){
   var inp=document.getElementById("i23P"),fb=document.getElementById("fb23P");
   var nums=(inp.value.match(/\d+/g)||[]).map(Number);
   var ok=[2,3,5,7].every(function(n){return nums.indexOf(n)>-1;});
   inp.className="mi "+(ok?"ok":"no");fb.className="fb on "+(ok?"ok":"no");
-  if(ok){fb.innerHTML="✅ Richtig! 2,3,5,7 reichen aus. Keine davon teilt 97 → Primzahl!";markDone(2,3);}
-  else{fb.innerHTML="❌ Nicht alle nötigen Primzahlen. Denk an alle Primzahlen bis ca. 10."+mkReset("i23P","fb23P");}
+  if(ok){fb.innerHTML=SP("✅ Richtig! 2,3,5,7 reichen aus. Keine davon teilt 97 → Primzahl!", "✅ Correct! 2,3,5,7 are enough. None of them divides 97 → prime number!");markDone(2,3);}
+  else{fb.innerHTML=SP("❌ Nicht alle nötigen Primzahlen. Denk an alle Primzahlen bis ca. 10.", "❌ Not all the necessary prime numbers. Think of all prime numbers up to about 10.")+mkReset("i23P","fb23P");}
 }
 
 // ── AUSWERTUNG ────────────────────────────────────────
 function buildAuw(){
   var c=document.getElementById("auw");
-  var names=["Teilermenge","Primzahlen","Primfaktorzerlegung","Wiederholung"];
+  var names=[SP("Teilermenge", "Set of factors"),SP("Primzahlen", "Prime numbers"),SP("Primfaktorzerlegung", "Prime factorisation"),SP("Wiederholung", "Prime factorisation")];
   var total=0,html="";
   for(var t=1;t<=4;t++){
     var cnt=countDone(t),tot=TAB_N[t];total+=cnt;
     html+="<div style='margin-bottom:14px'><div style='font-weight:800;margin-bottom:6px'>"+names[t-1]+"</div>";
     html+="<div class='pbar-wrap'><div class='pbar' style='width:"+Math.round(cnt/tot*100)+"%'></div></div>";
-    html+="<div class='ptxt'>"+cnt+" / "+tot+" bearbeitet</div></div>";
+    html+="<div class='ptxt'>"+cnt+" / "+tot+SP(" bearbeitet</div></div>", " done</div></div>");
   }
   var pct=Math.round(total/12*100);
   var cls=pct>=80?"ok":pct>=50?"":"no";
-  var msg=pct>=80?"Ausgezeichnet! 🎉":pct>=50?"Gut gemacht! 💪":"Weiter üben! 📚";
-  var circ="<div style='width:110px;height:110px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;margin:0 auto 16px;font-family:Fredoka One,cursive;border:4px solid var(--"+(pct>=80?"ok":pct>=50?"pri":"no")+");background:var(--"+(pct>=80?"okbg":pct>=50?"bg":"nobg")+"};color:var(--"+(pct>=80?"ok":pct>=50?"pri":"no")+")'><div style='font-size:2rem;line-height:1'>"+total+"/12</div><div style='font-size:.75rem;font-weight:700'>Aufgaben</div></div>";
+  var msg=pct>=80?SP("Ausgezeichnet! 🎉", "Excellent! 🎉"):pct>=50?SP("Gut gemacht! 💪", "Well done! 💪"):SP("Weiter üben! 📚", "Keep practising! 📚");
+  var circ="<div style='width:110px;height:110px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;margin:0 auto 16px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;border:4px solid var(--"+(pct>=80?"ok":pct>=50?"pri":"no")+");background:var(--"+(pct>=80?"okbg":pct>=50?"bg":"nobg")+"};color:var(--"+(pct>=80?"ok":pct>=50?"pri":"no")+")'><div style='font-size:2rem;line-height:1'>"+total+SP("/12</div><div style='font-size:1rem;font-weight:700'>Aufgaben</div></div>", "/12</div><div style='font-size:1rem;font-weight:700'>tasks</div></div>");
   c.innerHTML="<div style='text-align:center;padding:20px 0'>"+circ+"<div style='font-size:1.05rem;font-weight:700;margin-bottom:16px'>"+msg+"</div></div>"+html;
-  if(window.MathJax)MathJax.typesetPromise();
+  if(window.MathJax&&MathJax.typesetPromise)MathJax.typesetPromise();
 }
 
 // ── INIT ──────────────────────────────────────────────
@@ -1669,7 +2047,7 @@ document.addEventListener("DOMContentLoaded",function(){
   initSort("sort21G",[1,2,4,7,9,11,15]);
   initSort("sort21F",[17,23,25,35,37,49,51]);
   updAllProg();
-  if(window.MathJax)MathJax.typesetPromise();
+  if(window.MathJax&&MathJax.typesetPromise)MathJax.typesetPromise();
 });
 </script>
 </body>
