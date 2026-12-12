@@ -89,7 +89,252 @@
 })();
 </script>
 <!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="description" content="Übung zu den Grundrechenarten mit Brüchen und Dezimalzahlen mit drei Niveaustufen.">
+<meta name="description-en" content="Practice on the four operations with fractions and decimals with three difficulty levels.">
+<meta name="titel-en" content="The four operations – Year 6">
+<meta name="keywords" content="Brüche, Dezimalzahlen, Grundrechenarten, Klasse 6">
+<meta name="typ" content="Übung">
+<meta name="klasse" content="6">
+<meta name="fach" content="mathe">
+<meta name="thema" content="Brüche und Dezimalzahlen">
+<meta name="kernkompetenzen" content="K6-1, K6-3, K6-4">
+<meta name="oberthema" content="Rechnen">
 <title>Grundrechenarten – Klasse 6</title>
 <script>
   MathJax = {
@@ -100,17 +345,17 @@
 <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
 <style>
   :root {
-    --blue-dark: #1a4a7a;
-    --blue-mid: #2563a8;
-    --blue-light: #dbeafe;
-    --blue-header: #1e5fa3;
-    --accent: #f59e0b;
+    --blue-dark: #1f4680;
+    --blue-mid: #2f5fa6;
+    --blue-light: #e6eefb;
+    --blue-header: #2f5fa6;
+    --accent: #b8860b;
     --correct: #15803d;
     --correct-bg: #dcfce7;
     --wrong: #b91c1c;
     --wrong-bg: #fee2e2;
     --card-bg: #ffffff;
-    --body-bg: #f0f4f9;
+    --body-bg: #f6f8fb;
     --text: #1e293b;
     --text-light: #64748b;
     --radius: 16px;
@@ -118,7 +363,7 @@
   }
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   body {
-    font-family: 'Nunito Sans', sans-serif;
+    font-family: system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
     font-size: 18px;
     background: var(--body-bg);
     color: var(--text);
@@ -128,14 +373,14 @@
 
   /* HEADER */
   .page-header {
-    background: linear-gradient(135deg, var(--blue-header) 0%, #1a3d6b 100%);
+    background: linear-gradient(135deg, var(--blue-header) 0%, #1f4680 100%);
     color: white;
     padding: 20px 24px 16px;
     text-align: center;
     box-shadow: 0 2px 12px rgba(0,0,0,0.2);
   }
-  .page-header h1 { font-family: 'Nunito', sans-serif; font-size: 1.5rem; font-weight: 900; letter-spacing: -0.5px; }
-  .page-header p { font-size: 0.9rem; opacity: 0.85; margin-top: 4px; }
+  .page-header h1 { font-family: system-ui,-apple-system,Segoe UI,Roboto,sans-serif; font-size: 1.5rem; font-weight: 900; letter-spacing: -0.5px; }
+  .page-header p { font-size: 1rem; opacity: 0.85; margin-top: 4px; }
 
   /* LEVEL SWITCHER */
   .level-bar {
@@ -149,14 +394,14 @@
     flex-wrap: wrap;
     gap: 8px;
   }
-  .level-label { font-size: 0.85rem; color: var(--text-light); font-weight: 700; margin-right: 4px; }
+  .level-label { font-size: 1rem; color: var(--text-light); font-weight: 700; margin-right: 4px; }
   .level-btn {
     padding: 8px 18px;
     border: 2px solid #cbd5e1;
     border-radius: 999px;
     background: white;
-    font-family: 'Nunito', sans-serif;
-    font-size: 0.9rem;
+    font-family: system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    font-size: 1rem;
     font-weight: 700;
     color: var(--text-light);
     cursor: pointer;
@@ -192,8 +437,8 @@
     padding: 12px 16px;
     border: none;
     background: none;
-    font-family: 'Nunito', sans-serif;
-    font-size: 0.85rem;
+    font-family: system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    font-size: 1rem;
     font-weight: 700;
     color: var(--text-light);
     cursor: pointer;
@@ -226,11 +471,11 @@
     border-radius: var(--radius) var(--radius) 0 0;
   }
   .card-header h2 {
-    font-family: 'Nunito', sans-serif;
+    font-family: system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
     font-size: 1.25rem;
     font-weight: 900;
   }
-  .card-header .subtitle { font-size: 0.85rem; opacity: 0.85; margin-top: 3px; }
+  .card-header .subtitle { font-size: 1rem; opacity: 0.85; margin-top: 3px; }
 
   .card-body {
     background: var(--card-bg);
@@ -246,7 +491,7 @@
     gap: 14px;
   }
   .task-item {
-    background: #f8fafc;
+    background: #f6f8fb;
     border: 2px solid #e2e8f0;
     border-radius: 12px;
     padding: 14px 16px;
@@ -256,7 +501,7 @@
   .task-item.wrong { background: var(--wrong-bg); border-color: var(--wrong); }
 
   .task-question {
-    font-family: 'Nunito', sans-serif;
+    font-family: system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
     font-size: 1.1rem;
     font-weight: 700;
     color: var(--text);
@@ -270,7 +515,7 @@
     flex-wrap: wrap;
   }
   .task-input {
-    font-family: 'Nunito', sans-serif;
+    font-family: system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
     font-size: 1.1rem;
     font-weight: 700;
     padding: 8px 14px;
@@ -306,7 +551,7 @@
     align-items: center;
     vertical-align: middle;
     margin: 0 2px;
-    font-family: 'Nunito', sans-serif;
+    font-family: system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
     font-weight: 700;
   }
   .frac > span:first-child { border-bottom: 2px solid currentColor; padding-bottom: 1px; line-height: 1.2; }
@@ -319,7 +564,7 @@
     border: none;
     padding: 10px 24px;
     border-radius: 999px;
-    font-family: 'Nunito', sans-serif;
+    font-family: system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
     font-size: 1rem;
     font-weight: 800;
     cursor: pointer;
@@ -337,8 +582,8 @@
     border: 2px solid var(--wrong);
     padding: 8px 16px;
     border-radius: 999px;
-    font-family: 'Nunito', sans-serif;
-    font-size: 0.9rem;
+    font-family: system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    font-size: 1rem;
     font-weight: 700;
     cursor: pointer;
     min-height: 44px;
@@ -355,7 +600,7 @@
     align-items: center;
     gap: 8px;
     margin-top: 8px;
-    font-size: 0.95rem;
+    font-size: 1rem;
     font-weight: 700;
     display: none;
   }
@@ -371,8 +616,8 @@
     color: var(--text-light);
     padding: 6px 14px;
     border-radius: 999px;
-    font-family: 'Nunito', sans-serif;
-    font-size: 0.85rem;
+    font-family: system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    font-size: 1rem;
     font-weight: 700;
     cursor: pointer;
     margin-top: 8px;
@@ -381,12 +626,12 @@
   }
   .tip-box {
     display: none;
-    background: #fffbeb;
+    background: #fdf3d9;
     border: 2px solid var(--accent);
     border-radius: 10px;
     padding: 12px 14px;
     margin-top: 8px;
-    font-size: 0.9rem;
+    font-size: 1rem;
     line-height: 1.5;
   }
   .tip-box.show { display: block; }
@@ -412,8 +657,8 @@
 
   /* SECTION LABEL */
   .section-label {
-    font-family: 'Nunito', sans-serif;
-    font-size: 0.8rem;
+    font-family: system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    font-size: 1rem;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.08em;
@@ -422,7 +667,7 @@
   }
 
   /* AUSWERTUNG */
-  .auswertung-card .card-header { background: linear-gradient(135deg, #1a4a7a 0%, #0f2d4a 100%); }
+  .auswertung-card .card-header { background: linear-gradient(135deg, #1f4680 0%, #22303f 100%); }
   .score-display {
     text-align: center;
     padding: 28px 20px;
@@ -438,8 +683,8 @@
     justify-content: center;
     margin: 0 auto 16px;
   }
-  .score-num { font-family: 'Nunito', sans-serif; font-size: 2rem; font-weight: 900; color: var(--blue-dark); }
-  .score-denom { font-size: 0.9rem; color: var(--text-light); font-weight: 700; }
+  .score-num { font-family: system-ui,-apple-system,Segoe UI,Roboto,sans-serif; font-size: 2rem; font-weight: 900; color: var(--blue-dark); }
+  .score-denom { font-size: 1rem; color: var(--text-light); font-weight: 700; }
   .score-text { font-size: 1.1rem; font-weight: 700; margin-bottom: 6px; }
   .score-emoji { font-size: 2.5rem; }
 
@@ -450,9 +695,9 @@
     gap: 10px;
     padding: 10px 14px;
     border-radius: 10px;
-    background: #f8fafc;
+    background: #f6f8fb;
     border: 2px solid #e2e8f0;
-    font-size: 0.9rem;
+    font-size: 1rem;
   }
   .result-item.ok { background: var(--correct-bg); border-color: var(--correct); }
   .result-item.err { background: var(--wrong-bg); border-color: var(--wrong); }
@@ -467,7 +712,7 @@
     color: white;
     border: none;
     border-radius: var(--radius);
-    font-family: 'Nunito', sans-serif;
+    font-family: system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
     font-size: 1.2rem;
     font-weight: 900;
     cursor: pointer;
@@ -502,7 +747,7 @@
     color: white;
     padding: 6px 12px;
     border-radius: 8px;
-    font-size: 0.8rem;
+    font-size: 1rem;
     font-weight: 700;
     display: none;
     white-space: nowrap;
@@ -519,11 +764,11 @@
   }
 
   .rechenregel-hint {
-    background: #eff6ff;
+    background: #f6f8fb;
     border-left: 4px solid var(--blue-mid);
     padding: 8px 12px;
     border-radius: 0 8px 8px 0;
-    font-size: 0.88rem;
+    font-size: 1rem;
     color: var(--blue-dark);
     margin-bottom: 14px;
     font-weight: 600;
@@ -548,32 +793,33 @@
 <body>
 
 <div class="page-header">
-  <h1>🔢 Grundrechenarten – Klasse 6</h1>
-  <p>Brüche · Dezimalzahlen · Gemischt</p>
+  <h1><span data-sp="de">🔢 Grundrechenarten – Klasse 6</span><span data-sp="en">🔢 The four operations – Year 6</span></h1>
+  <p><span data-sp="de">Brüche · Dezimalzahlen · Gemischt</span><span data-sp="en">Fractions · Decimals · Mixed</span></p>
 </div>
 
 <!-- LEVEL BAR -->
 <div class="level-bar">
-  <span class="level-label">Niveau:</span>
-  <button class="level-btn active" onclick="setLevel(1,this)" id="lvl1">Grundlagen</button>
-  <button class="level-btn" onclick="setLevel(2,this)" id="lvl2">Fortgeschritten</button>
-  <button class="level-btn" onclick="setLevel(3,this)" id="lvl3">Profi</button>
+  <span class="level-label"><span data-sp="de">Niveau:</span><span data-sp="en">Level:</span></span>
+  <button class="level-btn" onclick="setLevel(1,this)" id="lvl1"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+  <button class="level-btn" onclick="setLevel(2,this)" id="lvl2"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+  <button class="level-btn" onclick="setLevel(3,this)" id="lvl3"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
 </div>
 
 <!-- TAB NAV -->
 <div class="tab-nav-wrapper">
   <div class="tab-nav">
-    <button class="tab-btn active" onclick="showTab(0,this)" id="tab0">➕ Brüche</button>
-    <button class="tab-btn" onclick="showTab(1,this)" id="tab1">➖ Brüche</button>
-    <button class="tab-btn" onclick="showTab(2,this)" id="tab2">✖️ Brüche</button>
-    <button class="tab-btn" onclick="showTab(3,this)" id="tab3">➗ Brüche</button>
-    <button class="tab-btn" onclick="showTab(4,this)" id="tab4">➕ Dez.</button>
-    <button class="tab-btn" onclick="showTab(5,this)" id="tab5">➖ Dez.</button>
-    <button class="tab-btn" onclick="showTab(6,this)" id="tab6">✖️ Dez.</button>
-    <button class="tab-btn" onclick="showTab(7,this)" id="tab7">➗ Dez.</button>
-    <button class="tab-btn" onclick="showTab(8,this)" id="tab8">🔀 Gemischt I</button>
-    <button class="tab-btn" onclick="showTab(9,this)" id="tab9">🔀 Gemischt II</button>
-    <button class="tab-btn" onclick="showTab(10,this)" id="tab10">📊 Auswertung</button>
+    <button class="tab-btn active" onclick="showTab(0,this)" id="tab0"><span data-sp="de">➕ Brüche</span><span data-sp="en">➕ Fractions</span></button>
+    <button class="tab-btn" onclick="showTab(1,this)" id="tab1"><span data-sp="de">➖ Brüche</span><span data-sp="en">➖ Fractions</span></button>
+    <button class="tab-btn" onclick="showTab(2,this)" id="tab2"><span data-sp="de">✖️ Brüche</span><span data-sp="en">✖️ Fractions</span></button>
+    <button class="tab-btn" onclick="showTab(3,this)" id="tab3"><span data-sp="de">➗ Brüche</span><span data-sp="en">➗ Fractions</span></button>
+    <button class="tab-btn" onclick="showTab(4,this)" id="tab4"><span data-sp="de">➕ Dez.</span><span data-sp="en">➕ Dec.</span></button>
+    <button class="tab-btn" onclick="showTab(5,this)" id="tab5"><span data-sp="de">➖ Dez.</span><span data-sp="en">➖ Dec.</span></button>
+    <button class="tab-btn" onclick="showTab(6,this)" id="tab6"><span data-sp="de">✖️ Dez.</span><span data-sp="en">✖️ Dec.</span></button>
+    <button class="tab-btn" onclick="showTab(7,this)" id="tab7"><span data-sp="de">➗ Dez.</span><span data-sp="en">➗ Dec.</span></button>
+    <button class="tab-btn" onclick="showTab(8,this)" id="tab8"><span data-sp="de">🔀 Gemischt I</span><span data-sp="en">🔀 Mixed I</span></button>
+    <button class="tab-btn" onclick="showTab(9,this)" id="tab9"><span data-sp="de">🔀 Gemischt II</span><span data-sp="en">🔀 Mixed II</span></button>
+    <button class="tab-btn" onclick="showTab(10,this)" id="tab10"><span data-sp="de">🔁 Wiederholung</span><span data-sp="en">🔁 Revision</span></button>
+    <button class="tab-btn" onclick="showTab(11,this)" id="tab11"><span data-sp="de">📊 Auswertung</span><span data-sp="en">📊 Results</span></button>
   </div>
 </div>
 
@@ -585,175 +831,191 @@
 <!-- ============================================================ -->
 <div class="card active" id="card0">
   <div class="card-header">
-    <h2>Brüche addieren</h2>
-    <div class="subtitle">Berechne und kürze wenn möglich</div>
+    <h2><span data-sp="de">Brüche addieren</span><span data-sp="en">Adding fractions</span></h2>
+    <div class="subtitle"><span data-sp="de">Berechne und kürze wenn möglich</span><span data-sp="en">Calculate and simplify if possible</span></div>
   </div>
   <div class="card-body">
     <div class="task-group" id="tasks-0"></div>
     <div class="card-actions">
-      <button class="check-btn" onclick="checkCard(0)">Überprüfen</button>
-      <button class="clear-btn" id="clear-0" onclick="clearWrong(0)">Fehler löschen</button>
+      <button class="check-btn" onclick="checkCard(0)"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
+      <button class="clear-btn" id="clear-0" onclick="clearWrong(0)"><span data-sp="de">Fehler löschen</span><span data-sp="en">Clear mistakes</span></button>
     </div>
-    <button class="weiter-btn" id="weiter-0" onclick="showTab(1,document.getElementById('tab1'))">Weiter →</button>
+    <button class="weiter-btn" id="weiter-0" onclick="showTab(1,document.getElementById('tab1'))"><span data-sp="de">Weiter →</span><span data-sp="en">Next →</span></button>
   </div>
 </div>
 
 <!-- KARTE 1: Brüche subtrahieren -->
 <div class="card" id="card1">
   <div class="card-header">
-    <h2>Brüche subtrahieren</h2>
-    <div class="subtitle">Berechne und kürze wenn möglich</div>
+    <h2><span data-sp="de">Brüche subtrahieren</span><span data-sp="en">Subtracting fractions</span></h2>
+    <div class="subtitle"><span data-sp="de">Berechne und kürze wenn möglich</span><span data-sp="en">Calculate and simplify if possible</span></div>
   </div>
   <div class="card-body">
     <div class="task-group" id="tasks-1"></div>
     <div class="card-actions">
-      <button class="check-btn" onclick="checkCard(1)">Überprüfen</button>
-      <button class="clear-btn" id="clear-1" onclick="clearWrong(1)">Fehler löschen</button>
+      <button class="check-btn" onclick="checkCard(1)"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
+      <button class="clear-btn" id="clear-1" onclick="clearWrong(1)"><span data-sp="de">Fehler löschen</span><span data-sp="en">Clear mistakes</span></button>
     </div>
-    <button class="weiter-btn" id="weiter-1" onclick="showTab(2,document.getElementById('tab2'))">Weiter →</button>
+    <button class="weiter-btn" id="weiter-1" onclick="showTab(2,document.getElementById('tab2'))"><span data-sp="de">Weiter →</span><span data-sp="en">Next →</span></button>
   </div>
 </div>
 
 <!-- KARTE 2: Brüche multiplizieren -->
 <div class="card" id="card2">
   <div class="card-header">
-    <h2>Brüche multiplizieren</h2>
-    <div class="subtitle">Berechne und kürze wenn möglich</div>
+    <h2><span data-sp="de">Brüche multiplizieren</span><span data-sp="en">Multiplying fractions</span></h2>
+    <div class="subtitle"><span data-sp="de">Berechne und kürze wenn möglich</span><span data-sp="en">Calculate and simplify if possible</span></div>
   </div>
   <div class="card-body">
     <div class="task-group" id="tasks-2"></div>
     <div class="card-actions">
-      <button class="check-btn" onclick="checkCard(2)">Überprüfen</button>
-      <button class="clear-btn" id="clear-2" onclick="clearWrong(2)">Fehler löschen</button>
+      <button class="check-btn" onclick="checkCard(2)"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
+      <button class="clear-btn" id="clear-2" onclick="clearWrong(2)"><span data-sp="de">Fehler löschen</span><span data-sp="en">Clear mistakes</span></button>
     </div>
-    <button class="weiter-btn" id="weiter-2" onclick="showTab(3,document.getElementById('tab3'))">Weiter →</button>
+    <button class="weiter-btn" id="weiter-2" onclick="showTab(3,document.getElementById('tab3'))"><span data-sp="de">Weiter →</span><span data-sp="en">Next →</span></button>
   </div>
 </div>
 
 <!-- KARTE 3: Brüche dividieren -->
 <div class="card" id="card3">
   <div class="card-header">
-    <h2>Brüche dividieren</h2>
-    <div class="subtitle">Berechne und kürze wenn möglich</div>
+    <h2><span data-sp="de">Brüche dividieren</span><span data-sp="en">Dividing fractions</span></h2>
+    <div class="subtitle"><span data-sp="de">Berechne und kürze wenn möglich</span><span data-sp="en">Calculate and simplify if possible</span></div>
   </div>
   <div class="card-body">
     <div class="task-group" id="tasks-3"></div>
     <div class="card-actions">
-      <button class="check-btn" onclick="checkCard(3)">Überprüfen</button>
-      <button class="clear-btn" id="clear-3" onclick="clearWrong(3)">Fehler löschen</button>
+      <button class="check-btn" onclick="checkCard(3)"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
+      <button class="clear-btn" id="clear-3" onclick="clearWrong(3)"><span data-sp="de">Fehler löschen</span><span data-sp="en">Clear mistakes</span></button>
     </div>
-    <button class="weiter-btn" id="weiter-3" onclick="showTab(4,document.getElementById('tab4'))">Weiter →</button>
+    <button class="weiter-btn" id="weiter-3" onclick="showTab(4,document.getElementById('tab4'))"><span data-sp="de">Weiter →</span><span data-sp="en">Next →</span></button>
   </div>
 </div>
 
 <!-- KARTE 4: Dezimalzahlen addieren -->
 <div class="card" id="card4">
   <div class="card-header">
-    <h2>Dezimalzahlen addieren</h2>
-    <div class="subtitle">Berechne – Ergebnis als Dezimalzahl</div>
+    <h2><span data-sp="de">Dezimalzahlen addieren</span><span data-sp="en">Adding decimals</span></h2>
+    <div class="subtitle"><span data-sp="de">Berechne – Ergebnis als Dezimalzahl</span><span data-sp="en">Calculate – result as a decimal</span></div>
   </div>
   <div class="card-body">
     <div class="task-group" id="tasks-4"></div>
     <div class="card-actions">
-      <button class="check-btn" onclick="checkCard(4)">Überprüfen</button>
-      <button class="clear-btn" id="clear-4" onclick="clearWrong(4)">Fehler löschen</button>
+      <button class="check-btn" onclick="checkCard(4)"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
+      <button class="clear-btn" id="clear-4" onclick="clearWrong(4)"><span data-sp="de">Fehler löschen</span><span data-sp="en">Clear mistakes</span></button>
     </div>
-    <button class="weiter-btn" id="weiter-4" onclick="showTab(5,document.getElementById('tab5'))">Weiter →</button>
+    <button class="weiter-btn" id="weiter-4" onclick="showTab(5,document.getElementById('tab5'))"><span data-sp="de">Weiter →</span><span data-sp="en">Next →</span></button>
   </div>
 </div>
 
 <!-- KARTE 5: Dezimalzahlen subtrahieren -->
 <div class="card" id="card5">
   <div class="card-header">
-    <h2>Dezimalzahlen subtrahieren</h2>
-    <div class="subtitle">Berechne – Ergebnis als Dezimalzahl</div>
+    <h2><span data-sp="de">Dezimalzahlen subtrahieren</span><span data-sp="en">Subtracting decimals</span></h2>
+    <div class="subtitle"><span data-sp="de">Berechne – Ergebnis als Dezimalzahl</span><span data-sp="en">Calculate – result as a decimal</span></div>
   </div>
   <div class="card-body">
     <div class="task-group" id="tasks-5"></div>
     <div class="card-actions">
-      <button class="check-btn" onclick="checkCard(5)">Überprüfen</button>
-      <button class="clear-btn" id="clear-5" onclick="clearWrong(5)">Fehler löschen</button>
+      <button class="check-btn" onclick="checkCard(5)"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
+      <button class="clear-btn" id="clear-5" onclick="clearWrong(5)"><span data-sp="de">Fehler löschen</span><span data-sp="en">Clear mistakes</span></button>
     </div>
-    <button class="weiter-btn" id="weiter-5" onclick="showTab(6,document.getElementById('tab6'))">Weiter →</button>
+    <button class="weiter-btn" id="weiter-5" onclick="showTab(6,document.getElementById('tab6'))"><span data-sp="de">Weiter →</span><span data-sp="en">Next →</span></button>
   </div>
 </div>
 
 <!-- KARTE 6: Dezimalzahlen multiplizieren -->
 <div class="card" id="card6">
   <div class="card-header">
-    <h2>Dezimalzahlen multiplizieren</h2>
-    <div class="subtitle">Berechne – Ergebnis als Dezimalzahl</div>
+    <h2><span data-sp="de">Dezimalzahlen multiplizieren</span><span data-sp="en">Multiplying decimals</span></h2>
+    <div class="subtitle"><span data-sp="de">Berechne – Ergebnis als Dezimalzahl</span><span data-sp="en">Calculate – result as a decimal</span></div>
   </div>
   <div class="card-body">
     <div class="task-group" id="tasks-6"></div>
     <div class="card-actions">
-      <button class="check-btn" onclick="checkCard(6)">Überprüfen</button>
-      <button class="clear-btn" id="clear-6" onclick="clearWrong(6)">Fehler löschen</button>
+      <button class="check-btn" onclick="checkCard(6)"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
+      <button class="clear-btn" id="clear-6" onclick="clearWrong(6)"><span data-sp="de">Fehler löschen</span><span data-sp="en">Clear mistakes</span></button>
     </div>
-    <button class="weiter-btn" id="weiter-6" onclick="showTab(7,document.getElementById('tab7'))">Weiter →</button>
+    <button class="weiter-btn" id="weiter-6" onclick="showTab(7,document.getElementById('tab7'))"><span data-sp="de">Weiter →</span><span data-sp="en">Next →</span></button>
   </div>
 </div>
 
 <!-- KARTE 7: Dezimalzahlen dividieren -->
 <div class="card" id="card7">
   <div class="card-header">
-    <h2>Dezimalzahlen dividieren</h2>
-    <div class="subtitle">Berechne – Ergebnis als Dezimalzahl</div>
+    <h2><span data-sp="de">Dezimalzahlen dividieren</span><span data-sp="en">Dividing decimals</span></h2>
+    <div class="subtitle"><span data-sp="de">Berechne – Ergebnis als Dezimalzahl</span><span data-sp="en">Calculate – result as a decimal</span></div>
   </div>
   <div class="card-body">
     <div class="task-group" id="tasks-7"></div>
     <div class="card-actions">
-      <button class="check-btn" onclick="checkCard(7)">Überprüfen</button>
-      <button class="clear-btn" id="clear-7" onclick="clearWrong(7)">Fehler löschen</button>
+      <button class="check-btn" onclick="checkCard(7)"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
+      <button class="clear-btn" id="clear-7" onclick="clearWrong(7)"><span data-sp="de">Fehler löschen</span><span data-sp="en">Clear mistakes</span></button>
     </div>
-    <button class="weiter-btn" id="weiter-7" onclick="showTab(8,document.getElementById('tab8'))">Weiter →</button>
+    <button class="weiter-btn" id="weiter-7" onclick="showTab(8,document.getElementById('tab8'))"><span data-sp="de">Weiter →</span><span data-sp="en">Next →</span></button>
   </div>
 </div>
 
 <!-- KARTE 8: Gemischt I -->
 <div class="card" id="card8">
   <div class="card-header">
-    <h2>Gemischt I – Brüche &amp; Dezimalzahlen</h2>
-    <div class="subtitle">Verschiedene Operationen – beachte die Rechenregeln!</div>
+    <h2><span data-sp="de">Gemischt I – Brüche &amp; Dezimalzahlen</span><span data-sp="en">Mixed I – fractions &amp; decimals</span></h2>
+    <div class="subtitle"><span data-sp="de">Verschiedene Operationen – beachte die Rechenregeln!</span><span data-sp="en">Different operations – mind the order of operations!</span></div>
   </div>
   <div class="card-body">
     <div class="task-group" id="tasks-8"></div>
     <div class="card-actions">
-      <button class="check-btn" onclick="checkCard(8)">Überprüfen</button>
-      <button class="clear-btn" id="clear-8" onclick="clearWrong(8)">Fehler löschen</button>
+      <button class="check-btn" onclick="checkCard(8)"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
+      <button class="clear-btn" id="clear-8" onclick="clearWrong(8)"><span data-sp="de">Fehler löschen</span><span data-sp="en">Clear mistakes</span></button>
     </div>
-    <button class="weiter-btn" id="weiter-8" onclick="showTab(9,document.getElementById('tab9'))">Weiter →</button>
+    <button class="weiter-btn" id="weiter-8" onclick="showTab(9,document.getElementById('tab9'))"><span data-sp="de">Weiter →</span><span data-sp="en">Next →</span></button>
   </div>
 </div>
 
 <!-- KARTE 9: Gemischt II -->
 <div class="card" id="card9">
   <div class="card-header">
-    <h2>Gemischt II – Brüche &amp; Dezimalzahlen</h2>
-    <div class="subtitle">Verschiedene Operationen – beachte die Rechenregeln!</div>
+    <h2><span data-sp="de">Gemischt II – Brüche &amp; Dezimalzahlen</span><span data-sp="en">Mixed II – fractions &amp; decimals</span></h2>
+    <div class="subtitle"><span data-sp="de">Verschiedene Operationen – beachte die Rechenregeln!</span><span data-sp="en">Different operations – mind the order of operations!</span></div>
   </div>
   <div class="card-body">
     <div class="task-group" id="tasks-9"></div>
     <div class="card-actions">
-      <button class="check-btn" onclick="checkCard(9)">Überprüfen</button>
-      <button class="clear-btn" id="clear-9" onclick="clearWrong(9)">Fehler löschen</button>
+      <button class="check-btn" onclick="checkCard(9)"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
+      <button class="clear-btn" id="clear-9" onclick="clearWrong(9)"><span data-sp="de">Fehler löschen</span><span data-sp="en">Clear mistakes</span></button>
     </div>
-    <button class="weiter-btn" id="weiter-9" onclick="showTab(10,document.getElementById('tab10'))">Zur Auswertung →</button>
+    <button class="weiter-btn" id="weiter-9" onclick="showTab(10,document.getElementById('tab10'))"><span data-sp="de">Weiter →</span><span data-sp="en">Next →</span></button>
   </div>
 </div>
 
-<!-- KARTE 10: Auswertung -->
-<div class="card auswertung-card" id="card10">
+<!-- KARTE 10: Wiederholung -->
+<div class="card" id="card10">
   <div class="card-header">
-    <h2>📊 Auswertung</h2>
-    <div class="subtitle">Deine Ergebnisse im Überblick</div>
+    <h2><span data-sp="de">🔁 Wiederholung · Brüche kürzen und erweitern</span><span data-sp="en">🔁 Revision · simplifying and expanding fractions</span></h2>
+    <div class="subtitle"><span data-sp="de">Kernkompetenz K6-1 – trage genau den gesuchten Bruch ein</span><span data-sp="en">Core skill K6-1 – enter exactly the fraction asked for</span></div>
+  </div>
+  <div class="card-body">
+    <div class="task-group" id="tasks-10"></div>
+    <div class="card-actions">
+      <button class="check-btn" onclick="checkCard(10)"><span data-sp="de">Überprüfen</span><span data-sp="en">Check</span></button>
+      <button class="clear-btn" id="clear-10" onclick="clearWrong(10)"><span data-sp="de">Fehler löschen</span><span data-sp="en">Clear mistakes</span></button>
+    </div>
+    <button class="weiter-btn" id="weiter-10" onclick="showTab(11,document.getElementById('tab11'))"><span data-sp="de">Zur Auswertung →</span><span data-sp="en">To the results →</span></button>
+  </div>
+</div>
+
+<!-- KARTE 11: Auswertung -->
+<div class="card auswertung-card" id="card11">
+  <div class="card-header">
+    <h2><span data-sp="de">📊 Auswertung</span><span data-sp="en">📊 Results</span></h2>
+    <div class="subtitle"><span data-sp="de">Deine Ergebnisse im Überblick</span><span data-sp="en">Your results at a glance</span></div>
   </div>
   <div class="card-body">
     <div id="auswertung-content">
-      <p style="color:var(--text-light); text-align:center; padding:20px;">Bearbeite alle Karten, um die Auswertung zu sehen.</p>
+      <p style="color:var(--text-light); text-align:center; padding:20px;"><span data-sp="de">Bearbeite alle Karten, um die Auswertung zu sehen.</span><span data-sp="en">Work through all the cards to see the results.</span></p>
     </div>
     <button class="weiter-btn show" id="weiter-final" onclick="alert('Gut gemacht! 🎉')" style="background: linear-gradient(135deg,#15803d,#166534);">
-      ✅ Fertig!
+      <span data-sp="de">✅ Fertig!</span><span data-sp="en">✅ Done!</span>
     </button>
   </div>
 </div>
@@ -785,7 +1047,7 @@ function fh(n,d){ return `<span class="frac"><span>${n}</span><span>${d}</span><
 
 // ================== LEVEL STATE ==================
 let currentLevel = 1;
-let cardDone = Array(10).fill(false);
+let cardDone = Array(11).fill(false);
 let tasks = {}; // tasks[cardIdx][level] = array of task objects
 
 // ================== TASK DEFINITIONS ==================
@@ -799,345 +1061,379 @@ function buildTasks(){
   // ---- CARD 0: Brüche addieren ----
   tasks[0] = {
     1: [
-      { id:'0-1-0', html: `<span class="task-question">Berechne: ${fh(1,4)} + ${fh(1,4)}</span>`, answer:{n:1,d:2}, type:'frac',
-        tips:['Gleiche Nenner: Zähler einfach addieren.','1 + 1 = 2, Nenner bleibt 4.','Das Ergebnis ist 2/4. Kürzen: 1/2'] },
-      { id:'0-1-1', html: `<span class="task-question">Berechne: ${fh(2,5)} + ${fh(1,5)}</span>`, answer:{n:3,d:5}, type:'frac',
-        tips:['Gleiche Nenner: Zähler addieren.','2 + 1 = 3, Nenner bleibt 5.','Ergebnis: 3/5'] },
-      { id:'0-1-2', html: `<span class="task-question">Berechne: ${fh(1,3)} + ${fh(1,6)}</span>`, answer:{n:1,d:2}, type:'frac',
-        tips:['Nenner angleichen: kgV(3,6) = 6','1/3 = 2/6; dann 2/6 + 1/6 = 3/6','Kürzen: 3/6 = 1/2'] },
-      { id:'0-1-3', html: `<span class="task-question">Berechne: ${fh(3,8)} + ${fh(1,4)}</span>`, answer:{n:5,d:8}, type:'frac',
-        tips:['kgV(8,4) = 8','1/4 = 2/8; dann 3/8 + 2/8 = 5/8','Ergebnis: 5/8'] },
+      { id:'0-1-0', html: SP(`<span class="task-question">Berechne: ${fh(1,4)} + ${fh(1,4)}</span>`, `<span class="task-question">Calculate: ${fh(1,4)} + ${fh(1,4)}</span>`), answer:{n:1,d:2}, type:'frac',
+        tips:[SP('Gleiche Nenner: Zähler einfach addieren.', 'Same denominators: simply add the numerators.'),SP('1 + 1 = 2, Nenner bleibt 4.', '1 + 1 = 2, denominator stays 4.'),SP('Das Ergebnis ist 2/4. Kürzen: 1/2', 'The result is 2/4. Simplify: 1/2')] },
+      { id:'0-1-1', html: SP(`<span class="task-question">Berechne: ${fh(2,5)} + ${fh(1,5)}</span>`, `<span class="task-question">Calculate: ${fh(2,5)} + ${fh(1,5)}</span>`), answer:{n:3,d:5}, type:'frac',
+        tips:[SP('Gleiche Nenner: Zähler addieren.', 'Same denominators: add the numerators.'),SP('2 + 1 = 3, Nenner bleibt 5.', '2 + 1 = 3, denominator stays 5.'),SP('Ergebnis: 3/5', 'Result: 3/5')] },
+      { id:'0-1-2', html: SP(`<span class="task-question">Berechne: ${fh(1,3)} + ${fh(1,6)}</span>`, `<span class="task-question">Calculate: ${fh(1,3)} + ${fh(1,6)}</span>`), answer:{n:1,d:2}, type:'frac',
+        tips:[SP('Nenner angleichen: kgV(3,6) = 6', 'Make the denominators equal: LCM(3,6) = 6'),SP('1/3 = 2/6; dann 2/6 + 1/6 = 3/6', '1/3 = 2/6; then 2/6 + 1/6 = 3/6'),SP('Kürzen: 3/6 = 1/2', 'Simplify: 3/6 = 1/2')] },
+      { id:'0-1-3', html: SP(`<span class="task-question">Berechne: ${fh(3,8)} + ${fh(1,4)}</span>`, `<span class="task-question">Calculate: ${fh(3,8)} + ${fh(1,4)}</span>`), answer:{n:5,d:8}, type:'frac',
+        tips:[SP('kgV(8,4) = 8', 'LCM(8,4) = 8'),SP('1/4 = 2/8; dann 3/8 + 2/8 = 5/8', '1/4 = 2/8; then 3/8 + 2/8 = 5/8'),SP('Ergebnis: 5/8', 'Result: 5/8')] },
     ],
     2: [
-      { id:'0-2-0', html: `<span class="task-question">Berechne: ${fh(2,3)} + ${fh(1,4)} + ${fh(1,6)}</span>`, answer:{n:13,d:12}, type:'frac',
-        tips:['kgV(3,4,6) = 12','8/12 + 3/12 + 2/12 = 13/12','Ergebnis: 13/12'] },
-      { id:'0-2-1', html: `<span class="task-question">Berechne: ${fh(5,6)} + ${fh(1,4)} + ${fh(1,12)}</span>`, answer:{n:7,d:6}, type:'frac',
-        tips:['kgV(6,4,12) = 12','10/12 + 3/12 + 1/12 = 14/12','Kürzen: 14/12 = 7/6'] },
-      { id:'0-2-2', html: `<span class="task-question">Berechne: ${fh(3,4)} + ${fh(5,6)} + ${fh(1,3)}</span>`, answer:{n:23,d:12}, type:'frac',
-        tips:['kgV(4,6,3) = 12','9/12 + 10/12 + 4/12 = 23/12','Ergebnis: 23/12'] },
-      { id:'0-2-3', html: `<span class="task-question">Berechne: ${fh(2,5)} + ${fh(3,10)} + ${fh(1,2)}</span>`, answer:{n:6,d:5}, type:'frac',
-        tips:['kgV(5,10,2)=10','4/10+3/10+5/10=12/10','Kürzen: 12/10=6/5'] },
+      { id:'0-2-0', html: SP(`<span class="task-question">Berechne: ${fh(2,3)} + ${fh(1,4)} + ${fh(1,6)}</span>`, `<span class="task-question">Calculate: ${fh(2,3)} + ${fh(1,4)} + ${fh(1,6)}</span>`), answer:{n:13,d:12}, type:'frac',
+        tips:[SP('kgV(3,4,6) = 12', 'LCM(3,4,6) = 12'),'8/12 + 3/12 + 2/12 = 13/12',SP('Ergebnis: 13/12', 'Result: 13/12')] },
+      { id:'0-2-1', html: SP(`<span class="task-question">Berechne: ${fh(5,6)} + ${fh(1,4)} + ${fh(1,12)}</span>`, `<span class="task-question">Calculate: ${fh(5,6)} + ${fh(1,4)} + ${fh(1,12)}</span>`), answer:{n:7,d:6}, type:'frac',
+        tips:[SP('kgV(6,4,12) = 12', 'LCM(6,4,12) = 12'),'10/12 + 3/12 + 1/12 = 14/12',SP('Kürzen: 14/12 = 7/6', 'Simplify: 14/12 = 7/6')] },
+      { id:'0-2-2', html: SP(`<span class="task-question">Berechne: ${fh(3,4)} + ${fh(5,6)} + ${fh(1,3)}</span>`, `<span class="task-question">Calculate: ${fh(3,4)} + ${fh(5,6)} + ${fh(1,3)}</span>`), answer:{n:23,d:12}, type:'frac',
+        tips:[SP('kgV(4,6,3) = 12', 'LCM(4,6,3) = 12'),'9/12 + 10/12 + 4/12 = 23/12',SP('Ergebnis: 23/12', 'Result: 23/12')] },
+      { id:'0-2-3', html: SP(`<span class="task-question">Berechne: ${fh(2,5)} + ${fh(3,10)} + ${fh(1,2)}</span>`, `<span class="task-question">Calculate: ${fh(2,5)} + ${fh(3,10)} + ${fh(1,2)}</span>`), answer:{n:6,d:5}, type:'frac',
+        tips:[SP('kgV(5,10,2)=10', 'LCM(5,10,2)=10'),'4/10+3/10+5/10=12/10',SP('Kürzen: 12/10=6/5', 'Simplify: 12/10=6/5')] },
     ],
     3: [
-      { id:'0-3-0', html: `<span class="task-question">Berechne: ${fh(5,6)} + ${fh(3,4)} + ${fh(7,8)} + ${fh(1,3)}</span>`, answer:{n:67,d:24}, type:'frac',
-        tips:['kgV(6,4,8,3)=24','20/24+18/24+21/24+8/24=67/24','Ergebnis: 67/24'] },
-      { id:'0-3-1', html: `<span class="task-question">Berechne: ${fh(7,12)} + ${fh(5,8)} + ${fh(2,3)} + ${fh(1,6)}</span>`, answer:{n:49,d:24}, type:'frac',
-        tips:['kgV(12,8,3,6)=24','14/24+15/24+16/24+4/24=49/24','Ergebnis: 49/24'] },
-      { id:'0-3-2', html: `<span class="task-question">Berechne: ${fh(3,5)} + ${fh(7,10)} + ${fh(4,15)} + ${fh(1,6)}</span>`, answer:{n:26,d:15}, type:'frac',
-        tips:['kgV(5,10,15,6)=30','18/30+21/30+8/30+5/30=52/30','Kürzen: 52/30=26/15'] },
-      { id:'0-3-3', html: `<span class="task-question">Berechne: ${fh(11,12)} + ${fh(7,8)} + ${fh(5,6)} + ${fh(3,4)}</span>`, answer:{n:27,d:8}, type:'frac',
-        tips:['kgV=24','22/24+21/24+20/24+18/24=81/24','Kürzen: 81/24=27/8'] },
+      { id:'0-3-0', html: SP(`<span class="task-question">Berechne: ${fh(5,6)} + ${fh(3,4)} + ${fh(7,8)} + ${fh(1,3)}</span>`, `<span class="task-question">Calculate: ${fh(5,6)} + ${fh(3,4)} + ${fh(7,8)} + ${fh(1,3)}</span>`), answer:{n:67,d:24}, type:'frac',
+        tips:[SP('kgV(6,4,8,3)=24', 'LCM(6,4,8,3)=24'),'20/24+18/24+21/24+8/24=67/24',SP('Ergebnis: 67/24', 'Result: 67/24')] },
+      { id:'0-3-1', html: SP(`<span class="task-question">Berechne: ${fh(7,12)} + ${fh(5,8)} + ${fh(2,3)} + ${fh(1,6)}</span>`, `<span class="task-question">Calculate: ${fh(7,12)} + ${fh(5,8)} + ${fh(2,3)} + ${fh(1,6)}</span>`), answer:{n:49,d:24}, type:'frac',
+        tips:[SP('kgV(12,8,3,6)=24', 'LCM(12,8,3,6)=24'),'14/24+15/24+16/24+4/24=49/24',SP('Ergebnis: 49/24', 'Result: 49/24')] },
+      { id:'0-3-2', html: SP(`<span class="task-question">Berechne: ${fh(3,5)} + ${fh(7,10)} + ${fh(4,15)} + ${fh(1,6)}</span>`, `<span class="task-question">Calculate: ${fh(3,5)} + ${fh(7,10)} + ${fh(4,15)} + ${fh(1,6)}</span>`), answer:{n:26,d:15}, type:'frac',
+        tips:[SP('kgV(5,10,15,6)=30', 'LCM(5,10,15,6)=30'),'18/30+21/30+8/30+5/30=52/30',SP('Kürzen: 52/30=26/15', 'Simplify: 52/30=26/15')] },
+      { id:'0-3-3', html: SP(`<span class="task-question">Berechne: ${fh(11,12)} + ${fh(7,8)} + ${fh(5,6)} + ${fh(3,4)}</span>`, `<span class="task-question">Calculate: ${fh(11,12)} + ${fh(7,8)} + ${fh(5,6)} + ${fh(3,4)}</span>`), answer:{n:27,d:8}, type:'frac',
+        tips:[SP('kgV=24', 'LCM=24'),'22/24+21/24+20/24+18/24=81/24',SP('Kürzen: 81/24=27/8', 'Simplify: 81/24=27/8')] },
     ]
   };
 
   // ---- CARD 1: Brüche subtrahieren ----
   tasks[1] = {
     1: [
-      { id:'1-1-0', html: `<span class="task-question">Berechne: ${fh(3,4)} − ${fh(1,4)}</span>`, answer:{n:1,d:2}, type:'frac',
-        tips:['Gleiche Nenner: Zähler subtrahieren.','3−1=2, Nenner=4','2/4 kürzen = 1/2'] },
-      { id:'1-1-1', html: `<span class="task-question">Berechne: ${fh(5,6)} − ${fh(1,6)}</span>`, answer:{n:2,d:3}, type:'frac',
-        tips:['Gleiche Nenner.','5−1=4, Nenner=6','4/6 kürzen = 2/3'] },
-      { id:'1-1-2', html: `<span class="task-question">Berechne: ${fh(3,4)} − ${fh(1,8)}</span>`, answer:{n:5,d:8}, type:'frac',
-        tips:['kgV(4,8)=8','3/4=6/8; 6/8−1/8=5/8','Ergebnis: 5/8'] },
-      { id:'1-1-3', html: `<span class="task-question">Berechne: ${fh(2,3)} − ${fh(1,6)}</span>`, answer:{n:1,d:2}, type:'frac',
-        tips:['kgV(3,6)=6','2/3=4/6; 4/6−1/6=3/6','Kürzen: 1/2'] },
+      { id:'1-1-0', html: SP(`<span class="task-question">Berechne: ${fh(3,4)} − ${fh(1,4)}</span>`, `<span class="task-question">Calculate: ${fh(3,4)} − ${fh(1,4)}</span>`), answer:{n:1,d:2}, type:'frac',
+        tips:[SP('Gleiche Nenner: Zähler subtrahieren.', 'Same denominators: subtract the numerators.'),SP('3−1=2, Nenner=4', '3−1=2, denominator=4'),SP('2/4 kürzen = 1/2', '2/4 simplified = 1/2')] },
+      { id:'1-1-1', html: SP(`<span class="task-question">Berechne: ${fh(5,6)} − ${fh(1,6)}</span>`, `<span class="task-question">Calculate: ${fh(5,6)} − ${fh(1,6)}</span>`), answer:{n:2,d:3}, type:'frac',
+        tips:[SP('Gleiche Nenner.', 'Same denominators.'),SP('5−1=4, Nenner=6', '5−1=4, denominator=6'),SP('4/6 kürzen = 2/3', '4/6 simplified = 2/3')] },
+      { id:'1-1-2', html: SP(`<span class="task-question">Berechne: ${fh(3,4)} − ${fh(1,8)}</span>`, `<span class="task-question">Calculate: ${fh(3,4)} − ${fh(1,8)}</span>`), answer:{n:5,d:8}, type:'frac',
+        tips:[SP('kgV(4,8)=8', 'LCM(4,8)=8'),'3/4=6/8; 6/8−1/8=5/8',SP('Ergebnis: 5/8', 'Result: 5/8')] },
+      { id:'1-1-3', html: SP(`<span class="task-question">Berechne: ${fh(2,3)} − ${fh(1,6)}</span>`, `<span class="task-question">Calculate: ${fh(2,3)} − ${fh(1,6)}</span>`), answer:{n:1,d:2}, type:'frac',
+        tips:[SP('kgV(3,6)=6', 'LCM(3,6)=6'),'2/3=4/6; 4/6−1/6=3/6',SP('Kürzen: 1/2', 'Simplify: 1/2')] },
     ],
     2: [
-      { id:'1-2-0', html: `<span class="task-question">Berechne: ${fh(7,8)} − ${fh(1,4)} − ${fh(1,8)}</span>`, answer:{n:1,d:2}, type:'frac',
-        tips:['kgV(8,4)=8','7/8−2/8−1/8=4/8','Kürzen: 1/2'] },
-      { id:'1-2-1', html: `<span class="task-question">Berechne: ${fh(11,12)} − ${fh(1,3)} − ${fh(1,4)}</span>`, answer:{n:1,d:3}, type:'frac',
-        tips:['kgV=12','11/12−4/12−3/12=4/12','Kürzen: 1/3'] },
-      { id:'1-2-2', html: `<span class="task-question">Berechne: ${fh(5,6)} − ${fh(1,4)} − ${fh(1,12)}</span>`, answer:{n:1,d:2}, type:'frac',
-        tips:['kgV=12','10−3−1=6; 6/12=1/2','Ergebnis: 1/2'] },
-      { id:'1-2-3', html: `<span class="task-question">Berechne: ${fh(9,10)} − ${fh(2,5)} − ${fh(1,10)}</span>`, answer:{n:2,d:5}, type:'frac',
-        tips:['kgV=10','9−4−1=4; 4/10','Kürzen: 2/5'] },
+      { id:'1-2-0', html: SP(`<span class="task-question">Berechne: ${fh(7,8)} − ${fh(1,4)} − ${fh(1,8)}</span>`, `<span class="task-question">Calculate: ${fh(7,8)} − ${fh(1,4)} − ${fh(1,8)}</span>`), answer:{n:1,d:2}, type:'frac',
+        tips:[SP('kgV(8,4)=8', 'LCM(8,4)=8'),'7/8−2/8−1/8=4/8',SP('Kürzen: 1/2', 'Simplify: 1/2')] },
+      { id:'1-2-1', html: SP(`<span class="task-question">Berechne: ${fh(11,12)} − ${fh(1,3)} − ${fh(1,4)}</span>`, `<span class="task-question">Calculate: ${fh(11,12)} − ${fh(1,3)} − ${fh(1,4)}</span>`), answer:{n:1,d:3}, type:'frac',
+        tips:[SP('kgV=12', 'LCM=12'),'11/12−4/12−3/12=4/12',SP('Kürzen: 1/3', 'Simplify: 1/3')] },
+      { id:'1-2-2', html: SP(`<span class="task-question">Berechne: ${fh(5,6)} − ${fh(1,4)} − ${fh(1,12)}</span>`, `<span class="task-question">Calculate: ${fh(5,6)} − ${fh(1,4)} − ${fh(1,12)}</span>`), answer:{n:1,d:2}, type:'frac',
+        tips:[SP('kgV=12', 'LCM=12'),'10−3−1=6; 6/12=1/2',SP('Ergebnis: 1/2', 'Result: 1/2')] },
+      { id:'1-2-3', html: SP(`<span class="task-question">Berechne: ${fh(9,10)} − ${fh(2,5)} − ${fh(1,10)}</span>`, `<span class="task-question">Calculate: ${fh(9,10)} − ${fh(2,5)} − ${fh(1,10)}</span>`), answer:{n:2,d:5}, type:'frac',
+        tips:[SP('kgV=10', 'LCM=10'),'9−4−1=4; 4/10',SP('Kürzen: 2/5', 'Simplify: 2/5')] },
     ],
     3: [
-      { id:'1-3-0', html: `<span class="task-question">Berechne: ${fh(7,6)} − ${fh(5,8)} − ${fh(1,4)} − ${fh(1,24)}</span>`, answer:{n:1,d:4}, type:'frac',
-        tips:['kgV(6,8,4,24)=24','28/24−15/24−6/24−1/24=6/24','Kürzen: 6/24=1/4'] },
-      { id:'1-3-1', html: `<span class="task-question">Berechne: ${fh(11,12)} + ${fh(1,4)} − ${fh(2,3)} − ${fh(1,6)}</span>`, answer:{n:1,d:3}, type:'frac',
-        tips:['kgV=12','11/12+3/12−8/12−2/12=4/12','Kürzen: 4/12=1/3'] },
-      { id:'1-3-2', html: `<span class="task-question">Berechne: 2 − ${fh(3,4)} − ${fh(5,8)} − ${fh(1,8)}</span>`, answer:{n:1,d:2}, type:'frac',
-        tips:['2 = 16/8','16/8−6/8−5/8−1/8=4/8','Kürzen: 4/8=1/2'] },
-      { id:'1-3-3', html: `<span class="task-question">Berechne: ${fh(5,3)} − ${fh(7,6)} + ${fh(1,4)} − ${fh(5,12)}</span>`, answer:{n:1,d:3}, type:'frac',
-        tips:['kgV=12','20/12−14/12+3/12−5/12=4/12','Kürzen: 4/12=1/3'] },
+      { id:'1-3-0', html: SP(`<span class="task-question">Berechne: ${fh(7,6)} − ${fh(5,8)} − ${fh(1,4)} − ${fh(1,24)}</span>`, `<span class="task-question">Calculate: ${fh(7,6)} − ${fh(5,8)} − ${fh(1,4)} − ${fh(1,24)}</span>`), answer:{n:1,d:4}, type:'frac',
+        tips:[SP('kgV(6,8,4,24)=24', 'LCM(6,8,4,24)=24'),'28/24−15/24−6/24−1/24=6/24',SP('Kürzen: 6/24=1/4', 'Simplify: 6/24=1/4')] },
+      { id:'1-3-1', html: SP(`<span class="task-question">Berechne: ${fh(11,12)} + ${fh(1,4)} − ${fh(2,3)} − ${fh(1,6)}</span>`, `<span class="task-question">Calculate: ${fh(11,12)} + ${fh(1,4)} − ${fh(2,3)} − ${fh(1,6)}</span>`), answer:{n:1,d:3}, type:'frac',
+        tips:[SP('kgV=12', 'LCM=12'),'11/12+3/12−8/12−2/12=4/12',SP('Kürzen: 4/12=1/3', 'Simplify: 4/12=1/3')] },
+      { id:'1-3-2', html: SP(`<span class="task-question">Berechne: 2 − ${fh(3,4)} − ${fh(5,8)} − ${fh(1,8)}</span>`, `<span class="task-question">Calculate: 2 − ${fh(3,4)} − ${fh(5,8)} − ${fh(1,8)}</span>`), answer:{n:1,d:2}, type:'frac',
+        tips:['2 = 16/8','16/8−6/8−5/8−1/8=4/8',SP('Kürzen: 4/8=1/2', 'Simplify: 4/8=1/2')] },
+      { id:'1-3-3', html: SP(`<span class="task-question">Berechne: ${fh(5,3)} − ${fh(7,6)} + ${fh(1,4)} − ${fh(5,12)}</span>`, `<span class="task-question">Calculate: ${fh(5,3)} − ${fh(7,6)} + ${fh(1,4)} − ${fh(5,12)}</span>`), answer:{n:1,d:3}, type:'frac',
+        tips:[SP('kgV=12', 'LCM=12'),'20/12−14/12+3/12−5/12=4/12',SP('Kürzen: 4/12=1/3', 'Simplify: 4/12=1/3')] },
     ]
   };
 
   // ---- CARD 2: Brüche multiplizieren ----
   tasks[2] = {
     1: [
-      { id:'2-1-0', html: `<span class="task-question">Berechne: ${fh(2,3)} · ${fh(3,4)}</span>`, answer:{n:1,d:2}, type:'frac',
-        tips:['Zähler · Zähler, Nenner · Nenner','2·3=6, 3·4=12','6/12 kürzen = 1/2'] },
-      { id:'2-1-1', html: `<span class="task-question">Berechne: ${fh(3,5)} · ${fh(5,9)}</span>`, answer:{n:1,d:3}, type:'frac',
-        tips:['3·5=15, 5·9=45','15/45 kürzen','= 1/3'] },
-      { id:'2-1-2', html: `<span class="task-question">Berechne: ${fh(4,7)} · ${fh(7,8)}</span>`, answer:{n:1,d:2}, type:'frac',
-        tips:['4·7=28, 7·8=56','28/56 kürzen','= 1/2'] },
-      { id:'2-1-3', html: `<span class="task-question">Berechne: ${fh(5,6)} · ${fh(3,10)}</span>`, answer:{n:1,d:4}, type:'frac',
-        tips:['Vor dem Rechnen kürzen: 5 mit 10, 3 mit 6','dann: 1/2 · 1/2 = 1/4','Ergebnis: 1/4'] },
+      { id:'2-1-0', html: SP(`<span class="task-question">Berechne: ${fh(2,3)} · ${fh(3,4)}</span>`, `<span class="task-question">Calculate: ${fh(2,3)} · ${fh(3,4)}</span>`), answer:{n:1,d:2}, type:'frac',
+        tips:[SP('Zähler · Zähler, Nenner · Nenner', 'numerator · numerator, denominator · denominator'),'2·3=6, 3·4=12',SP('6/12 kürzen = 1/2', '6/12 simplified = 1/2')] },
+      { id:'2-1-1', html: SP(`<span class="task-question">Berechne: ${fh(3,5)} · ${fh(5,9)}</span>`, `<span class="task-question">Calculate: ${fh(3,5)} · ${fh(5,9)}</span>`), answer:{n:1,d:3}, type:'frac',
+        tips:['3·5=15, 5·9=45',SP('15/45 kürzen', 'Simplify 15/45'),'= 1/3'] },
+      { id:'2-1-2', html: SP(`<span class="task-question">Berechne: ${fh(4,7)} · ${fh(7,8)}</span>`, `<span class="task-question">Calculate: ${fh(4,7)} · ${fh(7,8)}</span>`), answer:{n:1,d:2}, type:'frac',
+        tips:['4·7=28, 7·8=56',SP('28/56 kürzen', 'Simplify 28/56'),'= 1/2'] },
+      { id:'2-1-3', html: SP(`<span class="task-question">Berechne: ${fh(5,6)} · ${fh(3,10)}</span>`, `<span class="task-question">Calculate: ${fh(5,6)} · ${fh(3,10)}</span>`), answer:{n:1,d:4}, type:'frac',
+        tips:[SP('Vor dem Rechnen kürzen: 5 mit 10, 3 mit 6', 'Simplify before calculating: 5 with 10, 3 with 6'),SP('dann: 1/2 · 1/2 = 1/4', 'then: 1/2 · 1/2 = 1/4'),SP('Ergebnis: 1/4', 'Result: 1/4')] },
     ],
     2: [
-      { id:'2-2-0', html: `<span class="task-question">Berechne: ${fh(3,4)} · ${fh(8,9)} · ${fh(3,2)}</span>`, answer:{n:1,d:1}, type:'frac',
-        tips:['Kürzen vor dem Multiplizieren','3·8·3=72; 4·9·2=72','72/72=1'] },
-      { id:'2-2-1', html: `<span class="task-question">Berechne: ${fh(5,6)} · ${fh(4,15)} · ${fh(3,2)}</span>`, answer:{n:1,d:3}, type:'frac',
-        tips:['5·4·3=60; 6·15·2=180','60/180 kürzen','=1/3'] },
-      { id:'2-2-2', html: `<span class="task-question">Berechne: ${fh(7,8)} · ${fh(4,21)} · ${fh(6,5)}</span>`, answer:{n:1,d:5}, type:'frac',
-        tips:['7·4·6=168; 8·21·5=840','168/840 kürzen','=1/5'] },
-      { id:'2-2-3', html: `<span class="task-question">Berechne: ${fh(2,3)} · ${fh(9,4)} · ${fh(2,3)}</span>`, answer:{n:1,d:1}, type:'frac',
-        tips:['2·9·2=36; 3·4·3=36','36/36=1','Ergebnis: 1'] },
+      { id:'2-2-0', html: SP(`<span class="task-question">Berechne: ${fh(3,4)} · ${fh(8,9)} · ${fh(3,2)}</span>`, `<span class="task-question">Calculate: ${fh(3,4)} · ${fh(8,9)} · ${fh(3,2)}</span>`), answer:{n:1,d:1}, type:'frac',
+        tips:[SP('Kürzen vor dem Multiplizieren', 'Simplify before multiplying'),'3·8·3=72; 4·9·2=72','72/72=1'] },
+      { id:'2-2-1', html: SP(`<span class="task-question">Berechne: ${fh(5,6)} · ${fh(4,15)} · ${fh(3,2)}</span>`, `<span class="task-question">Calculate: ${fh(5,6)} · ${fh(4,15)} · ${fh(3,2)}</span>`), answer:{n:1,d:3}, type:'frac',
+        tips:['5·4·3=60; 6·15·2=180',SP('60/180 kürzen', 'Simplify 60/180'),'=1/3'] },
+      { id:'2-2-2', html: SP(`<span class="task-question">Berechne: ${fh(7,8)} · ${fh(4,21)} · ${fh(6,5)}</span>`, `<span class="task-question">Calculate: ${fh(7,8)} · ${fh(4,21)} · ${fh(6,5)}</span>`), answer:{n:1,d:5}, type:'frac',
+        tips:['7·4·6=168; 8·21·5=840',SP('168/840 kürzen', 'Simplify 168/840'),'=1/5'] },
+      { id:'2-2-3', html: SP(`<span class="task-question">Berechne: ${fh(2,3)} · ${fh(9,4)} · ${fh(2,3)}</span>`, `<span class="task-question">Calculate: ${fh(2,3)} · ${fh(9,4)} · ${fh(2,3)}</span>`), answer:{n:1,d:1}, type:'frac',
+        tips:['2·9·2=36; 3·4·3=36','36/36=1',SP('Ergebnis: 1', 'Result: 1')] },
     ],
     3: [
-      { id:'2-3-0', html: `<span class="task-question">Berechne: ${fh(5,8)} · ${fh(4,15)} · ${fh(9,2)} · ${fh(2,3)}</span>`, answer:{n:1,d:2}, type:'frac',
-        tips:['5·4·9·2=360; 8·15·2·3=720','360/720 kürzen','=1/2'] },
-      { id:'2-3-1', html: `<span class="task-question">Berechne: ${fh(7,12)} · ${fh(4,7)} · ${fh(3,2)} · ${fh(8,9)}</span>`, answer:{n:4,d:9}, type:'frac',
-        tips:['Kreuzweise kürzen','7·4·3·8=672; 12·7·2·9=1512','672/1512=4/9'] },
-      { id:'2-3-2', html: `<span class="task-question">Berechne: ${fh(11,4)} · ${fh(8,33)} · ${fh(3,2)}</span>`, answer:{n:1,d:1}, type:'frac',
-        tips:['11·8·3=264; 4·33·2=264','264/264=1','Ergebnis: 1'] },
-      { id:'2-3-3', html: `<span class="task-question">Berechne: ${fh(5,9)} · ${fh(6,25)} · ${fh(15,4)} · ${fh(2,3)}</span>`, answer:{n:1,d:3}, type:'frac',
-        tips:['5·6·15·2=900; 9·25·4·3=2700','900/2700 kürzen','=1/3'] },
+      { id:'2-3-0', html: SP(`<span class="task-question">Berechne: ${fh(5,8)} · ${fh(4,15)} · ${fh(9,2)} · ${fh(2,3)}</span>`, `<span class="task-question">Calculate: ${fh(5,8)} · ${fh(4,15)} · ${fh(9,2)} · ${fh(2,3)}</span>`), answer:{n:1,d:2}, type:'frac',
+        tips:['5·4·9·2=360; 8·15·2·3=720',SP('360/720 kürzen', 'Simplify 360/720'),'=1/2'] },
+      { id:'2-3-1', html: SP(`<span class="task-question">Berechne: ${fh(7,12)} · ${fh(4,7)} · ${fh(3,2)} · ${fh(8,9)}</span>`, `<span class="task-question">Calculate: ${fh(7,12)} · ${fh(4,7)} · ${fh(3,2)} · ${fh(8,9)}</span>`), answer:{n:4,d:9}, type:'frac',
+        tips:[SP('Kreuzweise kürzen', 'Cross-simplify'),'7·4·3·8=672; 12·7·2·9=1512','672/1512=4/9'] },
+      { id:'2-3-2', html: SP(`<span class="task-question">Berechne: ${fh(11,4)} · ${fh(8,33)} · ${fh(3,2)}</span>`, `<span class="task-question">Calculate: ${fh(11,4)} · ${fh(8,33)} · ${fh(3,2)}</span>`), answer:{n:1,d:1}, type:'frac',
+        tips:['11·8·3=264; 4·33·2=264','264/264=1',SP('Ergebnis: 1', 'Result: 1')] },
+      { id:'2-3-3', html: SP(`<span class="task-question">Berechne: ${fh(5,9)} · ${fh(6,25)} · ${fh(15,4)} · ${fh(2,3)}</span>`, `<span class="task-question">Calculate: ${fh(5,9)} · ${fh(6,25)} · ${fh(15,4)} · ${fh(2,3)}</span>`), answer:{n:1,d:3}, type:'frac',
+        tips:['5·6·15·2=900; 9·25·4·3=2700',SP('900/2700 kürzen', 'Simplify 900/2700'),'=1/3'] },
     ]
   };
 
   // ---- CARD 3: Brüche dividieren ----
   tasks[3] = {
     1: [
-      { id:'3-1-0', html: `<span class="task-question">Berechne: ${fh(3,4)} ÷ ${fh(1,2)}</span>`, answer:{n:3,d:2}, type:'frac',
-        tips:['Dividieren = mit dem Kehrwert multiplizieren','Kehrwert von 1/2 ist 2/1','3/4 · 2/1 = 6/4 = 3/2'] },
-      { id:'3-1-1', html: `<span class="task-question">Berechne: ${fh(2,5)} ÷ ${fh(4,5)}</span>`, answer:{n:1,d:2}, type:'frac',
-        tips:['Kehrwert von 4/5 ist 5/4','2/5 · 5/4 = 10/20','= 1/2'] },
-      { id:'3-1-2', html: `<span class="task-question">Berechne: ${fh(5,6)} ÷ ${fh(5,3)}</span>`, answer:{n:1,d:2}, type:'frac',
-        tips:['Kehrwert von 5/3 ist 3/5','5/6 · 3/5 = 15/30','= 1/2'] },
-      { id:'3-1-3', html: `<span class="task-question">Berechne: ${fh(7,8)} ÷ ${fh(7,4)}</span>`, answer:{n:1,d:2}, type:'frac',
-        tips:['Kehrwert von 7/4 ist 4/7','7/8 · 4/7 = 28/56','= 1/2'] },
+      { id:'3-1-0', html: SP(`<span class="task-question">Berechne: ${fh(3,4)} ÷ ${fh(1,2)}</span>`, `<span class="task-question">Calculate: ${fh(3,4)} ÷ ${fh(1,2)}</span>`), answer:{n:3,d:2}, type:'frac',
+        tips:[SP('Dividieren = mit dem Kehrwert multiplizieren', 'Dividing = multiplying by the reciprocal'),SP('Kehrwert von 1/2 ist 2/1', 'Reciprocal of 1/2 is 2/1'),'3/4 · 2/1 = 6/4 = 3/2'] },
+      { id:'3-1-1', html: SP(`<span class="task-question">Berechne: ${fh(2,5)} ÷ ${fh(4,5)}</span>`, `<span class="task-question">Calculate: ${fh(2,5)} ÷ ${fh(4,5)}</span>`), answer:{n:1,d:2}, type:'frac',
+        tips:[SP('Kehrwert von 4/5 ist 5/4', 'Reciprocal of 4/5 is 5/4'),'2/5 · 5/4 = 10/20','= 1/2'] },
+      { id:'3-1-2', html: SP(`<span class="task-question">Berechne: ${fh(5,6)} ÷ ${fh(5,3)}</span>`, `<span class="task-question">Calculate: ${fh(5,6)} ÷ ${fh(5,3)}</span>`), answer:{n:1,d:2}, type:'frac',
+        tips:[SP('Kehrwert von 5/3 ist 3/5', 'Reciprocal of 5/3 is 3/5'),'5/6 · 3/5 = 15/30','= 1/2'] },
+      { id:'3-1-3', html: SP(`<span class="task-question">Berechne: ${fh(7,8)} ÷ ${fh(7,4)}</span>`, `<span class="task-question">Calculate: ${fh(7,8)} ÷ ${fh(7,4)}</span>`), answer:{n:1,d:2}, type:'frac',
+        tips:[SP('Kehrwert von 7/4 ist 4/7', 'Reciprocal of 7/4 is 4/7'),'7/8 · 4/7 = 28/56','= 1/2'] },
     ],
     2: [
-      { id:'3-2-0', html: `<span class="task-question">Berechne: (${fh(3,4)} ÷ ${fh(1,2)}) · ${fh(2,3)}</span>`, answer:{n:1,d:1}, type:'frac',
-        tips:['Klammer zuerst: 3/4 ÷ 1/2 = 3/2','Dann: 3/2 · 2/3 = 6/6','=1'] },
-      { id:'3-2-1', html: `<span class="task-question">Berechne: ${fh(5,6)} ÷ (${fh(5,3)} · ${fh(3,4)})</span>`, answer:{n:2,d:3}, type:'frac',
-        tips:['Klammer zuerst: 5/3·3/4=15/12=5/4','Dann: 5/6 ÷ 5/4 = 5/6·4/5','=20/30=2/3'] },
-      { id:'3-2-2', html: `<span class="task-question">Berechne: ${fh(8,9)} ÷ ${fh(4,3)} ÷ ${fh(2,3)}</span>`, answer:{n:1,d:1}, type:'frac',
-        tips:['Von links: 8/9 ÷ 4/3 = 8/9·3/4=24/36=2/3','Dann: 2/3 ÷ 2/3','=1'] },
-      { id:'3-2-3', html: `<span class="task-question">Berechne: ${fh(7,10)} ÷ ${fh(7,5)} + ${fh(1,4)}</span>`, answer:{n:3,d:4}, type:'frac',
-        tips:['Punkt vor Strich! Division zuerst','7/10 ÷ 7/5 = 7/10·5/7=35/70=1/2','1/2+1/4=3/4'] },
+      { id:'3-2-0', html: SP(`<span class="task-question">Berechne: (${fh(3,4)} ÷ ${fh(1,2)}) · ${fh(2,3)}</span>`, `<span class="task-question">Calculate: (${fh(3,4)} ÷ ${fh(1,2)}) · ${fh(2,3)}</span>`), answer:{n:1,d:1}, type:'frac',
+        tips:[SP('Klammer zuerst: 3/4 ÷ 1/2 = 3/2', 'Brackets first: 3/4 ÷ 1/2 = 3/2'),SP('Dann: 3/2 · 2/3 = 6/6', 'Then: 3/2 · 2/3 = 6/6'),'=1'] },
+      { id:'3-2-1', html: SP(`<span class="task-question">Berechne: ${fh(5,6)} ÷ (${fh(5,3)} · ${fh(3,4)})</span>`, `<span class="task-question">Calculate: ${fh(5,6)} ÷ (${fh(5,3)} · ${fh(3,4)})</span>`), answer:{n:2,d:3}, type:'frac',
+        tips:[SP('Klammer zuerst: 5/3·3/4=15/12=5/4', 'Brackets first: 5/3·3/4=15/12=5/4'),SP('Dann: 5/6 ÷ 5/4 = 5/6·4/5', 'Then: 5/6 ÷ 5/4 = 5/6·4/5'),'=20/30=2/3'] },
+      { id:'3-2-2', html: SP(`<span class="task-question">Berechne: ${fh(8,9)} ÷ ${fh(4,3)} ÷ ${fh(2,3)}</span>`, `<span class="task-question">Calculate: ${fh(8,9)} ÷ ${fh(4,3)} ÷ ${fh(2,3)}</span>`), answer:{n:1,d:1}, type:'frac',
+        tips:[SP('Von links: 8/9 ÷ 4/3 = 8/9·3/4=24/36=2/3', 'From the left: 8/9 ÷ 4/3 = 8/9·3/4=24/36=2/3'),SP('Dann: 2/3 ÷ 2/3', 'Then: 2/3 ÷ 2/3'),'=1'] },
+      { id:'3-2-3', html: SP(`<span class="task-question">Berechne: ${fh(7,10)} ÷ ${fh(7,5)} + ${fh(1,4)}</span>`, `<span class="task-question">Calculate: ${fh(7,10)} ÷ ${fh(7,5)} + ${fh(1,4)}</span>`), answer:{n:3,d:4}, type:'frac',
+        tips:[SP('Punkt vor Strich! Division zuerst', 'Multiplication/division before addition/subtraction! Division first'),'7/10 ÷ 7/5 = 7/10·5/7=35/70=1/2','1/2+1/4=3/4'] },
     ],
     3: [
-      { id:'3-3-0', html: `<span class="task-question">Berechne: (${fh(5,6)} + ${fh(1,3)}) ÷ (${fh(7,4)} − ${fh(1,2)})</span>`, answer:{n:14,d:15}, type:'frac',
-        tips:['Zähler: 5/6+2/6=7/6','Nenner: 7/4−2/4=5/4','7/6 ÷ 5/4 = 7/6·4/5=28/30=14/15'] },
-      { id:'3-3-1', html: `<span class="task-question">Berechne: ${fh(3,4)} ÷ ${fh(9,8)} · ${fh(6,5)} ÷ ${fh(2,5)}</span>`, answer:{n:2,d:1}, type:'frac',
+      { id:'3-3-0', html: SP(`<span class="task-question">Berechne: (${fh(5,6)} + ${fh(1,3)}) ÷ (${fh(7,4)} − ${fh(1,2)})</span>`, `<span class="task-question">Calculate: (${fh(5,6)} + ${fh(1,3)}) ÷ (${fh(7,4)} − ${fh(1,2)})</span>`), answer:{n:14,d:15}, type:'frac',
+        tips:[SP('Zähler: 5/6+2/6=7/6', 'Numerator: 5/6+2/6=7/6'),SP('Nenner: 7/4−2/4=5/4', 'Denominator: 7/4−2/4=5/4'),'7/6 ÷ 5/4 = 7/6·4/5=28/30=14/15'] },
+      { id:'3-3-1', html: SP(`<span class="task-question">Berechne: ${fh(3,4)} ÷ ${fh(9,8)} · ${fh(6,5)} ÷ ${fh(2,5)}</span>`, `<span class="task-question">Calculate: ${fh(3,4)} ÷ ${fh(9,8)} · ${fh(6,5)} ÷ ${fh(2,5)}</span>`), answer:{n:2,d:1}, type:'frac',
         tips:['3/4 ÷ 9/8 = 3/4·8/9=24/36=2/3','·6/5=12/15=4/5','÷2/5=4/5·5/2=20/10=2'] },
-      { id:'3-3-2', html: `<span class="task-question">Berechne: (${fh(2,3)} + ${fh(1,6)}) · (${fh(3,5)} ÷ ${fh(9,10)})</span>`, answer:{n:5,d:9}, type:'frac',
-        tips:['K1: 4/6+1/6=5/6','K2: 3/5·10/9=30/45=2/3','5/6·2/3=10/18=5/9'] },
-      { id:'3-3-3', html: `<span class="task-question">Berechne: ${fh(5,4)} ÷ (${fh(5,6)} + ${fh(5,12)}) · ${fh(3,5)}</span>`, answer:{n:3,d:5}, type:'frac',
-        tips:['Klammer: 10/12+5/12=15/12=5/4','5/4 ÷ 5/4=1','1·3/5=3/5'] },
+      { id:'3-3-2', html: SP(`<span class="task-question">Berechne: (${fh(2,3)} + ${fh(1,6)}) · (${fh(3,5)} ÷ ${fh(9,10)})</span>`, `<span class="task-question">Calculate: (${fh(2,3)} + ${fh(1,6)}) · (${fh(3,5)} ÷ ${fh(9,10)})</span>`), answer:{n:5,d:9}, type:'frac',
+        tips:[SP('K1: 4/6+1/6=5/6', 'B1: 4/6+1/6=5/6'),SP('K2: 3/5·10/9=30/45=2/3', 'B2: 3/5·10/9=30/45=2/3'),'5/6·2/3=10/18=5/9'] },
+      { id:'3-3-3', html: SP(`<span class="task-question">Berechne: ${fh(5,4)} ÷ (${fh(5,6)} + ${fh(5,12)}) · ${fh(3,5)}</span>`, `<span class="task-question">Calculate: ${fh(5,4)} ÷ (${fh(5,6)} + ${fh(5,12)}) · ${fh(3,5)}</span>`), answer:{n:3,d:5}, type:'frac',
+        tips:[SP('Klammer: 10/12+5/12=15/12=5/4', 'Brackets: 10/12+5/12=15/12=5/4'),'5/4 ÷ 5/4=1','1·3/5=3/5'] },
     ]
   };
 
   // ---- CARD 4: Dezimalzahlen addieren ----
   tasks[4] = {
     1: [
-      { id:'4-1-0', html: `<span class="task-question">Berechne: 3,4 + 2,5</span>`, answer:5.9, type:'dec',
-        tips:['Stellen untereinander schreiben!','Einheiten: 3+2=5, Zehntel: 4+5=9','Ergebnis: 5,9'] },
-      { id:'4-1-1', html: `<span class="task-question">Berechne: 1,7 + 0,8</span>`, answer:2.5, type:'dec',
-        tips:['7+8=15 Zehntel = 1 Einer + 5 Zehntel','1+1=2 Einer','= 2,5'] },
-      { id:'4-1-2', html: `<span class="task-question">Berechne: 4,35 + 2,47</span>`, answer:6.82, type:'dec',
-        tips:['Hunderstel: 5+7=12 → 1 merken','Zehntel: 3+4+1=8','Einer: 4+2=6 → 6,82'] },
-      { id:'4-1-3', html: `<span class="task-question">Berechne: 12,6 + 7,85</span>`, answer:20.45, type:'dec',
-        tips:['12,60 + 7,85 (Nullen ergänzen)','Hunderstel: 0+5=5','Zehntel: 6+8=14 → 1 merken, Ergebnis: 20,45'] },
+      { id:'4-1-0', html: SP(`<span class="task-question">Berechne: 3,4 + 2,5</span>`, `<span class="task-question">Calculate: 3.4 + 2.5</span>`), answer:5.9, type:'dec',
+        tips:[SP('Stellen untereinander schreiben!', 'Write the places underneath each other!'),SP('Einheiten: 3+2=5, Zehntel: 4+5=9', 'Ones: 3+2=5, Tenths: 4+5=9'),SP('Ergebnis: 5,9', 'Result: 5.9')] },
+      { id:'4-1-1', html: SP(`<span class="task-question">Berechne: 1,7 + 0,8</span>`, `<span class="task-question">Calculate: 1.7 + 0.8</span>`), answer:2.5, type:'dec',
+        tips:[SP('7+8=15 Zehntel = 1 Einer + 5 Zehntel', '7+8=15 tenths = 1 ones + 5 tenths'),SP('1+1=2 Einer', '1+1=2 ones'),SP('= 2,5', '= 2.5')] },
+      { id:'4-1-2', html: SP(`<span class="task-question">Berechne: 4,35 + 2,47</span>`, `<span class="task-question">Calculate: 4.35 + 2.47</span>`), answer:6.82, type:'dec',
+        tips:[SP('Hunderstel: 5+7=12 → 1 merken', 'Hundredths: 5+7=12 → carry 1'),SP('Zehntel: 3+4+1=8', 'Tenths: 3+4+1=8'),SP('Einer: 4+2=6 → 6,82', 'Ones: 4+2=6 → 6.82')] },
+      { id:'4-1-3', html: SP(`<span class="task-question">Berechne: 12,6 + 7,85</span>`, `<span class="task-question">Calculate: 12.6 + 7.85</span>`), answer:20.45, type:'dec',
+        tips:[SP('12,60 + 7,85 (Nullen ergänzen)', '12.60 + 7.85 (add zeros)'),SP('Hunderstel: 0+5=5', 'Hundredths: 0+5=5'),SP('Zehntel: 6+8=14 → 1 merken, Ergebnis: 20,45', 'Tenths: 6+8=14 → carry 1, Result: 20.45')] },
     ],
     2: [
-      { id:'4-2-0', html: `<span class="task-question">Berechne: 4,5 + 3,2 + 1,85</span>`, answer:9.55, type:'dec',
-        tips:['4,50 + 3,20 + 1,85','Hunderstel: 0+0+5=5','Zehntel: 5+2+8=15 → 1 merken; Ergebnis 9,55'] },
-      { id:'4-2-1', html: `<span class="task-question">Berechne: 7,3 + (2,4 + 1,8)</span>`, answer:11.5, type:'dec',
-        tips:['Klammer zuerst: 2,4+1,8=4,2','Dann: 7,3+4,2','= 11,5'] },
-      { id:'4-2-2', html: `<span class="task-question">Berechne: 0,75 + 1,6 + 2,38</span>`, answer:4.73, type:'dec',
-        tips:['0,75+1,60+2,38','Hunderstel: 5+0+8=13 → 1 merken','Ergebnis: 4,73'] },
-      { id:'4-2-3', html: `<span class="task-question">Berechne: 3,09 + 5,6 + 0,45</span>`, answer:9.14, type:'dec',
-        tips:['3,09+5,60+0,45','Hunderstel:9+0+5=14 → 1 merken','Ergebnis: 9,14'] },
+      { id:'4-2-0', html: SP(`<span class="task-question">Berechne: 4,5 + 3,2 + 1,85</span>`, `<span class="task-question">Calculate: 4.5 + 3.2 + 1.85</span>`), answer:9.55, type:'dec',
+        tips:[SP('4,50 + 3,20 + 1,85', '4.50 + 3.20 + 1.85'),SP('Hunderstel: 0+0+5=5', 'Hundredths: 0+0+5=5'),SP('Zehntel: 5+2+8=15 → 1 merken; Ergebnis 9,55', 'Tenths: 5+2+8=15 → carry 1; result 9.55')] },
+      { id:'4-2-1', html: SP(`<span class="task-question">Berechne: 7,3 + (2,4 + 1,8)</span>`, `<span class="task-question">Calculate: 7.3 + (2.4 + 1.8)</span>`), answer:11.5, type:'dec',
+        tips:[SP('Klammer zuerst: 2,4+1,8=4,2', 'Brackets first: 2.4+1.8=4.2'),SP('Dann: 7,3+4,2', 'Then: 7.3+4.2'),SP('= 11,5', '= 11.5')] },
+      { id:'4-2-2', html: SP(`<span class="task-question">Berechne: 0,75 + 1,6 + 2,38</span>`, `<span class="task-question">Calculate: 0.75 + 1.6 + 2.38</span>`), answer:4.73, type:'dec',
+        tips:[SP('0,75+1,60+2,38', '0.75+1.60+2.38'),SP('Hunderstel: 5+0+8=13 → 1 merken', 'Hundredths: 5+0+8=13 → carry 1'),SP('Ergebnis: 4,73', 'Result: 4.73')] },
+      { id:'4-2-3', html: SP(`<span class="task-question">Berechne: 3,09 + 5,6 + 0,45</span>`, `<span class="task-question">Calculate: 3.09 + 5.6 + 0.45</span>`), answer:9.14, type:'dec',
+        tips:[SP('3,09+5,60+0,45', '3.09+5.60+0.45'),SP('Hunderstel:9+0+5=14 → 1 merken', 'Hundredths:9+0+5=14 → carry 1'),SP('Ergebnis: 9,14', 'Result: 9.14')] },
     ],
     3: [
-      { id:'4-3-0', html: `<span class="task-question">Berechne: 4,75 + (2,3 + 1,8) + 0,45 + 3,2</span>`, answer:12.5, type:'dec',
-        tips:['Klammer: 2,3+1,8=4,1','Dann: 4,75+4,1+0,45+3,2','= 12,5'] },
-      { id:'4-3-1', html: `<span class="task-question">Berechne: 12,375 + 4,6 + 0,075 + 8,5</span>`, answer:25.55, type:'dec',
-        tips:['Stellen genau ausrichten','Tausendstel: 5+0+5+0=10 → 1 merken','Ergebnis: 25,55'] },
-      { id:'4-3-2', html: `<span class="task-question">Berechne: (5,4 + 3,8) + (2,75 + 1,65) + 0,9</span>`, answer:14.5, type:'dec',
-        tips:['Klammer 1: 9,2; Klammer 2: 4,4','9,2+4,4+0,9','= 14,5'] },
-      { id:'4-3-3', html: `<span class="task-question">Berechne: 7,25 + 3,8 + (1,5 + 2,75) + 4,2 + 0,5</span>`, answer:20.0, type:'dec',
-        tips:['Klammer: 1,5+2,75=4,25','Alle addieren: 7,25+3,8+4,25+4,2+0,5','= 20,0'] },
+      { id:'4-3-0', html: SP(`<span class="task-question">Berechne: 4,75 + (2,3 + 1,8) + 0,45 + 3,2</span>`, `<span class="task-question">Calculate: 4.75 + (2.3 + 1.8) + 0.45 + 3.2</span>`), answer:12.5, type:'dec',
+        tips:[SP('Klammer: 2,3+1,8=4,1', 'Brackets: 2.3+1.8=4.1'),SP('Dann: 4,75+4,1+0,45+3,2', 'Then: 4.75+4.1+0.45+3.2'),SP('= 12,5', '= 12.5')] },
+      { id:'4-3-1', html: SP(`<span class="task-question">Berechne: 12,375 + 4,6 + 0,075 + 8,5</span>`, `<span class="task-question">Calculate: 12.375 + 4.6 + 0.075 + 8.5</span>`), answer:25.55, type:'dec',
+        tips:[SP('Stellen genau ausrichten', 'Line up the places exactly'),SP('Tausendstel: 5+0+5+0=10 → 1 merken', 'Thousandths: 5+0+5+0=10 → carry 1'),SP('Ergebnis: 25,55', 'Result: 25.55')] },
+      { id:'4-3-2', html: SP(`<span class="task-question">Berechne: (5,4 + 3,8) + (2,75 + 1,65) + 0,9</span>`, `<span class="task-question">Calculate: (5.4 + 3.8) + (2.75 + 1.65) + 0.9</span>`), answer:14.5, type:'dec',
+        tips:[SP('Klammer 1: 9,2; Klammer 2: 4,4', 'Bracket 1: 9.2; Bracket 2: 4.4'),SP('9,2+4,4+0,9', '9.2+4.4+0.9'),SP('= 14,5', '= 14.5')] },
+      { id:'4-3-3', html: SP(`<span class="task-question">Berechne: 7,25 + 3,8 + (1,5 + 2,75) + 4,2 + 0,5</span>`, `<span class="task-question">Calculate: 7.25 + 3.8 + (1.5 + 2.75) + 4.2 + 0.5</span>`), answer:20.0, type:'dec',
+        tips:[SP('Klammer: 1,5+2,75=4,25', 'Brackets: 1.5+2.75=4.25'),SP('Alle addieren: 7,25+3,8+4,25+4,2+0,5', 'Add them all: 7.25+3.8+4.25+4.2+0.5'),SP('= 20,0', '= 20.0')] },
     ]
   };
 
   // ---- CARD 5: Dezimalzahlen subtrahieren ----
   tasks[5] = {
     1: [
-      { id:'5-1-0', html: `<span class="task-question">Berechne: 8,7 − 3,2</span>`, answer:5.5, type:'dec',
-        tips:['Stellen untereinander','Zehntel: 7−2=5, Einer: 8−3=5','= 5,5'] },
-      { id:'5-1-1', html: `<span class="task-question">Berechne: 5,3 − 1,8</span>`, answer:3.5, type:'dec',
-        tips:['3 < 8 → borgen','13−8=5 Zehntel; 4−1=3','= 3,5'] },
-      { id:'5-1-2', html: `<span class="task-question">Berechne: 7,45 − 3,28</span>`, answer:4.17, type:'dec',
-        tips:['Hunderstel: 5−8 → borgen','Zehntel: 3 nach dem Borgen','= 4,17'] },
-      { id:'5-1-3', html: `<span class="task-question">Berechne: 10,0 − 4,65</span>`, answer:5.35, type:'dec',
-        tips:['10,00 − 4,65','Schrittweise: 10−5=5, dann +0,35','= 5,35'] },
+      { id:'5-1-0', html: SP(`<span class="task-question">Berechne: 8,7 − 3,2</span>`, `<span class="task-question">Calculate: 8.7 − 3.2</span>`), answer:5.5, type:'dec',
+        tips:[SP('Stellen untereinander', 'Places underneath each other'),SP('Zehntel: 7−2=5, Einer: 8−3=5', 'Tenths: 7−2=5, Ones: 8−3=5'),SP('= 5,5', '= 5.5')] },
+      { id:'5-1-1', html: SP(`<span class="task-question">Berechne: 5,3 − 1,8</span>`, `<span class="task-question">Calculate: 5.3 − 1.8</span>`), answer:3.5, type:'dec',
+        tips:[SP('3 < 8 → borgen', '3 < 8 → borrow'),SP('13−8=5 Zehntel; 4−1=3', '13−8=5 tenths; 4−1=3'),SP('= 3,5', '= 3.5')] },
+      { id:'5-1-2', html: SP(`<span class="task-question">Berechne: 7,45 − 3,28</span>`, `<span class="task-question">Calculate: 7.45 − 3.28</span>`), answer:4.17, type:'dec',
+        tips:[SP('Hunderstel: 5−8 → borgen', 'Hundredths: 5−8 → borrow'),SP('Zehntel: 3 nach dem Borgen', 'Tenths: 3 after borrowing'),SP('= 4,17', '= 4.17')] },
+      { id:'5-1-3', html: SP(`<span class="task-question">Berechne: 10,0 − 4,65</span>`, `<span class="task-question">Calculate: 10.0 − 4.65</span>`), answer:5.35, type:'dec',
+        tips:[SP('10,00 − 4,65', '10.00 − 4.65'),SP('Schrittweise: 10−5=5, dann +0,35', 'Step by step: 10−5=5, then +0.35'),SP('= 5,35', '= 5.35')] },
     ],
     2: [
-      { id:'5-2-0', html: `<span class="task-question">Berechne: 9,5 − 3,2 − 1,8</span>`, answer:4.5, type:'dec',
-        tips:['Von links: 9,5−3,2=6,3','6,3−1,8=4,5','= 4,5'] },
-      { id:'5-2-1', html: `<span class="task-question">Berechne: 8,6 − (2,4 + 1,3)</span>`, answer:4.9, type:'dec',
-        tips:['Klammer zuerst: 2,4+1,3=3,7','8,6−3,7=4,9','= 4,9'] },
-      { id:'5-2-2', html: `<span class="task-question">Berechne: 12,75 − 4,3 − 2,85</span>`, answer:5.6, type:'dec',
-        tips:['12,75−4,30=8,45','8,45−2,85=5,60','= 5,6'] },
-      { id:'5-2-3', html: `<span class="task-question">Berechne: 15,0 − (6,4 + 3,75)</span>`, answer:4.85, type:'dec',
-        tips:['Klammer: 6,4+3,75=10,15','15,0−10,15=4,85','= 4,85'] },
+      { id:'5-2-0', html: SP(`<span class="task-question">Berechne: 9,5 − 3,2 − 1,8</span>`, `<span class="task-question">Calculate: 9.5 − 3.2 − 1.8</span>`), answer:4.5, type:'dec',
+        tips:[SP('Von links: 9,5−3,2=6,3', 'From the left: 9.5−3.2=6.3'),SP('6,3−1,8=4,5', '6.3−1.8=4.5'),SP('= 4,5', '= 4.5')] },
+      { id:'5-2-1', html: SP(`<span class="task-question">Berechne: 8,6 − (2,4 + 1,3)</span>`, `<span class="task-question">Calculate: 8.6 − (2.4 + 1.3)</span>`), answer:4.9, type:'dec',
+        tips:[SP('Klammer zuerst: 2,4+1,3=3,7', 'Brackets first: 2.4+1.3=3.7'),SP('8,6−3,7=4,9', '8.6−3.7=4.9'),SP('= 4,9', '= 4.9')] },
+      { id:'5-2-2', html: SP(`<span class="task-question">Berechne: 12,75 − 4,3 − 2,85</span>`, `<span class="task-question">Calculate: 12.75 − 4.3 − 2.85</span>`), answer:5.6, type:'dec',
+        tips:[SP('12,75−4,30=8,45', '12.75−4.30=8.45'),SP('8,45−2,85=5,60', '8.45−2.85=5.60'),SP('= 5,6', '= 5.6')] },
+      { id:'5-2-3', html: SP(`<span class="task-question">Berechne: 15,0 − (6,4 + 3,75)</span>`, `<span class="task-question">Calculate: 15.0 − (6.4 + 3.75)</span>`), answer:4.85, type:'dec',
+        tips:[SP('Klammer: 6,4+3,75=10,15', 'Brackets: 6.4+3.75=10.15'),SP('15,0−10,15=4,85', '15.0−10.15=4.85'),SP('= 4,85', '= 4.85')] },
     ],
     3: [
-      { id:'5-3-0', html: `<span class="task-question">Berechne: 20,0 − (4,75 + 3,8) − (2,5 + 1,45)</span>`, answer:7.5, type:'dec',
-        tips:['Klammer 1: 4,75+3,8=8,55','Klammer 2: 2,5+1,45=3,95','20−8,55−3,95=7,5'] },
-      { id:'5-3-1', html: `<span class="task-question">Berechne: 18,35 − 4,6 − (5,25 − 2,8) − 3,5</span>`, answer:7.8, type:'dec',
-        tips:['Klammer: 5,25−2,8=2,45','18,35−4,6−2,45−3,5','= 7,8'] },
-      { id:'5-3-2', html: `<span class="task-question">Berechne: 25,0 − 7,625 − (4,5 − 1,375) − 8,25</span>`, answer:6.0, type:'dec',
-        tips:['Klammer: 4,5−1,375=3,125','25−7,625−3,125−8,25','= 6,0'] },
-      { id:'5-3-3', html: `<span class="task-question">Berechne: (15,8 − 6,35) − (4,75 − 2,3) + (1,5 − 3,4)</span>`, answer:5.1, type:'dec',
-        tips:['K1=9,45; K2=2,45; K3=−1,9','9,45−2,45+(−1,9)','= 5,1'] },
+      { id:'5-3-0', html: SP(`<span class="task-question">Berechne: 20,0 − (4,75 + 3,8) − (2,5 + 1,45)</span>`, `<span class="task-question">Calculate: 20.0 − (4.75 + 3.8) − (2.5 + 1.45)</span>`), answer:7.5, type:'dec',
+        tips:[SP('Klammer 1: 4,75+3,8=8,55', 'Bracket 1: 4.75+3.8=8.55'),SP('Klammer 2: 2,5+1,45=3,95', 'Bracket 2: 2.5+1.45=3.95'),SP('20−8,55−3,95=7,5', '20−8.55−3.95=7.5')] },
+      { id:'5-3-1', html: SP(`<span class="task-question">Berechne: 18,35 − 4,6 − (5,25 − 2,8) − 3,5</span>`, `<span class="task-question">Calculate: 18.35 − 4.6 − (5.25 − 2.8) − 3.5</span>`), answer:7.8, type:'dec',
+        tips:[SP('Klammer: 5,25−2,8=2,45', 'Brackets: 5.25−2.8=2.45'),SP('18,35−4,6−2,45−3,5', '18.35−4.6−2.45−3.5'),SP('= 7,8', '= 7.8')] },
+      { id:'5-3-2', html: SP(`<span class="task-question">Berechne: 25,0 − 7,625 − (4,5 − 1,375) − 8,25</span>`, `<span class="task-question">Calculate: 25.0 − 7.625 − (4.5 − 1.375) − 8.25</span>`), answer:6.0, type:'dec',
+        tips:[SP('Klammer: 4,5−1,375=3,125', 'Brackets: 4.5−1.375=3.125'),SP('25−7,625−3,125−8,25', '25−7.625−3.125−8.25'),SP('= 6,0', '= 6.0')] },
+      { id:'5-3-3', html: SP(`<span class="task-question">Berechne: (15,8 − 6,35) − (4,75 − 2,3) + (1,5 − 3,4)</span>`, `<span class="task-question">Calculate: (15.8 − 6.35) − (4.75 − 2.3) + (1.5 − 3.4)</span>`), answer:5.1, type:'dec',
+        tips:[SP('K1=9,45; K2=2,45; K3=−1,9', 'B1=9.45; B2=2.45; B3=−1.9'),SP('9,45−2,45+(−1,9)', '9.45−2.45+(−1.9)'),SP('= 5,1', '= 5.1')] },
     ]
   };
 
   // ---- CARD 6: Dezimalzahlen multiplizieren ----
   tasks[6] = {
     1: [
-      { id:'6-1-0', html: `<span class="task-question">Berechne: 2,4 · 3</span>`, answer:7.2, type:'dec',
-        tips:['24 · 3 = 72','Eine Nachkommastelle → 7,2','= 7,2'] },
-      { id:'6-1-1', html: `<span class="task-question">Berechne: 1,5 · 0,4</span>`, answer:0.6, type:'dec',
-        tips:['15 · 4 = 60','Zwei Nachkommastellen → 0,60','= 0,6'] },
-      { id:'6-1-2', html: `<span class="task-question">Berechne: 3,6 · 1,5</span>`, answer:5.4, type:'dec',
-        tips:['36 · 15 = 540','Zwei Nachkommastellen','= 5,40 = 5,4'] },
-      { id:'6-1-3', html: `<span class="task-question">Berechne: 0,8 · 0,9</span>`, answer:0.72, type:'dec',
-        tips:['8 · 9 = 72','Zwei Nachkommastellen','= 0,72'] },
+      { id:'6-1-0', html: SP(`<span class="task-question">Berechne: 2,4 · 3</span>`, `<span class="task-question">Calculate: 2.4 · 3</span>`), answer:7.2, type:'dec',
+        tips:['24 · 3 = 72',SP('Eine Nachkommastelle → 7,2', 'One decimal place → 7.2'),SP('= 7,2', '= 7.2')] },
+      { id:'6-1-1', html: SP(`<span class="task-question">Berechne: 1,5 · 0,4</span>`, `<span class="task-question">Calculate: 1.5 · 0.4</span>`), answer:0.6, type:'dec',
+        tips:['15 · 4 = 60',SP('Zwei Nachkommastellen → 0,60', 'Two decimal places → 0.60'),SP('= 0,6', '= 0.6')] },
+      { id:'6-1-2', html: SP(`<span class="task-question">Berechne: 3,6 · 1,5</span>`, `<span class="task-question">Calculate: 3.6 · 1.5</span>`), answer:5.4, type:'dec',
+        tips:['36 · 15 = 540',SP('Zwei Nachkommastellen', 'Two decimal places'),SP('= 5,40 = 5,4', '= 5.40 = 5.4')] },
+      { id:'6-1-3', html: SP(`<span class="task-question">Berechne: 0,8 · 0,9</span>`, `<span class="task-question">Calculate: 0.8 · 0.9</span>`), answer:0.72, type:'dec',
+        tips:['8 · 9 = 72',SP('Zwei Nachkommastellen', 'Two decimal places'),SP('= 0,72', '= 0.72')] },
     ],
     2: [
-      { id:'6-2-0', html: `<span class="task-question">Berechne: 4,5 + 3,2 · 1,4</span>`, answer:8.98, type:'dec',
-        tips:['Punkt vor Strich! Erst 3,2 · 1,4','32·14=448 → 2 NK → 4,48','4,5+4,48=8,98'] },
-      { id:'6-2-1', html: `<span class="task-question">Berechne: (2,5 + 1,8) · 3,2</span>`, answer:13.76, type:'dec',
-        tips:['Klammer zuerst: 2,5+1,8=4,3','4,3 · 3,2','43·32=1376 → 2 NK → 13,76'] },
-      { id:'6-2-2', html: `<span class="task-question">Berechne: 5,0 − 1,4 · 2,5</span>`, answer:1.5, type:'dec',
-        tips:['Erst 1,4·2,5','14·25=350 → 2 NK → 3,5','5,0−3,5=1,5'] },
-      { id:'6-2-3', html: `<span class="task-question">Berechne: 1,2 · (3,5 + 0,5)</span>`, answer:4.8, type:'dec',
-        tips:['Klammer: 3,5+0,5=4,0','1,2·4,0=4,8','= 4,8'] },
+      { id:'6-2-0', html: SP(`<span class="task-question">Berechne: 4,5 + 3,2 · 1,4</span>`, `<span class="task-question">Calculate: 4.5 + 3.2 · 1.4</span>`), answer:8.98, type:'dec',
+        tips:[SP('Punkt vor Strich! Erst 3,2 · 1,4', 'Multiplication/division before addition/subtraction! First 3.2 · 1.4'),SP('32·14=448 → 2 NK → 4,48', '32·14=448 → 2 dp → 4.48'),SP('4,5+4,48=8,98', '4.5+4.48=8.98')] },
+      { id:'6-2-1', html: SP(`<span class="task-question">Berechne: (2,5 + 1,8) · 3,2</span>`, `<span class="task-question">Calculate: (2.5 + 1.8) · 3.2</span>`), answer:13.76, type:'dec',
+        tips:[SP('Klammer zuerst: 2,5+1,8=4,3', 'Brackets first: 2.5+1.8=4.3'),SP('4,3 · 3,2', '4.3 · 3.2'),SP('43·32=1376 → 2 NK → 13,76', '43·32=1376 → 2 dp → 13.76')] },
+      { id:'6-2-2', html: SP(`<span class="task-question">Berechne: 5,0 − 1,4 · 2,5</span>`, `<span class="task-question">Calculate: 5.0 − 1.4 · 2.5</span>`), answer:1.5, type:'dec',
+        tips:[SP('Erst 1,4·2,5', 'First 1.4·2.5'),SP('14·25=350 → 2 NK → 3,5', '14·25=350 → 2 dp → 3.5'),SP('5,0−3,5=1,5', '5.0−3.5=1.5')] },
+      { id:'6-2-3', html: SP(`<span class="task-question">Berechne: 1,2 · (3,5 + 0,5)</span>`, `<span class="task-question">Calculate: 1.2 · (3.5 + 0.5)</span>`), answer:4.8, type:'dec',
+        tips:[SP('Klammer: 3,5+0,5=4,0', 'Brackets: 3.5+0.5=4.0'),SP('1,2·4,0=4,8', '1.2·4.0=4.8'),SP('= 4,8', '= 4.8')] },
     ],
     3: [
-      { id:'6-3-0', html: `<span class="task-question">Berechne: 3,5 · 1,2 + 2,4 · 0,5 − 1,8</span>`, answer:3.0, type:'dec',
-        tips:['3,5·1,2=4,2; 2,4·0,5=1,2','4,2+1,2−1,8','= 3,6... nochmal: 4,2+1,2=5,4; 5,4−1,8=3,6'] },
-      { id:'6-3-1', html: `<span class="task-question">Berechne: (2,4 + 1,6) · (3,5 − 1,5) + 4,8</span>`, answer:12.8, type:'dec',
-        tips:['K1=4,0; K2=2,0','4,0·2,0=8,0','8,0+4,8=12,8'] },
-      { id:'6-3-2', html: `<span class="task-question">Berechne: 6,4 · 0,5 − (1,8 + 0,6) · 0,5</span>`, answer:2.0, type:'dec',
-        tips:['6,4·0,5=3,2','Klammer: 1,8+0,6=2,4; ·0,5=1,2','3,2−1,2=2,0'] },
-      { id:'6-3-3', html: `<span class="task-question">Berechne: 4,5 · 1,6 + (3,2 − 1,4) · 2,5 − 2,7</span>`, answer:9.0, type:'dec',
-        tips:['4,5·1,6=7,2','Klammer: 1,8·2,5=4,5','7,2+4,5−2,7=9,0'] },
+      { id:'6-3-0', html: SP(`<span class="task-question">Berechne: 3,5 · 1,2 + 2,4 · 0,5 − 1,8</span>`, `<span class="task-question">Calculate: 3.5 · 1.2 + 2.4 · 0.5 − 1.8</span>`), answer:3.0, type:'dec',
+        tips:[SP('3,5·1,2=4,2; 2,4·0,5=1,2', '3.5·1.2=4.2; 2.4·0.5=1.2'),SP('4,2+1,2−1,8', '4.2+1.2−1.8'),SP('= 3,6... nochmal: 4,2+1,2=5,4; 5,4−1,8=3,6', '= 3.6... again: 4.2+1.2=5.4; 5.4−1.8=3.6')] },
+      { id:'6-3-1', html: SP(`<span class="task-question">Berechne: (2,4 + 1,6) · (3,5 − 1,5) + 4,8</span>`, `<span class="task-question">Calculate: (2.4 + 1.6) · (3.5 − 1.5) + 4.8</span>`), answer:12.8, type:'dec',
+        tips:[SP('K1=4,0; K2=2,0', 'B1=4.0; B2=2.0'),SP('4,0·2,0=8,0', '4.0·2.0=8.0'),SP('8,0+4,8=12,8', '8.0+4.8=12.8')] },
+      { id:'6-3-2', html: SP(`<span class="task-question">Berechne: 6,4 · 0,5 − (1,8 + 0,6) · 0,5</span>`, `<span class="task-question">Calculate: 6.4 · 0.5 − (1.8 + 0.6) · 0.5</span>`), answer:2.0, type:'dec',
+        tips:[SP('6,4·0,5=3,2', '6.4·0.5=3.2'),SP('Klammer: 1,8+0,6=2,4; ·0,5=1,2', 'Brackets: 1.8+0.6=2.4; ·0.5=1.2'),SP('3,2−1,2=2,0', '3.2−1.2=2.0')] },
+      { id:'6-3-3', html: SP(`<span class="task-question">Berechne: 4,5 · 1,6 + (3,2 − 1,4) · 2,5 − 2,7</span>`, `<span class="task-question">Calculate: 4.5 · 1.6 + (3.2 − 1.4) · 2.5 − 2.7</span>`), answer:9.0, type:'dec',
+        tips:[SP('4,5·1,6=7,2', '4.5·1.6=7.2'),SP('Klammer: 1,8·2,5=4,5', 'Brackets: 1.8·2.5=4.5'),SP('7,2+4,5−2,7=9,0', '7.2+4.5−2.7=9.0')] },
     ]
   };
 
   // ---- CARD 7: Dezimalzahlen dividieren ----
   tasks[7] = {
     1: [
-      { id:'7-1-0', html: `<span class="task-question">Berechne: 4,8 ÷ 2</span>`, answer:2.4, type:'dec',
-        tips:['48÷2=24','Eine Nachkommastelle','= 2,4'] },
-      { id:'7-1-1', html: `<span class="task-question">Berechne: 7,2 ÷ 0,9</span>`, answer:8, type:'dec',
-        tips:['Dividieren durch 0,9 = durch 9/10 = ·10/9','72÷9=8','= 8'] },
-      { id:'7-1-2', html: `<span class="task-question">Berechne: 6,3 ÷ 1,4</span>`, answer:4.5, type:'dec',
-        tips:['63÷14=4,5','Oder: beide ·10 → 63÷14','= 4,5'] },
-      { id:'7-1-3', html: `<span class="task-question">Berechne: 0,84 ÷ 0,7</span>`, answer:1.2, type:'dec',
-        tips:['·10: 8,4÷7=1,2','Probe: 1,2·0,7=0,84 ✓','= 1,2'] },
+      { id:'7-1-0', html: SP(`<span class="task-question">Berechne: 4,8 ÷ 2</span>`, `<span class="task-question">Calculate: 4.8 ÷ 2</span>`), answer:2.4, type:'dec',
+        tips:['48÷2=24',SP('Eine Nachkommastelle', 'One decimal place'),SP('= 2,4', '= 2.4')] },
+      { id:'7-1-1', html: SP(`<span class="task-question">Berechne: 7,2 ÷ 0,9</span>`, `<span class="task-question">Calculate: 7.2 ÷ 0.9</span>`), answer:8, type:'dec',
+        tips:[SP('Dividieren durch 0,9 = durch 9/10 = ·10/9', 'Dividing by 0.9 = by 9/10 = ·10/9'),'72÷9=8','= 8'] },
+      { id:'7-1-2', html: SP(`<span class="task-question">Berechne: 6,3 ÷ 1,4</span>`, `<span class="task-question">Calculate: 6.3 ÷ 1.4</span>`), answer:4.5, type:'dec',
+        tips:[SP('63÷14=4,5', '63÷14=4.5'),SP('Oder: beide ·10 → 63÷14', 'Or: both ·10 → 63÷14'),SP('= 4,5', '= 4.5')] },
+      { id:'7-1-3', html: SP(`<span class="task-question">Berechne: 0,84 ÷ 0,7</span>`, `<span class="task-question">Calculate: 0.84 ÷ 0.7</span>`), answer:1.2, type:'dec',
+        tips:[SP('·10: 8,4÷7=1,2', '·10: 8.4÷7=1.2'),SP('Probe: 1,2·0,7=0,84 ✓', 'Check: 1.2·0.7=0.84 ✓'),SP('= 1,2', '= 1.2')] },
     ],
     2: [
-      { id:'7-2-0', html: `<span class="task-question">Berechne: 5,76 ÷ 1,6</span>`, answer:3.6, type:'dec',
-        tips:['Beide ×10: 57,6 ÷ 16','57,6 ÷ 16 = 3,6','Probe: 3,6 · 1,6 = 5,76 ✓'] },
-      { id:'7-2-1', html: `<span class="task-question">Berechne: 13,44 ÷ 2,4</span>`, answer:5.6, type:'dec',
-        tips:['Beide ×10: 134,4 ÷ 24','134,4 ÷ 24 = 5,6','Probe: 5,6 · 2,4 = 13,44 ✓'] },
-      { id:'7-2-2', html: `<span class="task-question">Berechne: 8,64 ÷ 0,36</span>`, answer:24, type:'dec',
-        tips:['Beide ×100: 864 ÷ 36','864 ÷ 36 = 24','Probe: 24 · 0,36 = 8,64 ✓'] },
-      { id:'7-2-3', html: `<span class="task-question">Berechne: 4,095 ÷ 1,05</span>`, answer:3.9, type:'dec',
-        tips:['Beide ×100: 409,5 ÷ 105','409,5 ÷ 105 = 3,9','Probe: 3,9 · 1,05 = 4,095 ✓'] },
+      { id:'7-2-0', html: SP(`<span class="task-question">Berechne: 5,76 ÷ 1,6</span>`, `<span class="task-question">Calculate: 5.76 ÷ 1.6</span>`), answer:3.6, type:'dec',
+        tips:[SP('Beide ×10: 57,6 ÷ 16', 'Both ×10: 57.6 ÷ 16'),SP('57,6 ÷ 16 = 3,6', '57.6 ÷ 16 = 3.6'),SP('Probe: 3,6 · 1,6 = 5,76 ✓', 'Check: 3.6 · 1.6 = 5.76 ✓')] },
+      { id:'7-2-1', html: SP(`<span class="task-question">Berechne: 13,44 ÷ 2,4</span>`, `<span class="task-question">Calculate: 13.44 ÷ 2.4</span>`), answer:5.6, type:'dec',
+        tips:[SP('Beide ×10: 134,4 ÷ 24', 'Both ×10: 134.4 ÷ 24'),SP('134,4 ÷ 24 = 5,6', '134.4 ÷ 24 = 5.6'),SP('Probe: 5,6 · 2,4 = 13,44 ✓', 'Check: 5.6 · 2.4 = 13.44 ✓')] },
+      { id:'7-2-2', html: SP(`<span class="task-question">Berechne: 8,64 ÷ 0,36</span>`, `<span class="task-question">Calculate: 8.64 ÷ 0.36</span>`), answer:24, type:'dec',
+        tips:[SP('Beide ×100: 864 ÷ 36', 'Both ×100: 864 ÷ 36'),'864 ÷ 36 = 24',SP('Probe: 24 · 0,36 = 8,64 ✓', 'Check: 24 · 0.36 = 8.64 ✓')] },
+      { id:'7-2-3', html: SP(`<span class="task-question">Berechne: 4,095 ÷ 1,05</span>`, `<span class="task-question">Calculate: 4.095 ÷ 1.05</span>`), answer:3.9, type:'dec',
+        tips:[SP('Beide ×100: 409,5 ÷ 105', 'Both ×100: 409.5 ÷ 105'),SP('409,5 ÷ 105 = 3,9', '409.5 ÷ 105 = 3.9'),SP('Probe: 3,9 · 1,05 = 4,095 ✓', 'Check: 3.9 · 1.05 = 4.095 ✓')] },
     ],
     3: [
-      { id:'7-3-0', html: `<span class="task-question">Berechne: 17,136 ÷ 2,4</span>`, answer:7.14, type:'dec',
-        tips:['Beide ×10: 171,36 ÷ 24','171,36 ÷ 24 = 7,14','Probe: 7,14 · 2,4 = 17,136 ✓'] },
-      { id:'7-3-1', html: `<span class="task-question">Berechne: 6,552 ÷ 0,56</span>`, answer:11.7, type:'dec',
-        tips:['Beide ×100: 655,2 ÷ 56','655,2 ÷ 56 = 11,7','Probe: 11,7 · 0,56 = 6,552 ✓'] },
-      { id:'7-3-2', html: `<span class="task-question">Berechne: 0,9728 ÷ 0,032</span>`, answer:30.4, type:'dec',
-        tips:['Beide ×1000: 972,8 ÷ 32','972,8 ÷ 32 = 30,4','Probe: 30,4 · 0,032 = 0,9728 ✓'] },
-      { id:'7-3-3', html: `<span class="task-question">Berechne: 25,704 ÷ 3,15</span>`, answer:8.16, type:'dec',
-        tips:['Beide ×100: 2570,4 ÷ 315','2570,4 ÷ 315 = 8,16','Probe: 8,16 · 3,15 = 25,704 ✓'] },
+      { id:'7-3-0', html: SP(`<span class="task-question">Berechne: 17,136 ÷ 2,4</span>`, `<span class="task-question">Calculate: 17.136 ÷ 2.4</span>`), answer:7.14, type:'dec',
+        tips:[SP('Beide ×10: 171,36 ÷ 24', 'Both ×10: 171.36 ÷ 24'),SP('171,36 ÷ 24 = 7,14', '171.36 ÷ 24 = 7.14'),SP('Probe: 7,14 · 2,4 = 17,136 ✓', 'Check: 7.14 · 2.4 = 17.136 ✓')] },
+      { id:'7-3-1', html: SP(`<span class="task-question">Berechne: 6,552 ÷ 0,56</span>`, `<span class="task-question">Calculate: 6.552 ÷ 0.56</span>`), answer:11.7, type:'dec',
+        tips:[SP('Beide ×100: 655,2 ÷ 56', 'Both ×100: 655.2 ÷ 56'),SP('655,2 ÷ 56 = 11,7', '655.2 ÷ 56 = 11.7'),SP('Probe: 11,7 · 0,56 = 6,552 ✓', 'Check: 11.7 · 0.56 = 6.552 ✓')] },
+      { id:'7-3-2', html: SP(`<span class="task-question">Berechne: 0,9728 ÷ 0,032</span>`, `<span class="task-question">Calculate: 0.9728 ÷ 0.032</span>`), answer:30.4, type:'dec',
+        tips:[SP('Beide ×1000: 972,8 ÷ 32', 'Both ×1000: 972.8 ÷ 32'),SP('972,8 ÷ 32 = 30,4', '972.8 ÷ 32 = 30.4'),SP('Probe: 30,4 · 0,032 = 0,9728 ✓', 'Check: 30.4 · 0.032 = 0.9728 ✓')] },
+      { id:'7-3-3', html: SP(`<span class="task-question">Berechne: 25,704 ÷ 3,15</span>`, `<span class="task-question">Calculate: 25.704 ÷ 3.15</span>`), answer:8.16, type:'dec',
+        tips:[SP('Beide ×100: 2570,4 ÷ 315', 'Both ×100: 2570.4 ÷ 315'),SP('2570,4 ÷ 315 = 8,16', '2570.4 ÷ 315 = 8.16'),SP('Probe: 8,16 · 3,15 = 25,704 ✓', 'Check: 8.16 · 3.15 = 25.704 ✓')] },
     ]
   };
 
   // Fix card 7 task that has wrong answer
-  tasks[7][2][2] = { id:'7-2-2', html: `<span class="task-question">Berechne: (8,4 + 3,6) ÷ (2,5 − 0,5)</span>`, answer:6, type:'dec',
-    tips:['K1: 8,4+3,6=12','K2: 2,5−0,5=2','12÷2=6'] };
+  tasks[7][2][2] = { id:'7-2-2', html: SP(`<span class="task-question">Berechne: (8,4 + 3,6) ÷ (2,5 − 0,5)</span>`, `<span class="task-question">Calculate: (8.4 + 3.6) ÷ (2.5 − 0.5)</span>`), answer:6, type:'dec',
+    tips:[SP('K1: 8,4+3,6=12', 'B1: 8.4+3.6=12'),SP('K2: 2,5−0,5=2', 'B2: 2.5−0.5=2'),'12÷2=6'] };
 
   // ---- CARD 8: Gemischt I ----
   tasks[8] = {
     1: [
-      { id:'8-1-0', html: `<span class="task-question">Berechne: ${fh(1,2)} + 0,5</span>`, answer:1, type:'dec',
-        tips:['1/2 = 0,5','0,5+0,5=1','Ergebnis: 1'] },
-      { id:'8-1-1', html: `<span class="task-question">Berechne: 0,75 + ${fh(1,4)}</span>`, answer:1, type:'dec',
-        tips:['1/4 = 0,25','0,75+0,25=1','= 1'] },
-      { id:'8-1-2', html: `<span class="task-question">Berechne: 1,4 − ${fh(2,5)}</span>`, answer:1, type:'dec',
-        tips:['2/5 = 0,4','1,4−0,4=1','= 1'] },
-      { id:'8-1-3', html: `<span class="task-question">Berechne: ${fh(3,4)} · 0,8</span>`, answer:0.6, type:'dec',
-        tips:['0,8 = 4/5','3/4·4/5=12/20=3/5','3/5 = 0,6'] },
+      { id:'8-1-0', html: SP(`<span class="task-question">Berechne: ${fh(1,2)} + 0,5</span>`, `<span class="task-question">Calculate: ${fh(1,2)} + 0.5</span>`), answer:1, type:'dec',
+        tips:[SP('1/2 = 0,5', '1/2 = 0.5'),SP('0,5+0,5=1', '0.5+0.5=1'),SP('Ergebnis: 1', 'Result: 1')] },
+      { id:'8-1-1', html: SP(`<span class="task-question">Berechne: 0,75 + ${fh(1,4)}</span>`, `<span class="task-question">Calculate: 0.75 + ${fh(1,4)}</span>`), answer:1, type:'dec',
+        tips:[SP('1/4 = 0,25', '1/4 = 0.25'),SP('0,75+0,25=1', '0.75+0.25=1'),'= 1'] },
+      { id:'8-1-2', html: SP(`<span class="task-question">Berechne: 1,4 − ${fh(2,5)}</span>`, `<span class="task-question">Calculate: 1.4 − ${fh(2,5)}</span>`), answer:1, type:'dec',
+        tips:[SP('2/5 = 0,4', '2/5 = 0.4'),SP('1,4−0,4=1', '1.4−0.4=1'),'= 1'] },
+      { id:'8-1-3', html: SP(`<span class="task-question">Berechne: ${fh(3,4)} · 0,8</span>`, `<span class="task-question">Calculate: ${fh(3,4)} · 0.8</span>`), answer:0.6, type:'dec',
+        tips:[SP('0,8 = 4/5', '0.8 = 4/5'),'3/4·4/5=12/20=3/5',SP('3/5 = 0,6', '3/5 = 0.6')] },
     ],
     2: [
-      { id:'8-2-0', html: `<span class="task-question">Berechne: ${fh(3,4)} + 1,2 · ${fh(1,2)}</span>`, answer:1.35, type:'dec',
-        tips:['Punkt vor Strich! 1,2·1/2=0,6','3/4=0,75','0,75+0,6=1,35'] },
-      { id:'8-2-1', html: `<span class="task-question">Berechne: (0,5 + ${fh(1,4)}) · 1,6</span>`, answer:1.2, type:'dec',
-        tips:['Klammer: 0,5+0,25=0,75','0,75·1,6=1,2','=1,2'] },
-      { id:'8-2-2', html: `<span class="task-question">Berechne: 3,6 ÷ ${fh(9,5)} + ${fh(1,4)}</span>`, answer:2.25, type:'dec',
-        tips:['3,6 ÷ 9/5 = 3,6·5/9=2','2 + 1/4 = 2+0,25','=2,25'] },
-      { id:'8-2-3', html: `<span class="task-question">Berechne: ${fh(5,4)} − 0,6 + ${fh(3,10)}</span>`, answer:0.95, type:'dec',
-        tips:['5/4=1,25; 3/10=0,3','1,25−0,6=0,65','0,65+0,3=0,95'] },
+      { id:'8-2-0', html: SP(`<span class="task-question">Berechne: ${fh(3,4)} + 1,2 · ${fh(1,2)}</span>`, `<span class="task-question">Calculate: ${fh(3,4)} + 1.2 · ${fh(1,2)}</span>`), answer:1.35, type:'dec',
+        tips:[SP('Punkt vor Strich! 1,2·1/2=0,6', 'Multiplication/division before addition/subtraction! 1.2·1/2=0.6'),SP('3/4=0,75', '3/4=0.75'),SP('0,75+0,6=1,35', '0.75+0.6=1.35')] },
+      { id:'8-2-1', html: SP(`<span class="task-question">Berechne: (0,5 + ${fh(1,4)}) · 1,6</span>`, `<span class="task-question">Calculate: (0.5 + ${fh(1,4)}) · 1.6</span>`), answer:1.2, type:'dec',
+        tips:[SP('Klammer: 0,5+0,25=0,75', 'Brackets: 0.5+0.25=0.75'),SP('0,75·1,6=1,2', '0.75·1.6=1.2'),SP('=1,2', '=1.2')] },
+      { id:'8-2-2', html: SP(`<span class="task-question">Berechne: 3,6 ÷ ${fh(9,5)} + ${fh(1,4)}</span>`, `<span class="task-question">Calculate: 3.6 ÷ ${fh(9,5)} + ${fh(1,4)}</span>`), answer:2.25, type:'dec',
+        tips:[SP('3,6 ÷ 9/5 = 3,6·5/9=2', '3.6 ÷ 9/5 = 3.6·5/9=2'),SP('2 + 1/4 = 2+0,25', '2 + 1/4 = 2+0.25'),SP('=2,25', '=2.25')] },
+      { id:'8-2-3', html: SP(`<span class="task-question">Berechne: ${fh(5,4)} − 0,6 + ${fh(3,10)}</span>`, `<span class="task-question">Calculate: ${fh(5,4)} − 0.6 + ${fh(3,10)}</span>`), answer:0.95, type:'dec',
+        tips:[SP('5/4=1,25; 3/10=0,3', '5/4=1.25; 3/10=0.3'),SP('1,25−0,6=0,65', '1.25−0.6=0.65'),SP('0,65+0,3=0,95', '0.65+0.3=0.95')] },
     ],
     3: [
-      { id:'8-3-0', html: `<span class="task-question">Berechne: (${fh(3,4)} + 0,5) · 1,6 − ${fh(2,5)}</span>`, answer:1.6, type:'dec',
-        tips:['Klammer: 0,75+0,5=1,25','1,25·1,6=2','2−0,4=1,6'] },
-      { id:'8-3-1', html: `<span class="task-question">Berechne: 2,4 · ${fh(5,6)} + ${fh(3,4)} − 0,75</span>`, answer:2.0, type:'dec',
-        tips:['2,4·5/6=2','2+0,75=2,75','2,75−0,75=2'] },
-      { id:'8-3-2', html: `<span class="task-question">Berechne: (${fh(7,4)} − 0,5) · (1,6 + ${fh(2,5)})</span>`, answer:2.5, type:'dec',
-        tips:['K1: 1,75−0,5=1,25','K2: 1,6+0,4=2','1,25·2=2,5'] },
-      { id:'8-3-3', html: `<span class="task-question">Berechne: ${fh(5,4)} · 2,4 ÷ ${fh(3,2)} − 0,5</span>`, answer:1.5, type:'dec',
-        tips:['5/4·2,4=3','3÷3/2=3·2/3=2','2−0,5=1,5'] },
+      { id:'8-3-0', html: SP(`<span class="task-question">Berechne: (${fh(3,4)} + 0,5) · 1,6 − ${fh(2,5)}</span>`, `<span class="task-question">Calculate: (${fh(3,4)} + 0.5) · 1.6 − ${fh(2,5)}</span>`), answer:1.6, type:'dec',
+        tips:[SP('Klammer: 0,75+0,5=1,25', 'Brackets: 0.75+0.5=1.25'),SP('1,25·1,6=2', '1.25·1.6=2'),SP('2−0,4=1,6', '2−0.4=1.6')] },
+      { id:'8-3-1', html: SP(`<span class="task-question">Berechne: 2,4 · ${fh(5,6)} + ${fh(3,4)} − 0,75</span>`, `<span class="task-question">Calculate: 2.4 · ${fh(5,6)} + ${fh(3,4)} − 0.75</span>`), answer:2.0, type:'dec',
+        tips:[SP('2,4·5/6=2', '2.4·5/6=2'),SP('2+0,75=2,75', '2+0.75=2.75'),SP('2,75−0,75=2', '2.75−0.75=2')] },
+      { id:'8-3-2', html: SP(`<span class="task-question">Berechne: (${fh(7,4)} − 0,5) · (1,6 + ${fh(2,5)})</span>`, `<span class="task-question">Calculate: (${fh(7,4)} − 0.5) · (1.6 + ${fh(2,5)})</span>`), answer:2.5, type:'dec',
+        tips:[SP('K1: 1,75−0,5=1,25', 'B1: 1.75−0.5=1.25'),SP('K2: 1,6+0,4=2', 'B2: 1.6+0.4=2'),SP('1,25·2=2,5', '1.25·2=2.5')] },
+      { id:'8-3-3', html: SP(`<span class="task-question">Berechne: ${fh(5,4)} · 2,4 ÷ ${fh(3,2)} − 0,5</span>`, `<span class="task-question">Calculate: ${fh(5,4)} · 2.4 ÷ ${fh(3,2)} − 0.5</span>`), answer:1.5, type:'dec',
+        tips:[SP('5/4·2,4=3', '5/4·2.4=3'),'3÷3/2=3·2/3=2',SP('2−0,5=1,5', '2−0.5=1.5')] },
     ]
   };
 
   // ---- CARD 9: Gemischt II ----
   tasks[9] = {
     1: [
-      { id:'9-1-0', html: `<span class="task-question">Berechne: ${fh(1,5)} + ${fh(4,5)} · 0,5</span>`, answer:0.6, type:'dec',
-        tips:['Punkt vor Strich: 4/5·0,5=0,4','1/5=0,2','0,2+0,4=0,6'] },
-      { id:'9-1-1', html: `<span class="task-question">Berechne: 1,2 ÷ ${fh(3,5)}</span>`, answer:2, type:'dec',
-        tips:['÷ 3/5 = · 5/3','1,2·5/3=6/3','=2'] },
-      { id:'9-1-2', html: `<span class="task-question">Berechne: ${fh(3,5)} + ${fh(2,5)} + 0,4</span>`, answer:1.4, type:'dec',
-        tips:['3/5+2/5=5/5=1','1+0,4','=1,4'] },
-      { id:'9-1-3', html: `<span class="task-question">Berechne: 2,5 · ${fh(2,5)}</span>`, answer:1, type:'dec',
-        tips:['2,5=5/2','5/2·2/5=10/10','=1'] },
+      { id:'9-1-0', html: SP(`<span class="task-question">Berechne: ${fh(1,5)} + ${fh(4,5)} · 0,5</span>`, `<span class="task-question">Calculate: ${fh(1,5)} + ${fh(4,5)} · 0.5</span>`), answer:0.6, type:'dec',
+        tips:[SP('Punkt vor Strich: 4/5·0,5=0,4', 'Multiplication before addition: 4/5·0.5=0.4'),SP('1/5=0,2', '1/5=0.2'),SP('0,2+0,4=0,6', '0.2+0.4=0.6')] },
+      { id:'9-1-1', html: SP(`<span class="task-question">Berechne: 1,2 ÷ ${fh(3,5)}</span>`, `<span class="task-question">Calculate: 1.2 ÷ ${fh(3,5)}</span>`), answer:2, type:'dec',
+        tips:['÷ 3/5 = · 5/3',SP('1,2·5/3=6/3', '1.2·5/3=6/3'),'=2'] },
+      { id:'9-1-2', html: SP(`<span class="task-question">Berechne: ${fh(3,5)} + ${fh(2,5)} + 0,4</span>`, `<span class="task-question">Calculate: ${fh(3,5)} + ${fh(2,5)} + 0.4</span>`), answer:1.4, type:'dec',
+        tips:['3/5+2/5=5/5=1',SP('1+0,4', '1+0.4'),SP('=1,4', '=1.4')] },
+      { id:'9-1-3', html: SP(`<span class="task-question">Berechne: 2,5 · ${fh(2,5)}</span>`, `<span class="task-question">Calculate: 2.5 · ${fh(2,5)}</span>`), answer:1, type:'dec',
+        tips:[SP('2,5=5/2', '2.5=5/2'),'5/2·2/5=10/10','=1'] },
     ],
     2: [
-      { id:'9-2-0', html: `<span class="task-question">Berechne: 4,5 + ${fh(3,4)} · 2,4 − ${fh(1,2)}</span>`, answer:5.8, type:'dec',
-        tips:['Punkt vor Strich: 3/4·2,4=1,8','4,5+1,8=6,3','6,3−0,5=5,8'] },
-      { id:'9-2-1', html: `<span class="task-question">Berechne: (${fh(5,4)} + 0,75) · (3,6 ÷ ${fh(9,5)})</span>`, answer:4, type:'dec',
-        tips:['K1: 1,25+0,75=2','K2: 3,6·5/9=2','2·2=4'] },
-      { id:'9-2-2', html: `<span class="task-question">Berechne: 6,4 ÷ ${fh(8,5)} + ${fh(3,4)} · 0,8</span>`, answer:4.6, type:'dec',
-        tips:['6,4÷8/5=6,4·5/8=4','3/4·0,8=0,6','4+0,6=4,6'] },
-      { id:'9-2-3', html: `<span class="task-question">Berechne: ${fh(5,4)} · 0,8 + ${fh(3,8)} + 0,5</span>`, answer:1.875, type:'dec',
-        tips:['5/4·0,8=1','3/8=0,375','1+0,375+0,5=1,875'] },
+      { id:'9-2-0', html: SP(`<span class="task-question">Berechne: 4,5 + ${fh(3,4)} · 2,4 − ${fh(1,2)}</span>`, `<span class="task-question">Calculate: 4.5 + ${fh(3,4)} · 2.4 − ${fh(1,2)}</span>`), answer:5.8, type:'dec',
+        tips:[SP('Punkt vor Strich: 3/4·2,4=1,8', 'Multiplication before addition: 3/4·2.4=1.8'),SP('4,5+1,8=6,3', '4.5+1.8=6.3'),SP('6,3−0,5=5,8', '6.3−0.5=5.8')] },
+      { id:'9-2-1', html: SP(`<span class="task-question">Berechne: (${fh(5,4)} + 0,75) · (3,6 ÷ ${fh(9,5)})</span>`, `<span class="task-question">Calculate: (${fh(5,4)} + 0.75) · (3.6 ÷ ${fh(9,5)})</span>`), answer:4, type:'dec',
+        tips:[SP('K1: 1,25+0,75=2', 'B1: 1.25+0.75=2'),SP('K2: 3,6·5/9=2', 'B2: 3.6·5/9=2'),'2·2=4'] },
+      { id:'9-2-2', html: SP(`<span class="task-question">Berechne: 6,4 ÷ ${fh(8,5)} + ${fh(3,4)} · 0,8</span>`, `<span class="task-question">Calculate: 6.4 ÷ ${fh(8,5)} + ${fh(3,4)} · 0.8</span>`), answer:4.6, type:'dec',
+        tips:[SP('6,4÷8/5=6,4·5/8=4', '6.4÷8/5=6.4·5/8=4'),SP('3/4·0,8=0,6', '3/4·0.8=0.6'),SP('4+0,6=4,6', '4+0.6=4.6')] },
+      { id:'9-2-3', html: SP(`<span class="task-question">Berechne: ${fh(5,4)} · 0,8 + ${fh(3,8)} + 0,5</span>`, `<span class="task-question">Calculate: ${fh(5,4)} · 0.8 + ${fh(3,8)} + 0.5</span>`), answer:1.875, type:'dec',
+        tips:[SP('5/4·0,8=1', '5/4·0.8=1'),SP('3/8=0,375', '3/8=0.375'),SP('1+0,375+0,5=1,875', '1+0.375+0.5=1.875')] },
     ],
     3: [
-      { id:'9-3-0', html: `<span class="task-question">Berechne: (${fh(3,4)} + 1,25) · (3,2 − ${fh(4,5)}) + ${fh(1,2)} · 0,6</span>`, answer:5.1, type:'dec',
-        tips:['K1: 0,75+1,25=2','K2: 3,2−0,8=2,4; 2·2,4=4,8','1/2·0,6=0,3; 4,8+0,3=5,1'] },
-      { id:'9-3-1', html: `<span class="task-question">Berechne: 8,1 ÷ ${fh(9,4)} · ${fh(5,6)} + (2,5 − ${fh(3,4)})</span>`, answer:4.75, type:'dec',
-        tips:['8,1÷9/4=8,1·4/9=3,6','3,6·5/6=3','2,5−0,75=1,75; 3+1,75=4,75'] },
-      { id:'9-3-2', html: `<span class="task-question">Berechne: (${fh(5,4)} · 1,6 + ${fh(3,4)}) ÷ (${fh(7,4)} − 0,5)</span>`, answer:2.2, type:'dec',
-        tips:['5/4·1,6=2; 2+0,75=2,75','7/4−0,5=1,75−0,5=1,25','2,75÷1,25=2,2'] },
-      { id:'9-3-3', html: `<span class="task-question">Berechne: ${fh(3,4)} · 2,4 + ${fh(5,8)} · 1,6 − (1,5 − ${fh(1,4)}) · 0,8</span>`, answer:1.8, type:'dec',
-        tips:['3/4·2,4=1,8; 5/8·1,6=1','Klammer: 1,5−0,25=1,25; ·0,8=1','1,8+1−1=1,8'] },
+      { id:'9-3-0', html: SP(`<span class="task-question">Berechne: (${fh(3,4)} + 1,25) · (3,2 − ${fh(4,5)}) + ${fh(1,2)} · 0,6</span>`, `<span class="task-question">Calculate: (${fh(3,4)} + 1.25) · (3.2 − ${fh(4,5)}) + ${fh(1,2)} · 0.6</span>`), answer:5.1, type:'dec',
+        tips:[SP('K1: 0,75+1,25=2', 'B1: 0.75+1.25=2'),SP('K2: 3,2−0,8=2,4; 2·2,4=4,8', 'B2: 3.2−0.8=2.4; 2·2.4=4.8'),SP('1/2·0,6=0,3; 4,8+0,3=5,1', '1/2·0.6=0.3; 4.8+0.3=5.1')] },
+      { id:'9-3-1', html: SP(`<span class="task-question">Berechne: 8,1 ÷ ${fh(9,4)} · ${fh(5,6)} + (2,5 − ${fh(3,4)})</span>`, `<span class="task-question">Calculate: 8.1 ÷ ${fh(9,4)} · ${fh(5,6)} + (2.5 − ${fh(3,4)})</span>`), answer:4.75, type:'dec',
+        tips:[SP('8,1÷9/4=8,1·4/9=3,6', '8.1÷9/4=8.1·4/9=3.6'),SP('3,6·5/6=3', '3.6·5/6=3'),SP('2,5−0,75=1,75; 3+1,75=4,75', '2.5−0.75=1.75; 3+1.75=4.75')] },
+      { id:'9-3-2', html: SP(`<span class="task-question">Berechne: (${fh(5,4)} · 1,6 + ${fh(3,4)}) ÷ (${fh(7,4)} − 0,5)</span>`, `<span class="task-question">Calculate: (${fh(5,4)} · 1.6 + ${fh(3,4)}) ÷ (${fh(7,4)} − 0.5)</span>`), answer:2.2, type:'dec',
+        tips:[SP('5/4·1,6=2; 2+0,75=2,75', '5/4·1.6=2; 2+0.75=2.75'),SP('7/4−0,5=1,75−0,5=1,25', '7/4−0.5=1.75−0.5=1.25'),SP('2,75÷1,25=2,2', '2.75÷1.25=2.2')] },
+      { id:'9-3-3', html: SP(`<span class="task-question">Berechne: ${fh(3,4)} · 2,4 + ${fh(5,8)} · 1,6 − (1,5 − ${fh(1,4)}) · 0,8</span>`, `<span class="task-question">Calculate: ${fh(3,4)} · 2.4 + ${fh(5,8)} · 1.6 − (1.5 − ${fh(1,4)}) · 0.8</span>`), answer:1.8, type:'dec',
+        tips:[SP('3/4·2,4=1,8; 5/8·1,6=1', '3/4·2.4=1.8; 5/8·1.6=1'),SP('Klammer: 1,5−0,25=1,25; ·0,8=1', 'Brackets: 1.5−0.25=1.25; ·0.8=1'),SP('1,8+1−1=1,8', '1.8+1−1=1.8')] },
     ]
+  };
+
+  // ---- CARD 10: Wiederholung · Brüche kürzen und erweitern (K6-1) ----
+  tasks[10] = {
+    1: [
+      { id:'10-1-0', html: SP(`<span class="task-question">Kürze vollständig: ${fh(6,8)}</span>`, `<span class="task-question">Simplify fully: ${fh(6,8)}</span>`), answer:{n:3,d:4}, type:'frac', exakt:true,
+        tips:[SP('Suche eine Zahl, die 6 und 8 teilt.', 'Look for a number that divides both 6 and 8.'),SP('Beide durch 2 teilen.', 'Divide both by 2.'),'6÷2=3, 8÷2=4 → 3/4'] },
+      { id:'10-1-1', html: SP(`<span class="task-question">Kürze vollständig: ${fh(10,15)}</span>`, `<span class="task-question">Simplify fully: ${fh(10,15)}</span>`), answer:{n:2,d:3}, type:'frac', exakt:true,
+        tips:[SP('Gemeinsamer Teiler von 10 und 15?', 'Common factor of 10 and 15?'),SP('Beide durch 5 teilen.', 'Divide both by 5.'),'10÷5=2, 15÷5=3 → 2/3'] },
+      { id:'10-1-2', html: SP(`<span class="task-question">Erweitere ${fh(2,5)} auf den Nenner 20.</span>`, `<span class="task-question">Expand ${fh(2,5)} to the denominator 20.</span>`), answer:{n:8,d:20}, type:'frac', exakt:true,
+        tips:[SP('Womit musst du 5 malnehmen, um 20 zu erhalten?', 'What do you have to multiply 5 by to get 20?'),SP('Mit 4 erweitern: Zähler und Nenner ·4.', 'Expand by 4: numerator and denominator ·4.'),'2·4=8 → 8/20'] },
+      { id:'10-1-3', html: SP(`<span class="task-question">Erweitere ${fh(3,4)} auf den Nenner 12.</span>`, `<span class="task-question">Expand ${fh(3,4)} to the denominator 12.</span>`), answer:{n:9,d:12}, type:'frac', exakt:true,
+        tips:['4·3=12',SP('Zähler und Nenner mit 3 multiplizieren.', 'Multiply numerator and denominator by 3.'),'3·3=9 → 9/12'] },
+    ],
+    2: [
+      { id:'10-2-0', html: SP(`<span class="task-question">Kürze vollständig: ${fh(24,36)}</span>`, `<span class="task-question">Simplify fully: ${fh(24,36)}</span>`), answer:{n:2,d:3}, type:'frac', exakt:true,
+        tips:[SP('Größter gemeinsamer Teiler von 24 und 36?', 'Greatest common factor of 24 and 36?'),SP('ggT(24,36)=12', 'HCF(24,36)=12'),'24÷12=2, 36÷12=3 → 2/3'] },
+      { id:'10-2-1', html: SP(`<span class="task-question">Kürze vollständig: ${fh(45,60)}</span>`, `<span class="task-question">Simplify fully: ${fh(45,60)}</span>`), answer:{n:3,d:4}, type:'frac', exakt:true,
+        tips:[SP('Beide Zahlen sind durch 15 teilbar.', 'Both numbers are divisible by 15.'),SP('ggT(45,60)=15', 'HCF(45,60)=15'),'45÷15=3, 60÷15=4 → 3/4'] },
+      { id:'10-2-2', html: SP(`<span class="task-question">Erweitere ${fh(5,6)} auf den Nenner 42.</span>`, `<span class="task-question">Expand ${fh(5,6)} to the denominator 42.</span>`), answer:{n:35,d:42}, type:'frac', exakt:true,
+        tips:['6·7=42',SP('Mit 7 erweitern.', 'Expand by 7.'),'5·7=35 → 35/42'] },
+      { id:'10-2-3', html: SP(`<span class="task-question">Erweitere ${fh(7,8)} auf den Nenner 56.</span>`, `<span class="task-question">Expand ${fh(7,8)} to the denominator 56.</span>`), answer:{n:49,d:56}, type:'frac', exakt:true,
+        tips:['8·7=56',SP('Mit 7 erweitern.', 'Expand by 7.'),'7·7=49 → 49/56'] },
+    ],
+    3: [
+      { id:'10-3-0', html: SP(`<span class="task-question">Kürze vollständig: ${fh(84,126)}</span>`, `<span class="task-question">Simplify fully: ${fh(84,126)}</span>`), answer:{n:2,d:3}, type:'frac', exakt:true,
+        tips:[SP('Schrittweise kürzen geht auch: erst durch 2, dann weiter.', 'Simplifying step by step works too: first by 2, then further.'),SP('ggT(84,126)=42', 'HCF(84,126)=42'),'84÷42=2, 126÷42=3 → 2/3'] },
+      { id:'10-3-1', html: SP(`<span class="task-question">Kürze vollständig: ${fh(72,120)}</span>`, `<span class="task-question">Simplify fully: ${fh(72,120)}</span>`), answer:{n:3,d:5}, type:'frac', exakt:true,
+        tips:[SP('Beide durch 24 teilbar?', 'Both divisible by 24?'),SP('ggT(72,120)=24', 'HCF(72,120)=24'),'72÷24=3, 120÷24=5 → 3/5'] },
+      { id:'10-3-2', html: SP(`<span class="task-question">Bringe ${fh(9,15)} auf den Nenner 25.</span>`, `<span class="task-question">Change ${fh(9,15)} to the denominator 25.</span>`), answer:{n:15,d:25}, type:'frac', exakt:true,
+        tips:[SP('Erst kürzen: 9/15 = 3/5', 'First simplify: 9/15 = 3/5'),SP('Dann 3/5 mit 5 erweitern.', 'Then expand 3/5 by 5.'),'3·5=15 → 15/25'] },
+      { id:'10-3-3', html: SP(`<span class="task-question">Bringe ${fh(14,35)} auf den Nenner 45.</span>`, `<span class="task-question">Change ${fh(14,35)} to the denominator 45.</span>`), answer:{n:18,d:45}, type:'frac', exakt:true,
+        tips:[SP('Erst kürzen: 14/35 = 2/5', 'First simplify: 14/35 = 2/5'),SP('5·9=45, also mit 9 erweitern.', '5·9=45, so expand by 9.'),'2·9=18 → 18/45'] },
+    ],
   };
 
   // answers verified above in task definitions
@@ -1223,14 +1519,14 @@ function renderCard(cardIdx){
     div.id='ti-'+cardIdx+'-'+i;
 
     let needsRechenregel = (lvl>=2 && (cardIdx===4||cardIdx===5||cardIdx===6||cardIdx===8||cardIdx===9));
-    let rrHint = needsRechenregel ? `<div class="rechenregel-hint">💡 Denk an: Klammer vor Punkt, Punkt vor Strich!</div>` : '';
+    let rrHint = needsRechenregel ? SP(`<div class="rechenregel-hint">💡 Denk an: Klammer vor Punkt, Punkt vor Strich!</div>`, `<div class="rechenregel-hint">💡 Remember: brackets first, then multiplication/division before addition/subtraction!</div>`) : '';
 
     let inputHtml = '';
     if(t.type==='frac'){
       inputHtml = `<div class="frac-input-wrap">
-        <input class="task-input" id="inp-z-${cardIdx}-${i}" type="text" inputmode="decimal" placeholder="Zähler" autocomplete="off">
+        <input class="task-input" id="inp-z-${cardIdx}-${i}" type="text" inputmode="decimal" placeholder="${SP('Zähler', 'Numerator')}" autocomplete="off">
         <div class="frac-line"></div>
-        <input class="task-input" id="inp-n-${cardIdx}-${i}" type="text" inputmode="decimal" placeholder="Nenner" autocomplete="off">
+        <input class="task-input" id="inp-n-${cardIdx}-${i}" type="text" inputmode="decimal" placeholder="${SP('Nenner', 'Denominator')}" autocomplete="off">
       </div>`;
     } else {
       inputHtml = `<input class="task-input" id="inp-${cardIdx}-${i}" type="text" inputmode="decimal" placeholder="Ergebnis" autocomplete="off">`;
@@ -1238,10 +1534,13 @@ function renderCard(cardIdx){
 
     let tipBtns = '';
     if(t.tips && t.tips.length){
-      tipBtns = `<button class="tip-btn" onclick="toggleTip(${cardIdx},${i})">💡 Tipp</button>
+      tipBtns = SP(`<button class="tip-btn" onclick="toggleTip(${cardIdx},${i})">💡 Tipp</button>
       <div class="tip-box" id="tip-${cardIdx}-${i}">
         ${buildTipHtml(t.tips, cardIdx, i)}
-      </div>`;
+      </div>`, `<button class="tip-btn" onclick="toggleTip(${cardIdx},${i})">💡 Tip</button>
+      <div class="tip-box" id="tip-${cardIdx}-${i}">
+        ${buildTipHtml(t.tips, cardIdx, i)}
+      </div>`);
     }
 
     div.innerHTML = `
@@ -1312,7 +1611,7 @@ function buildTipHtml(tips, ci, ti){
     html += `<div class="tip-step" id="tip-step-${ci}-${ti}-${j}" style="display:none">${tips[j]}</div>`;
   }
   if(tips.length>1){
-    html += `<span class="tip-toggle-more" id="tip-more-${ci}-${ti}" onclick="showMoreTip(${ci},${ti})">Nächster Hinweis →</span>`;
+    html += SP(`<span class="tip-toggle-more" id="tip-more-${ci}-${ti}" onclick="showMoreTip(${ci},${ti})">Nächster Hinweis →</span>`, `<span class="tip-toggle-more" id="tip-more-${ci}-${ti}" onclick="showMoreTip(${ci},${ti})">Next hint →</span>`);
   }
   return html;
 }
@@ -1355,10 +1654,10 @@ function checkCard(ci){
       let nEl = document.getElementById('inp-n-'+ci+'-'+i);
       if(!zEl||!nEl) return;
       let zv = parseInt(zEl.value.trim()), nv = parseInt(nEl.value.trim());
-      if(isNaN(zv)||isNaN(nv)||nv===0){ markWrong(ci,i,t,'Bitte beide Felder ausfüllen!'); anyWrong=true; return; }
+      if(isNaN(zv)||isNaN(nv)||nv===0){ markWrong(ci,i,t,SP('Bitte beide Felder ausfüllen!', 'Please fill in both fields!')); anyWrong=true; return; }
       let red = reduceFrac(zv,nv);
       let ans = reduceFrac(t.answer.n, t.answer.d);
-      correct = (red[0]===ans[0] && red[1]===ans[1]);
+      correct = t.exakt ? (zv===t.answer.n && nv===t.answer.d) : (red[0]===ans[0] && red[1]===ans[1]);
       if(correct){ markCorrect(ci,i); }
       else { markWrong(ci,i,t); anyWrong=true; }
     } else if(t.type==='dec-approx'){
@@ -1403,7 +1702,7 @@ function markCorrect(ci,i){
   let item = document.getElementById('ti-'+ci+'-'+i);
   if(item){ item.classList.remove('wrong'); item.classList.add('correct'); }
   let fb = document.getElementById('fb-'+ci+'-'+i);
-  if(fb){ fb.className='feedback-row ok show'; fb.innerHTML='<span class="feedback-icon">✅</span><span class="feedback-text">Richtig!</span>'; }
+  if(fb){ fb.className='feedback-row ok show'; fb.innerHTML=SP('<span class="feedback-icon">✅</span><span class="feedback-text">Richtig!</span>', '<span class="feedback-icon">✅</span><span class="feedback-text">Correct!</span>'); }
 }
 
 function markWrong(ci,i,t,msg){
@@ -1412,10 +1711,10 @@ function markWrong(ci,i,t,msg){
   let fb = document.getElementById('fb-'+ci+'-'+i);
   let solText = '';
   if(t){
-    if(t.type==='frac'){ let r=reduceFrac(t.answer.n,t.answer.d); solText=` – Lösung: ${r[0]}/${r[1]}`; }
-    else { solText=` – Lösung: ${t.answer}`; }
+    if(t.type==='frac'){ let r=reduceFrac(t.answer.n,t.answer.d); solText=SP(` – Lösung: ${r[0]}/${r[1]}`, ` – Solution: ${r[0]}/${r[1]}`); }
+    else { solText=SP(` – Lösung: ${String(t.answer).replace(".", ",")}`, ` – Solution: ${t.answer}`); }
   }
-  if(fb){ fb.className='feedback-row err show'; fb.innerHTML=`<span class="feedback-icon">❌</span><span class="feedback-text">${msg||'Leider falsch'+solText}</span>`; }
+  if(fb){ fb.className='feedback-row err show'; fb.innerHTML=SP(`<span class="feedback-icon">❌</span><span class="feedback-text">${msg||'Leider falsch'+solText}</span>`, `<span class="feedback-icon">❌</span><span class="feedback-text">${msg||'Sorry, wrong'+solText}</span>`); }
   // open tip box
   let tipBox = document.getElementById('tip-'+ci+'-'+i);
   if(tipBox) tipBox.classList.add('show');
@@ -1445,7 +1744,7 @@ function clearWrong(ci){
 // ================== AUSWERTUNG ==================
 function updateAuswertung(){
   let total=0, correct=0;
-  for(let ci=0;ci<10;ci++){
+  for(let ci=0;ci<11;ci++){
     let arr = tasks[ci]&&tasks[ci][currentLevel];
     if(!arr) continue;
     total+=arr.length;
@@ -1455,18 +1754,23 @@ function updateAuswertung(){
   let pct = total>0?Math.round(correct/total*100):0;
   let emoji='😊';
   if(pct>=90)emoji='🏆';else if(pct>=70)emoji='😄';else if(pct>=50)emoji='🙂';else emoji='💪';
-  let msg='Weiter so!';
-  if(pct>=90)msg='Ausgezeichnet!'; else if(pct>=70)msg='Sehr gut!'; else if(pct>=50)msg='Gut gemacht!';
+  let msg=SP('Weiter so!', 'Keep it up!');
+  if(pct>=90)msg=SP('Ausgezeichnet!', 'Excellent!'); else if(pct>=70)msg=SP('Sehr gut!', 'Very good!'); else if(pct>=50)msg=SP('Gut gemacht!', 'Well done!');
 
-  let html=`<div class="score-display">
+  let html=SP(`<div class="score-display">
     <div class="score-circle"><span class="score-num">${correct}</span><span class="score-denom">von ${total}</span></div>
     <div class="score-emoji">${emoji}</div>
     <div class="score-text">${msg} (${pct}%)</div>
   </div>
-  <div class="result-list">`;
+  <div class="result-list">`, `<div class="score-display">
+    <div class="score-circle"><span class="score-num">${correct}</span><span class="score-denom">of ${total}</span></div>
+    <div class="score-emoji">${emoji}</div>
+    <div class="score-text">${msg} (${pct}%)</div>
+  </div>
+  <div class="result-list">`);
 
-  const names=['Brüche ➕','Brüche ➖','Brüche ✖️','Brüche ➗','Dez. ➕','Dez. ➖','Dez. ✖️','Dez. ➗','Gemischt I','Gemischt II'];
-  for(let ci=0;ci<10;ci++){
+  const names=[SP('Brüche ➕', 'Fractions ➕'),SP('Brüche ➖', 'Fractions ➖'),SP('Brüche ✖️', 'Fractions ✖️'),SP('Brüche ➗', 'Fractions ➗'),SP('Dez. ➕', 'Dec. ➕'),SP('Dez. ➖', 'Dec. ➖'),SP('Dez. ✖️', 'Dec. ✖️'),SP('Dez. ➗', 'Dec. ➗'),SP('Gemischt I', 'Mixed I'),SP('Gemischt II', 'Mixed II'),SP('Wiederholung', 'Revision')];
+  for(let ci=0;ci<11;ci++){
     let arr=tasks[ci]&&tasks[ci][currentLevel];
     if(!arr) continue;
     let st=cardTaskStates[ci]||[];
@@ -1480,12 +1784,12 @@ function updateAuswertung(){
 
 // ================== LEVEL SWITCH ==================
 function setLevel(lvl, btn){
-  if(currentLevel===lvl) return;
+  if(currentLevel===lvl){ document.querySelectorAll('.level-btn').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); return; }
   // Save current card state before switching level
   let activeCard = document.querySelector('.card.active');
   if(activeCard){
     let idx = parseInt(activeCard.id.replace('card',''));
-    if(idx<10) saveCurrentState(idx);
+    if(idx<11) saveCurrentState(idx);
   }
   currentLevel=lvl;
   document.querySelectorAll('.level-btn').forEach(b=>b.classList.remove('active'));
@@ -1493,10 +1797,10 @@ function setLevel(lvl, btn){
   // Force re-render of current card at new level
   if(activeCard){
     let idx = parseInt(activeCard.id.replace('card',''));
-    if(idx<10){
+    if(idx<11){
       renderedLevel[idx]=null; // mark as needing re-render at new level
       renderCard(idx);
-      if(window.MathJax) MathJax.typesetPromise();
+      if(window.MathJax&&MathJax.typesetPromise)MathJax.typesetPromise();
     }
   }
 }
@@ -1508,21 +1812,21 @@ function showTab(idx, btn){
   let activeCard = document.querySelector('.card.active');
   if(activeCard){
     let prevIdx = parseInt(activeCard.id.replace('card',''));
-    if(prevIdx<10) saveCurrentState(prevIdx);
+    if(prevIdx<11) saveCurrentState(prevIdx);
   }
   document.querySelectorAll('.card').forEach(c=>c.classList.remove('active'));
   document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
   document.getElementById('card'+idx).classList.add('active');
   if(btn) btn.classList.add('active');
   currentTab=idx;
-  if(idx<10){
+  if(idx<11){
     // Only force re-render if not yet rendered at current level
     if(renderedLevel[idx] !== currentLevel) renderedLevel[idx]=null;
     renderCard(idx);
   } else {
     updateAuswertung();
   }
-  if(window.MathJax) MathJax.typesetPromise();
+  if(window.MathJax&&MathJax.typesetPromise)MathJax.typesetPromise();
   btn && btn.scrollIntoView({behavior:'smooth',block:'nearest',inline:'center'});
 }
 
@@ -1536,123 +1840,238 @@ function showDinoTip(show, autoHide){
 // ================== INIT ==================
 buildTasks();
 renderCard(0);
-setTimeout(()=>{ if(window.MathJax) MathJax.typesetPromise(); }, 400);
+setTimeout(()=>{ if(window.MathJax&&MathJax.typesetPromise)MathJax.typesetPromise(); }, 400);
+
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
+(function(){
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
+
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
+    }
+    return null;
+  }
+
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
+          }
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
+        }
+      }
+      aus += t.charAt(i); i++;
+    }
+    return aus;
+  }
+
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
+  }
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
+})();
 </script>
 <!-- ============================================================
-     BAUSTEIN: Neulade-Schutz Stufe 1  (v1, 16.10.2026)
-     Lernseiten-Anweisung TEIL 6 (sessionStorage).
-     Für bestehende Seiten, die NICHT mit dem Baukasten (helfer.js)
-     gebaut wurden und noch keinen eigenen sessionStorage-Schutz haben.
-     Einfügen: UNVERÄNDERT vor dem Navigations-Baustein bzw. vor dem T-Rex.
-     Wird vom Nachrüst-Skript am Marker BAUSTEIN/ENDE BAUSTEIN erkannt.
+     BAUSTEIN: Niveauwahl-Nachrüstung  (v1.3, 12.12.2026)
+     - v1.3: folgt nach der Stufenleiste nur Beiwerk ohne Aufgaben (z. B. „Aktuell: …“), zählt die
+       nächsthöhere Ebene als Leiste – sonst blieben die Aufgaben vor der Wahl sichtbar.
+     - v1.2: gewählte Stufenleisten bleiben nach dem Neuladen gewählt (sessionStorage 'aszym:<Datei>:nv'),
+       nur auf Seiten ohne Neulade-Schutz Stufe 2 (dort spielt der Klick-Baustein die Wahl nach).
+     - v1.1: klappt nichts mehr eigenmächtig auf (Seiten blenden Stufenleiste oder Karten selbst aus).
+     Lernseiten-Anweisung TEIL 2.3 („erst wählen, dann Aufgaben“) für BESTANDSSEITEN, deren
+     Stufen-Logik nicht einzeln umgebaut wird. Neue Seiten setzen die Regel selbst um.
+     Einfügen: UNVERÄNDERT direkt vor der Navigationsleiste (nach allen Seitenskripten).
 
-     Leistet NUR Stufe 1: Feldwerte (input/textarea/select), Häkchen
-     (checkbox/radio) und die zuletzt offene Karte/Tab überstehen ein
-     Neuladen. Prüfergebnisse, MC-Markierungen und Zuordnungen kommen
-     NICHT zurück – dann erneut „Prüfen". Voller Schutz = Stufe 2 (Baukasten).
-
-     Eigenständig, greift nicht in die Seitenlogik ein:
-     - speichert bei jedem input/change/click (Leeren-Knöpfe inklusive),
-     - stellt beim Laden wieder her und per MutationObserver auch Felder,
-       die die Seite erst per JavaScript nachträglich erzeugt,
-     - Schlüssel pro Feld: id ODER name ODER data-k, sonst Positions-Index;
-       alle Zugriffe in try/catch; ausschließlich sessionStorage (TEIL 6).
+     Was er tut (nach dem load-Ereignis, vor dem Nachspielen des Neulade-Schutzes Stufe 2):
+       - findet die Stufen-Knöpfe (Text beginnt mit Grundlagen/Fortgeschritten/Profi/Experte,
+         auch mit Sternen oder Farbpunkt davor) und fasst sie nach ihrem Elternelement zu Gruppen,
+       - nimmt die Vorauswahl weg (Klassen active/aktiv/on/sel/selected/aG/aF/aP),
+       - setzt darüber „👇 Wähle die Schwierigkeitsstufe.“ (Oberstufe „Wählen Sie …“,
+         Englisch „Choose your level.“),
+       - blendet in der Karte alles aus, was nach der Stufenleiste kommt, bis eine Stufe getippt
+         wird; die Seite selbst zeigt dann wie bisher die gewählte Stufe,
+       - klappt eingeklappte Stufen-Menüs auf (Knöpfe müssen sichtbar sein).
+     Eine Leiste für die ganze Seite (nicht in einer Karte): dann warten alle Karten
+     (.card/.karte/.panel) auf die Wahl, die Reiter bleiben sichtbar.
      ============================================================ -->
+<style>.nv-zu{display:none !important}.nv-hinweis{margin:10px 0 4px;font-weight:700;flex-basis:100%}</style>
 <script>
 (function(){
   "use strict";
-  var SCHLUESSEL = 'aszym:' +
-    ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v1';
-
-  function lies(){
-    try { var r = sessionStorage.getItem(SCHLUESSEL); return r ? JSON.parse(r) : {}; }
-    catch (e) { return {}; }
-  }
-  function schreib(d){
-    try { sessionStorage.setItem(SCHLUESSEL, JSON.stringify(d)); } catch (e) {}
-  }
-
-  // Stabiler Schlüssel je Feld. Bevorzugt id/name/data-k; sonst Tag+Position.
-  function feldKey(el, idx){
-    if (el.id) return '#' + el.id;
-    if (el.name) return 'n:' + el.name + ':' + idx;
-    if (el.getAttribute('data-k')) return 'k:' + el.getAttribute('data-k') + ':' + idx;
-    return 't:' + el.tagName + ':' + idx;
-  }
-
-  function alleFelder(){
-    // Felder der Seite – ohne die der Navigationsleiste/Feedback-Box (dino-*).
-    var out = [];
-    var liste = document.querySelectorAll('input, textarea, select');
-    for (var i = 0; i < liste.length; i++){
-      var el = liste[i];
-      if (el.closest && el.closest('.dino-nav, .dino-fb, .dino-home')) continue;
-      if (el.type === 'button' || el.type === 'submit' || el.type === 'file'
-          || el.type === 'hidden') continue;
-      out.push(el);
+  var RE = /^[\s⭐🌟★☆🟢🟡🟠🔴🟣🔵●○·\-–]*(Grundlagen?|Basis|Fortgeschritten|Profi|Experte|Basics|Advanced|Expert)(?![a-zäöüß])/;
+  var AKTIV = /^(active|aktiv|on|sel|selected|is-active|current|a[GFPgfp])$/;
+  var KARTE = /(^|\s)(card|karte|panel|level-card|aufgabe|tab-content|tabpanel)(\s|$)/i;
+  /* v1.3: nach der Leiste kommt nur noch Beiwerk (z. B. „Aktuell: Grundlagen“) – dann eine Ebene höher suchen */
+  var AUFG = 'input,textarea,select,button,[onclick],[contenteditable],.aufgabe,svg,canvas,iframe';
+  function nichtsDanach(el){
+    for (var n = el.nextElementSibling; n; n = n.nextElementSibling) {
+      if (/^(SCRIPT|STYLE)$/.test(n.tagName)) continue;
+      if (n.matches && n.matches(AUFG)) return false;
+      if (n.querySelector && n.querySelector(AUFG)) return false;
     }
-    return out;
+    return true;
   }
-
-  function sichern(){
-    var d = lies();
-    d.__f = d.__f || {};
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], key = feldKey(el, i);
-      if (el.type === 'checkbox' || el.type === 'radio') d.__f[key] = { c: !!el.checked };
-      else d.__f[key] = { v: el.value };
-    }
-    var aktiv = document.querySelector('.tab.aktiv, [data-ziel].aktiv, .karte.aktiv[id]');
-    if (aktiv) d.__karte = aktiv.id || aktiv.getAttribute('data-ziel') || null;
-    schreib(d);
+  function txt(b){ var t = ''; try { t = b.innerText || b.textContent || ''; } catch (e) {} return t.trim(); }
+  function los(){
+    var alle = [].slice.call(document.querySelectorAll('button,[role="button"],a.pill,span.pill,div.pill'))
+      .filter(function(b){ return !b.closest('[class*="dino"],[id^="dino"]') && RE.test(txt(b) || (b.textContent || '').trim()); });
+    var gruppen = [];
+    alle.forEach(function(b){ var g = b.parentElement; if (gruppen.indexOf(g) < 0) gruppen.push(g); });
+    var en = !!(window.SPRACHE && window.SPRACHE.en), SIE = false;
+    try { var m = document.querySelector('meta[name="klasse"]'); SIE = !!m && /^(EF|Q1|Q2)$/.test(m.content); } catch (e) {}
+    var text = '👇 ' + (en ? 'Choose your level.' : (SIE ? 'Wählen Sie die Schwierigkeitsstufe.' : 'Wähle die Schwierigkeitsstufe.'));
+    /* v1.2: einmal gewählte Leisten merken – Seiten mit eigenem Stand stellen die Stufe selbst wieder her */
+    var NVK = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':nv', gew = [];
+    try { gew = JSON.parse(sessionStorage.getItem(NVK) || '[]') || []; } catch (e) { gew = []; }
+    gruppen.forEach(function(g){
+      var ks = alle.filter(function(b){ return b.parentElement === g; });
+      if (ks.length < 2) return;
+      var hk = g.closest('[id]'), sch = (hk ? hk.id : '') + '|' + ks.map(function(b){ return (b.textContent || '').replace(/\s+/g, ' ').trim(); }).join('/');
+      if (!window.NEULADESCHUTZ2 && gew.indexOf(sch) >= 0) {   /* mit Stufe 2 spielt der Klick-Baustein die Wahl selbst nach */   /* schon gewählt: Hinweis nur verborgen einsetzen, nichts zurücksetzen */
+        var bl = g;
+        while (bl.parentElement && nichtsDanach(bl) && !KARTE.test(bl.parentElement.className || '')) bl = bl.parentElement;
+        var h0 = document.createElement('p'); h0.className = 'nv-hinweis'; h0.textContent = text; h0.style.display = 'none';
+        bl.parentElement.insertBefore(h0, bl);
+        return;
+      }
+      ks.forEach(function(b){
+        [].slice.call(b.classList).forEach(function(c){ if (AKTIV.test(c)) b.classList.remove(c); });
+        if (b.getAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false');
+        if (b.getAttribute('aria-selected')) b.setAttribute('aria-selected', 'false');
+      });
+      /* Block = Stufenleiste samt Titel; was danach in der Karte kommt, wartet auf die Wahl */
+      var block = g;
+      while (block.parentElement && nichtsDanach(block) && !KARTE.test(block.parentElement.className || '')) block = block.parentElement;
+      var hw = document.createElement('p'); hw.className = 'nv-hinweis'; hw.textContent = text;
+      block.parentElement.insertBefore(hw, block);
+      var karte = block.parentElement, zu = [];
+      var global = karte === document.body || /^(MAIN|BODY)$/.test(karte.tagName) || !karte.closest || !(KARTE.test(karte.className || '') || karte.closest('.card,.karte,.panel,section,article'));
+      if (!global) for (var n = block.nextElementSibling; n; n = n.nextElementSibling) {
+        if (/^(SCRIPT|STYLE)$/.test(n.tagName) || n.querySelector && n.querySelector('.nv-hinweis')) continue;
+        n.classList.add('nv-zu'); zu.push(n);
+      }
+      else [].slice.call(document.querySelectorAll('.card,.karte,.panel')).forEach(function(k){   /* eine Leiste für die Seite */
+        if (k.contains(g) || k.parentElement.closest('.card,.karte,.panel') || k.closest('[class*="dino"]')) return;
+        k.classList.add('nv-zu'); zu.push(k);
+      });
+      ks.forEach(function(b){
+        b.addEventListener('click', function(){
+          if (gew.indexOf(sch) < 0) { gew.push(sch); try { sessionStorage.setItem(NVK, JSON.stringify(gew)); } catch (e) {} }
+          hw.style.display = 'none';
+          zu.forEach(function(n){ n.classList.remove('nv-zu'); });
+        });
+      });
+    });
   }
-
-  function herstellen(){
-    var d = lies();
-    if (!d.__f) return;
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], s = d.__f[feldKey(el, i)];
-      if (!s) continue;
-      try {
-        if (el.type === 'checkbox' || el.type === 'radio'){
-          if (typeof s.c === 'boolean' && el.checked !== s.c){
-            el.checked = s.c;
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-        } else if (typeof s.v === 'string' && el.value !== s.v){
-          el.value = s.v;
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      } catch (e) {}
-    }
-  }
-
-  // Laufendes Sichern – auch Klicks (Leeren-Knöpfe setzen nur value, feuern kein input).
-  document.addEventListener('input',  sichern, true);
-  document.addEventListener('change', sichern, true);
-  document.addEventListener('click',  function(){ setTimeout(sichern, 0); }, true);
-
-  function start(){
-    herstellen();
-    // Felder, die die Seite erst per JS nachträglich erzeugt, nachziehen.
-    try {
-      var mo = new MutationObserver(function(){ herstellen(); });
-      mo.observe(document.body, { childList: true, subtree: true });
-      // Beobachtung nach kurzer Einschwingzeit beenden (DOM ist dann aufgebaut).
-      setTimeout(function(){ try { mo.disconnect(); } catch (e) {} }, 4000);
-    } catch (e) {}
-  }
-  if (document.readyState === 'loading')
-    document.addEventListener('DOMContentLoaded', start);
-  else start();
+  window.addEventListener('load', los);
+  window.NIVEAUWAHL = { version: 1.3 };
 })();
 </script>
-<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 1 ============ -->
+<!-- ============ ENDE BAUSTEIN Niveauwahl-Nachrüstung ============ -->
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Navigationsleiste  (v8.2, 12.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
+     - v8.2: Fähnchen hängen am sichtbaren Dino-Bild (.dino-ikon, sonst #trex/.dino-ecke) –
+       auch auf Seiten ohne #trex und wenn der Dino nicht unten rechts steht; Lage und Größe
+       folgen dem Dino bei Scrollen, Größenänderung und Ein-/Ausblenden.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -1740,6 +2159,14 @@ setTimeout(()=>{ if(window.MathJax) MathJax.typesetPromise(); }, 400);
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -1751,58 +2178,185 @@ setTimeout(()=>{ if(window.MathJax) MathJax.typesetPromise(); }, 400);
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function dino(){
+      var l = document.querySelectorAll('.dino-ikon, #trex, .dino-ecke');
+      for (var i = 0; i < l.length; i++) { var r = l[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return l[i]; }
+      return l[0] || null;
+    }
+    function fahnen(){
+      if (!dino() || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+      var warte = false;
+      function lege(){
+        warte = false;
+        var z = dino(), r = z ? z.getBoundingClientRect() : null;
+        if (!r || r.width === 0 || r.height === 0) { d.style.display = 'none'; return; }
+        var g = Math.min(r.width, r.height);
+        d.style.display = ''; d.style.right = 'auto'; d.style.bottom = 'auto';
+        d.style.left = (r.left + (r.width - g) / 2) + 'px'; d.style.top = (r.top + r.height - g) + 'px';
+        d.style.width = d.style.height = g + 'px';
+        d.firstChild.style.width = d.firstChild.style.height = g + 'px';
+      }
+      function bald(){ if (!warte) { warte = true; requestAnimationFrame(lege); } }
+      lege();
+      window.addEventListener('resize', bald); window.addEventListener('scroll', bald, true);
+      try { new MutationObserver(bald).observe(document.body, { attributes: true, childList: true, subtree: true }); } catch (e) {}
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -1826,8 +2380,12 @@ setTimeout(()=>{ if(window.MathJax) MathJax.typesetPromise(); }, 400);
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -1990,7 +2548,7 @@ setTimeout(()=>{ if(window.MathJax) MathJax.typesetPromise(); }, 400);
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -2041,6 +2599,8 @@ setTimeout(()=>{ if(window.MathJax) MathJax.typesetPromise(); }, 400);
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -2059,13 +2619,13 @@ setTimeout(()=>{ if(window.MathJax) MathJax.typesetPromise(); }, 400);
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -2082,7 +2642,7 @@ setTimeout(()=>{ if(window.MathJax) MathJax.typesetPromise(); }, 400);
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -2092,11 +2652,11 @@ setTimeout(()=>{ if(window.MathJax) MathJax.typesetPromise(); }, 400);
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });

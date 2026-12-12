@@ -89,7 +89,251 @@
 })();
 </script>
 <!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="description" content="Übung zum Multiplizieren von Dezimalzahlen mit drei Niveaustufen.">
+<meta name="description-en" content="Practice on multiplying decimals with three difficulty levels.">
+<meta name="keywords" content="Dezimalzahlen, Multiplikation, Komma, Klasse 6">
+<meta name="typ" content="Übung">
+<meta name="klasse" content="6">
+<meta name="fach" content="mathe">
+<meta name="oberthema" content="Dezimalzahlen">
+<meta name="thema" content="Dezimalzahlen multiplizieren">
+<meta name="kernkompetenzen" content="K6-4">
 <title>Dezimalzahlen multiplizieren – Klasse 6</title>
 
 <!-- MathJax -->
@@ -105,19 +349,19 @@
 
 <style>
   :root {
-    --bg: #f0f4ff;
+    --bg: #f6f8fb;
     --card: #ffffff;
-    --primary: #3b5bdb;
-    --primary-light: #e8edff;
-    --accent: #f76707;
-    --accent-light: #fff4e6;
+    --primary: #2f5fa6;
+    --primary-light: #e6eefb;
+    --accent: #b8860b;
+    --accent-light: #fdf3d9;
     --green: #2f9e44;
     --green-bg: #d3f9d8;
     --red: #c92a2a;
     --red-bg: #ffe3e3;
     --text: #1a1a2e;
     --muted: #5c6680;
-    --border: #d0d8f0;
+    --border: #e6eefb;
     --shadow: 0 4px 20px rgba(59,91,219,0.10);
     --radius: 18px;
     --font-main: 'Nunito', sans-serif;
@@ -138,7 +382,7 @@
 
   /* ── HEADER ── */
   header {
-    background: linear-gradient(135deg, var(--primary) 0%, #4c6ef5 60%, #748ffc 100%);
+    background: linear-gradient(135deg, var(--primary) 0%, #dbe3ee 60%, #dbe3ee 100%);
     color: white;
     padding: 22px 24px 18px;
     text-align: center;
@@ -150,7 +394,7 @@
     letter-spacing: 0.5px;
   }
   header p {
-    font-size: 0.95rem;
+    font-size: 1rem;
     opacity: 0.85;
     margin-top: 4px;
   }
@@ -171,7 +415,7 @@
     flex: none;
     padding: 13px 18px;
     font-family: var(--font-main);
-    font-size: 0.9rem;
+    font-size: 1rem;
     font-weight: 700;
     color: var(--muted);
     background: none;
@@ -227,7 +471,7 @@
     border: 2px solid var(--border);
     background: white;
     font-family: var(--font-main);
-    font-size: 0.85rem;
+    font-size: 1rem;
     font-weight: 700;
     color: var(--muted);
     cursor: pointer;
@@ -242,7 +486,7 @@
     border-color: var(--primary);
     color: white;
   }
-  .niveau-btn:nth-child(2).active { background: #f76707; border-color: #f76707; }
+  .niveau-btn:nth-child(2).active { background: #b8860b; border-color: #b8860b; }
   .niveau-btn:nth-child(3).active { background: #862e9c; border-color: #862e9c; }
 
   /* ── AUFGABEN ── */
@@ -292,7 +536,7 @@
     padding: 10px 18px;
     font-family: var(--font-main);
     font-weight: 700;
-    font-size: 0.95rem;
+    font-size: 1rem;
     cursor: pointer;
     min-height: 44px;
     touch-action: manipulation;
@@ -308,7 +552,7 @@
     padding: 8px 14px;
     font-family: var(--font-main);
     font-weight: 700;
-    font-size: 0.88rem;
+    font-size: 1rem;
     cursor: pointer;
     min-height: 44px;
     touch-action: manipulation;
@@ -320,7 +564,7 @@
     padding: 10px 14px;
     border-radius: 10px;
     font-weight: 700;
-    font-size: 0.95rem;
+    font-size: 1rem;
     display: none;
   }
   .feedback.richtig { background: var(--green-bg); color: var(--green); display: block; }
@@ -333,7 +577,7 @@
     border-radius: 10px;
     padding: 10px 16px;
     font-family: var(--font-main);
-    font-size: 0.88rem;
+    font-size: 1rem;
     font-weight: 700;
     color: var(--accent);
     cursor: pointer;
@@ -350,7 +594,7 @@
     border-radius: 0 10px 10px 0;
     padding: 12px 14px;
     margin-top: 8px;
-    font-size: 0.9rem;
+    font-size: 1rem;
     display: none;
   }
   .tipp-box.show { display: block; }
@@ -403,7 +647,7 @@
     justify-content: space-between;
     padding: 8px 0;
     border-bottom: 1px solid var(--border);
-    font-size: 0.92rem;
+    font-size: 1rem;
   }
 
   /* ── WIEDERHOLUNG: Frac ── */
@@ -415,12 +659,12 @@
     font-size: 0.95em;
     margin: 0 3px;
   }
-  .frac span:first-child {
+  .frac > span:first-child {
     border-bottom: 2px solid currentColor;
     padding-bottom: 1px;
     line-height: 1.2;
   }
-  .frac span:last-child { line-height: 1.2; }
+  .frac > span:last-child { line-height: 1.2; }
 
   /* ── WEITER-BUTTON ── */
   .weiter-btn {
@@ -462,7 +706,7 @@
     color: white;
     padding: 6px 12px;
     border-radius: 8px;
-    font-size: 0.8rem;
+    font-size: 1rem;
     font-weight: 700;
     display: none;
     white-space: nowrap;
@@ -478,7 +722,7 @@
     color: white;
     border-radius: 50px;
     padding: 2px 10px;
-    font-size: 0.75rem;
+    font-size: 1rem;
     font-weight: 700;
     margin-left: 8px;
     vertical-align: middle;
@@ -486,17 +730,17 @@
 
   /* ── REGEL-BOX ── */
   .regel-box {
-    background: linear-gradient(135deg, #e8edff 0%, #f0f4ff 100%);
+    background: linear-gradient(135deg, #e6eefb 0%, #f6f8fb 100%);
     border-left: 5px solid var(--primary);
     border-radius: 0 12px 12px 0;
     padding: 14px 16px;
     margin-bottom: 18px;
-    font-size: 0.95rem;
+    font-size: 1rem;
   }
   .regel-box strong { color: var(--primary); }
 
   .section-label {
-    font-size: 0.8rem;
+    font-size: 1rem;
     font-weight: 800;
     color: var(--muted);
     text-transform: uppercase;
@@ -517,17 +761,17 @@
 <body>
 
 <header>
-  <h1>✖️ Dezimalzahlen multiplizieren</h1>
-  <p>Klasse 6 &nbsp;·&nbsp; Übung</p>
+  <h1><span data-sp="de">✖️ Dezimalzahlen multiplizieren</span><span data-sp="en">✖️ Multiplying decimals</span></h1>
+  <p><span data-sp="de">Klasse 6 &nbsp;·&nbsp; Übung</span><span data-sp="en">Year 6 &nbsp;·&nbsp; Practice</span></p>
 </header>
 
 <!-- TAB-NAVIGATION -->
 <div class="tab-nav" id="tabNav">
-  <button class="tab-btn active" onclick="showPage(0)" id="tab0">📐 Kommastellen</button>
-  <button class="tab-btn" onclick="showPage(1)" id="tab1">🧮 Mal 10 / 100</button>
-  <button class="tab-btn" onclick="showPage(2)" id="tab2">💡 Sachaufgaben</button>
-  <button class="tab-btn" onclick="showPage(3)" id="tab3">🔁 Wiederholung</button>
-  <button class="tab-btn" onclick="showPage(4)" id="tab4">📊 Auswertung</button>
+  <button class="tab-btn active" onclick="showPage(0)" id="tab0"><span data-sp="de">📐 Kommastellen</span><span data-sp="en">📐 Decimal places</span></button>
+  <button class="tab-btn" onclick="showPage(1)" id="tab1"><span data-sp="de">🧮 Mal 10 / 100</span><span data-sp="en">🧮 Times 10 / 100</span></button>
+  <button class="tab-btn" onclick="showPage(2)" id="tab2"><span data-sp="de">💡 Sachaufgaben</span><span data-sp="en">💡 Word problems</span></button>
+  <button class="tab-btn" onclick="showPage(3)" id="tab3"><span data-sp="de">🔁 Wiederholung</span><span data-sp="en">🔁 Revision</span></button>
+  <button class="tab-btn" onclick="showPage(4)" id="tab4"><span data-sp="de">📊 Auswertung</span><span data-sp="en">📊 Results</span></button>
 </div>
 
 <!-- ═══════════════════════════════════════════════ -->
@@ -536,26 +780,28 @@
 <div class="page active" id="page0">
 
   <div class="card">
-    <div class="card-title">📐 Die Kommaregel</div>
+    <div class="card-title"><span data-sp="de">📐 Die Kommaregel</span><span data-sp="en">📐 The decimal place rule</span></div>
     <div class="regel-box">
-      <strong>Regel:</strong> Beim Multiplizieren von Dezimalzahlen zähle alle Nachkommastellen der Faktoren zusammen. So viele Nachkommastellen hat das Ergebnis.
+      <span data-sp="de"><strong>Regel:</strong> Beim Multiplizieren von Dezimalzahlen zähle alle Nachkommastellen der Faktoren zusammen. So viele Nachkommastellen hat das Ergebnis.
       <br><br>
-      <strong>Beispiel:</strong> &nbsp; 1,4 · 0,3 &nbsp;→&nbsp; erst 14 · 3 = 42 &nbsp;→&nbsp; 2 Nachkommastellen &nbsp;→&nbsp; <strong>0,42</strong>
+      <strong>Beispiel:</strong> &nbsp; 1,4 · 0,3 &nbsp;→&nbsp; erst 14 · 3 = 42 &nbsp;→&nbsp; 2 Nachkommastellen &nbsp;→&nbsp; <strong>0,42</strong></span><span data-sp="en"><strong>Rule:</strong> When multiplying decimals, add up all the decimal places of the factors. The result has that many decimal places.
+      <br><br>
+      <strong>Example:</strong> &nbsp; 1.4 · 0.3 &nbsp;→&nbsp; first 14 · 3 = 42 &nbsp;→&nbsp; 2 decimal places &nbsp;→&nbsp; <strong>0.42</strong></span>
     </div>
 
     <!-- Niveau-Wähler -->
     <div class="niveau-bar">
-      <button class="niveau-btn active" onclick="setNiveau(0,'n0')">⭐ Grundlagen</button>
-      <button class="niveau-btn" onclick="setNiveau(0,'n1')">⭐⭐ Fortgeschritten</button>
-      <button class="niveau-btn" onclick="setNiveau(0,'n2')">⭐⭐⭐ Profi</button>
+      <button class="niveau-btn" onclick="setNiveau(0,'n0')"><span data-sp="de">⭐ Grundlagen</span><span data-sp="en">⭐ Basics</span></button>
+      <button class="niveau-btn" onclick="setNiveau(0,'n1')"><span data-sp="de">⭐⭐ Fortgeschritten</span><span data-sp="en">⭐⭐ Advanced</span></button>
+      <button class="niveau-btn" onclick="setNiveau(0,'n2')"><span data-sp="de">⭐⭐⭐ Profi</span><span data-sp="en">⭐⭐⭐ Expert</span></button>
     </div>
 
     <!-- Niveau 0: Grundlagen -->
     <div class="niveau-group" id="page0-n0">
-      <div class="section-label">Wie viele Nachkommastellen hat das Ergebnis?</div>
+      <div class="section-label"><span data-sp="de">Wie viele Nachkommastellen hat das Ergebnis?</span><span data-sp="en">How many decimal places does the result have?</span></div>
 
       <div class="aufgabe" id="p0n0a0">
-        <div class="aufgabe-text">2,3 · 4,1 &nbsp;→&nbsp; Wie viele Nachkommastellen hat das Ergebnis?</div>
+        <div class="aufgabe-text"><span data-sp="de">2,3 · 4,1 &nbsp;→&nbsp; Wie viele Nachkommastellen hat das Ergebnis?</span><span data-sp="en">2.3 · 4.1 &nbsp;→&nbsp; How many decimal places does the result have?</span></div>
         <div class="mc-optionen">
           <button class="mc-btn" onclick="checkMC(this,'p0n0a0',false)">1</button>
           <button class="mc-btn" data-correct="true" onclick="checkMC(this,'p0n0a0',true)">2</button>
@@ -566,7 +812,7 @@
       </div>
 
       <div class="aufgabe" id="p0n0a1">
-        <div class="aufgabe-text">1,5 · 3 &nbsp;→&nbsp; Wie viele Nachkommastellen hat das Ergebnis?</div>
+        <div class="aufgabe-text"><span data-sp="de">1,5 · 3 &nbsp;→&nbsp; Wie viele Nachkommastellen hat das Ergebnis?</span><span data-sp="en">1.5 · 3 &nbsp;→&nbsp; How many decimal places does the result have?</span></div>
         <div class="mc-optionen">
           <button class="mc-btn" onclick="checkMC(this,'p0n0a1',false)">0</button>
           <button class="mc-btn" data-correct="true" onclick="checkMC(this,'p0n0a1',true)">1</button>
@@ -577,15 +823,15 @@
       </div>
 
       <div class="aufgabe" id="p0n0a2">
-        <div class="aufgabe-text">0,4 · 0,2 &nbsp;→&nbsp; Berechne das Ergebnis.</div>
+        <div class="aufgabe-text"><span data-sp="de">0,4 · 0,2 &nbsp;→&nbsp; Berechne das Ergebnis.</span><span data-sp="en">0.4 · 0.2 &nbsp;→&nbsp; Calculate the result.</span></div>
         <div class="input-row">
           <input type="text" inputmode="decimal" class="answer-input" id="p0n0a2-inp" placeholder="?">
-          <button class="check-btn" onclick="checkInput('p0n0a2','0.08')">Prüfen</button>
-          <button class="clear-btn" id="p0n0a2-clr" onclick="clearInput('p0n0a2')">Leeren</button>
+          <button class="check-btn" onclick="checkInput('p0n0a2','0.08')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="clear-btn" id="p0n0a2-clr" onclick="clearInput('p0n0a2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
-        <button class="tipp-toggle" onclick="toggleTipp('p0n0a2-tipp')">💡 Tipp</button>
+        <button class="tipp-toggle" onclick="toggleTipp('p0n0a2-tipp')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
         <div class="tipp-box" id="p0n0a2-tipp">
-          Rechne zuerst 4 · 2 = 8. Dann zähle die Nachkommastellen: 0,4 hat eine, 0,2 hat eine → zusammen 2. Also hat das Ergebnis 2 Nachkommastellen.
+          <span data-sp="de">Rechne zuerst 4 · 2 = 8. Dann zähle die Nachkommastellen: 0,4 hat eine, 0,2 hat eine → zusammen 2. Also hat das Ergebnis 2 Nachkommastellen.</span><span data-sp="en">First calculate 4 · 2 = 8. Then count the decimal places: 0.4 has one, 0.2 has one → 2 in total. So the result has 2 decimal places.</span>
         </div>
         <div class="feedback" id="p0n0a2-fb"></div>
       </div>
@@ -594,33 +840,33 @@
     <!-- Niveau 1: Fortgeschritten -->
     <div class="niveau-group hidden" id="page0-n1">
       <div class="aufgabe" id="p0n1a0">
-        <div class="aufgabe-text">3,6 · 1,4 = ?</div>
+        <div class="aufgabe-text"><span data-sp="de">3,6 · 1,4 = ?</span><span data-sp="en">3.6 · 1.4 = ?</span></div>
         <div class="input-row">
           <input type="text" inputmode="decimal" class="answer-input" id="p0n1a0-inp" placeholder="?">
-          <button class="check-btn" onclick="checkInput('p0n1a0','5.04')">Prüfen</button>
-          <button class="clear-btn" id="p0n1a0-clr" onclick="clearInput('p0n1a0')">Leeren</button>
+          <button class="check-btn" onclick="checkInput('p0n1a0','5.04')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="clear-btn" id="p0n1a0-clr" onclick="clearInput('p0n1a0')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
-        <button class="tipp-toggle" onclick="toggleTipp('p0n1a0-tipp')">💡 Tipp</button>
-        <div class="tipp-box" id="p0n1a0-tipp">36 · 14 = ? Probiere: 36 · 10 + 36 · 4. Das Ergebnis hat 2 Nachkommastellen.</div>
+        <button class="tipp-toggle" onclick="toggleTipp('p0n1a0-tipp')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
+        <div class="tipp-box" id="p0n1a0-tipp"><span data-sp="de">36 · 14 = ? Probiere: 36 · 10 + 36 · 4. Das Ergebnis hat 2 Nachkommastellen.</span><span data-sp="en">36 · 14 = ? Try: 36 · 10 + 36 · 4. The result has 2 decimal places.</span></div>
         <div class="feedback" id="p0n1a0-fb"></div>
       </div>
 
       <div class="aufgabe" id="p0n1a1">
-        <div class="aufgabe-text">2,5 · 0,8 = ?</div>
+        <div class="aufgabe-text"><span data-sp="de">2,5 · 0,8 = ?</span><span data-sp="en">2.5 · 0.8 = ?</span></div>
         <div class="input-row">
           <input type="text" inputmode="decimal" class="answer-input" id="p0n1a1-inp" placeholder="?">
-          <button class="check-btn" onclick="checkInput('p0n1a1','2')">Prüfen</button>
-          <button class="clear-btn" id="p0n1a1-clr" onclick="clearInput('p0n1a1')">Leeren</button>
+          <button class="check-btn" onclick="checkInput('p0n1a1','2')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="clear-btn" id="p0n1a1-clr" onclick="clearInput('p0n1a1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="p0n1a1-fb"></div>
       </div>
 
       <div class="aufgabe" id="p0n1a2">
-        <div class="aufgabe-text">0,12 · 3 = ?</div>
+        <div class="aufgabe-text"><span data-sp="de">0,12 · 3 = ?</span><span data-sp="en">0.12 · 3 = ?</span></div>
         <div class="input-row">
           <input type="text" inputmode="decimal" class="answer-input" id="p0n1a2-inp" placeholder="?">
-          <button class="check-btn" onclick="checkInput('p0n1a2','0.36')">Prüfen</button>
-          <button class="clear-btn" id="p0n1a2-clr" onclick="clearInput('p0n1a2')">Leeren</button>
+          <button class="check-btn" onclick="checkInput('p0n1a2','0.36')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="clear-btn" id="p0n1a2-clr" onclick="clearInput('p0n1a2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="p0n1a2-fb"></div>
       </div>
@@ -629,34 +875,34 @@
     <!-- Niveau 2: Profi -->
     <div class="niveau-group hidden" id="page0-n2">
       <div class="aufgabe" id="p0n2a0">
-        <div class="aufgabe-text">0,25 · 0,4 = ?</div>
+        <div class="aufgabe-text"><span data-sp="de">0,25 · 0,4 = ?</span><span data-sp="en">0.25 · 0.4 = ?</span></div>
         <div class="input-row">
           <input type="text" inputmode="decimal" class="answer-input" id="p0n2a0-inp" placeholder="?">
-          <button class="check-btn" onclick="checkInput('p0n2a0','0.1')">Prüfen</button>
-          <button class="clear-btn" id="p0n2a0-clr" onclick="clearInput('p0n2a0')">Leeren</button>
+          <button class="check-btn" onclick="checkInput('p0n2a0','0.1')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="clear-btn" id="p0n2a0-clr" onclick="clearInput('p0n2a0')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="p0n2a0-fb"></div>
       </div>
 
       <div class="aufgabe" id="p0n2a1">
-        <div class="aufgabe-text">1,25 · 2,4 = ?</div>
+        <div class="aufgabe-text"><span data-sp="de">1,25 · 2,4 = ?</span><span data-sp="en">1.25 · 2.4 = ?</span></div>
         <div class="input-row">
           <input type="text" inputmode="decimal" class="answer-input" id="p0n2a1-inp" placeholder="?">
-          <button class="check-btn" onclick="checkInput('p0n2a1','3')">Prüfen</button>
-          <button class="clear-btn" id="p0n2a1-clr" onclick="clearInput('p0n2a1')">Leeren</button>
+          <button class="check-btn" onclick="checkInput('p0n2a1','3')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="clear-btn" id="p0n2a1-clr" onclick="clearInput('p0n2a1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
-        <button class="tipp-toggle" onclick="toggleTipp('p0n2a1-tipp')">💡 Tipp</button>
-        <div class="tipp-box" id="p0n2a1-tipp">Rechne 125 · 24 = ? Dann zähle: 2 + 1 = 3 Nachkommastellen.</div>
+        <button class="tipp-toggle" onclick="toggleTipp('p0n2a1-tipp')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
+        <div class="tipp-box" id="p0n2a1-tipp"><span data-sp="de">Rechne 125 · 24 = ? Dann zähle: 2 + 1 = 3 Nachkommastellen.</span><span data-sp="en">Calculate 125 · 24 = ? Then count: 2 + 1 = 3 decimal places.</span></div>
         <div class="feedback" id="p0n2a1-fb"></div>
       </div>
 
       <div class="aufgabe" id="p0n2a2">
-        <div class="aufgabe-text">Welches Ergebnis passt? &nbsp; 0,06 · 0,5</div>
+        <div class="aufgabe-text"><span data-sp="de">Welches Ergebnis passt? &nbsp; 0,06 · 0,5</span><span data-sp="en">Which result fits? &nbsp; 0.06 · 0.5</span></div>
         <div class="mc-optionen">
-          <button class="mc-btn" onclick="checkMC(this,'p0n2a2',false)">0,3</button>
-          <button class="mc-btn" data-correct="true" onclick="checkMC(this,'p0n2a2',true)">0,03</button>
-          <button class="mc-btn" onclick="checkMC(this,'p0n2a2',false)">0,003</button>
-          <button class="mc-btn" onclick="checkMC(this,'p0n2a2',false)">3,0</button>
+          <button class="mc-btn" onclick="checkMC(this,'p0n2a2',false)"><span data-sp="de">0,3</span><span data-sp="en">0.3</span></button>
+          <button class="mc-btn" data-correct="true" onclick="checkMC(this,'p0n2a2',true)"><span data-sp="de">0,03</span><span data-sp="en">0.03</span></button>
+          <button class="mc-btn" onclick="checkMC(this,'p0n2a2',false)"><span data-sp="de">0,003</span><span data-sp="en">0.003</span></button>
+          <button class="mc-btn" onclick="checkMC(this,'p0n2a2',false)"><span data-sp="de">3,0</span><span data-sp="en">3.0</span></button>
         </div>
         <div class="feedback" id="p0n2a2-fb"></div>
       </div>
@@ -664,7 +910,7 @@
   </div>
 
   <!-- WEITER -->
-  <button class="weiter-btn" id="weiter0" onclick="showPage(1)">Weiter → Mal 10 / 100</button>
+  <button class="weiter-btn" id="weiter0" onclick="showPage(1)"><span data-sp="de">Weiter → Mal 10 / 100</span><span data-sp="en">Next → Times 10 / 100</span></button>
 </div>
 
 
@@ -674,25 +920,27 @@
 <div class="page" id="page1">
 
   <div class="card">
-    <div class="card-title">🧮 Multiplizieren mit 10, 100, 1000</div>
+    <div class="card-title"><span data-sp="de">🧮 Multiplizieren mit 10, 100, 1000</span><span data-sp="en">🧮 Multiplying by 10, 100, 1000</span></div>
     <div class="regel-box">
-      <strong>Regel:</strong> Beim Multiplizieren mit 10 verschiebt sich der Dezimalpunkt um eine Stelle nach rechts. Bei 100 → zwei Stellen, bei 1000 → drei Stellen.
+      <span data-sp="de"><strong>Regel:</strong> Beim Multiplizieren mit 10 verschiebt sich der Dezimalpunkt um eine Stelle nach rechts. Bei 100 → zwei Stellen, bei 1000 → drei Stellen.
       <br><br>
-      <strong>Beispiel:</strong> &nbsp; 3,7 · 10 = 37 &nbsp;|&nbsp; 3,7 · 100 = 370 &nbsp;|&nbsp; 0,45 · 10 = 4,5
+      <strong>Beispiel:</strong> &nbsp; 3,7 · 10 = 37 &nbsp;|&nbsp; 3,7 · 100 = 370 &nbsp;|&nbsp; 0,45 · 10 = 4,5</span><span data-sp="en"><strong>Rule:</strong> When multiplying by 10, the decimal point moves one place to the right. For 100 → two places, for 1000 → three places.
+      <br><br>
+      <strong>Example:</strong> &nbsp; 3.7 · 10 = 37 &nbsp;|&nbsp; 3.7 · 100 = 370 &nbsp;|&nbsp; 0.45 · 10 = 4.5</span>
     </div>
 
     <div class="niveau-bar">
-      <button class="niveau-btn active" onclick="setNiveau(1,'n0')">⭐ Grundlagen</button>
-      <button class="niveau-btn" onclick="setNiveau(1,'n1')">⭐⭐ Fortgeschritten</button>
-      <button class="niveau-btn" onclick="setNiveau(1,'n2')">⭐⭐⭐ Profi</button>
+      <button class="niveau-btn" onclick="setNiveau(1,'n0')"><span data-sp="de">⭐ Grundlagen</span><span data-sp="en">⭐ Basics</span></button>
+      <button class="niveau-btn" onclick="setNiveau(1,'n1')"><span data-sp="de">⭐⭐ Fortgeschritten</span><span data-sp="en">⭐⭐ Advanced</span></button>
+      <button class="niveau-btn" onclick="setNiveau(1,'n2')"><span data-sp="de">⭐⭐⭐ Profi</span><span data-sp="en">⭐⭐⭐ Expert</span></button>
     </div>
 
     <!-- Niveau 0 -->
     <div class="niveau-group" id="page1-n0">
       <div class="aufgabe" id="p1n0a0">
-        <div class="aufgabe-text">4,3 · 10 = ?</div>
+        <div class="aufgabe-text"><span data-sp="de">4,3 · 10 = ?</span><span data-sp="en">4.3 · 10 = ?</span></div>
         <div class="mc-optionen">
-          <button class="mc-btn" onclick="checkMC(this,'p1n0a0',false)">0,43</button>
+          <button class="mc-btn" onclick="checkMC(this,'p1n0a0',false)"><span data-sp="de">0,43</span><span data-sp="en">0.43</span></button>
           <button class="mc-btn" data-correct="true" onclick="checkMC(this,'p1n0a0',true)">43</button>
           <button class="mc-btn" onclick="checkMC(this,'p1n0a0',false)">430</button>
           <button class="mc-btn" onclick="checkMC(this,'p1n0a0',false)">4300</button>
@@ -701,21 +949,21 @@
       </div>
 
       <div class="aufgabe" id="p1n0a1">
-        <div class="aufgabe-text">0,7 · 100 = ?</div>
+        <div class="aufgabe-text"><span data-sp="de">0,7 · 100 = ?</span><span data-sp="en">0.7 · 100 = ?</span></div>
         <div class="input-row">
           <input type="text" inputmode="decimal" class="answer-input" id="p1n0a1-inp" placeholder="?">
-          <button class="check-btn" onclick="checkInput('p1n0a1','70')">Prüfen</button>
-          <button class="clear-btn" id="p1n0a1-clr" onclick="clearInput('p1n0a1')">Leeren</button>
+          <button class="check-btn" onclick="checkInput('p1n0a1','70')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="clear-btn" id="p1n0a1-clr" onclick="clearInput('p1n0a1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="p1n0a1-fb"></div>
       </div>
 
       <div class="aufgabe" id="p1n0a2">
-        <div class="aufgabe-text">2,1 · 10 = ?</div>
+        <div class="aufgabe-text"><span data-sp="de">2,1 · 10 = ?</span><span data-sp="en">2.1 · 10 = ?</span></div>
         <div class="input-row">
           <input type="text" inputmode="decimal" class="answer-input" id="p1n0a2-inp" placeholder="?">
-          <button class="check-btn" onclick="checkInput('p1n0a2','21')">Prüfen</button>
-          <button class="clear-btn" id="p1n0a2-clr" onclick="clearInput('p1n0a2')">Leeren</button>
+          <button class="check-btn" onclick="checkInput('p1n0a2','21')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="clear-btn" id="p1n0a2-clr" onclick="clearInput('p1n0a2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="p1n0a2-fb"></div>
       </div>
@@ -724,34 +972,34 @@
     <!-- Niveau 1 -->
     <div class="niveau-group hidden" id="page1-n1">
       <div class="aufgabe" id="p1n1a0">
-        <div class="aufgabe-text">0,035 · 100 = ?</div>
+        <div class="aufgabe-text"><span data-sp="de">0,035 · 100 = ?</span><span data-sp="en">0.035 · 100 = ?</span></div>
         <div class="input-row">
           <input type="text" inputmode="decimal" class="answer-input" id="p1n1a0-inp" placeholder="?">
-          <button class="check-btn" onclick="checkInput('p1n1a0','3.5')">Prüfen</button>
-          <button class="clear-btn" id="p1n1a0-clr" onclick="clearInput('p1n1a0')">Leeren</button>
+          <button class="check-btn" onclick="checkInput('p1n1a0','3.5')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="clear-btn" id="p1n1a0-clr" onclick="clearInput('p1n1a0')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
-        <button class="tipp-toggle" onclick="toggleTipp('p1n1a0-tipp')">💡 Tipp</button>
-        <div class="tipp-box" id="p1n1a0-tipp">Der Dezimalpunkt verschiebt sich um 2 Stellen nach rechts: 0,035 → 0,35 → 3,5</div>
+        <button class="tipp-toggle" onclick="toggleTipp('p1n1a0-tipp')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
+        <div class="tipp-box" id="p1n1a0-tipp"><span data-sp="de">Der Dezimalpunkt verschiebt sich um 2 Stellen nach rechts: 0,035 → 0,35 → 3,5</span><span data-sp="en">The decimal point moves 2 places to the right: 0.035 → 0.35 → 3.5</span></div>
         <div class="feedback" id="p1n1a0-fb"></div>
       </div>
 
       <div class="aufgabe" id="p1n1a1">
-        <div class="aufgabe-text">6,08 · 1000 = ?</div>
+        <div class="aufgabe-text"><span data-sp="de">6,08 · 1000 = ?</span><span data-sp="en">6.08 · 1000 = ?</span></div>
         <div class="input-row">
           <input type="text" inputmode="decimal" class="answer-input" id="p1n1a1-inp" placeholder="?">
-          <button class="check-btn" onclick="checkInput('p1n1a1','6080')">Prüfen</button>
-          <button class="clear-btn" id="p1n1a1-clr" onclick="clearInput('p1n1a1')">Leeren</button>
+          <button class="check-btn" onclick="checkInput('p1n1a1','6080')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="clear-btn" id="p1n1a1-clr" onclick="clearInput('p1n1a1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="p1n1a1-fb"></div>
       </div>
 
       <div class="aufgabe" id="p1n1a2">
-        <div class="aufgabe-text">Welche Rechnung ergibt 520?</div>
+        <div class="aufgabe-text"><span data-sp="de">Welche Rechnung ergibt 520?</span><span data-sp="en">Which calculation gives 520?</span></div>
         <div class="mc-optionen">
-          <button class="mc-btn" onclick="checkMC(this,'p1n1a2',false)">0,52 · 10</button>
-          <button class="mc-btn" data-correct="true" onclick="checkMC(this,'p1n1a2',true)">5,2 · 100</button>
+          <button class="mc-btn" onclick="checkMC(this,'p1n1a2',false)"><span data-sp="de">0,52 · 10</span><span data-sp="en">0.52 · 10</span></button>
+          <button class="mc-btn" data-correct="true" onclick="checkMC(this,'p1n1a2',true)"><span data-sp="de">5,2 · 100</span><span data-sp="en">5.2 · 100</span></button>
           <button class="mc-btn" onclick="checkMC(this,'p1n1a2',false)">52 · 100</button>
-          <button class="mc-btn" onclick="checkMC(this,'p1n1a2',false)">0,052 · 10</button>
+          <button class="mc-btn" onclick="checkMC(this,'p1n1a2',false)"><span data-sp="de">0,052 · 10</span><span data-sp="en">0.052 · 10</span></button>
         </div>
         <div class="feedback" id="p1n1a2-fb"></div>
       </div>
@@ -760,17 +1008,17 @@
     <!-- Niveau 2 -->
     <div class="niveau-group hidden" id="page1-n2">
       <div class="aufgabe" id="p1n2a0">
-        <div class="aufgabe-text">0,007 · 1000 = ?</div>
+        <div class="aufgabe-text"><span data-sp="de">0,007 · 1000 = ?</span><span data-sp="en">0.007 · 1000 = ?</span></div>
         <div class="input-row">
           <input type="text" inputmode="decimal" class="answer-input" id="p1n2a0-inp" placeholder="?">
-          <button class="check-btn" onclick="checkInput('p1n2a0','7')">Prüfen</button>
-          <button class="clear-btn" id="p1n2a0-clr" onclick="clearInput('p1n2a0')">Leeren</button>
+          <button class="check-btn" onclick="checkInput('p1n2a0','7')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="clear-btn" id="p1n2a0-clr" onclick="clearInput('p1n2a0')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="p1n2a0-fb"></div>
       </div>
 
       <div class="aufgabe" id="p1n2a1">
-        <div class="aufgabe-text">Mit welcher Zahl wurde 0,46 multipliziert, wenn das Ergebnis 460 ist?</div>
+        <div class="aufgabe-text"><span data-sp="de">Mit welcher Zahl wurde 0,46 multipliziert, wenn das Ergebnis 460 ist?</span><span data-sp="en">By which number was 0.46 multiplied if the result is 460?</span></div>
         <div class="mc-optionen">
           <button class="mc-btn" onclick="checkMC(this,'p1n2a1',false)">10</button>
           <button class="mc-btn" onclick="checkMC(this,'p1n2a1',false)">100</button>
@@ -781,18 +1029,18 @@
       </div>
 
       <div class="aufgabe" id="p1n2a2">
-        <div class="aufgabe-text">0,048 · ? = 4,8. Welche Zahl fehlt?</div>
+        <div class="aufgabe-text"><span data-sp="de">0,048 · ? = 4,8. Welche Zahl fehlt?</span><span data-sp="en">0.048 · ? = 4.8. Which number is missing?</span></div>
         <div class="input-row">
           <input type="text" inputmode="numeric" class="answer-input" id="p1n2a2-inp" placeholder="?">
-          <button class="check-btn" onclick="checkInput('p1n2a2','100')">Prüfen</button>
-          <button class="clear-btn" id="p1n2a2-clr" onclick="clearInput('p1n2a2')">Leeren</button>
+          <button class="check-btn" onclick="checkInput('p1n2a2','100')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="clear-btn" id="p1n2a2-clr" onclick="clearInput('p1n2a2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="p1n2a2-fb"></div>
       </div>
     </div>
   </div>
 
-  <button class="weiter-btn" id="weiter1" onclick="showPage(2)">Weiter → Sachaufgaben</button>
+  <button class="weiter-btn" id="weiter1" onclick="showPage(2)"><span data-sp="de">Weiter → Sachaufgaben</span><span data-sp="en">Next → Word problems</span></button>
 </div>
 
 
@@ -802,34 +1050,34 @@
 <div class="page" id="page2">
 
   <div class="card">
-    <div class="card-title">💡 Dezimalzahlen im Alltag</div>
+    <div class="card-title"><span data-sp="de">💡 Dezimalzahlen im Alltag</span><span data-sp="en">💡 Decimals in everyday life</span></div>
 
     <div class="niveau-bar">
-      <button class="niveau-btn active" onclick="setNiveau(2,'n0')">⭐ Grundlagen</button>
-      <button class="niveau-btn" onclick="setNiveau(2,'n1')">⭐⭐ Fortgeschritten</button>
-      <button class="niveau-btn" onclick="setNiveau(2,'n2')">⭐⭐⭐ Profi</button>
+      <button class="niveau-btn" onclick="setNiveau(2,'n0')"><span data-sp="de">⭐ Grundlagen</span><span data-sp="en">⭐ Basics</span></button>
+      <button class="niveau-btn" onclick="setNiveau(2,'n1')"><span data-sp="de">⭐⭐ Fortgeschritten</span><span data-sp="en">⭐⭐ Advanced</span></button>
+      <button class="niveau-btn" onclick="setNiveau(2,'n2')"><span data-sp="de">⭐⭐⭐ Profi</span><span data-sp="en">⭐⭐⭐ Expert</span></button>
     </div>
 
     <!-- Niveau 0 -->
     <div class="niveau-group" id="page2-n0">
       <div class="aufgabe" id="p2n0a0">
-        <div class="aufgabe-text">🍕 Eine Pizza kostet 6,50 €. Lea kauft 2 Pizzen. Was kostet das?</div>
+        <div class="aufgabe-text"><span data-sp="de">🍕 Eine Pizza kostet 6,50 €. Lea kauft 2 Pizzen. Was kostet das?</span><span data-sp="en">🍕 A pizza costs €6.50. Lea buys 2 pizzas. How much does that cost?</span></div>
         <div class="input-row">
           <input type="text" inputmode="decimal" class="answer-input" id="p2n0a0-inp" placeholder="? €">
-          <button class="check-btn" onclick="checkInput('p2n0a0','13')">Prüfen</button>
-          <button class="clear-btn" id="p2n0a0-clr" onclick="clearInput('p2n0a0')">Leeren</button>
+          <button class="check-btn" onclick="checkInput('p2n0a0','13')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="clear-btn" id="p2n0a0-clr" onclick="clearInput('p2n0a0')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
-        <button class="tipp-toggle" onclick="toggleTipp('p2n0a0-tipp')">💡 Tipp</button>
-        <div class="tipp-box" id="p2n0a0-tipp">Rechne: 6,50 · 2. Oder: 650 · 2 = 1300, dann 1 Nachkommastelle → 13,0</div>
+        <button class="tipp-toggle" onclick="toggleTipp('p2n0a0-tipp')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
+        <div class="tipp-box" id="p2n0a0-tipp"><span data-sp="de">Rechne: 6,50 · 2. Oder: 650 · 2 = 1300, dann 1 Nachkommastelle → 13,0</span><span data-sp="en">Calculate: 6.50 · 2. Or: 650 · 2 = 1300, then 1 decimal place → 13.0</span></div>
         <div class="feedback" id="p2n0a0-fb"></div>
       </div>
 
       <div class="aufgabe" id="p2n0a1">
-        <div class="aufgabe-text">🚗 Ein Auto fährt 1,5 Stunden mit 80 km/h. Wie viele Kilometer legt es zurück?</div>
+        <div class="aufgabe-text"><span data-sp="de">🚗 Ein Auto fährt 1,5 Stunden mit 80 km/h. Wie viele Kilometer legt es zurück?</span><span data-sp="en">🚗 A car drives for 1.5 hours at 80 km/h. How many kilometres does it travel?</span></div>
         <div class="input-row">
           <input type="text" inputmode="decimal" class="answer-input" id="p2n0a1-inp" placeholder="? km">
-          <button class="check-btn" onclick="checkInput('p2n0a1','120')">Prüfen</button>
-          <button class="clear-btn" id="p2n0a1-clr" onclick="clearInput('p2n0a1')">Leeren</button>
+          <button class="check-btn" onclick="checkInput('p2n0a1','120')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="clear-btn" id="p2n0a1-clr" onclick="clearInput('p2n0a1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="p2n0a1-fb"></div>
       </div>
@@ -838,23 +1086,23 @@
     <!-- Niveau 1 -->
     <div class="niveau-group hidden" id="page2-n1">
       <div class="aufgabe" id="p2n1a0">
-        <div class="aufgabe-text">⚡ Strom kostet 0,35 € pro Kilowattstunde. Tim verbraucht 8,4 kWh. Was muss er zahlen?</div>
+        <div class="aufgabe-text"><span data-sp="de">⚡ Strom kostet 0,35 € pro Kilowattstunde. Tim verbraucht 8,4 kWh. Was muss er zahlen?</span><span data-sp="en">⚡ Electricity costs €0.35 per kilowatt hour. Tim uses 8.4 kWh. How much does he have to pay?</span></div>
         <div class="input-row">
           <input type="text" inputmode="decimal" class="answer-input" id="p2n1a0-inp" placeholder="? €">
-          <button class="check-btn" onclick="checkInput('p2n1a0','2.94')">Prüfen</button>
-          <button class="clear-btn" id="p2n1a0-clr" onclick="clearInput('p2n1a0')">Leeren</button>
+          <button class="check-btn" onclick="checkInput('p2n1a0','2.94')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="clear-btn" id="p2n1a0-clr" onclick="clearInput('p2n1a0')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
-        <button class="tipp-toggle" onclick="toggleTipp('p2n1a0-tipp')">💡 Tipp</button>
-        <div class="tipp-box" id="p2n1a0-tipp">35 · 84 = ? Dann: 2 + 1 = 3 Nachkommastellen → 2,940 = 2,94</div>
+        <button class="tipp-toggle" onclick="toggleTipp('p2n1a0-tipp')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
+        <div class="tipp-box" id="p2n1a0-tipp"><span data-sp="de">35 · 84 = ? Dann: 2 + 1 = 3 Nachkommastellen → 2,940 = 2,94</span><span data-sp="en">35 · 84 = ? Then: 2 + 1 = 3 decimal places → 2.940 = 2.94</span></div>
         <div class="feedback" id="p2n1a0-fb"></div>
       </div>
 
       <div class="aufgabe" id="p2n1a1">
-        <div class="aufgabe-text">📐 Ein Rechteck ist 3,2 cm breit und 4,5 cm lang. Berechne den Flächeninhalt.</div>
+        <div class="aufgabe-text"><span data-sp="de">📐 Ein Rechteck ist 3,2 cm breit und 4,5 cm lang. Berechne den Flächeninhalt.</span><span data-sp="en">📐 A rectangle is 3.2 cm wide and 4.5 cm long. Calculate its area.</span></div>
         <div class="input-row">
           <input type="text" inputmode="decimal" class="answer-input" id="p2n1a1-inp" placeholder="? cm²">
-          <button class="check-btn" onclick="checkInput('p2n1a1','14.4')">Prüfen</button>
-          <button class="clear-btn" id="p2n1a1-clr" onclick="clearInput('p2n1a1')">Leeren</button>
+          <button class="check-btn" onclick="checkInput('p2n1a1','14.4')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="clear-btn" id="p2n1a1-clr" onclick="clearInput('p2n1a1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="p2n1a1-fb"></div>
       </div>
@@ -863,30 +1111,30 @@
     <!-- Niveau 2 -->
     <div class="niveau-group hidden" id="page2-n2">
       <div class="aufgabe" id="p2n2a0">
-        <div class="aufgabe-text">🏃 Mia läuft täglich 2,75 km. Wie viele Kilometer läuft sie in 12 Tagen?</div>
+        <div class="aufgabe-text"><span data-sp="de">🏃 Mia läuft täglich 2,75 km. Wie viele Kilometer läuft sie in 12 Tagen?</span><span data-sp="en">🏃 Mia runs 2.75 km every day. How many kilometres does she run in 12 days?</span></div>
         <div class="input-row">
           <input type="text" inputmode="decimal" class="answer-input" id="p2n2a0-inp" placeholder="? km">
-          <button class="check-btn" onclick="checkInput('p2n2a0','33')">Prüfen</button>
-          <button class="clear-btn" id="p2n2a0-clr" onclick="clearInput('p2n2a0')">Leeren</button>
+          <button class="check-btn" onclick="checkInput('p2n2a0','33')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="clear-btn" id="p2n2a0-clr" onclick="clearInput('p2n2a0')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="p2n2a0-fb"></div>
       </div>
 
       <div class="aufgabe" id="p2n2a1">
-        <div class="aufgabe-text">💰 Orangensaft kostet 1,29 € pro Liter. Herr Weber kauft 2,5 Liter. Wie viel zahlt er? (Runde auf Cent!)</div>
+        <div class="aufgabe-text"><span data-sp="de">💰 Orangensaft kostet 1,29 € pro Liter. Herr Weber kauft 2,5 Liter. Wie viel zahlt er? (Runde auf Cent!)</span><span data-sp="en">💰 Orange juice costs €1.29 per litre. Mr Weber buys 2.5 litres. How much does he pay? (Round to the cent!)</span></div>
         <div class="input-row">
           <input type="text" inputmode="decimal" class="answer-input" id="p2n2a1-inp" placeholder="? €">
-          <button class="check-btn" onclick="checkInput('p2n2a1','3.23')">Prüfen</button>
-          <button class="clear-btn" id="p2n2a1-clr" onclick="clearInput('p2n2a1')">Leeren</button>
+          <button class="check-btn" onclick="checkInput('p2n2a1','3.23')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="clear-btn" id="p2n2a1-clr" onclick="clearInput('p2n2a1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
-        <button class="tipp-toggle" onclick="toggleTipp('p2n2a1-tipp')">💡 Tipp</button>
-        <div class="tipp-box" id="p2n2a1-tipp">129 · 25 = 3225 → 3 Nachkommastellen → 3,225 → gerundet: 3,23 €</div>
+        <button class="tipp-toggle" onclick="toggleTipp('p2n2a1-tipp')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
+        <div class="tipp-box" id="p2n2a1-tipp"><span data-sp="de">129 · 25 = 3225 → 3 Nachkommastellen → 3,225 → gerundet: 3,23 €</span><span data-sp="en">129 · 25 = 3225 → 3 decimal places → 3.225 → rounded: €3.23</span></div>
         <div class="feedback" id="p2n2a1-fb"></div>
       </div>
     </div>
   </div>
 
-  <button class="weiter-btn" id="weiter2" onclick="showPage(3)">Weiter → Wiederholung</button>
+  <button class="weiter-btn" id="weiter2" onclick="showPage(3)"><span data-sp="de">Weiter → Wiederholung</span><span data-sp="en">Next → Revision</span></button>
 </div>
 
 
@@ -896,46 +1144,46 @@
 <div class="page" id="page3">
 
   <div class="card">
-    <div class="card-title">🔁 Wiederholung <span class="badge">Dezimalzahlen addieren & subtrahieren</span></div>
+    <div class="card-title"><span data-sp="de">🔁 Wiederholung <span class="badge">Dezimalzahlen addieren & subtrahieren</span></span><span data-sp="en">🔁 Revision <span class="badge">Adding & subtracting decimals</span></span></div>
     <div class="regel-box">
-      <strong>Erinnerung:</strong> Beim Addieren und Subtrahieren von Dezimalzahlen musst du die Kommas untereinanderschreiben und stellenweise rechnen.
+      <span data-sp="de"><strong>Erinnerung:</strong> Beim Addieren und Subtrahieren von Dezimalzahlen musst du die Kommas untereinanderschreiben und stellenweise rechnen.</span><span data-sp="en"><strong>Reminder:</strong> When adding and subtracting decimals, line up the decimal points and calculate place by place.</span>
     </div>
 
     <div class="niveau-bar">
-      <button class="niveau-btn active" onclick="setNiveau(3,'n0')">⭐ Grundlagen</button>
-      <button class="niveau-btn" onclick="setNiveau(3,'n1')">⭐⭐ Fortgeschritten</button>
-      <button class="niveau-btn" onclick="setNiveau(3,'n2')">⭐⭐⭐ Profi</button>
+      <button class="niveau-btn" onclick="setNiveau(3,'n0')"><span data-sp="de">⭐ Grundlagen</span><span data-sp="en">⭐ Basics</span></button>
+      <button class="niveau-btn" onclick="setNiveau(3,'n1')"><span data-sp="de">⭐⭐ Fortgeschritten</span><span data-sp="en">⭐⭐ Advanced</span></button>
+      <button class="niveau-btn" onclick="setNiveau(3,'n2')"><span data-sp="de">⭐⭐⭐ Profi</span><span data-sp="en">⭐⭐⭐ Expert</span></button>
     </div>
 
     <!-- Niveau 0 -->
     <div class="niveau-group" id="page3-n0">
       <div class="aufgabe" id="p3n0a0">
-        <div class="aufgabe-text">2,4 + 1,3 = ?</div>
+        <div class="aufgabe-text"><span data-sp="de">2,4 + 1,3 = ?</span><span data-sp="en">2.4 + 1.3 = ?</span></div>
         <div class="mc-optionen">
-          <button class="mc-btn" onclick="checkMC(this,'p3n0a0',false)">2,7</button>
-          <button class="mc-btn" onclick="checkMC(this,'p3n0a0',false)">3,4</button>
-          <button class="mc-btn" data-correct="true" onclick="checkMC(this,'p3n0a0',true)">3,7</button>
-          <button class="mc-btn" onclick="checkMC(this,'p3n0a0',false)">4,7</button>
+          <button class="mc-btn" onclick="checkMC(this,'p3n0a0',false)"><span data-sp="de">2,7</span><span data-sp="en">2.7</span></button>
+          <button class="mc-btn" onclick="checkMC(this,'p3n0a0',false)"><span data-sp="de">3,4</span><span data-sp="en">3.4</span></button>
+          <button class="mc-btn" data-correct="true" onclick="checkMC(this,'p3n0a0',true)"><span data-sp="de">3,7</span><span data-sp="en">3.7</span></button>
+          <button class="mc-btn" onclick="checkMC(this,'p3n0a0',false)"><span data-sp="de">4,7</span><span data-sp="en">4.7</span></button>
         </div>
         <div class="feedback" id="p3n0a0-fb"></div>
       </div>
 
       <div class="aufgabe" id="p3n0a1">
-        <div class="aufgabe-text">5,8 − 2,3 = ?</div>
+        <div class="aufgabe-text"><span data-sp="de">5,8 − 2,3 = ?</span><span data-sp="en">5.8 − 2.3 = ?</span></div>
         <div class="input-row">
           <input type="text" inputmode="decimal" class="answer-input" id="p3n0a1-inp" placeholder="?">
-          <button class="check-btn" onclick="checkInput('p3n0a1','3.5')">Prüfen</button>
-          <button class="clear-btn" id="p3n0a1-clr" onclick="clearInput('p3n0a1')">Leeren</button>
+          <button class="check-btn" onclick="checkInput('p3n0a1','3.5')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="clear-btn" id="p3n0a1-clr" onclick="clearInput('p3n0a1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="p3n0a1-fb"></div>
       </div>
 
       <div class="aufgabe" id="p3n0a2">
-        <div class="aufgabe-text">0,6 + 0,7 = ?</div>
+        <div class="aufgabe-text"><span data-sp="de">0,6 + 0,7 = ?</span><span data-sp="en">0.6 + 0.7 = ?</span></div>
         <div class="input-row">
           <input type="text" inputmode="decimal" class="answer-input" id="p3n0a2-inp" placeholder="?">
-          <button class="check-btn" onclick="checkInput('p3n0a2','1.3')">Prüfen</button>
-          <button class="clear-btn" id="p3n0a2-clr" onclick="clearInput('p3n0a2')">Leeren</button>
+          <button class="check-btn" onclick="checkInput('p3n0a2','1.3')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="clear-btn" id="p3n0a2-clr" onclick="clearInput('p3n0a2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="p3n0a2-fb"></div>
       </div>
@@ -944,33 +1192,33 @@
     <!-- Niveau 1 -->
     <div class="niveau-group hidden" id="page3-n1">
       <div class="aufgabe" id="p3n1a0">
-        <div class="aufgabe-text">12,45 + 3,8 = ?</div>
+        <div class="aufgabe-text"><span data-sp="de">12,45 + 3,8 = ?</span><span data-sp="en">12.45 + 3.8 = ?</span></div>
         <div class="input-row">
           <input type="text" inputmode="decimal" class="answer-input" id="p3n1a0-inp" placeholder="?">
-          <button class="check-btn" onclick="checkInput('p3n1a0','16.25')">Prüfen</button>
-          <button class="clear-btn" id="p3n1a0-clr" onclick="clearInput('p3n1a0')">Leeren</button>
+          <button class="check-btn" onclick="checkInput('p3n1a0','16.25')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="clear-btn" id="p3n1a0-clr" onclick="clearInput('p3n1a0')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
-        <button class="tipp-toggle" onclick="toggleTipp('p3n1a0-tipp')">💡 Tipp</button>
-        <div class="tipp-box" id="p3n1a0-tipp">Schreibe 3,8 als 3,80 und rechne dann stellenweise.</div>
+        <button class="tipp-toggle" onclick="toggleTipp('p3n1a0-tipp')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
+        <div class="tipp-box" id="p3n1a0-tipp"><span data-sp="de">Schreibe 3,8 als 3,80 und rechne dann stellenweise.</span><span data-sp="en">Write 3.8 as 3.80 and then calculate place by place.</span></div>
         <div class="feedback" id="p3n1a0-fb"></div>
       </div>
 
       <div class="aufgabe" id="p3n1a1">
-        <div class="aufgabe-text">7,2 − 3,65 = ?</div>
+        <div class="aufgabe-text"><span data-sp="de">7,2 − 3,65 = ?</span><span data-sp="en">7.2 − 3.65 = ?</span></div>
         <div class="input-row">
           <input type="text" inputmode="decimal" class="answer-input" id="p3n1a1-inp" placeholder="?">
-          <button class="check-btn" onclick="checkInput('p3n1a1','3.55')">Prüfen</button>
-          <button class="clear-btn" id="p3n1a1-clr" onclick="clearInput('p3n1a1')">Leeren</button>
+          <button class="check-btn" onclick="checkInput('p3n1a1','3.55')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="clear-btn" id="p3n1a1-clr" onclick="clearInput('p3n1a1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="p3n1a1-fb"></div>
       </div>
 
       <div class="aufgabe" id="p3n1a2">
-        <div class="aufgabe-text">0,95 + 1,08 − 0,7 = ?</div>
+        <div class="aufgabe-text"><span data-sp="de">0,95 + 1,08 − 0,7 = ?</span><span data-sp="en">0.95 + 1.08 − 0.7 = ?</span></div>
         <div class="input-row">
           <input type="text" inputmode="decimal" class="answer-input" id="p3n1a2-inp" placeholder="?">
-          <button class="check-btn" onclick="checkInput('p3n1a2','1.33')">Prüfen</button>
-          <button class="clear-btn" id="p3n1a2-clr" onclick="clearInput('p3n1a2')">Leeren</button>
+          <button class="check-btn" onclick="checkInput('p3n1a2','1.33')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="clear-btn" id="p3n1a2-clr" onclick="clearInput('p3n1a2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="p3n1a2-fb"></div>
       </div>
@@ -979,39 +1227,39 @@
     <!-- Niveau 2 -->
     <div class="niveau-group hidden" id="page3-n2">
       <div class="aufgabe" id="p3n2a0">
-        <div class="aufgabe-text">Sabine hat 20 €. Sie kauft für 7,45 € und 6,80 €. Wie viel Geld hat sie noch?</div>
+        <div class="aufgabe-text"><span data-sp="de">Sabine hat 20 €. Sie kauft für 7,45 € und 6,80 €. Wie viel Geld hat sie noch?</span><span data-sp="en">Sabine has €20. She spends €7.45 and €6.80. How much money does she have left?</span></div>
         <div class="input-row">
           <input type="text" inputmode="decimal" class="answer-input" id="p3n2a0-inp" placeholder="? €">
-          <button class="check-btn" onclick="checkInput('p3n2a0','5.75')">Prüfen</button>
-          <button class="clear-btn" id="p3n2a0-clr" onclick="clearInput('p3n2a0')">Leeren</button>
+          <button class="check-btn" onclick="checkInput('p3n2a0','5.75')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="clear-btn" id="p3n2a0-clr" onclick="clearInput('p3n2a0')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="p3n2a0-fb"></div>
       </div>
 
       <div class="aufgabe" id="p3n2a1">
-        <div class="aufgabe-text">Welche Summe ergibt genau 10?</div>
+        <div class="aufgabe-text"><span data-sp="de">Welche Summe ergibt genau 10?</span><span data-sp="en">Which sum is exactly 10?</span></div>
         <div class="mc-optionen">
-          <button class="mc-btn" onclick="checkMC(this,'p3n2a1',false)">3,45 + 6,65</button>
-          <button class="mc-btn" data-correct="true" onclick="checkMC(this,'p3n2a1',true)">4,37 + 5,63</button>
-          <button class="mc-btn" onclick="checkMC(this,'p3n2a1',false)">2,8 + 8,3</button>
-          <button class="mc-btn" onclick="checkMC(this,'p3n2a1',false)">5,5 + 4,6</button>
+          <button class="mc-btn" onclick="checkMC(this,'p3n2a1',false)"><span data-sp="de">3,45 + 6,65</span><span data-sp="en">3.45 + 6.65</span></button>
+          <button class="mc-btn" data-correct="true" onclick="checkMC(this,'p3n2a1',true)"><span data-sp="de">4,37 + 5,63</span><span data-sp="en">4.37 + 5.63</span></button>
+          <button class="mc-btn" onclick="checkMC(this,'p3n2a1',false)"><span data-sp="de">2,8 + 8,3</span><span data-sp="en">2.8 + 8.3</span></button>
+          <button class="mc-btn" onclick="checkMC(this,'p3n2a1',false)"><span data-sp="de">5,5 + 4,6</span><span data-sp="en">5.5 + 4.6</span></button>
         </div>
         <div class="feedback" id="p3n2a1-fb"></div>
       </div>
 
       <div class="aufgabe" id="p3n2a2">
-        <div class="aufgabe-text">99,9 − 0,09 − 0,9 = ?</div>
+        <div class="aufgabe-text"><span data-sp="de">99,9 − 0,09 − 0,9 = ?</span><span data-sp="en">99.9 − 0.09 − 0.9 = ?</span></div>
         <div class="input-row">
           <input type="text" inputmode="decimal" class="answer-input" id="p3n2a2-inp" placeholder="?">
-          <button class="check-btn" onclick="checkInput('p3n2a2','98.91')">Prüfen</button>
-          <button class="clear-btn" id="p3n2a2-clr" onclick="clearInput('p3n2a2')">Leeren</button>
+          <button class="check-btn" onclick="checkInput('p3n2a2','98.91')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="clear-btn" id="p3n2a2-clr" onclick="clearInput('p3n2a2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="p3n2a2-fb"></div>
       </div>
     </div>
   </div>
 
-  <button class="weiter-btn" id="weiter3" onclick="goAuswertung()">Weiter → Auswertung</button>
+  <button class="weiter-btn" id="weiter3" onclick="goAuswertung()"><span data-sp="de">Weiter → Auswertung</span><span data-sp="en">Next → Results</span></button>
 </div>
 
 
@@ -1021,11 +1269,11 @@
 <div class="page" id="page4">
 
   <div class="card">
-    <div class="card-title">📊 Deine Auswertung</div>
+    <div class="card-title"><span data-sp="de">📊 Deine Auswertung</span><span data-sp="en">📊 Your results</span></div>
     <div class="auswertung-box" id="auswertungBox">
       <div style="font-size:2rem;">🏆</div>
       <div class="auswertung-score" id="scoreDisplay">–</div>
-      <div class="auswertung-note" id="scoreNote">Bearbeite zuerst alle Aufgaben.</div>
+      <div class="auswertung-note" id="scoreNote"><span data-sp="de">Bearbeite zuerst alle Aufgaben.</span><span data-sp="en">Work through all the tasks first.</span></div>
       <div class="auswertung-details" id="scoreDetails"></div>
     </div>
   </div>
@@ -1093,12 +1341,12 @@ function checkMC(btn, aufgabeId, isCorrect) {
   if (isCorrect) {
     btn.classList.add('richtig');
     fb.className = 'feedback richtig';
-    fb.textContent = '✅ Richtig!';
+    fb.textContent = SP('✅ Richtig!', '✅ Correct!');
     scores[aufgabeId] = true;
   } else {
     btn.classList.add('falsch');
     fb.className = 'feedback falsch';
-    fb.textContent = '❌ Leider falsch.';
+    fb.textContent = SP('❌ Leider falsch.', '❌ Sorry, wrong.');
     // korrekte Antwort grün via data-correct
     allBtns.forEach(b => {
       if (b.dataset.correct === 'true') b.classList.add('richtig');
@@ -1129,7 +1377,7 @@ function checkInput(aufgabeId, correctRaw) {
     inp.classList.add('richtig');
     inp.classList.remove('falsch');
     fb.className = 'feedback richtig';
-    fb.textContent = '✅ Richtig!';
+    fb.textContent = SP('✅ Richtig!', '✅ Correct!');
     scores[aufgabeId] = true;
     aufgabe.dataset.done = 'true';
     inp.readOnly = true;
@@ -1138,7 +1386,7 @@ function checkInput(aufgabeId, correctRaw) {
     inp.classList.add('falsch');
     inp.classList.remove('richtig');
     fb.className = 'feedback falsch';
-    fb.textContent = '❌ Nicht ganz – versuche es nochmal!';
+    fb.textContent = SP('❌ Nicht ganz – versuche es nochmal!', '❌ Not quite – try again!');
     scores[aufgabeId] = false;
     if (clr) clr.style.display = 'inline-flex';
   }
@@ -1197,19 +1445,19 @@ function renderAuswertung() {
   document.getElementById('scoreDisplay').textContent = richtig + ' / ' + gesamt;
 
   let note = '';
-  if (pct >= 90) note = '🌟 Hervorragend! Du hast das super drauf!';
-  else if (pct >= 70) note = '👍 Gut gemacht! Noch ein bisschen üben, dann klappt es perfekt.';
-  else if (pct >= 50) note = '🙂 Nicht schlecht! Schau dir die roten Aufgaben nochmal an.';
-  else note = '💪 Weitermachen! Dezimalzahlen brauchen etwas Übung.';
+  if (pct >= 90) note = SP('🌟 Hervorragend! Du hast das super drauf!', '🌟 Excellent! You\'ve really got this!');
+  else if (pct >= 70) note = SP('👍 Gut gemacht! Noch ein bisschen üben, dann klappt es perfekt.', '👍 Well done! A little more practice and it will be perfect.');
+  else if (pct >= 50) note = SP('🙂 Nicht schlecht! Schau dir die roten Aufgaben nochmal an.', '🙂 Not bad! Have another look at the red tasks.');
+  else note = SP('💪 Weitermachen! Dezimalzahlen brauchen etwas Übung.', '💪 Keep going! Decimals take some practice.');
   document.getElementById('scoreNote').textContent = note;
 
   const details = document.getElementById('scoreDetails');
-  details.innerHTML = '<div class="section-label" style="margin-top:0">Überblick</div>';
+  details.innerHTML = SP('<div class="section-label" style="margin-top:0">Überblick</div>', '<div class="section-label" style="margin-top:0">Overview</div>');
   const sektionen = [
     ['Kommastellen-Regel', 'p0'],
-    ['Mal 10 / 100 / 1000', 'p1'],
-    ['Sachaufgaben', 'p2'],
-    ['Wiederholung', 'p3'],
+    [SP('Mal 10 / 100 / 1000', 'Times 10 / 100 / 1000'), 'p1'],
+    [SP('Sachaufgaben', 'Word problems'), 'p2'],
+    [SP('Wiederholung', 'Revision'), 'p3'],
   ];
   sektionen.forEach(([label, prefix]) => {
     const keys = Object.keys(scores).filter(k => k.startsWith(prefix));
@@ -1235,122 +1483,237 @@ document.querySelectorAll('.answer-input').forEach(inp => {
 
 // Init: Seite 0 aktiv, MC-Richtigantworten nicht versehentlich durch toString() ermittelt
 // Die MC-Buttons verwenden direkte isCorrect-Parameter, kein toString()-Hack nötig.
+
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
+(function(){
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
+
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
+    }
+    return null;
+  }
+
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
+          }
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
+        }
+      }
+      aus += t.charAt(i); i++;
+    }
+    return aus;
+  }
+
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
+  }
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
+})();
 </script>
 <!-- ============================================================
-     BAUSTEIN: Neulade-Schutz Stufe 1  (v1, 16.10.2026)
-     Lernseiten-Anweisung TEIL 6 (sessionStorage).
-     Für bestehende Seiten, die NICHT mit dem Baukasten (helfer.js)
-     gebaut wurden und noch keinen eigenen sessionStorage-Schutz haben.
-     Einfügen: UNVERÄNDERT vor dem Navigations-Baustein bzw. vor dem T-Rex.
-     Wird vom Nachrüst-Skript am Marker BAUSTEIN/ENDE BAUSTEIN erkannt.
+     BAUSTEIN: Niveauwahl-Nachrüstung  (v1.3, 12.12.2026)
+     - v1.3: folgt nach der Stufenleiste nur Beiwerk ohne Aufgaben (z. B. „Aktuell: …“), zählt die
+       nächsthöhere Ebene als Leiste – sonst blieben die Aufgaben vor der Wahl sichtbar.
+     - v1.2: gewählte Stufenleisten bleiben nach dem Neuladen gewählt (sessionStorage 'aszym:<Datei>:nv'),
+       nur auf Seiten ohne Neulade-Schutz Stufe 2 (dort spielt der Klick-Baustein die Wahl nach).
+     - v1.1: klappt nichts mehr eigenmächtig auf (Seiten blenden Stufenleiste oder Karten selbst aus).
+     Lernseiten-Anweisung TEIL 2.3 („erst wählen, dann Aufgaben“) für BESTANDSSEITEN, deren
+     Stufen-Logik nicht einzeln umgebaut wird. Neue Seiten setzen die Regel selbst um.
+     Einfügen: UNVERÄNDERT direkt vor der Navigationsleiste (nach allen Seitenskripten).
 
-     Leistet NUR Stufe 1: Feldwerte (input/textarea/select), Häkchen
-     (checkbox/radio) und die zuletzt offene Karte/Tab überstehen ein
-     Neuladen. Prüfergebnisse, MC-Markierungen und Zuordnungen kommen
-     NICHT zurück – dann erneut „Prüfen". Voller Schutz = Stufe 2 (Baukasten).
-
-     Eigenständig, greift nicht in die Seitenlogik ein:
-     - speichert bei jedem input/change/click (Leeren-Knöpfe inklusive),
-     - stellt beim Laden wieder her und per MutationObserver auch Felder,
-       die die Seite erst per JavaScript nachträglich erzeugt,
-     - Schlüssel pro Feld: id ODER name ODER data-k, sonst Positions-Index;
-       alle Zugriffe in try/catch; ausschließlich sessionStorage (TEIL 6).
+     Was er tut (nach dem load-Ereignis, vor dem Nachspielen des Neulade-Schutzes Stufe 2):
+       - findet die Stufen-Knöpfe (Text beginnt mit Grundlagen/Fortgeschritten/Profi/Experte,
+         auch mit Sternen oder Farbpunkt davor) und fasst sie nach ihrem Elternelement zu Gruppen,
+       - nimmt die Vorauswahl weg (Klassen active/aktiv/on/sel/selected/aG/aF/aP),
+       - setzt darüber „👇 Wähle die Schwierigkeitsstufe.“ (Oberstufe „Wählen Sie …“,
+         Englisch „Choose your level.“),
+       - blendet in der Karte alles aus, was nach der Stufenleiste kommt, bis eine Stufe getippt
+         wird; die Seite selbst zeigt dann wie bisher die gewählte Stufe,
+       - klappt eingeklappte Stufen-Menüs auf (Knöpfe müssen sichtbar sein).
+     Eine Leiste für die ganze Seite (nicht in einer Karte): dann warten alle Karten
+     (.card/.karte/.panel) auf die Wahl, die Reiter bleiben sichtbar.
      ============================================================ -->
+<style>.nv-zu{display:none !important}.nv-hinweis{margin:10px 0 4px;font-weight:700;flex-basis:100%}</style>
 <script>
 (function(){
   "use strict";
-  var SCHLUESSEL = 'aszym:' +
-    ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v1';
-
-  function lies(){
-    try { var r = sessionStorage.getItem(SCHLUESSEL); return r ? JSON.parse(r) : {}; }
-    catch (e) { return {}; }
-  }
-  function schreib(d){
-    try { sessionStorage.setItem(SCHLUESSEL, JSON.stringify(d)); } catch (e) {}
-  }
-
-  // Stabiler Schlüssel je Feld. Bevorzugt id/name/data-k; sonst Tag+Position.
-  function feldKey(el, idx){
-    if (el.id) return '#' + el.id;
-    if (el.name) return 'n:' + el.name + ':' + idx;
-    if (el.getAttribute('data-k')) return 'k:' + el.getAttribute('data-k') + ':' + idx;
-    return 't:' + el.tagName + ':' + idx;
-  }
-
-  function alleFelder(){
-    // Felder der Seite – ohne die der Navigationsleiste/Feedback-Box (dino-*).
-    var out = [];
-    var liste = document.querySelectorAll('input, textarea, select');
-    for (var i = 0; i < liste.length; i++){
-      var el = liste[i];
-      if (el.closest && el.closest('.dino-nav, .dino-fb, .dino-home')) continue;
-      if (el.type === 'button' || el.type === 'submit' || el.type === 'file'
-          || el.type === 'hidden') continue;
-      out.push(el);
+  var RE = /^[\s⭐🌟★☆🟢🟡🟠🔴🟣🔵●○·\-–]*(Grundlagen?|Basis|Fortgeschritten|Profi|Experte|Basics|Advanced|Expert)(?![a-zäöüß])/;
+  var AKTIV = /^(active|aktiv|on|sel|selected|is-active|current|a[GFPgfp])$/;
+  var KARTE = /(^|\s)(card|karte|panel|level-card|aufgabe|tab-content|tabpanel)(\s|$)/i;
+  /* v1.3: nach der Leiste kommt nur noch Beiwerk (z. B. „Aktuell: Grundlagen“) – dann eine Ebene höher suchen */
+  var AUFG = 'input,textarea,select,button,[onclick],[contenteditable],.aufgabe,svg,canvas,iframe';
+  function nichtsDanach(el){
+    for (var n = el.nextElementSibling; n; n = n.nextElementSibling) {
+      if (/^(SCRIPT|STYLE)$/.test(n.tagName)) continue;
+      if (n.matches && n.matches(AUFG)) return false;
+      if (n.querySelector && n.querySelector(AUFG)) return false;
     }
-    return out;
+    return true;
   }
-
-  function sichern(){
-    var d = lies();
-    d.__f = d.__f || {};
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], key = feldKey(el, i);
-      if (el.type === 'checkbox' || el.type === 'radio') d.__f[key] = { c: !!el.checked };
-      else d.__f[key] = { v: el.value };
-    }
-    var aktiv = document.querySelector('.tab.aktiv, [data-ziel].aktiv, .karte.aktiv[id]');
-    if (aktiv) d.__karte = aktiv.id || aktiv.getAttribute('data-ziel') || null;
-    schreib(d);
+  function txt(b){ var t = ''; try { t = b.innerText || b.textContent || ''; } catch (e) {} return t.trim(); }
+  function los(){
+    var alle = [].slice.call(document.querySelectorAll('button,[role="button"],a.pill,span.pill,div.pill'))
+      .filter(function(b){ return !b.closest('[class*="dino"],[id^="dino"]') && RE.test(txt(b) || (b.textContent || '').trim()); });
+    var gruppen = [];
+    alle.forEach(function(b){ var g = b.parentElement; if (gruppen.indexOf(g) < 0) gruppen.push(g); });
+    var en = !!(window.SPRACHE && window.SPRACHE.en), SIE = false;
+    try { var m = document.querySelector('meta[name="klasse"]'); SIE = !!m && /^(EF|Q1|Q2)$/.test(m.content); } catch (e) {}
+    var text = '👇 ' + (en ? 'Choose your level.' : (SIE ? 'Wählen Sie die Schwierigkeitsstufe.' : 'Wähle die Schwierigkeitsstufe.'));
+    /* v1.2: einmal gewählte Leisten merken – Seiten mit eigenem Stand stellen die Stufe selbst wieder her */
+    var NVK = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':nv', gew = [];
+    try { gew = JSON.parse(sessionStorage.getItem(NVK) || '[]') || []; } catch (e) { gew = []; }
+    gruppen.forEach(function(g){
+      var ks = alle.filter(function(b){ return b.parentElement === g; });
+      if (ks.length < 2) return;
+      var hk = g.closest('[id]'), sch = (hk ? hk.id : '') + '|' + ks.map(function(b){ return (b.textContent || '').replace(/\s+/g, ' ').trim(); }).join('/');
+      if (!window.NEULADESCHUTZ2 && gew.indexOf(sch) >= 0) {   /* mit Stufe 2 spielt der Klick-Baustein die Wahl selbst nach */   /* schon gewählt: Hinweis nur verborgen einsetzen, nichts zurücksetzen */
+        var bl = g;
+        while (bl.parentElement && nichtsDanach(bl) && !KARTE.test(bl.parentElement.className || '')) bl = bl.parentElement;
+        var h0 = document.createElement('p'); h0.className = 'nv-hinweis'; h0.textContent = text; h0.style.display = 'none';
+        bl.parentElement.insertBefore(h0, bl);
+        return;
+      }
+      ks.forEach(function(b){
+        [].slice.call(b.classList).forEach(function(c){ if (AKTIV.test(c)) b.classList.remove(c); });
+        if (b.getAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false');
+        if (b.getAttribute('aria-selected')) b.setAttribute('aria-selected', 'false');
+      });
+      /* Block = Stufenleiste samt Titel; was danach in der Karte kommt, wartet auf die Wahl */
+      var block = g;
+      while (block.parentElement && nichtsDanach(block) && !KARTE.test(block.parentElement.className || '')) block = block.parentElement;
+      var hw = document.createElement('p'); hw.className = 'nv-hinweis'; hw.textContent = text;
+      block.parentElement.insertBefore(hw, block);
+      var karte = block.parentElement, zu = [];
+      var global = karte === document.body || /^(MAIN|BODY)$/.test(karte.tagName) || !karte.closest || !(KARTE.test(karte.className || '') || karte.closest('.card,.karte,.panel,section,article'));
+      if (!global) for (var n = block.nextElementSibling; n; n = n.nextElementSibling) {
+        if (/^(SCRIPT|STYLE)$/.test(n.tagName) || n.querySelector && n.querySelector('.nv-hinweis')) continue;
+        n.classList.add('nv-zu'); zu.push(n);
+      }
+      else [].slice.call(document.querySelectorAll('.card,.karte,.panel')).forEach(function(k){   /* eine Leiste für die Seite */
+        if (k.contains(g) || k.parentElement.closest('.card,.karte,.panel') || k.closest('[class*="dino"]')) return;
+        k.classList.add('nv-zu'); zu.push(k);
+      });
+      ks.forEach(function(b){
+        b.addEventListener('click', function(){
+          if (gew.indexOf(sch) < 0) { gew.push(sch); try { sessionStorage.setItem(NVK, JSON.stringify(gew)); } catch (e) {} }
+          hw.style.display = 'none';
+          zu.forEach(function(n){ n.classList.remove('nv-zu'); });
+        });
+      });
+    });
   }
-
-  function herstellen(){
-    var d = lies();
-    if (!d.__f) return;
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], s = d.__f[feldKey(el, i)];
-      if (!s) continue;
-      try {
-        if (el.type === 'checkbox' || el.type === 'radio'){
-          if (typeof s.c === 'boolean' && el.checked !== s.c){
-            el.checked = s.c;
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-        } else if (typeof s.v === 'string' && el.value !== s.v){
-          el.value = s.v;
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      } catch (e) {}
-    }
-  }
-
-  // Laufendes Sichern – auch Klicks (Leeren-Knöpfe setzen nur value, feuern kein input).
-  document.addEventListener('input',  sichern, true);
-  document.addEventListener('change', sichern, true);
-  document.addEventListener('click',  function(){ setTimeout(sichern, 0); }, true);
-
-  function start(){
-    herstellen();
-    // Felder, die die Seite erst per JS nachträglich erzeugt, nachziehen.
-    try {
-      var mo = new MutationObserver(function(){ herstellen(); });
-      mo.observe(document.body, { childList: true, subtree: true });
-      // Beobachtung nach kurzer Einschwingzeit beenden (DOM ist dann aufgebaut).
-      setTimeout(function(){ try { mo.disconnect(); } catch (e) {} }, 4000);
-    } catch (e) {}
-  }
-  if (document.readyState === 'loading')
-    document.addEventListener('DOMContentLoaded', start);
-  else start();
+  window.addEventListener('load', los);
+  window.NIVEAUWAHL = { version: 1.3 };
 })();
 </script>
-<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 1 ============ -->
+<!-- ============ ENDE BAUSTEIN Niveauwahl-Nachrüstung ============ -->
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Navigationsleiste  (v8.2, 12.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
+     - v8.2: Fähnchen hängen am sichtbaren Dino-Bild (.dino-ikon, sonst #trex/.dino-ecke) –
+       auch auf Seiten ohne #trex und wenn der Dino nicht unten rechts steht; Lage und Größe
+       folgen dem Dino bei Scrollen, Größenänderung und Ein-/Ausblenden.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -1438,6 +1801,14 @@ document.querySelectorAll('.answer-input').forEach(inp => {
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -1449,58 +1820,185 @@ document.querySelectorAll('.answer-input').forEach(inp => {
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function dino(){
+      var l = document.querySelectorAll('.dino-ikon, #trex, .dino-ecke');
+      for (var i = 0; i < l.length; i++) { var r = l[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return l[i]; }
+      return l[0] || null;
+    }
+    function fahnen(){
+      if (!dino() || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+      var warte = false;
+      function lege(){
+        warte = false;
+        var z = dino(), r = z ? z.getBoundingClientRect() : null;
+        if (!r || r.width === 0 || r.height === 0) { d.style.display = 'none'; return; }
+        var g = Math.min(r.width, r.height);
+        d.style.display = ''; d.style.right = 'auto'; d.style.bottom = 'auto';
+        d.style.left = (r.left + (r.width - g) / 2) + 'px'; d.style.top = (r.top + r.height - g) + 'px';
+        d.style.width = d.style.height = g + 'px';
+        d.firstChild.style.width = d.firstChild.style.height = g + 'px';
+      }
+      function bald(){ if (!warte) { warte = true; requestAnimationFrame(lege); } }
+      lege();
+      window.addEventListener('resize', bald); window.addEventListener('scroll', bald, true);
+      try { new MutationObserver(bald).observe(document.body, { attributes: true, childList: true, subtree: true }); } catch (e) {}
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -1524,8 +2022,12 @@ document.querySelectorAll('.answer-input').forEach(inp => {
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -1688,7 +2190,7 @@ document.querySelectorAll('.answer-input').forEach(inp => {
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -1739,6 +2241,8 @@ document.querySelectorAll('.answer-input').forEach(inp => {
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -1757,13 +2261,13 @@ document.querySelectorAll('.answer-input').forEach(inp => {
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -1780,7 +2284,7 @@ document.querySelectorAll('.answer-input').forEach(inp => {
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -1790,11 +2294,11 @@ document.querySelectorAll('.answer-input').forEach(inp => {
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });
