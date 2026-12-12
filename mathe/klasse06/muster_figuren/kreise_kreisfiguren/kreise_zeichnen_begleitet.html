@@ -2,9 +2,332 @@
 <html lang="de">
 <head>
 <meta charset="UTF-8">
+<!-- ============================================================
+     BAUSTEIN: Dauer-Speicher  (v1, 07.12.2026)
+     Lernseiten-Anweisung TEIL 6.2. Einfügen: UNVERÄNDERT direkt nach
+     <meta charset="UTF-8"> im <head> – vor jedem anderen Skript.
+     Nie in EXAM-Seiten (_exam) einsetzen.
+
+     Wozu: Das iPad beendet Safari im Hintergrund, wenn ein Kind länger
+     in anderen Apps ist. Dabei geht der sessionStorage verloren. Dieser
+     Baustein legt von jedem sessionStorage-Eintrag der Seite eine Kopie
+     im localStorage des Geräts ab (Schlüssel "aszym7|…", mit Zeitstempel)
+     und holt sie beim nächsten Öffnen in den sessionStorage zurück.
+
+     - Eine Kopie verfällt 7 Tage nach der letzten Änderung und wird beim
+       nächsten Seitenaufruf gelöscht. Nichts geht an einen Server.
+     - Die Seiten selbst arbeiten unverändert nur mit sessionStorage.
+       Der Leeren-Knopf (removeItem/setItem) wirkt auch auf die Kopie.
+     - Speicher voll: die ältesten Kopien weichen. Speicher blockiert:
+       die Seite läuft normal weiter (alles in try/catch).
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var P = 'aszym7|', DAUER = 7 * 24 * 3600 * 1000;
+  var ls, ss, proto, set0, rem0, clr0;
+  try {
+    ls = window.localStorage; ss = window.sessionStorage;
+    proto = window.Storage && Storage.prototype;
+    if (!ls || !ss || !proto) return;
+    set0 = proto.setItem; rem0 = proto.removeItem; clr0 = proto.clear;
+  } catch (e) { return; }
+
+  function kopien(){
+    var out = [];
+    try {
+      for (var i = 0; i < ls.length; i++){
+        var k = ls.key(i);
+        if (k && k.indexOf(P) === 0) out.push(k);
+      }
+    } catch (e) {}
+    return out;
+  }
+  function lies(k){
+    try { var e = JSON.parse(ls.getItem(k)); if (e && typeof e.t === 'number') return e; } catch (x) {}
+    return null;
+  }
+
+  /* 1. Beim Laden: Abgelaufenes löschen, Fehlendes zurückholen */
+  var jetzt = Date.now();
+  kopien().forEach(function(k){
+    var e = lies(k);
+    try {
+      if (!e || typeof e.v !== 'string' || jetzt - e.t > DAUER) { rem0.call(ls, k); return; }
+      var name = k.slice(P.length);
+      if (ss.getItem(name) === null) set0.call(ss, name, e.v);
+    } catch (x) {}
+  });
+
+  /* 2. Jede Änderung am sessionStorage mitschreiben */
+  function platz(){
+    var alt = kopien().map(function(k){ var e = lies(k); return { k: k, t: e ? e.t : 0 }; })
+                      .sort(function(a, b){ return a.t - b.t; });
+    for (var i = 0; i < Math.max(1, Math.ceil(alt.length / 4)); i++){
+      try { rem0.call(ls, alt[i].k); } catch (e) {}
+    }
+  }
+  function sichere(name, wert){
+    var roh = JSON.stringify({ t: Date.now(), v: wert });
+    try { set0.call(ls, P + name, roh); }
+    catch (e) { platz(); try { set0.call(ls, P + name, roh); } catch (x) {} }
+  }
+  try {
+    proto.setItem = function(k, v){
+      set0.call(this, k, v);
+      if (this === ss) sichere(String(k), String(v));
+    };
+    proto.removeItem = function(k){
+      rem0.call(this, k);
+      if (this === ss) { try { rem0.call(ls, P + String(k)); } catch (e) {} }
+    };
+    proto.clear = function(){
+      if (this === ss) kopien().forEach(function(k){ try { rem0.call(ls, k); } catch (e) {} });
+      clr0.call(this);
+    };
+  } catch (e) {}
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Kreise zeichnen – begleitete Konstruktion</title>
 <meta name="description" content="Begleitete Konstruktion Klasse 6: Mit Zirkel und angespitztem Bleistift Kreismuster ins Heft zeichnen und Bereiche markieren – mit Niveaustufen und Musterlösungen zum Aufdecken.">
+<meta name="description-en" content="Guided construction for Year 6: draw circle patterns in your exercise book with compasses and a sharpened pencil and mark regions – with difficulty levels and model solutions to reveal.">
 <meta name="keywords" content="Kreis, Zirkel, konstruieren, Mittelpunkt, Radius, Schnittpunkt, Bereiche, Kreismuster, Klasse 6">
 <meta name="typ" content="Lernseite">
 <meta name="klasse" content="6">
@@ -12,12 +335,12 @@
 <meta name="oberthema" content="Geometrie">
 <meta name="thema" content="Kreise zeichnen und Bereiche markieren">
 <style>
-  :root{--kopf:#E8943A;--kopf-dunkel:#C9721A;--bg:#FFFDF7;--karte:#FFFFFF;--rand:#E7DDC8;--text:#2B2620;--gruen:#1E8E3E;--rot:#D32F2F;--akzent:#3A6EA5;}
+  :root{--kopf:#c97a2e;--kopf-dunkel:#c97a2e;--bg:#fbeee0;--karte:#FFFFFF;--rand:#c97a2e;--text:#2B2620;--gruen:#1E8E3E;--rot:#D32F2F;--akzent:#2f5fa6;}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
   html,body{margin:0;padding:0;}
   body{background:var(--bg);color:var(--text);font-family:'Segoe UI',Verdana,sans-serif;font-size:1.05rem;line-height:1.55;padding-bottom:5rem;}
   header{background:linear-gradient(135deg,var(--kopf),var(--kopf-dunkel));color:#fff;padding:1.3rem 1.2rem;box-shadow:0 3px 10px rgba(0,0,0,.12);}
-  header .typ{display:inline-block;background:rgba(255,255,255,.25);padding:.2rem .7rem;border-radius:1rem;font-size:.85rem;font-weight:700;margin-bottom:.5rem;}
+  header .typ{display:inline-block;background:rgba(255,255,255,.25);padding:.2rem .7rem;border-radius:1rem;font-size:1rem;font-weight:700;margin-bottom:.5rem;}
   header h1{margin:0;font-size:1.6rem;}
   header p{margin:.4rem 0 0;font-size:1rem;opacity:.95;}
   .tabs{display:flex;flex-wrap:wrap;gap:.5rem;padding:1rem 1rem 0;max-width:1024px;margin:0 auto;}
@@ -30,47 +353,47 @@
   .karte.aktiv{display:block;animation:ein .25s ease;}
   @keyframes ein{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
   .karte h2{margin-top:0;font-size:1.35rem;color:var(--kopf-dunkel);}
-  .hinweis{background:#FBF3E2;border-left:5px solid var(--kopf);padding:.7rem .9rem;border-radius:.4rem;margin:1rem 0;}
+  .hinweis{background:#fbeee0;border-left:5px solid var(--kopf);padding:.7rem .9rem;border-radius:.4rem;margin:1rem 0;}
   .material{background:#EAF4E9;border-left:5px solid var(--gruen);padding:.7rem .9rem;border-radius:.4rem;margin:1rem 0;}
   .stufen{display:flex;gap:.4rem;margin:.6rem 0 1rem;flex-wrap:wrap;}
-  .stufe-btn{flex:1 1 6rem;min-height:44px;border:2px solid var(--rand);background:#fff;color:var(--text);border-radius:.6rem;font-weight:700;font-size:.95rem;cursor:pointer;}
+  .stufe-btn{flex:1 1 6rem;min-height:44px;border:2px solid var(--rand);background:#fff;color:var(--text);border-radius:.6rem;font-weight:700;font-size:1rem;cursor:pointer;}
   .stufe-btn:active{transform:scale(.97);}
   .stufe-btn.aktiv{background:var(--kopf-dunkel);color:#fff;border-color:var(--kopf-dunkel);}
-  .stufe-info{font-size:.95rem;color:#5a6b78;margin-bottom:.6rem;font-style:italic;}
+  .stufe-info{font-size:1rem;color:#5a6b78;margin-bottom:.6rem;font-style:italic;}
   button{font-family:inherit;}
   .btn{min-height:44px;border:none;border-radius:.6rem;padding:.6rem 1.1rem;font-size:1rem;font-weight:700;cursor:pointer;}
   .btn:active{transform:scale(.97);}
-  .btn-pruefen{background:var(--akzent);color:#fff;}
-  .btn-sek{background:#EFE6D2;color:var(--text);}
-  .ueberblick{background:#F0F6FB;border:2px solid #CFE0EA;border-radius:.6rem;padding:1rem;margin:1rem 0;}
+  .btn-fertig{background:var(--akzent);color:#fff;}
+  .btn-sek{background:#c97a2e;color:var(--text);}
+  .ueberblick{background:#f6f8fb;border:2px solid #e6eefb;border-radius:.6rem;padding:1rem;margin:1rem 0;}
   .ueberblick h3{margin:.1rem 0 .5rem;color:var(--akzent);font-size:1.05rem;}
   ol.schritte{counter-reset:s;list-style:none;padding-left:0;margin:1rem 0;}
   ol.schritte>li{position:relative;background:#fff;border:2px solid var(--rand);border-radius:.6rem;padding:.8rem .9rem .8rem 3rem;margin:.6rem 0;}
-  ol.schritte>li::before{counter-increment:s;content:counter(s);position:absolute;left:.7rem;top:.8rem;width:1.7rem;height:1.7rem;background:var(--kopf);color:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:.95rem;}
+  ol.schritte>li::before{counter-increment:s;content:counter(s);position:absolute;left:.7rem;top:.8rem;width:1.7rem;height:1.7rem;background:var(--kopf);color:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1rem;}
   .aufdeck{margin:1rem 0;}
-  .aufdeck-btn{width:100%;border:2px dashed var(--kopf);background:#FBF3E2;color:var(--kopf-dunkel);min-height:48px;border-radius:.6rem;font-weight:700;font-size:1rem;cursor:pointer;}
+  .aufdeck-btn{width:100%;border:2px dashed var(--kopf);background:#fbeee0;color:var(--kopf-dunkel);min-height:48px;border-radius:.6rem;font-weight:700;font-size:1rem;cursor:pointer;}
   .aufdeck-inhalt{display:none;padding-top:.8rem;}
   .loesung{text-align:center;margin:1rem 0;}
-  .loesung svg{display:block;margin:0 auto;background:#fff;border:2px solid var(--rand);border-radius:.6rem;max-width:100%;}
-  .loesung .cap{font-size:.95rem;color:#5a6b78;margin-top:.4rem;}
+  .loesung svg:not(mjx-container svg){display:block;margin:0 auto;background:#fff;border:2px solid var(--rand);border-radius:.6rem;max-width:100%;}
+  .loesung .cap{font-size:1rem;color:#5a6b78;margin-top:.4rem;}
   .zwischen{display:flex;flex-wrap:wrap;gap:1rem;justify-content:center;margin:1rem 0;}
   .zwischen .bsp{flex:1 1 13rem;max-width:15rem;text-align:center;}
-  .zwischen .bsp svg{background:#fff;border:2px solid var(--rand);border-radius:.5rem;display:block;margin:0 auto .3rem;max-width:100%;}
-  .zwischen .bsp .cap{font-size:.9rem;font-weight:700;color:var(--akzent);}
+  .zwischen .bsp svg:not(mjx-container svg){background:#fff;border:2px solid var(--rand);border-radius:.5rem;display:block;margin:0 auto .3rem;max-width:100%;}
+  .zwischen .bsp .cap{font-size:1rem;font-weight:700;color:var(--akzent);}
   .fertig-btn{margin-top:1rem;}
   .farbliste{display:flex;flex-direction:column;gap:.6rem;margin:.6rem 0;}
-  .farbchip{display:flex;align-items:flex-start;gap:.5rem;font-weight:700;font-size:.95rem;background:#fff;border:2px solid var(--rand);border-radius:.5rem;padding:.5rem .7rem;}
+  .farbchip{display:flex;align-items:flex-start;gap:.5rem;font-weight:700;font-size:1rem;background:#fff;border:2px solid var(--rand);border-radius:.5rem;padding:.5rem .7rem;}
   .farbchip .sw{width:1.1rem;height:1.1rem;border-radius:50%;border:1px solid #0003;flex:0 0 auto;margin-top:.15rem;}
   .farbchip .bed{display:flex;flex-direction:column;gap:.1rem;}
   .farbchip .bed .farbname{font-weight:800;margin-bottom:.15rem;}
   .farbchip .bed .b{font-weight:600;}
-  .farbchip .bed .u{font-weight:800;color:#8a7e6a;font-size:.85rem;padding-left:.1rem;}
-  .farbchip .bed .zusatz{font-weight:600;color:#5a6b78;font-size:.85rem;margin-top:.15rem;font-style:italic;}
+  .farbchip .bed .u{font-weight:800;color:#8a7e6a;font-size:1rem;padding-left:.1rem;}
+  .farbchip .bed .zusatz{font-weight:600;color:#5a6b78;font-size:1rem;margin-top:.15rem;font-style:italic;}
   .weiter-wrap{max-width:1024px;margin:1.5rem auto 0;padding:0 1rem;}
   .weiter{display:none;width:100%;min-height:52px;background:var(--gruen);color:#fff;border:none;border-radius:.7rem;font-size:1.15rem;font-weight:800;cursor:pointer;text-decoration:none;align-items:center;justify-content:center;}
   .weiter.zeig{display:flex;}
   .trex{position:fixed;right:.7rem;bottom:.7rem;font-size:1.8rem;cursor:pointer;z-index:50;user-select:none;}
-  .trex .bubble{position:absolute;right:2.2rem;bottom:.2rem;white-space:nowrap;background:#2B2620;color:#fff;padding:.3rem .6rem;border-radius:.5rem;font-size:.85rem;opacity:0;pointer-events:none;transition:opacity .2s;}
+  .trex .bubble{position:absolute;right:2.2rem;bottom:.2rem;white-space:nowrap;background:#2B2620;color:#fff;padding:.3rem .6rem;border-radius:.5rem;font-size:1rem;opacity:0;pointer-events:none;transition:opacity .2s;}
   .trex.zeig .bubble{opacity:1;}
 </style>
 <style id="dino-stil">
@@ -84,34 +407,34 @@
 </head>
 <body>
 <header>
-  <span class="typ">Begleitete Konstruktion · Klasse 6</span>
-  <h1>Kreise zeichnen mit dem Zirkel</h1>
-  <p>Hier zeichnest du selbst – ins Heft. Folge der Anleitung Schritt für Schritt und kontrolliere dich am Ende mit dem Musterbild.</p>
+  <span class="typ"><span data-sp="de">Begleitete Konstruktion · Klasse 6</span><span data-sp="en">Guided construction · Year 6</span></span>
+  <h1><span data-sp="de">Kreise zeichnen mit dem Zirkel</span><span data-sp="en">Drawing circles with compasses</span></h1>
+  <p><span data-sp="de">Hier zeichnest du selbst – ins Heft. Folge der Anleitung Schritt für Schritt und kontrolliere dich am Ende mit dem Musterbild.</span><span data-sp="en">Here you draw yourself – in your exercise book. Follow the instructions step by step and check yourself at the end with the model picture.</span></p>
 </header>
 
 <nav class="tabs" id="tabs">
-  <button class="tab aktiv" data-ziel="k1">1 · Kreismuster zeichnen <span class="done" id="d1"></span></button>
-  <button class="tab" data-ziel="k2">2 · Bereiche markieren <span class="done" id="d2"></span></button>
+  <button class="tab aktiv" data-ziel="k1"><span data-sp="de">1 · Kreismuster zeichnen</span><span data-sp="en">1 · Drawing a circle pattern</span> <span class="done" id="d1"></span></button>
+  <button class="tab" data-ziel="k2"><span data-sp="de">2 · Bereiche markieren</span><span data-sp="en">2 · Marking regions</span> <span class="done" id="d2"></span></button>
 </nav>
 
 <main>
   <!-- KARTE 1: Kreismuster konstruieren -->
   <section class="karte aktiv" id="k1">
-    <h2>Ein Kreismuster zeichnen</h2>
+    <h2><span data-sp="de">Ein Kreismuster zeichnen</span><span data-sp="en">Drawing a circle pattern</span></h2>
 
     <div class="material">
-      <b>Bevor du startest – Material vorbereiten:</b>
+      <b><span data-sp="de">Bevor du startest – Material vorbereiten:</span><span data-sp="en">Before you start – get your materials ready:</span></b>
       <ul style="margin:.4rem 0 0;padding-left:1.2rem;">
-        <li>Nimm einen <b>angespitzten Bleistift</b> – nur mit spitzer Mine werden die Kreise sauber und genau.</li>
-        <li>Setze den Bleistift fest in den Zirkel, sodass er nicht verrutscht.</li>
-        <li>Lege eine feste Unterlage unter dein Heft, damit die Zirkelspitze nicht wegrutscht.</li>
+        <li><span data-sp="de">Nimm einen <b>angespitzten Bleistift</b> – nur mit spitzer Mine werden die Kreise sauber und genau.</span><span data-sp="en">Take a <b>sharpened pencil</b> – only with a sharp lead will the circles be neat and accurate.</span></li>
+        <li><span data-sp="de">Setze den Bleistift fest in den Zirkel, sodass er nicht verrutscht.</span><span data-sp="en">Fix the pencil firmly in the compasses so that it does not slip.</span></li>
+        <li><span data-sp="de">Lege eine feste Unterlage unter dein Heft, damit die Zirkelspitze nicht wegrutscht.</span><span data-sp="en">Put something firm under your exercise book so that the compass point does not slip.</span></li>
       </ul>
     </div>
 
     <div class="stufen" data-stufen="k1">
-      <button class="stufe-btn aktiv" data-stufe="0">Grundlage</button>
-      <button class="stufe-btn" data-stufe="1">Fortgeschritten</button>
-      <button class="stufe-btn" data-stufe="2">Profi</button>
+      <button class="stufe-btn" data-stufe="0"><span data-sp="de">Grundlage</span><span data-sp="en">Basics</span></button>
+      <button class="stufe-btn" data-stufe="1"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+      <button class="stufe-btn" data-stufe="2"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
     </div>
     <p class="stufe-info" id="k1info"></p>
 
@@ -120,49 +443,157 @@
     <div id="k1anleitung"></div>
 
     <div class="aufdeck">
-      <button class="aufdeck-btn" id="k1loesBtn">🔍 Musterbild zur Kontrolle aufdecken</button>
+      <button class="aufdeck-btn" id="k1loesBtn"><span data-sp="de">🔍 Musterbild zur Kontrolle aufdecken</span><span data-sp="en">🔍 Reveal the model picture to check</span></button>
       <div class="aufdeck-inhalt" id="k1loesung"></div>
     </div>
 
     <div style="text-align:center;">
-      <button class="btn btn-pruefen fertig-btn" id="k1fertig">Ich habe es ins Heft gezeichnet ✓</button>
+      <button class="btn btn-fertig fertig-btn" id="k1fertig"><span data-sp="de">Ich habe es ins Heft gezeichnet ✓</span><span data-sp="en">I have drawn it in my book ✓</span></button>
     </div>
   </section>
 
   <!-- KARTE 2: Bereiche markieren -->
   <section class="karte" id="k2">
-    <h2>Bereiche markieren</h2>
-    <p>Auch das zeichnest du ins Heft: erst die Kreise, dann färbst du den beschriebenen Bereich farbig aus.</p>
+    <h2><span data-sp="de">Bereiche markieren</span><span data-sp="en">Marking regions</span></h2>
+    <p><span data-sp="de">Auch das zeichnest du ins Heft: erst die Kreise, dann färbst du den beschriebenen Bereich farbig aus.</span><span data-sp="en">You draw this in your book too: first the circles, then you colour in the region described.</span></p>
 
     <div class="stufen" data-stufen="k2">
-      <button class="stufe-btn aktiv" data-stufe="0">Grundlage</button>
-      <button class="stufe-btn" data-stufe="1">Fortgeschritten</button>
-      <button class="stufe-btn" data-stufe="2">Profi</button>
+      <button class="stufe-btn" data-stufe="0"><span data-sp="de">Grundlage</span><span data-sp="en">Basics</span></button>
+      <button class="stufe-btn" data-stufe="1"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+      <button class="stufe-btn" data-stufe="2"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
     </div>
     <p class="stufe-info" id="k2info"></p>
 
     <div id="k2aufgabe"></div>
 
     <div id="k2zwischenWrap" class="aufdeck" style="display:none;">
-      <button class="aufdeck-btn" id="k2zwischenBtn">🔍 Zwischenschritte ansehen</button>
+      <button class="aufdeck-btn" id="k2zwischenBtn"><span data-sp="de">🔍 Zwischenschritte ansehen</span><span data-sp="en">🔍 Look at the intermediate steps</span></button>
       <div class="aufdeck-inhalt" id="k2zwischen"></div>
     </div>
 
     <div class="aufdeck">
-      <button class="aufdeck-btn" id="k2loesBtn">🔍 Musterlösung aufdecken</button>
+      <button class="aufdeck-btn" id="k2loesBtn"><span data-sp="de">🔍 Musterlösung aufdecken</span><span data-sp="en">🔍 Reveal the model solution</span></button>
       <div class="aufdeck-inhalt" id="k2loesung"></div>
     </div>
 
     <div style="text-align:center;">
-      <button class="btn btn-pruefen fertig-btn" id="k2fertig">Ich habe es ins Heft gezeichnet ✓</button>
+      <button class="btn btn-fertig fertig-btn" id="k2fertig"><span data-sp="de">Ich habe es ins Heft gezeichnet ✓</span><span data-sp="en">I have drawn it in my book ✓</span></button>
     </div>
   </section>
 </main>
 
-<div class="weiter-wrap"><a href="#" class="weiter" id="weiter">Geschafft ✓</a></div>
+<div class="weiter-wrap"><a href="https://szymczak75.github.io/Schule/dino_hub.html?klasse=6" class="weiter" id="weiter"><span data-sp="de">Geschafft ✓</span><span data-sp="en">Done ✓</span></a></div>
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Niveauwahl-Nachrüstung  (v1.3, 12.12.2026)
+     - v1.3: folgt nach der Stufenleiste nur Beiwerk ohne Aufgaben (z. B. „Aktuell: …“), zählt die
+       nächsthöhere Ebene als Leiste – sonst blieben die Aufgaben vor der Wahl sichtbar.
+     - v1.2: gewählte Stufenleisten bleiben nach dem Neuladen gewählt (sessionStorage 'aszym:<Datei>:nv'),
+       nur auf Seiten ohne Neulade-Schutz Stufe 2 (dort spielt der Klick-Baustein die Wahl nach).
+     - v1.1: klappt nichts mehr eigenmächtig auf (Seiten blenden Stufenleiste oder Karten selbst aus).
+     Lernseiten-Anweisung TEIL 2.3 („erst wählen, dann Aufgaben“) für BESTANDSSEITEN, deren
+     Stufen-Logik nicht einzeln umgebaut wird. Neue Seiten setzen die Regel selbst um.
+     Einfügen: UNVERÄNDERT direkt vor der Navigationsleiste (nach allen Seitenskripten).
+
+     Was er tut (nach dem load-Ereignis, vor dem Nachspielen des Neulade-Schutzes Stufe 2):
+       - findet die Stufen-Knöpfe (Text beginnt mit Grundlagen/Fortgeschritten/Profi/Experte,
+         auch mit Sternen oder Farbpunkt davor) und fasst sie nach ihrem Elternelement zu Gruppen,
+       - nimmt die Vorauswahl weg (Klassen active/aktiv/on/sel/selected/aG/aF/aP),
+       - setzt darüber „👇 Wähle die Schwierigkeitsstufe.“ (Oberstufe „Wählen Sie …“,
+         Englisch „Choose your level.“),
+       - blendet in der Karte alles aus, was nach der Stufenleiste kommt, bis eine Stufe getippt
+         wird; die Seite selbst zeigt dann wie bisher die gewählte Stufe,
+       - klappt eingeklappte Stufen-Menüs auf (Knöpfe müssen sichtbar sein).
+     Eine Leiste für die ganze Seite (nicht in einer Karte): dann warten alle Karten
+     (.card/.karte/.panel) auf die Wahl, die Reiter bleiben sichtbar.
+     ============================================================ -->
+<style>.nv-zu{display:none !important}.nv-hinweis{margin:10px 0 4px;font-weight:700;flex-basis:100%}</style>
+<script>
+(function(){
+  "use strict";
+  var RE = /^[\s⭐🌟★☆🟢🟡🟠🔴🟣🔵●○·\-–]*(Grundlagen?|Basis|Fortgeschritten|Profi|Experte|Basics|Advanced|Expert)(?![a-zäöüß])/;
+  var AKTIV = /^(active|aktiv|on|sel|selected|is-active|current|a[GFPgfp])$/;
+  var KARTE = /(^|\s)(card|karte|panel|level-card|aufgabe|tab-content|tabpanel)(\s|$)/i;
+  /* v1.3: nach der Leiste kommt nur noch Beiwerk (z. B. „Aktuell: Grundlagen“) – dann eine Ebene höher suchen */
+  var AUFG = 'input,textarea,select,button,[onclick],[contenteditable],.aufgabe,svg,canvas,iframe';
+  function nichtsDanach(el){
+    for (var n = el.nextElementSibling; n; n = n.nextElementSibling) {
+      if (/^(SCRIPT|STYLE)$/.test(n.tagName)) continue;
+      if (n.matches && n.matches(AUFG)) return false;
+      if (n.querySelector && n.querySelector(AUFG)) return false;
+    }
+    return true;
+  }
+  function txt(b){ var t = ''; try { t = b.innerText || b.textContent || ''; } catch (e) {} return t.trim(); }
+  function los(){
+    var alle = [].slice.call(document.querySelectorAll('button,[role="button"],a.pill,span.pill,div.pill'))
+      .filter(function(b){ return !b.closest('[class*="dino"],[id^="dino"]') && RE.test(txt(b) || (b.textContent || '').trim()); });
+    var gruppen = [];
+    alle.forEach(function(b){ var g = b.parentElement; if (gruppen.indexOf(g) < 0) gruppen.push(g); });
+    var en = !!(window.SPRACHE && window.SPRACHE.en), SIE = false;
+    try { var m = document.querySelector('meta[name="klasse"]'); SIE = !!m && /^(EF|Q1|Q2)$/.test(m.content); } catch (e) {}
+    var text = '👇 ' + (en ? 'Choose your level.' : (SIE ? 'Wählen Sie die Schwierigkeitsstufe.' : 'Wähle die Schwierigkeitsstufe.'));
+    /* v1.2: einmal gewählte Leisten merken – Seiten mit eigenem Stand stellen die Stufe selbst wieder her */
+    var NVK = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':nv', gew = [];
+    try { gew = JSON.parse(sessionStorage.getItem(NVK) || '[]') || []; } catch (e) { gew = []; }
+    gruppen.forEach(function(g){
+      var ks = alle.filter(function(b){ return b.parentElement === g; });
+      if (ks.length < 2) return;
+      var hk = g.closest('[id]'), sch = (hk ? hk.id : '') + '|' + ks.map(function(b){ return (b.textContent || '').replace(/\s+/g, ' ').trim(); }).join('/');
+      if (!window.NEULADESCHUTZ2 && gew.indexOf(sch) >= 0) {   /* mit Stufe 2 spielt der Klick-Baustein die Wahl selbst nach */   /* schon gewählt: Hinweis nur verborgen einsetzen, nichts zurücksetzen */
+        var bl = g;
+        while (bl.parentElement && nichtsDanach(bl) && !KARTE.test(bl.parentElement.className || '')) bl = bl.parentElement;
+        var h0 = document.createElement('p'); h0.className = 'nv-hinweis'; h0.textContent = text; h0.style.display = 'none';
+        bl.parentElement.insertBefore(h0, bl);
+        return;
+      }
+      ks.forEach(function(b){
+        [].slice.call(b.classList).forEach(function(c){ if (AKTIV.test(c)) b.classList.remove(c); });
+        if (b.getAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false');
+        if (b.getAttribute('aria-selected')) b.setAttribute('aria-selected', 'false');
+      });
+      /* Block = Stufenleiste samt Titel; was danach in der Karte kommt, wartet auf die Wahl */
+      var block = g;
+      while (block.parentElement && nichtsDanach(block) && !KARTE.test(block.parentElement.className || '')) block = block.parentElement;
+      var hw = document.createElement('p'); hw.className = 'nv-hinweis'; hw.textContent = text;
+      block.parentElement.insertBefore(hw, block);
+      var karte = block.parentElement, zu = [];
+      var global = karte === document.body || /^(MAIN|BODY)$/.test(karte.tagName) || !karte.closest || !(KARTE.test(karte.className || '') || karte.closest('.card,.karte,.panel,section,article'));
+      if (!global) for (var n = block.nextElementSibling; n; n = n.nextElementSibling) {
+        if (/^(SCRIPT|STYLE)$/.test(n.tagName) || n.querySelector && n.querySelector('.nv-hinweis')) continue;
+        n.classList.add('nv-zu'); zu.push(n);
+      }
+      else [].slice.call(document.querySelectorAll('.card,.karte,.panel')).forEach(function(k){   /* eine Leiste für die Seite */
+        if (k.contains(g) || k.parentElement.closest('.card,.karte,.panel') || k.closest('[class*="dino"]')) return;
+        k.classList.add('nv-zu'); zu.push(k);
+      });
+      ks.forEach(function(b){
+        b.addEventListener('click', function(){
+          if (gew.indexOf(sch) < 0) { gew.push(sch); try { sessionStorage.setItem(NVK, JSON.stringify(gew)); } catch (e) {} }
+          hw.style.display = 'none';
+          zu.forEach(function(n){ n.classList.remove('nv-zu'); });
+        });
+      });
+    });
+  }
+  window.addEventListener('load', los);
+  window.NIVEAUWAHL = { version: 1.3 };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Niveauwahl-Nachrüstung ============ -->
+<!-- ============================================================
+     BAUSTEIN: Navigationsleiste  (v8.2, 12.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
+     - v8.2: Fähnchen hängen am sichtbaren Dino-Bild (.dino-ikon, sonst #trex/.dino-ecke) –
+       auch auf Seiten ohne #trex und wenn der Dino nicht unten rechts steht; Lage und Größe
+       folgen dem Dino bei Scrollen, Größenänderung und Ein-/Ausblenden.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -250,6 +681,14 @@
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -261,58 +700,185 @@
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function dino(){
+      var l = document.querySelectorAll('.dino-ikon, #trex, .dino-ecke');
+      for (var i = 0; i < l.length; i++) { var r = l[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return l[i]; }
+      return l[0] || null;
+    }
+    function fahnen(){
+      if (!dino() || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+      var warte = false;
+      function lege(){
+        warte = false;
+        var z = dino(), r = z ? z.getBoundingClientRect() : null;
+        if (!r || r.width === 0 || r.height === 0) { d.style.display = 'none'; return; }
+        var g = Math.min(r.width, r.height);
+        d.style.display = ''; d.style.right = 'auto'; d.style.bottom = 'auto';
+        d.style.left = (r.left + (r.width - g) / 2) + 'px'; d.style.top = (r.top + r.height - g) + 'px';
+        d.style.width = d.style.height = g + 'px';
+        d.firstChild.style.width = d.firstChild.style.height = g + 'px';
+      }
+      function bald(){ if (!warte) { warte = true; requestAnimationFrame(lege); } }
+      lege();
+      window.addEventListener('resize', bald); window.addEventListener('scroll', bald, true);
+      try { new MutationObserver(bald).observe(document.body, { attributes: true, childList: true, subtree: true }); } catch (e) {}
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -336,8 +902,12 @@
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -500,7 +1070,7 @@
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -551,6 +1121,8 @@
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -569,13 +1141,13 @@
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -592,7 +1164,7 @@
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -602,11 +1174,11 @@
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });
@@ -636,38 +1208,38 @@ const state={k1:{stufe:0,fertig:[false,false,false],schrittIdx:[0,0,0]},k2:{stuf
    ========================================================= */
 const K1=[
   { // Grundlage: 3 Kreise, Schnittpunkte als neue Mittelpunkte, Schritt-für-Schritt mit Kontrolle
-    info:'Drei Kreise mit gleichem Radius. Die Schnittpunkte werden zu neuen Mittelpunkten.',
-    ueberblick:'Du zeichnest drei gleich große Kreise. Der erste hat den Mittelpunkt M. Den zweiten Kreis setzt du mit der Zirkelspitze auf einen Punkt der ersten Kreislinie. Wo sich die beiden Kreise schneiden, ist der Mittelpunkt des dritten Kreises. So entsteht ein Muster aus sich überschneidenden Kreisen.',
+    info:SP('Drei Kreise mit gleichem Radius. Die Schnittpunkte werden zu neuen Mittelpunkten.', 'Three circles with the same radius. The intersection points become new centres.'),
+    ueberblick:SP('Du zeichnest drei gleich große Kreise. Der erste hat den Mittelpunkt M. Den zweiten Kreis setzt du mit der Zirkelspitze auf einen Punkt der ersten Kreislinie. Wo sich die beiden Kreise schneiden, ist der Mittelpunkt des dritten Kreises. So entsteht ein Muster aus sich überschneidenden Kreisen.', 'You draw three circles of the same size. The first has the centre M. You put the compass point of the second circle on a point of the first circle. Where the two circles intersect is the centre of the third circle. This creates a pattern of overlapping circles.'),
     gefuehrt:true,
     schritte:[
-      {text:'Markiere in der Mitte deines Blattes den <b>Mittelpunkt M</b> mit einem kleinen ×.', bild:1},
-      {text:'Stelle den Zirkel auf den <b>Radius r = 4 cm</b> ein (mit dem Lineal nachmessen).', bild:1},
-      {text:'Steche in M ein und zeichne den ersten Kreis. Nenne ihn <b>k₁</b>.', bild:2},
-      {text:'Wähle einen Punkt <b>auf der Kreislinie</b> von k₁ und nenne ihn <b>A</b>. Markiere ihn mit ×.', bild:3},
-      {text:'Steche in A ein (gleicher Radius 4 cm) und zeichne den zweiten Kreis <b>k₂</b>.', bild:4},
-      {text:'k₁ und k₂ schneiden sich in zwei Punkten. Markiere beide <b>Schnittpunkte</b> mit × und nenne den oberen <b>B</b>.', bild:5},
-      {text:'Steche in B ein (immer noch 4 cm) und zeichne den dritten Kreis <b>k₃</b>. Fertig ist dein Muster aus drei Kreisen.', bild:6}
+      {text:SP('Markiere in der Mitte deines Blattes den <b>Mittelpunkt M</b> mit einem kleinen ×.', 'Mark the <b>centre M</b> in the middle of your page with a small ×.'), bild:1},
+      {text:SP('Stelle den Zirkel auf den <b>Radius r = 4 cm</b> ein (mit dem Lineal nachmessen).', 'Set your compasses to the <b>radius r = 4 cm</b> (check with your ruler).'), bild:1},
+      {text:SP('Steche in M ein und zeichne den ersten Kreis. Nenne ihn <b>k₁</b>.', 'Put the point in M and draw the first circle. Call it <b>k₁</b>.'), bild:2},
+      {text:SP('Wähle einen Punkt <b>auf der Kreislinie</b> von k₁ und nenne ihn <b>A</b>. Markiere ihn mit ×.', 'Choose a point <b>on the circle</b> k₁ and call it <b>A</b>. Mark it with ×.'), bild:3},
+      {text:SP('Steche in A ein (gleicher Radius 4 cm) und zeichne den zweiten Kreis <b>k₂</b>.', 'Put the point in A (same radius 4 cm) and draw the second circle <b>k₂</b>.'), bild:4},
+      {text:SP('k₁ und k₂ schneiden sich in zwei Punkten. Markiere beide <b>Schnittpunkte</b> mit × und nenne den oberen <b>B</b>.', 'k₁ and k₂ intersect in two points. Mark both <b>intersection points</b> with × and call the upper one <b>B</b>.'), bild:5},
+      {text:SP('Steche in B ein (immer noch 4 cm) und zeichne den dritten Kreis <b>k₃</b>. Fertig ist dein Muster aus drei Kreisen.', 'Put the point in B (still 4 cm) and draw the third circle <b>k₃</b>. Your pattern of three circles is finished.'), bild:6}
     ],
     loes:(svg)=>musterDreiKreise(svg,6)
   },
   { // Fortgeschritten: 6er-Blütenmuster, mit Anleitung
-    info:'Das klassische Sechs-Blätter-Muster („Blume des Lebens"-Anfang) – sechs Kreise rund um den ersten.',
-    ueberblick:'Du zeichnest zuerst einen Kreis k₁ um M₁. Dann wählst du einen Punkt M₂ <b>auf der Kreislinie</b> von k₁ und zeichnest mit <b>gleichem Radius</b> den zweiten Kreis k₂ um M₂. Anschließend setzt du den Zirkel immer wieder auf die nächsten Schnittpunkte auf k₁ und zeichnest weitere Kreise. So entsteht rundherum ein Muster aus sechs Blütenblättern.',
+    info:SP('Das klassische Sechs-Blätter-Muster („Blume des Lebens"-Anfang) – sechs Kreise rund um den ersten.', 'The classic six-petal pattern (the start of the "flower of life") – six circles around the first one.'),
+    ueberblick:SP('Du zeichnest zuerst einen Kreis k₁ um M₁. Dann wählst du einen Punkt M₂ <b>auf der Kreislinie</b> von k₁ und zeichnest mit <b>gleichem Radius</b> den zweiten Kreis k₂ um M₂. Anschließend setzt du den Zirkel immer wieder auf die nächsten Schnittpunkte auf k₁ und zeichnest weitere Kreise. So entsteht rundherum ein Muster aus sechs Blütenblättern.', 'First you draw a circle k₁ around M₁. Then you choose a point M₂ <b>on the circle</b> k₁ and draw the second circle k₂ around M₂ with the <b>same radius</b>. After that you keep putting the compasses on the next intersection points on k₁ and draw more circles. This creates a pattern of six petals all the way round.'),
     gefuehrt:false,
     schritte:[
-      'Markiere den <b>Mittelpunkt M₁</b> mit ×.',
-      'Stelle den Zirkel auf <b>r = 4 cm</b> ein und zeichne den ersten Kreis <b>k₁</b> um M₁.',
-      'Wähle einen Punkt <b>M₂ auf der Kreislinie</b> von k₁ und markiere ihn mit ×.',
-      'Steche in M₂ ein (<b>gleicher Radius 4 cm</b>) und zeichne den zweiten Kreis <b>k₂</b>.',
-      'k₂ schneidet k₁ in zwei Punkten. Setze den Zirkel auf einen dieser Schnittpunkte und zeichne den nächsten Kreis.',
-      'Wandere so um M₁ herum: Jeder neue Mittelpunkt ist der nächste Schnittpunkt auf k₁. Zeichne insgesamt <b>sechs Kreise</b> rund um M₁.',
-      'Kennzeichne alle <b>Schnittpunkte</b> auf k₁ mit × und benenne die Kreise k₁ bis k₆.'
+      SP('Markiere den <b>Mittelpunkt M₁</b> mit ×.', 'Mark the <b>centre M₁</b> with ×.'),
+      SP('Stelle den Zirkel auf <b>r = 4 cm</b> ein und zeichne den ersten Kreis <b>k₁</b> um M₁.', 'Set your compasses to <b>r = 4 cm</b> and draw the first circle <b>k₁</b> around M₁.'),
+      SP('Wähle einen Punkt <b>M₂ auf der Kreislinie</b> von k₁ und markiere ihn mit ×.', 'Choose a point <b>M₂ on the circle</b> k₁ and mark it with ×.'),
+      SP('Steche in M₂ ein (<b>gleicher Radius 4 cm</b>) und zeichne den zweiten Kreis <b>k₂</b>.', 'Put the point in M₂ (<b>same radius 4 cm</b>) and draw the second circle <b>k₂</b>.'),
+      SP('k₂ schneidet k₁ in zwei Punkten. Setze den Zirkel auf einen dieser Schnittpunkte und zeichne den nächsten Kreis.', 'k₂ intersects k₁ in two points. Put the compasses on one of these intersection points and draw the next circle.'),
+      SP('Wandere so um M₁ herum: Jeder neue Mittelpunkt ist der nächste Schnittpunkt auf k₁. Zeichne insgesamt <b>sechs Kreise</b> rund um M₁.', 'Go round M₁ like this: each new centre is the next intersection point on k₁. Draw <b>six circles</b> around M₁ in total.'),
+      SP('Kennzeichne alle <b>Schnittpunkte</b> auf k₁ mit × und benenne die Kreise k₁ bis k₆.', 'Mark all <b>intersection points</b> on k₁ with × and name the circles k₁ to k₆.')
     ],
     loes:(svg)=>musterBlume(svg)
   },
   { // Profi: ohne Anleitung, anderes Muster
-    info:'Gleicher Schwierigkeitsgrad, aber ohne Schrittanleitung – plane selbst.',
-    ueberblick:'Zeichne ein Muster aus mindestens <b>vier Kreisen mit gleichem Radius</b>, bei dem jeder neue Mittelpunkt ein Schnittpunkt zweier bereits gezeichneter Kreise ist. Lege zuerst M fest, zeichne k₁ und überlege dann selbst, wo du den Zirkel als Nächstes einstichst. Benenne alle Kreise und markiere alle Schnittpunkte mit ×. Wie dein Muster genau aussieht, entscheidest du – Hauptsache, die Mittelpunkte liegen auf vorhandenen Kreislinien.',
+    info:SP('Gleicher Schwierigkeitsgrad, aber ohne Schrittanleitung – plane selbst.', 'Same difficulty, but without step-by-step instructions – plan it yourself.'),
+    ueberblick:SP('Zeichne ein Muster aus mindestens <b>vier Kreisen mit gleichem Radius</b>, bei dem jeder neue Mittelpunkt ein Schnittpunkt zweier bereits gezeichneter Kreise ist. Lege zuerst M fest, zeichne k₁ und überlege dann selbst, wo du den Zirkel als Nächstes einstichst. Benenne alle Kreise und markiere alle Schnittpunkte mit ×. Wie dein Muster genau aussieht, entscheidest du – Hauptsache, die Mittelpunkte liegen auf vorhandenen Kreislinien.', 'Draw a pattern of at least <b>four circles with the same radius</b>, in which each new centre is an intersection point of two circles already drawn. First fix M, draw k₁ and then decide yourself where to put the compass point next. Name all circles and mark all intersection points with ×. You decide exactly what your pattern looks like – the main thing is that the centres lie on existing circles.'),
     schritte:null, // keine Anleitung
     loes:(svg)=>musterProfi(svg)
   }
@@ -686,22 +1258,22 @@ function musterDreiKreise(svg,bisStufe){
   const B={x:mx,y:M.y-dy};
   const Bu={x:mx,y:M.y+dy}; // unterer Schnittpunkt
   // 1: nur M  | 2: k1  | 3: k1+A  | 4: k1+k2  | 5: +Schnittpunkte B  | 6: +k3
-  if(stufe>=2)E(svg,'circle',{cx:M.x,cy:M.y,r:R,fill:'none',stroke:'#C9721A','stroke-width':3});
-  if(stufe>=4)E(svg,'circle',{cx:A.x,cy:A.y,r:R,fill:'none',stroke:'#3A7CA5','stroke-width':3});
+  if(stufe>=2)E(svg,'circle',{cx:M.x,cy:M.y,r:R,fill:'none',stroke:'#c97a2e','stroke-width':3});
+  if(stufe>=4)E(svg,'circle',{cx:A.x,cy:A.y,r:R,fill:'none',stroke:'#2f5fa6','stroke-width':3});
   if(stufe>=6)E(svg,'circle',{cx:B.x,cy:B.y,r:R,fill:'none',stroke:'#1E8E3E','stroke-width':3});
   // Mittelpunkt M immer
-  kreuz(svg,M.x,M.y,'#244e86','M',-16,5);
-  if(stufe>=3)kreuz(svg,A.x,A.y,'#244e86','A',8,5);
-  if(stufe>=5){kreuz(svg,B.x,B.y,'#244e86','B',8,-4);kreuz(svg,Bu.x,Bu.y,'#244e86','',0,0);}
+  kreuz(svg,M.x,M.y,'#1f4680','M',-16,5);
+  if(stufe>=3)kreuz(svg,A.x,A.y,'#1f4680','A',8,5);
+  if(stufe>=5){kreuz(svg,B.x,B.y,'#1f4680','B',8,-4);kreuz(svg,Bu.x,Bu.y,'#1f4680','',0,0);}
   // Kreis-Beschriftungen
-  if(stufe>=2)E(svg,'text',{x:M.x-R-2,y:M.y-R+4,'font-size':15,'font-weight':800,fill:'#C9721A'}).textContent='k₁';
-  if(stufe>=4)E(svg,'text',{x:A.x+R-14,y:A.y-R+4,'font-size':15,'font-weight':800,fill:'#3A7CA5'}).textContent='k₂';
+  if(stufe>=2)E(svg,'text',{x:M.x-R-2,y:M.y-R+4,'font-size':15,'font-weight':800,fill:'#c97a2e'}).textContent='k₁';
+  if(stufe>=4)E(svg,'text',{x:A.x+R-14,y:A.y-R+4,'font-size':15,'font-weight':800,fill:'#2f5fa6'}).textContent='k₂';
   if(stufe>=6)E(svg,'text',{x:B.x-6,y:B.y-R-2,'font-size':15,'font-weight':800,fill:'#1E8E3E'}).textContent='k₃';
 }
 function musterBlume(svg){
   rahmen(svg);
   const M={x:150,y:140};
-  const cols=['#C9721A','#3A7CA5','#1E8E3E','#8E44AD','#D6336C','#E0A93A'];
+  const cols=['#c97a2e','#2f5fa6','#1E8E3E','#8E44AD','#D6336C','#c97a2e'];
   // zentraler Kreis
   E(svg,'circle',{cx:M.x,cy:M.y,r:R,fill:'none',stroke:'#888','stroke-width':2.5});
   // sechs Kreise auf den Eckpunkten (60°-Schritte)
@@ -709,9 +1281,9 @@ function musterBlume(svg){
     const a=Math.PI*(i*60)/180;
     const cx=M.x+R*Math.cos(a), cy=M.y-R*Math.sin(a);
     E(svg,'circle',{cx:cx,cy:cy,r:R,fill:'none',stroke:cols[i],'stroke-width':3});
-    kreuz(svg,cx,cy,'#244e86','',0,0);
+    kreuz(svg,cx,cy,'#1f4680','',0,0);
   }
-  kreuz(svg,M.x,M.y,'#244e86','M',-16,5);
+  kreuz(svg,M.x,M.y,'#1f4680','M',-16,5);
 }
 function musterProfi(svg){
   rahmen(svg);
@@ -722,16 +1294,16 @@ function musterProfi(svg){
   const mx=(pts[0].x+pts[1].x)/2, dy=Math.sqrt(R*R-(R/2)**2);
   pts.push({x:mx,y:M.y-dy});
   pts.push({x:mx,y:M.y+dy});
-  const cols=['#C9721A','#3A7CA5','#1E8E3E','#8E44AD'];
+  const cols=['#c97a2e','#2f5fa6','#1E8E3E','#8E44AD'];
   pts.forEach((p,i)=>{E(svg,'circle',{cx:p.x,cy:p.y,r:R,fill:'none',stroke:cols[i],'stroke-width':3});});
-  pts.forEach((p,i)=>kreuz(svg,p.x,p.y,'#244e86',i===0?'M':'',-14,5));
-  E(svg,'text',{x:160,y:265,'font-size':12,fill:'#5a6b78','text-anchor':'middle'}).textContent='(ein mögliches Muster – deins darf anders aussehen)';
+  pts.forEach((p,i)=>kreuz(svg,p.x,p.y,'#1f4680',i===0?'M':'',-14,5));
+  E(svg,'text',{x:160,y:265,'font-size':12,fill:'#5a6b78','text-anchor':'middle'}).textContent=SP('(ein mögliches Muster – deins darf anders aussehen)', '(one possible pattern – yours may look different)');
 }
 
 function ladeK1(){
   const d=K1[state.k1.stufe];
   document.getElementById('k1info').textContent=d.info;
-  document.getElementById('k1ueberblick').innerHTML='<h3>📋 Überblick: Das ist das Ziel</h3>'+d.ueberblick;
+  document.getElementById('k1ueberblick').innerHTML=SP('<h3>📋 Überblick: Das ist das Ziel</h3>', '<h3>📋 Overview: this is the goal</h3>')+d.ueberblick;
   const anl=document.getElementById('k1anleitung');
   anl.innerHTML='';
   const loesAufdeck=document.querySelector('#k1 .aufdeck');
@@ -739,18 +1311,18 @@ function ladeK1(){
   if(d.gefuehrt){
     // geführt: Schritte einzeln freischalten, nach jedem ein Kontrollbild
     loesAufdeck.style.display='none'; // große Endlösung nicht nötig, da Schritt-Kontrolle
-    anl.innerHTML='<p style="font-weight:700;margin-top:1.2rem;">Schritt für Schritt – tippe nach jedem Schritt auf „Erledigt":</p><div id="k1stepWrap"></div>';
+    anl.innerHTML=SP('<p style="font-weight:700;margin-top:1.2rem;">Schritt für Schritt – tippe nach jedem Schritt auf „Erledigt":</p><div id="k1stepWrap"></div>', '<p style="font-weight:700;margin-top:1.2rem;">Step by step – tap "Done" after each step:</p><div id="k1stepWrap"></div>');
     renderGefuehrt();
   }else if(d.schritte){
     loesAufdeck.style.display='block';
-    let html='<p style="font-weight:700;margin-top:1.2rem;">Schritt für Schritt:</p><ol class="schritte">';
+    let html=SP('<p style="font-weight:700;margin-top:1.2rem;">Schritt für Schritt:</p><ol class="schritte">', '<p style="font-weight:700;margin-top:1.2rem;">Step by step:</p><ol class="schritte">');
     d.schritte.forEach(s=>html+='<li>'+s+'</li>');
     html+='</ol>';
     anl.innerHTML=html;
     resetEndloesung();
   }else{
     loesAufdeck.style.display='block';
-    anl.innerHTML='<div class="hinweis"><b>Profi-Aufgabe – ohne Schrittanleitung.</b> Plane dein Muster selbst nach dem Überblick oben. Wenn du nicht weiterkommst, schau dir das Musterbild als Idee an.</div>';
+    anl.innerHTML=SP('<div class="hinweis"><b>Profi-Aufgabe – ohne Schrittanleitung.</b> Plane dein Muster selbst nach dem Überblick oben. Wenn du nicht weiterkommst, schau dir das Musterbild als Idee an.</div>', '<div class="hinweis"><b>Expert task – without step-by-step instructions.</b> Plan your pattern yourself using the overview above. If you get stuck, look at the model picture for ideas.</div>');
     resetEndloesung();
   }
   setFertigBtn('k1');
@@ -770,23 +1342,23 @@ function renderGefuehrt(){
     if(i>idx) return; // nur bis zum aktuellen freigeschalteten Schritt zeigen
     const erledigt = i<idx;
     const li=document.createElement('div');
-    li.style.cssText='background:#fff;border:2px solid '+(erledigt?'#1E8E3E':'#E7DDC8')+';border-radius:.6rem;padding:.8rem .9rem;margin:.6rem 0;';
-    li.innerHTML='<div style="display:flex;gap:.6rem;align-items:flex-start;"><span style="flex:0 0 1.7rem;height:1.7rem;background:'+(erledigt?'#1E8E3E':'#E8943A')+';color:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;">'+(erledigt?'✓':(i+1))+'</span><div style="flex:1;">'+s.text+'</div></div>';
+    li.style.cssText='background:#fff;border:2px solid '+(erledigt?'#1E8E3E':'#c97a2e')+';border-radius:.6rem;padding:.8rem .9rem;margin:.6rem 0;';
+    li.innerHTML='<div style="display:flex;gap:.6rem;align-items:flex-start;"><span style="flex:0 0 1.7rem;height:1.7rem;background:'+(erledigt?'#1E8E3E':'#c97a2e')+';color:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;">'+(erledigt?'✓':(i+1))+'</span><div style="flex:1;">'+s.text+'</div></div>';
     // Kontrollbild für erledigte Schritte
     if(erledigt){
       const bildDiv=document.createElement('div'); bildDiv.style.cssText='text-align:center;margin-top:.6rem;';
       const svg=neuSvg(240,225,'0 0 260 280'); musterDreiKreise(svg,s.bild);
-      svg.style.cssText='background:#fff;border:1px solid #E7DDC8;border-radius:.5rem;';
+      svg.style.cssText='background:#fff;border:1px solid #c97a2e;border-radius:.5rem;';
       bildDiv.appendChild(svg);
-      const cap=document.createElement('div'); cap.style.cssText='font-size:.85rem;color:#5a6b78;'; cap.textContent='So sieht dein Heft jetzt aus.';
+      const cap=document.createElement('div'); cap.style.cssText='font-size:1rem;color:#5a6b78;'; cap.textContent=SP('So sieht dein Heft jetzt aus.', 'This is what your book looks like now.');
       bildDiv.appendChild(cap);
       li.appendChild(bildDiv);
     }
     // Erledigt-Button für den aktuellen (noch offenen) Schritt
     if(i===idx){
       const btn=document.createElement('button');
-      btn.className='btn'; btn.style.cssText='background:#3A6EA5;color:#fff;margin-top:.7rem;';
-      btn.textContent=(i<d.schritte.length-1)?'Schritt '+(i+1)+' erledigt ✓':'Letzten Schritt erledigt ✓';
+      btn.className='btn'; btn.style.cssText='background:#2f5fa6;color:#fff;margin-top:.7rem;';
+      btn.textContent=(i<d.schritte.length-1)?SP('Schritt ', 'Step ')+(i+1)+SP(' erledigt ✓', ' done ✓'):SP('Letzten Schritt erledigt ✓', 'Last step done ✓');
       btn.addEventListener('click',()=>{
         state.k1.schrittIdx[state.k1.stufe]=idx+1;
         if(idx+1>=d.schritte.length){state.k1.fertig[state.k1.stufe]=true;setFertigBtn('k1');pruefeFortschritt();}
@@ -799,7 +1371,7 @@ function renderGefuehrt(){
   // Wenn alle erledigt: Abschlussbild + Hinweis
   if(idx>=d.schritte.length){
     const fertig=document.createElement('div'); fertig.className='hinweis';
-    fertig.innerHTML='<b>Geschafft!</b> Du hast alle Schritte abgearbeitet. Vergleiche dein Heft mit dem letzten Kontrollbild.';
+    fertig.innerHTML=SP('<b>Geschafft!</b> Du hast alle Schritte abgearbeitet. Vergleiche dein Heft mit dem letzten Kontrollbild.', '<b>Done!</b> You have worked through all the steps. Compare your book with the last check picture.');
     wrap.appendChild(fertig);
   }
 }
@@ -808,7 +1380,7 @@ document.getElementById('k1loesBtn').addEventListener('click',function(){
   const wrap=document.getElementById('k1loesung'); wrap.innerHTML='';
   const div=document.createElement('div'); div.className='loesung';
   const svg=neuSvg(440,400,'0 0 300 280'); d.loes(svg); div.appendChild(svg);
-  const cap=document.createElement('div'); cap.className='cap'; cap.textContent='So sieht dein fertiges Muster ungefähr aus. Kleine Abweichungen sind völlig normal.';
+  const cap=document.createElement('div'); cap.className='cap'; cap.textContent=SP('So sieht dein fertiges Muster ungefähr aus. Kleine Abweichungen sind völlig normal.', 'This is roughly what your finished pattern looks like. Small differences are completely normal.');
   div.appendChild(cap); wrap.appendChild(div);
   wrap.style.display='block'; this.style.display='none';
 });
@@ -821,53 +1393,53 @@ document.getElementById('k1fertig').addEventListener('click',()=>{
    ========================================================= */
 const K2=[
   { // Grundlage: gleicher Mittelpunkt, Kreisring r1<r2, Abstandssprache
-    info:'Ein Mittelpunkt, zwei Radien. Markiere über den Abstand zu M.',
-    aufgabe:'<p>Zeichne ins Heft einen Punkt <b>M</b>. Zeichne um M zwei Kreise: <b>k₁ mit r₁ = 2 cm</b> und <b>k₂ mit r₂ = 4 cm</b>.</p>'+
-            '<p class="aufg"><b>Markiere alle Punkte, die mehr als 2 cm und gleichzeitig weniger als 4 cm von M entfernt sind.</b></p>'+
-            '<div class="hinweis">„Mehr als 2 cm von M" heißt: <b>außerhalb</b> von k₁. „Weniger als 4 cm von M" heißt: <b>innerhalb</b> von k₂. Gesucht ist also der Bereich <b>zwischen</b> den beiden Kreislinien – ein Kreisring.</div>',
+    info:SP('Ein Mittelpunkt, zwei Radien. Markiere über den Abstand zu M.', 'One centre, two radii. Mark using the distance from M.'),
+    aufgabe:SP('<p>Zeichne ins Heft einen Punkt <b>M</b>. Zeichne um M zwei Kreise: <b>k₁ mit r₁ = 2 cm</b> und <b>k₂ mit r₂ = 4 cm</b>.</p>', '<p>Draw a point <b>M</b> in your book. Draw two circles around M: <b>k₁ with r₁ = 2 cm</b> and <b>k₂ with r₂ = 4 cm</b>.</p>')+
+            SP('<p class="aufg"><b>Markiere alle Punkte, die mehr als 2 cm und gleichzeitig weniger als 4 cm von M entfernt sind.</b></p>', '<p class="aufg"><b>Mark all points that are more than 2 cm and at the same time less than 4 cm away from M.</b></p>')+
+            SP('<div class="hinweis">„Mehr als 2 cm von M" heißt: <b>außerhalb</b> von k₁. „Weniger als 4 cm von M" heißt: <b>innerhalb</b> von k₂. Gesucht ist also der Bereich <b>zwischen</b> den beiden Kreislinien – ein Kreisring.</div>', '<div class="hinweis">"More than 2 cm from M" means: <b>outside</b> k₁. "Less than 4 cm from M" means: <b>inside</b> k₂. So you are looking for the region <b>between</b> the two circles – a ring.</div>'),
     zwischen:true,
     farbe:'#D32F2F',
     loes:(svg)=>loesRing(svg)
   },
   { // Fortgeschritten: zweiter Mittelpunkt auf der Kreislinie, Abstandsbedingung
-    info:'Zwei Kreise – der zweite Mittelpunkt liegt auf der ersten Kreislinie. Beschreibe über Abstände.',
-    aufgabe:'<p>Zeichne einen Kreis <b>k₁ um M₁ mit r = 3 cm</b>. Wähle einen Punkt <b>M₂ auf der Kreislinie</b> von k₁ und zeichne um M₂ einen zweiten Kreis <b>k₂ mit ebenfalls r = 3 cm</b>.</p>'+
-            '<p class="aufg"><b>Markiere blau alle Punkte, die weniger als 3 cm von M₁ <i>und</i> weniger als 3 cm von M₂ entfernt sind.</b></p>'+
-            '<div class="hinweis">„Weniger als 3 cm von M₁" bedeutet: <b>innerhalb</b> von k₁. Du suchst also die Punkte, die innerhalb von <b>beiden</b> Kreisen liegen – das ist die „Linse" in der Mitte.</div>',
+    info:SP('Zwei Kreise – der zweite Mittelpunkt liegt auf der ersten Kreislinie. Beschreibe über Abstände.', 'Two circles – the second centre lies on the first circle. Describe using distances.'),
+    aufgabe:SP('<p>Zeichne einen Kreis <b>k₁ um M₁ mit r = 3 cm</b>. Wähle einen Punkt <b>M₂ auf der Kreislinie</b> von k₁ und zeichne um M₂ einen zweiten Kreis <b>k₂ mit ebenfalls r = 3 cm</b>.</p>', '<p>Draw a circle <b>k₁ around M₁ with r = 3 cm</b>. Choose a point <b>M₂ on the circle</b> k₁ and draw a second circle <b>k₂ around M₂, also with r = 3 cm</b>.</p>')+
+            SP('<p class="aufg"><b>Markiere blau alle Punkte, die weniger als 3 cm von M₁ <i>und</i> weniger als 3 cm von M₂ entfernt sind.</b></p>', '<p class="aufg"><b>Colour blue all points that are less than 3 cm from M₁ <i>and</i> less than 3 cm from M₂.</b></p>')+
+            SP('<div class="hinweis">„Weniger als 3 cm von M₁" bedeutet: <b>innerhalb</b> von k₁. Du suchst also die Punkte, die innerhalb von <b>beiden</b> Kreisen liegen – das ist die „Linse" in der Mitte.</div>', '<div class="hinweis">"Less than 3 cm from M₁" means: <b>inside</b> k₁. So you are looking for the points that lie inside <b>both</b> circles – that is the "lens" in the middle.</div>'),
     zwischen:false,
-    farbe:'#1E5FC4',
+    farbe:'#2f5fa6',
     loes:(svg)=>loesLinse(svg)
   },
   { // Profi: drei Kreise, Bereiche über Abstandsbedingungen, Farben + Schraffur
-    info:'Drei Kreise mit r = 3 cm – beschreibe die Bereiche über Abstände zu M₁, M₂, M₃.',
-    aufgabe:'<p>Zeichne <b>k₁ um M₁ (r = 3 cm)</b> und wähle <b>M₂ auf k₁</b>. Zeichne <b>k₂ um M₂</b> (r = 3 cm). Markiere einen <b>Schnittpunkt</b> von k₁ und k₂ als <b>M₃</b> und zeichne <b>k₃ um M₃</b> (r = 3 cm).</p>'+
-            '<p class="aufg">Markiere jeweils <b>alle Punkte</b>, die die Bedingung erfüllen. Nutze diese Farben/Muster:</p>'+
+    info:SP('Drei Kreise mit r = 3 cm – beschreibe die Bereiche über Abstände zu M₁, M₂, M₃.', 'Three circles with r = 3 cm – describe the regions using distances from M₁, M₂, M₃.'),
+    aufgabe:SP('<p>Zeichne <b>k₁ um M₁ (r = 3 cm)</b> und wähle <b>M₂ auf k₁</b>. Zeichne <b>k₂ um M₂</b> (r = 3 cm). Markiere einen <b>Schnittpunkt</b> von k₁ und k₂ als <b>M₃</b> und zeichne <b>k₃ um M₃</b> (r = 3 cm).</p>', '<p>Draw <b>k₁ around M₁ (r = 3 cm)</b> and choose <b>M₂ on k₁</b>. Draw <b>k₂ around M₂</b> (r = 3 cm). Mark an <b>intersection point</b> of k₁ and k₂ as <b>M₃</b> and draw <b>k₃ around M₃</b> (r = 3 cm).</p>')+
+            SP('<p class="aufg">Markiere jeweils <b>alle Punkte</b>, die die Bedingung erfüllen. Nutze diese Farben/Muster:</p>', '<p class="aufg">In each case mark <b>all points</b> that meet the condition. Use these colours/patterns:</p>')+
             '<div class="farbliste">'+
             '<span class="farbchip"><span class="sw" style="background:#D32F2F"></span><span class="bed">'+
-              '<span class="farbname">Rot</span>'+
-              '<span class="b">weniger als 3 cm von M₁</span><span class="u">und</span>'+
-              '<span class="b">weniger als 3 cm von M₂</span><span class="u">und</span>'+
-              '<span class="b">weniger als 3 cm von M₃</span>'+
-              '<span class="zusatz">(von allen drei Mittelpunkten nah)</span></span></span>'+
-            '<span class="farbchip"><span class="sw" style="background:#1E5FC4"></span><span class="bed">'+
-              '<span class="farbname">Blau</span>'+
-              '<span class="b">weniger als 3 cm von M₁</span><span class="u">und</span>'+
-              '<span class="b">weniger als 3 cm von M₂</span><span class="u">und</span>'+
-              '<span class="b">mehr als 3 cm von M₃</span></span></span>'+
+              SP('<span class="farbname">Rot</span>', '<span class="farbname">Red</span>')+
+              SP('<span class="b">weniger als 3 cm von M₁</span><span class="u">und</span>', '<span class="b">less than 3 cm from M₁</span><span class="u">and</span>')+
+              SP('<span class="b">weniger als 3 cm von M₂</span><span class="u">und</span>', '<span class="b">less than 3 cm from M₂</span><span class="u">and</span>')+
+              SP('<span class="b">weniger als 3 cm von M₃</span>', '<span class="b">less than 3 cm from M₃</span>')+
+              SP('<span class="zusatz">(von allen drei Mittelpunkten nah)</span></span></span>', '<span class="zusatz">(close to all three centres)</span></span></span>')+
+            '<span class="farbchip"><span class="sw" style="background:#2f5fa6"></span><span class="bed">'+
+              SP('<span class="farbname">Blau</span>', '<span class="farbname">Blue</span>')+
+              SP('<span class="b">weniger als 3 cm von M₁</span><span class="u">und</span>', '<span class="b">less than 3 cm from M₁</span><span class="u">and</span>')+
+              SP('<span class="b">weniger als 3 cm von M₂</span><span class="u">und</span>', '<span class="b">less than 3 cm from M₂</span><span class="u">and</span>')+
+              SP('<span class="b">mehr als 3 cm von M₃</span></span></span>', '<span class="b">more than 3 cm from M₃</span></span></span>')+
             '<span class="farbchip"><span class="sw" style="background:#1E8E3E"></span><span class="bed">'+
-              '<span class="farbname">Grün</span>'+
-              '<span class="b">weniger als 3 cm von M₁</span><span class="u">und</span>'+
-              '<span class="b">mehr als 3 cm von M₂</span><span class="u">und</span>'+
-              '<span class="b">mehr als 3 cm von M₃</span>'+
-              '<span class="zusatz">(nur zu M₁ nah)</span></span></span>'+
+              SP('<span class="farbname">Grün</span>', '<span class="farbname">Green</span>')+
+              SP('<span class="b">weniger als 3 cm von M₁</span><span class="u">und</span>', '<span class="b">less than 3 cm from M₁</span><span class="u">and</span>')+
+              SP('<span class="b">mehr als 3 cm von M₂</span><span class="u">und</span>', '<span class="b">more than 3 cm from M₂</span><span class="u">and</span>')+
+              SP('<span class="b">mehr als 3 cm von M₃</span>', '<span class="b">more than 3 cm from M₃</span>')+
+              SP('<span class="zusatz">(nur zu M₁ nah)</span></span></span>', '<span class="zusatz">(only close to M₁)</span></span></span>')+
             '<span class="farbchip"><span class="sw" style="background:#F2C200"></span><span class="bed">'+
-              '<span class="farbname">Gelb</span>'+
-              '<span class="b">mehr als 3 cm von M₁</span><span class="u">und</span>'+
-              '<span class="b">mehr als 3 cm von M₂</span><span class="u">und</span>'+
-              '<span class="b">mehr als 3 cm von M₃</span>'+
-              '<span class="zusatz">(außerhalb der ganzen Figur)</span></span></span>'+
+              SP('<span class="farbname">Gelb</span>', '<span class="farbname">Yellow</span>')+
+              SP('<span class="b">mehr als 3 cm von M₁</span><span class="u">und</span>', '<span class="b">more than 3 cm from M₁</span><span class="u">and</span>')+
+              SP('<span class="b">mehr als 3 cm von M₂</span><span class="u">und</span>', '<span class="b">more than 3 cm from M₂</span><span class="u">and</span>')+
+              SP('<span class="b">mehr als 3 cm von M₃</span>', '<span class="b">more than 3 cm from M₃</span>')+
+              SP('<span class="zusatz">(außerhalb der ganzen Figur)</span></span></span>', '<span class="zusatz">(outside the whole figure)</span></span></span>')+
             '</div>'+
-            '<div class="hinweis"><b>Denk in Abständen:</b> „weniger als 3 cm von M" heißt innerhalb von dessen Kreis, „mehr als 3 cm" heißt außerhalb. So beschreibt jede Farbe genau eine Kombination aus Abstandsbedingungen.<br><br>Brauchst du noch mehr Bereiche? Dann nimm zusätzlich <b>Schraffuren</b>: z. B. <b>schräg schraffiert</b> für „nah zu M₂, sonst fern" und <b>waagerecht schraffiert</b> für „nah zu M₃, sonst fern".</div>',
+            SP('<div class="hinweis"><b>Denk in Abständen:</b> „weniger als 3 cm von M" heißt innerhalb von dessen Kreis, „mehr als 3 cm" heißt außerhalb. So beschreibt jede Farbe genau eine Kombination aus Abstandsbedingungen.<br><br>Brauchst du noch mehr Bereiche? Dann nimm zusätzlich <b>Schraffuren</b>: z. B. <b>schräg schraffiert</b> für „nah zu M₂, sonst fern" und <b>waagerecht schraffiert</b> für „nah zu M₃, sonst fern".</div>', '<div class="hinweis"><b>Think in distances:</b> "less than 3 cm from M" means inside its circle, "more than 3 cm" means outside. So each colour describes exactly one combination of distance conditions.<br><br>Do you need even more regions? Then also use <b>hatching</b>: e.g. <b>diagonal hatching</b> for "close to M₂, otherwise far" and <b>horizontal hatching</b> for "close to M₃, otherwise far".</div>'),
     zwischen:false,
     loes:(svg)=>loesDreiKreise(svg)
   }
@@ -882,12 +1454,12 @@ function loesRing(svg){
   const d=`M ${M.x} ${M.y-r2} A ${r2} ${r2} 0 1 0 ${M.x} ${M.y+r2} A ${r2} ${r2} 0 1 0 ${M.x} ${M.y-r2} Z `+
           `M ${M.x} ${M.y-r1} A ${r1} ${r1} 0 1 0 ${M.x} ${M.y+r1} A ${r1} ${r1} 0 1 0 ${M.x} ${M.y-r1} Z`;
   E(svg,'path',{d:d,fill:'rgba(211,47,47,0.30)','fill-rule':'evenodd',stroke:'none'});
-  E(svg,'circle',{cx:M.x,cy:M.y,r:r1,fill:'none',stroke:'#C9721A','stroke-width':3});
-  E(svg,'circle',{cx:M.x,cy:M.y,r:r2,fill:'none',stroke:'#3A7CA5','stroke-width':3});
-  kreuz(svg,M.x,M.y,'#244e86','M',-16,5);
-  E(svg,'text',{x:M.x+r1-14,y:M.y-6,'font-size':14,'font-weight':800,fill:'#C9721A'}).textContent='r₁';
-  E(svg,'text',{x:M.x+r2-16,y:M.y-6,'font-size':14,'font-weight':800,fill:'#3A7CA5'}).textContent='r₂';
-  E(svg,'text',{x:160,y:270,'font-size':12,fill:'#5a6b78','text-anchor':'middle'}).textContent='Der rote Kreisring ist der gesuchte Bereich.';
+  E(svg,'circle',{cx:M.x,cy:M.y,r:r1,fill:'none',stroke:'#c97a2e','stroke-width':3});
+  E(svg,'circle',{cx:M.x,cy:M.y,r:r2,fill:'none',stroke:'#2f5fa6','stroke-width':3});
+  kreuz(svg,M.x,M.y,'#1f4680','M',-16,5);
+  E(svg,'text',{x:M.x+r1-14,y:M.y-6,'font-size':14,'font-weight':800,fill:'#c97a2e'}).textContent='r₁';
+  E(svg,'text',{x:M.x+r2-16,y:M.y-6,'font-size':14,'font-weight':800,fill:'#2f5fa6'}).textContent='r₂';
+  E(svg,'text',{x:160,y:270,'font-size':12,fill:'#5a6b78','text-anchor':'middle'}).textContent=SP('Der rote Kreisring ist der gesuchte Bereich.', 'The red ring is the region you are looking for.');
 }
 function loesLinse(svg){
   achsenleer(svg);
@@ -898,11 +1470,11 @@ function loesLinse(svg){
   // zweiter Kreis als zweites clip via verschachtelung
   const g=E(svg,'g',{'clip-path':'url(#cl)'});
   const c2=document.createElementNS(NS,'circle');c2.setAttribute('cx',M2.x);c2.setAttribute('cy',M2.y);c2.setAttribute('r',r);c2.setAttribute('fill','rgba(30,95,196,0.30)');g.appendChild(c2);
-  E(svg,'circle',{cx:M1.x,cy:M1.y,r:r,fill:'none',stroke:'#C9721A','stroke-width':3});
-  E(svg,'circle',{cx:M2.x,cy:M2.y,r:r,fill:'none',stroke:'#3A7CA5','stroke-width':3});
-  kreuz(svg,M1.x,M1.y,'#244e86','M₁',-22,5);
-  kreuz(svg,M2.x,M2.y,'#244e86','M₂',6,5);
-  E(svg,'text',{x:160,y:272,'font-size':12,fill:'#5a6b78','text-anchor':'middle'}).textContent='Die blaue Linse liegt in beiden Kreisen.';
+  E(svg,'circle',{cx:M1.x,cy:M1.y,r:r,fill:'none',stroke:'#c97a2e','stroke-width':3});
+  E(svg,'circle',{cx:M2.x,cy:M2.y,r:r,fill:'none',stroke:'#2f5fa6','stroke-width':3});
+  kreuz(svg,M1.x,M1.y,'#1f4680','M₁',-22,5);
+  kreuz(svg,M2.x,M2.y,'#1f4680','M₂',6,5);
+  E(svg,'text',{x:160,y:272,'font-size':12,fill:'#5a6b78','text-anchor':'middle'}).textContent=SP('Die blaue Linse liegt in beiden Kreisen.', 'The blue lens lies inside both circles.');
 }
 function loesDreiKreise(svg){
   achsenleer(svg);
@@ -918,33 +1490,34 @@ function loesDreiKreise(svg){
     clips.forEach(id=>{parent=E(parent,'g',{'clip-path':'url(#'+id+')'});});
     const rect=document.createElementNS(NS,'rect');rect.setAttribute('x',0);rect.setAttribute('y',0);rect.setAttribute('width',big);rect.setAttribute('height',280);rect.setAttribute('fill',farbe);parent.appendChild(rect);
   }
-  const ROT='#EC9A9A', GELB='#F8DE7E', BLAU='#7FA8E0', GRUEN='#86C996';
+  const ROT='#EC9A9A', GELB='#F7DC6F', BLAU='#9FB8DE', GRUEN='#86C996';
   // Gelb: außen (ganzer Hintergrund)
   E(svg,'rect',{x:0,y:0,width:big,height:255,fill:GELB});
   // Inneres der Figur erstmal weiß (nur definierte Bereiche bekommen Farbe)
   [M1,M2,M3].forEach(c=>E(svg,'circle',{cx:c.x,cy:c.y,r:r,fill:'#ffffff'}));
-  // Rot: nur k1 -> ganz k1 rot, dann k2 und k3 wieder weiß übermalen (Überlappungen raus)
-  fuelle(['A'],ROT);
+  // Grün: nur k1 -> ganz k1 grün, dann k2 und k3 wieder weiß übermalen (Überlappungen raus)
+  fuelle(['A'],GRUEN);
   fuelle(['B'],'#ffffff');   // entfernt rot in k1∩k2
   fuelle(['C'],'#ffffff');   // entfernt rot in k1∩k3 (und stellt weiß her)
   // Blau: ganze Linse k1∩k2 (zunächst inkl. Dreifachbereich)
   fuelle(['A','B'],BLAU);
-  // Grün: Dreifachbereich k1∩k2∩k3 -> überdeckt den blauen Teil, der in k3 liegt
-  fuelle(['A','B','C'],GRUEN);
+  // Rot: Dreifachbereich k1∩k2∩k3 -> überdeckt den blauen Teil, der in k3 liegt (wie in der Aufgabe)
+  fuelle(['A','B','C'],ROT);
   // Kreislinien + Mittelpunkte
-  [M1,M2,M3].forEach(c=>E(svg,'circle',{cx:c.x,cy:c.y,r:r,fill:'none',stroke:'#5a3a10','stroke-width':3}));
+  [M1,M2,M3].forEach(c=>E(svg,'circle',{cx:c.x,cy:c.y,r:r,fill:'none',stroke:'#a5611e','stroke-width':3}));
   kreuzGross(svg,M1.x,M1.y,'M₁',-30,6);
   kreuzGross(svg,M2.x,M2.y,'M₂',12,6);
   kreuzGross(svg,M3.x,M3.y,'M₃',12,-8);
-  E(svg,'text',{x:160,y:274,'font-size':10.5,fill:'#5a6b78','text-anchor':'middle'}).textContent='Rot: nur M₁ · Blau: M₁ und M₂ (nicht M₃) · Grün: alle drei · Gelb: außen';
+  E(svg,'text',{x:160,y:266,'font-size':10.5,fill:'#5a6b78','text-anchor':'middle'}).textContent=SP('Grün: nur M₁ · Blau: M₁ und M₂ (nicht M₃)', 'Green: only M₁ · Blue: M₁ and M₂ (not M₃)');
+  E(svg,'text',{x:160,y:279,'font-size':10.5,fill:'#5a6b78','text-anchor':'middle'}).textContent=SP('Rot: alle drei · Gelb: außen', 'Red: all three · Yellow: outside');
 }
 // größere, gut lesbare Mittelpunkt-Markierung
 function kreuzGross(svg,x,y,lab,dx,dy){
-  E(svg,'line',{x1:x-8,y1:y-8,x2:x+8,y2:y+8,stroke:'#1a3a6b','stroke-width':3.5});
-  E(svg,'line',{x1:x-8,y1:y+8,x2:x+8,y2:y-8,stroke:'#1a3a6b','stroke-width':3.5});
+  E(svg,'line',{x1:x-8,y1:y-8,x2:x+8,y2:y+8,stroke:'#1f4680','stroke-width':3.5});
+  E(svg,'line',{x1:x-8,y1:y+8,x2:x+8,y2:y-8,stroke:'#1f4680','stroke-width':3.5});
   const tw=(lab.length)*11+6;
   E(svg,'rect',{x:x+(dx||8)-3,y:y+(dy||-8)-15,width:tw,height:20,rx:4,fill:'#fff',opacity:.9});
-  E(svg,'text',{x:x+(dx||8),y:y+(dy||-8),'font-size':18,'font-weight':800,fill:'#1a3a6b'}).textContent=lab;
+  E(svg,'text',{x:x+(dx||8),y:y+(dy||-8),'font-size':18,'font-weight':800,fill:'#1f4680'}).textContent=lab;
 }
 
 function ladeK2(){
@@ -967,11 +1540,11 @@ document.getElementById('k2zwischenBtn').addEventListener('click',function(){
   const wrap=document.createElement('div'); wrap.className='zwischen';
   // Schritt 1: nur k1; Schritt 2: k1+k2; Schritt 3: Ring gefüllt
   const s1=neuSvg(210,185,'0 0 320 280'); achsenleer(s1);
-  E(s1,'circle',{cx:160,cy:140,r:46,fill:'none',stroke:'#C9721A','stroke-width':3});kreuz(s1,160,140,'#244e86','M',-16,5);
+  E(s1,'circle',{cx:160,cy:140,r:46,fill:'none',stroke:'#c97a2e','stroke-width':3});kreuz(s1,160,140,'#1f4680','M',-16,5);
   const s2=neuSvg(210,185,'0 0 320 280'); achsenleer(s2);
-  E(s2,'circle',{cx:160,cy:140,r:46,fill:'none',stroke:'#C9721A','stroke-width':3});E(s2,'circle',{cx:160,cy:140,r:92,fill:'none',stroke:'#3A7CA5','stroke-width':3});kreuz(s2,160,140,'#244e86','M',-16,5);
+  E(s2,'circle',{cx:160,cy:140,r:46,fill:'none',stroke:'#c97a2e','stroke-width':3});E(s2,'circle',{cx:160,cy:140,r:92,fill:'none',stroke:'#2f5fa6','stroke-width':3});kreuz(s2,160,140,'#1f4680','M',-16,5);
   const s3=neuSvg(210,185,'0 0 320 280'); loesRing(s3);
-  [['1. Innerer Kreis r₁',s1],['2. Äußerer Kreis r₂',s2],['3. Ring färben',s3]].forEach(([t,sv])=>{
+  [[SP('1. Innerer Kreis r₁', '1. Inner circle r₁'),s1],[SP('2. Äußerer Kreis r₂', '2. Outer circle r₂'),s2],[SP('3. Ring färben', '3. Colour the ring'),s3]].forEach(([t,sv])=>{
     const b=document.createElement('div');b.className='bsp';b.appendChild(sv);const c=document.createElement('div');c.className='cap';c.textContent=t;b.appendChild(c);wrap.appendChild(b);
   });
   inh.appendChild(wrap); inh.style.display='block'; this.style.display='none';
@@ -981,7 +1554,7 @@ document.getElementById('k2loesBtn').addEventListener('click',function(){
   const wrap=document.getElementById('k2loesung'); wrap.innerHTML='';
   const div=document.createElement('div'); div.className='loesung';
   const svg=neuSvg(440,385,'0 0 320 280'); d.loes(svg); div.appendChild(svg);
-  const cap=document.createElement('div'); cap.className='cap'; cap.textContent='Vergleiche mit deiner Zeichnung im Heft.';
+  const cap=document.createElement('div'); cap.className='cap'; cap.textContent=SP('Vergleiche mit deiner Zeichnung im Heft.', 'Compare with your drawing in your book.');
   div.appendChild(cap); wrap.appendChild(div);
   wrap.style.display='block'; this.style.display='none';
 });
@@ -994,8 +1567,8 @@ document.getElementById('k2fertig').addEventListener('click',()=>{
    ========================================================= */
 function setFertigBtn(karte){
   const btn=document.getElementById(karte+'fertig');
-  if(state[karte].fertig[state[karte].stufe]){btn.textContent='✓ Als erledigt markiert (diese Stufe)';btn.style.background='#1E8E3E';}
-  else{btn.textContent='Ich habe es ins Heft gezeichnet ✓';btn.style.background='';}
+  if(state[karte].fertig[state[karte].stufe]){btn.textContent=SP('✓ Als erledigt markiert (diese Stufe)', '✓ Marked as done (this level)');btn.style.background='#1E8E3E';}
+  else{btn.textContent=SP('Ich habe es ins Heft gezeichnet ✓', 'I have drawn it in my book ✓');btn.style.background='';}
 }
 document.querySelectorAll('[data-stufen]').forEach(box=>{
   const karte=box.dataset.stufen;
@@ -1019,3 +1592,122 @@ ladeK1();ladeK2();pruefeFortschritt();
 </script>
 </body>
 </html>
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
+(function(){
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
+
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
+    }
+    return null;
+  }
+
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
+          }
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
+        }
+      }
+      aus += t.charAt(i); i++;
+    }
+    return aus;
+  }
+
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
+  }
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
+})();
+

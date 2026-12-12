@@ -89,26 +89,382 @@
 })();
 </script>
 <!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
+(function(){
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
+
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
+    }
+    return null;
+  }
+
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
+          }
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
+        }
+      }
+      aus += t.charAt(i); i++;
+    }
+    return aus;
+  }
+
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
+  }
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Kreise zeichnen – Übung</title>
 <meta name="description" content="Übung Klasse 6: Kreise im Koordinatensystem ins Heft zeichnen, Schnittpunkte konstruieren und ihre Koordinaten zur Kontrolle bestimmen. Mit Niveaustufen.">
+<meta name="description-en" content="Year 6 practice: draw circles in a coordinate system in your exercise book, construct intersection points and find their coordinates to check. With difficulty levels.">
 <meta name="keywords" content="Kreis, Koordinatensystem, Schnittpunkt, zeichnen, Zirkel, Radius, Mittelpunkt, Klasse 6">
 <meta name="typ" content="Übung">
 <meta name="klasse" content="6">
 <meta name="fach" content="mathe">
 <meta name="oberthema" content="Geometrie">
 <meta name="thema" content="Kreise zeichnen und Schnittpunkte">
+<meta name="kernkompetenzen" content="K5-7">
 <style>
-  :root{--kopf:#3A7CA5;--kopf-dunkel:#2C617F;--bg:#F7FBFD;--karte:#FFFFFF;--rand:#D4E3EC;--text:#22303A;--gruen:#1E8E3E;--rot:#D32F2F;--akzent:#E8943A;}
+  :root{--kopf:#2f5fa6;--kopf-dunkel:#1f4680;--bg:#f6f8fb;--karte:#FFFFFF;--rand:#e6eefb;--text:#22303A;--gruen:#1E8E3E;--rot:#D32F2F;--akzent:#b8860b;}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
   html,body{margin:0;padding:0;}
   body{background:var(--bg);color:var(--text);font-family:'Segoe UI',Verdana,sans-serif;font-size:1.05rem;line-height:1.5;padding-bottom:5rem;}
   header{background:linear-gradient(135deg,var(--kopf),var(--kopf-dunkel));color:#fff;padding:1.3rem 1.2rem;box-shadow:0 3px 10px rgba(0,0,0,.12);}
-  header .typ{display:inline-block;background:rgba(255,255,255,.25);padding:.2rem .7rem;border-radius:1rem;font-size:.85rem;font-weight:700;margin-bottom:.5rem;}
+  header .typ{display:inline-block;background:rgba(255,255,255,.25);padding:.2rem .7rem;border-radius:1rem;font-size:1rem;font-weight:700;margin-bottom:.5rem;}
   header h1{margin:0;font-size:1.55rem;}
   header p{margin:.4rem 0 0;font-size:1rem;opacity:.95;}
   .tabs{display:flex;flex-wrap:wrap;gap:.4rem;padding:1rem 1rem 0;max-width:1024px;margin:0 auto;}
-  .tab{flex:1 1 auto;min-width:7rem;min-height:44px;border:2px solid var(--rand);background:#fff;color:var(--text);font-size:.95rem;font-weight:600;border-radius:.7rem .7rem 0 0;padding:.6rem .4rem;cursor:pointer;}
+  .tab{flex:1 1 auto;min-width:7rem;min-height:44px;border:2px solid var(--rand);background:#fff;color:var(--text);font-size:1rem;font-weight:600;border-radius:.7rem .7rem 0 0;padding:.6rem .4rem;cursor:pointer;}
   .tab:active{transform:scale(.97);}
   .tab.aktiv{background:var(--kopf);color:#fff;border-color:var(--kopf-dunkel);}
   .tab .done{margin-left:.2rem;}
@@ -118,24 +474,24 @@
   @keyframes ein{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
   .karte h2{margin-top:0;font-size:1.3rem;color:var(--kopf-dunkel);}
   .stufen{display:flex;gap:.4rem;margin:.6rem 0 1rem;flex-wrap:wrap;}
-  .stufe-btn{flex:1 1 6rem;min-height:44px;border:2px solid var(--rand);background:#fff;color:var(--text);border-radius:.6rem;font-weight:700;font-size:.95rem;cursor:pointer;}
+  .stufe-btn{flex:1 1 6rem;min-height:44px;border:2px solid var(--rand);background:#fff;color:var(--text);border-radius:.6rem;font-weight:700;font-size:1rem;cursor:pointer;}
   .stufe-btn:active{transform:scale(.97);}
   .stufe-btn.aktiv{background:var(--kopf-dunkel);color:#fff;border-color:var(--kopf-dunkel);}
-  .stufe-info{font-size:.95rem;color:#5a6b78;margin-bottom:.6rem;font-style:italic;}
-  .heftbox{background:#FDF4E8;border-left:5px solid var(--akzent);padding:.8rem 1rem;border-radius:.4rem;margin:1rem 0;}
-  .heftbox h3{margin:.1rem 0 .5rem;color:#b9701b;font-size:1.05rem;}
-  .auftrag{background:#EAF3F8;border-left:5px solid var(--kopf);padding:.8rem 1rem;border-radius:.4rem;margin:1rem 0;}
+  .stufe-info{font-size:1rem;color:#5a6b78;margin-bottom:.6rem;font-style:italic;}
+  .heftbox{background:#fdf3d9;border-left:5px solid var(--akzent);padding:.8rem 1rem;border-radius:.4rem;margin:1rem 0;}
+  .heftbox h3{margin:.1rem 0 .5rem;color:#b8860b;font-size:1.05rem;}
+  .auftrag{background:#e6eefb;border-left:5px solid var(--kopf);padding:.8rem 1rem;border-radius:.4rem;margin:1rem 0;}
   .auftrag ol{margin:.4rem 0;padding-left:1.3rem;}
   .auftrag li{margin:.3rem 0;}
-  .hinweis{background:#EAF3F8;border-left:5px solid var(--kopf);padding:.7rem .9rem;border-radius:.4rem;margin:1rem 0;}
+  .hinweis{background:#e6eefb;border-left:5px solid var(--kopf);padding:.7rem .9rem;border-radius:.4rem;margin:1rem 0;}
   button{font-family:inherit;}
   .btn{min-height:44px;border:none;border-radius:.6rem;padding:.6rem 1.1rem;font-size:1rem;font-weight:700;cursor:pointer;}
   .btn:active{transform:scale(.97);}
   .btn-pruefen{background:var(--kopf);color:#fff;}
   .btn-leeren{background:#8a7e6a;color:#fff;margin-left:.5rem;}
-  .btn-sek{background:#EAF3F8;color:var(--text);}
+  .btn-sek{background:#e6eefb;color:var(--text);}
   .kswrap{text-align:center;margin:1rem 0;}
-  .kswrap svg{display:block;margin:0 auto;background:#fff;border:2px solid var(--rand);border-radius:.5rem;max-width:100%;}
+  .kswrap svg:not(mjx-container svg){display:block;margin:0 auto;background:#fff;border:2px solid var(--rand);border-radius:.5rem;max-width:100%;}
   .feedback{margin:.8rem 0;padding:.8rem 1rem;border-radius:.5rem;font-weight:700;display:none;}
   .feedback.zeig{display:block;}
   .feedback.ok{background:var(--gruen);color:#fff;}
@@ -152,7 +508,7 @@
   .weiter{display:none;width:100%;min-height:52px;background:var(--gruen);color:#fff;border:none;border-radius:.7rem;font-size:1.15rem;font-weight:800;cursor:pointer;text-decoration:none;align-items:center;justify-content:center;}
   .weiter.zeig{display:flex;}
   .trex{position:fixed;right:.7rem;bottom:.7rem;font-size:1.8rem;cursor:pointer;z-index:50;user-select:none;}
-  .trex .bubble{position:absolute;right:2.2rem;bottom:.2rem;white-space:nowrap;background:#22303A;color:#fff;padding:.3rem .6rem;border-radius:.5rem;font-size:.85rem;opacity:0;pointer-events:none;transition:opacity .2s;}
+  .trex .bubble{position:absolute;right:2.2rem;bottom:.2rem;white-space:nowrap;background:#22303A;color:#fff;padding:.3rem .6rem;border-radius:.5rem;font-size:1rem;opacity:0;pointer-events:none;transition:opacity .2s;}
   .trex.zeig .bubble{opacity:1;}
 </style>
 <style id="dino-stil">
@@ -166,229 +522,246 @@
 </head>
 <body>
 <header>
-  <span class="typ">Übung · Klasse 6</span>
-  <h1>Kreise zeichnen im Koordinatensystem</h1>
-  <p>Du zeichnest jede Aufgabe selbst ins Heft. Dabei entstehen Schnittpunkte – ihre Koordinaten gibst du hier ein, dann kannst du dich kontrollieren.</p>
+  <span class="typ"><span data-sp="de">Übung · Klasse 6</span><span data-sp="en">Practice · Year 6</span></span>
+  <h1><span data-sp="de">Kreise zeichnen im Koordinatensystem</span><span data-sp="en">Drawing circles in a coordinate system</span></h1>
+  <p><span data-sp="de">Du zeichnest jede Aufgabe selbst ins Heft. Dabei entstehen Schnittpunkte – ihre Koordinaten gibst du hier ein, dann kannst du dich kontrollieren.</span><span data-sp="en">You draw every task yourself in your exercise book. This creates intersection points – you enter their coordinates here and can then check yourself.</span></p>
 </header>
 
 <nav class="tabs" id="tabs">
-  <button class="tab aktiv" data-ziel="k1">1 · Ein Kreis <span class="done" id="d1"></span></button>
-  <button class="tab" data-ziel="k2">2 · Zwei Kreise <span class="done" id="d2"></span></button>
-  <button class="tab" data-ziel="k3">3 · Knifflig <span class="done" id="d3"></span></button>
-  <button class="tab" data-ziel="kg">4 · Kreis &amp; Gerade <span class="done" id="dg"></span></button>
-  <button class="tab" data-ziel="k4">5 · Auswertung <span class="done" id="d4"></span></button>
+  <button class="tab aktiv" data-ziel="k1"><span data-sp="de">1 · Ein Kreis</span><span data-sp="en">1 · One circle</span> <span class="done" id="d1"></span></button>
+  <button class="tab" data-ziel="k2"><span data-sp="de">2 · Zwei Kreise</span><span data-sp="en">2 · Two circles</span> <span class="done" id="d2"></span></button>
+  <button class="tab" data-ziel="k3"><span data-sp="de">3 · Knifflig</span><span data-sp="en">3 · Tricky</span> <span class="done" id="d3"></span></button>
+  <button class="tab" data-ziel="kg"><span data-sp="de">4 · Kreis</span><span data-sp="en">4 · Circle</span> &amp; <span data-sp="de">Gerade</span><span data-sp="en">Line</span> <span class="done" id="dg"></span></button>
+  <button class="tab" data-ziel="kw"><span data-sp="de">5 · Wiederholung</span><span data-sp="en">5 · Revision</span> <span class="done" id="dw"></span></button>
+  <button class="tab" data-ziel="k4"><span data-sp="de">6 · Auswertung</span><span data-sp="en">6 · Results</span> <span class="done" id="d4"></span></button>
 </nav>
 
 <main>
   <!-- KARTE 1 -->
   <section class="karte aktiv" id="k1">
-    <h2>Ein Kreis und seine Schnittpunkte</h2>
+    <h2><span data-sp="de">Ein Kreis und seine Schnittpunkte</span><span data-sp="en">A circle and its intersection points</span></h2>
     <div class="heftbox">
-      <h3>✏️ So gehst du vor</h3>
-      Nimm dein Heft mit Karopapier und einen <b>angespitzten Bleistift</b> im Zirkel. Zeichne ein Koordinatensystem und löse die Aufgabe darin. Lies dann die Schnittpunkte ab und gib sie hier ein.
+      <h3><span data-sp="de">✏️ So gehst du vor</span><span data-sp="en">✏️ How to do it</span></h3>
+      <span data-sp="de">Nimm dein Heft mit Karopapier und einen</span><span data-sp="en">Take your squared exercise book and a</span> <b><span data-sp="de">angespitzten Bleistift</span><span data-sp="en">sharpened pencil</span></b> <span data-sp="de">im Zirkel. Zeichne ein Koordinatensystem und löse die Aufgabe darin. Lies dann die Schnittpunkte ab und gib sie hier ein.</span><span data-sp="en">in your compasses. Draw a coordinate system and solve the task in it. Then read off the intersection points and enter them here.</span>
     </div>
     <div class="stufen" data-stufen="k1">
-      <button class="stufe-btn aktiv" data-stufe="0">Grundlagen</button>
-      <button class="stufe-btn" data-stufe="1">Fortgeschritten</button>
-      <button class="stufe-btn" data-stufe="2">Profi</button>
+      <button class="stufe-btn" data-stufe="0"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+      <button class="stufe-btn" data-stufe="1"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+      <button class="stufe-btn" data-stufe="2"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
     </div>
     <p class="stufe-info" id="k1info"></p>
     <div class="auftrag" id="k1auftrag"></div>
     <div id="k1eingabe"></div>
-    <button class="btn btn-pruefen" onclick="pruefe('k1')">Prüfen</button>
-    <button class="btn btn-leeren" id="k1leeren" style="display:none" onclick="leeren('k1')">Leeren</button>
+    <button class="btn btn-pruefen" onclick="pruefe('k1')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+    <button class="btn btn-leeren" id="k1leeren" style="display:none" onclick="leeren('k1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
     <div class="feedback" id="fb_k1"></div>
-    <div class="zeig-nachbar" id="nb_k1">👍 Stark! Zeig deine Zeichnung jetzt deinem Sitznachbarn oder deiner Lehrkraft und vergleicht.</div>
+    <div class="zeig-nachbar" id="nb_k1"><span data-sp="de">👍 Stark! Zeig deine Zeichnung jetzt deinem Sitznachbarn oder deiner Lehrkraft und vergleicht.</span><span data-sp="en">👍 Great! Now show your drawing to your neighbour or your teacher and compare.</span></div>
   </section>
 
   <!-- KARTE 2 -->
   <section class="karte" id="k2">
-    <h2>Zwei Kreise schneiden sich</h2>
+    <h2><span data-sp="de">Zwei Kreise schneiden sich</span><span data-sp="en">Two circles intersect</span></h2>
     <div class="heftbox">
-      <h3>✏️ So gehst du vor</h3>
-      Zeichne beide Kreise sauber mit dem Zirkel ins Heft. Wo sich die Kreislinien kreuzen, entstehen die <b>Schnittpunkte</b>. Markiere sie mit × und lies ihre Koordinaten ab.
+      <h3><span data-sp="de">✏️ So gehst du vor</span><span data-sp="en">✏️ How to do it</span></h3>
+      <span data-sp="de">Zeichne beide Kreise sauber mit dem Zirkel ins Heft. Wo sich die Kreislinien kreuzen, entstehen die</span><span data-sp="en">Draw both circles neatly with your compasses in your book. Where the circles cross, you get the</span> <b><span data-sp="de">Schnittpunkte</span><span data-sp="en">intersection points</span></b><span data-sp="de">. Markiere sie mit × und lies ihre Koordinaten ab.</span><span data-sp="en">. Mark them with × and read off their coordinates.</span>
     </div>
     <div class="stufen" data-stufen="k2">
-      <button class="stufe-btn aktiv" data-stufe="0">Grundlagen</button>
-      <button class="stufe-btn" data-stufe="1">Fortgeschritten</button>
-      <button class="stufe-btn" data-stufe="2">Profi</button>
+      <button class="stufe-btn" data-stufe="0"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+      <button class="stufe-btn" data-stufe="1"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+      <button class="stufe-btn" data-stufe="2"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
     </div>
     <p class="stufe-info" id="k2info"></p>
     <div class="auftrag" id="k2auftrag"></div>
     <div id="k2eingabe"></div>
-    <button class="btn btn-pruefen" onclick="pruefe('k2')">Prüfen</button>
-    <button class="btn btn-leeren" id="k2leeren" style="display:none" onclick="leeren('k2')">Leeren</button>
+    <button class="btn btn-pruefen" onclick="pruefe('k2')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+    <button class="btn btn-leeren" id="k2leeren" style="display:none" onclick="leeren('k2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
     <div class="feedback" id="fb_k2"></div>
-    <div class="zeig-nachbar" id="nb_k2">👍 Sauber konstruiert! Zeig die beiden Schnittpunkte deinem Nachbarn oder deiner Lehrkraft.</div>
+    <div class="zeig-nachbar" id="nb_k2"><span data-sp="de">👍 Sauber konstruiert! Zeig die beiden Schnittpunkte deinem Nachbarn oder deiner Lehrkraft.</span><span data-sp="en">👍 Neatly constructed! Show the two intersection points to your neighbour or your teacher.</span></div>
   </section>
 
   <!-- KARTE 3 -->
   <section class="karte" id="k3">
-    <h2>Knifflige Konstruktionen</h2>
+    <h2><span data-sp="de">Knifflige Konstruktionen</span><span data-sp="en">Tricky constructions</span></h2>
     <div class="heftbox">
-      <h3>✏️ So gehst du vor</h3>
-      Jetzt wird es anspruchsvoller: Die Mittelpunkte liegen nicht im Ursprung. Zeichne genau, markiere alle Schnittpunkte mit × und bestimme ihre Koordinaten.
+      <h3><span data-sp="de">✏️ So gehst du vor</span><span data-sp="en">✏️ How to do it</span></h3>
+      <span data-sp="de">Jetzt wird es anspruchsvoller: Die Mittelpunkte liegen nicht im Ursprung. Zeichne genau, markiere alle Schnittpunkte mit × und bestimme ihre Koordinaten.</span><span data-sp="en">Now it gets harder: the centres are not at the origin. Draw accurately, mark all intersection points with × and find their coordinates.</span>
     </div>
     <div class="stufen" data-stufen="k3">
-      <button class="stufe-btn aktiv" data-stufe="0">Grundlagen</button>
-      <button class="stufe-btn" data-stufe="1">Fortgeschritten</button>
-      <button class="stufe-btn" data-stufe="2">Profi</button>
+      <button class="stufe-btn" data-stufe="0"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+      <button class="stufe-btn" data-stufe="1"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+      <button class="stufe-btn" data-stufe="2"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
     </div>
     <p class="stufe-info" id="k3info"></p>
     <div class="auftrag" id="k3auftrag"></div>
     <div id="k3eingabe"></div>
-    <button class="btn btn-pruefen" onclick="pruefe('k3')">Prüfen</button>
-    <button class="btn btn-leeren" id="k3leeren" style="display:none" onclick="leeren('k3')">Leeren</button>
+    <button class="btn btn-pruefen" onclick="pruefe('k3')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+    <button class="btn btn-leeren" id="k3leeren" style="display:none" onclick="leeren('k3')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
     <div class="feedback" id="fb_k3"></div>
-    <div class="zeig-nachbar" id="nb_k3">👍 Klasse Arbeit! Zeig deine Konstruktion deiner Lehrkraft – sie kann die Schnittpunkte gegenprüfen.</div>
+    <div class="zeig-nachbar" id="nb_k3"><span data-sp="de">👍 Klasse Arbeit! Zeig deine Konstruktion deiner Lehrkraft – sie kann die Schnittpunkte gegenprüfen.</span><span data-sp="en">👍 Great work! Show your construction to your teacher – they can check the intersection points.</span></div>
   </section>
 
   <!-- KARTE KREIS & GERADE -->
   <section class="karte" id="kg">
-    <h2>Kreis und Gerade</h2>
+    <h2><span data-sp="de">Kreis und Gerade</span><span data-sp="en">Circle and line</span></h2>
     <div class="heftbox">
-      <h3>✏️ So gehst du vor</h3>
-      Zeichne den Kreis mit dem Zirkel und die Gerade mit dem Lineal ins Heft. Wo die Gerade die Kreislinie trifft, entstehen die <b>Schnittpunkte</b>. Manchmal sind es zwei – manchmal berührt die Gerade den Kreis nur in einem Punkt!
+      <h3><span data-sp="de">✏️ So gehst du vor</span><span data-sp="en">✏️ How to do it</span></h3>
+      <span data-sp="de">Zeichne den Kreis mit dem Zirkel und die Gerade mit dem Lineal ins Heft. Wo die Gerade die Kreislinie trifft, entstehen die</span><span data-sp="en">Draw the circle with your compasses and the line with your ruler in your book. Where the line meets the circle, you get the</span> <b><span data-sp="de">Schnittpunkte</span><span data-sp="en">intersection points</span></b><span data-sp="de">. Manchmal sind es zwei – manchmal berührt die Gerade den Kreis nur in einem Punkt!</span><span data-sp="en">. Sometimes there are two – sometimes the line only touches the circle at one point!</span>
     </div>
     <div class="stufen" data-stufen="kg">
-      <button class="stufe-btn aktiv" data-stufe="0">Grundlagen</button>
-      <button class="stufe-btn" data-stufe="1">Fortgeschritten</button>
-      <button class="stufe-btn" data-stufe="2">Profi</button>
+      <button class="stufe-btn" data-stufe="0"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+      <button class="stufe-btn" data-stufe="1"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+      <button class="stufe-btn" data-stufe="2"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
     </div>
     <p class="stufe-info" id="kginfo"></p>
     <div class="auftrag" id="kgauftrag"></div>
     <div id="kgeingabe"></div>
-    <button class="btn btn-pruefen" onclick="pruefe('kg')">Prüfen</button>
-    <button class="btn btn-leeren" id="kgleeren" style="display:none" onclick="leeren('kg')">Leeren</button>
+    <button class="btn btn-pruefen" onclick="pruefe('kg')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+    <button class="btn btn-leeren" id="kgleeren" style="display:none" onclick="leeren('kg')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
     <div class="feedback" id="fb_kg"></div>
-    <div class="zeig-nachbar" id="nb_kg">👍 Gut gemacht! Zeig deine Zeichnung deinem Nachbarn oder deiner Lehrkraft.</div>
+    <div class="zeig-nachbar" id="nb_kg"><span data-sp="de">👍 Gut gemacht! Zeig deine Zeichnung deinem Nachbarn oder deiner Lehrkraft.</span><span data-sp="en">👍 Well done! Show your drawing to your neighbour or your teacher.</span></div>
+  </section>
+
+  <!-- KARTE WIEDERHOLUNG -->
+  <section class="karte" id="kw">
+    <h2><span data-sp="de">Wiederholung · Flächeninhalt im Koordinatensystem</span><span data-sp="en">Revision · area in the coordinate system</span></h2>
+    <div class="heftbox">
+      <h3><span data-sp="de">✏️ Kernkompetenz K5-7</span><span data-sp="en">✏️ Core skill K5-7</span></h3>
+      <span data-sp="de">Zeichne die Figur ins Heft. Die Seitenlängen liest du an den Koordinaten ab: Kästchen zählen oder die x- bzw. y-Werte voneinander abziehen.</span><span data-sp="en">Draw the shape in your book. You read off the side lengths from the coordinates: count squares or subtract the x- or y-values from each other.</span> <b><span data-sp="de">Rechteck:</span><span data-sp="en">Rectangle:</span></b> <span data-sp="de">A = Länge · Breite.</span><span data-sp="en">A = length · width.</span> <b><span data-sp="de">Rechtwinkliges Dreieck:</span><span data-sp="en">Right-angled triangle:</span></b> <span data-sp="de">die Hälfte des passenden Rechtecks.</span><span data-sp="en">half of the matching rectangle.</span>
+    </div>
+    <div class="stufen" data-stufen="kw">
+      <button class="stufe-btn" data-stufe="0"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+      <button class="stufe-btn" data-stufe="1"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+      <button class="stufe-btn" data-stufe="2"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
+    </div>
+    <p class="stufe-info" id="kwinfo"></p>
+    <div class="auftrag" id="kwauftrag"></div>
+    <div class="sp-eingabe"><span class="lab"><span data-sp="de">Flächeninhalt:</span><span data-sp="en">Area:</span></span><input type="number" id="kw_a" inputmode="numeric" placeholder="A"><span><span data-sp="de">Kästchen (FE)</span><span data-sp="en">squares (units²)</span></span></div>
+    <button class="btn btn-pruefen" onclick="pruefeW()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+    <button class="btn btn-leeren" id="kwleeren" style="display:none" onclick="leerenW()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
+    <div class="feedback" id="fb_kw"></div>
   </section>
 
   <!-- KARTE 4 -->
   <section class="karte" id="k4">
-    <h2>Auswertung</h2>
+    <h2><span data-sp="de">Auswertung</span><span data-sp="en">Results</span></h2>
     <div class="gesamt" id="gesamtPunkte">—</div>
     <div id="auswertung"></div>
     <div class="hinweis" id="auswertText"></div>
   </section>
 </main>
 
-<div class="weiter-wrap"><a href="#" class="weiter" id="weiter">Geschafft ✓</a></div>
+<div class="weiter-wrap"><a href="https://szymczak75.github.io/Schule/dino_hub.html?klasse=6" class="weiter" id="weiter"><span data-sp="de">Geschafft ✓</span><span data-sp="en">Done ✓</span></a></div>
 <!-- ============================================================
-     BAUSTEIN: Neulade-Schutz Stufe 1  (v1, 16.10.2026)
-     Lernseiten-Anweisung TEIL 6 (sessionStorage).
-     Für bestehende Seiten, die NICHT mit dem Baukasten (helfer.js)
-     gebaut wurden und noch keinen eigenen sessionStorage-Schutz haben.
-     Einfügen: UNVERÄNDERT vor dem Navigations-Baustein bzw. vor dem T-Rex.
-     Wird vom Nachrüst-Skript am Marker BAUSTEIN/ENDE BAUSTEIN erkannt.
+     BAUSTEIN: Niveauwahl-Nachrüstung  (v1.3, 12.12.2026)
+     - v1.3: folgt nach der Stufenleiste nur Beiwerk ohne Aufgaben (z. B. „Aktuell: …“), zählt die
+       nächsthöhere Ebene als Leiste – sonst blieben die Aufgaben vor der Wahl sichtbar.
+     - v1.2: gewählte Stufenleisten bleiben nach dem Neuladen gewählt (sessionStorage 'aszym:<Datei>:nv'),
+       nur auf Seiten ohne Neulade-Schutz Stufe 2 (dort spielt der Klick-Baustein die Wahl nach).
+     - v1.1: klappt nichts mehr eigenmächtig auf (Seiten blenden Stufenleiste oder Karten selbst aus).
+     Lernseiten-Anweisung TEIL 2.3 („erst wählen, dann Aufgaben“) für BESTANDSSEITEN, deren
+     Stufen-Logik nicht einzeln umgebaut wird. Neue Seiten setzen die Regel selbst um.
+     Einfügen: UNVERÄNDERT direkt vor der Navigationsleiste (nach allen Seitenskripten).
 
-     Leistet NUR Stufe 1: Feldwerte (input/textarea/select), Häkchen
-     (checkbox/radio) und die zuletzt offene Karte/Tab überstehen ein
-     Neuladen. Prüfergebnisse, MC-Markierungen und Zuordnungen kommen
-     NICHT zurück – dann erneut „Prüfen". Voller Schutz = Stufe 2 (Baukasten).
-
-     Eigenständig, greift nicht in die Seitenlogik ein:
-     - speichert bei jedem input/change/click (Leeren-Knöpfe inklusive),
-     - stellt beim Laden wieder her und per MutationObserver auch Felder,
-       die die Seite erst per JavaScript nachträglich erzeugt,
-     - Schlüssel pro Feld: id ODER name ODER data-k, sonst Positions-Index;
-       alle Zugriffe in try/catch; ausschließlich sessionStorage (TEIL 6).
+     Was er tut (nach dem load-Ereignis, vor dem Nachspielen des Neulade-Schutzes Stufe 2):
+       - findet die Stufen-Knöpfe (Text beginnt mit Grundlagen/Fortgeschritten/Profi/Experte,
+         auch mit Sternen oder Farbpunkt davor) und fasst sie nach ihrem Elternelement zu Gruppen,
+       - nimmt die Vorauswahl weg (Klassen active/aktiv/on/sel/selected/aG/aF/aP),
+       - setzt darüber „👇 Wähle die Schwierigkeitsstufe.“ (Oberstufe „Wählen Sie …“,
+         Englisch „Choose your level.“),
+       - blendet in der Karte alles aus, was nach der Stufenleiste kommt, bis eine Stufe getippt
+         wird; die Seite selbst zeigt dann wie bisher die gewählte Stufe,
+       - klappt eingeklappte Stufen-Menüs auf (Knöpfe müssen sichtbar sein).
+     Eine Leiste für die ganze Seite (nicht in einer Karte): dann warten alle Karten
+     (.card/.karte/.panel) auf die Wahl, die Reiter bleiben sichtbar.
      ============================================================ -->
+<style>.nv-zu{display:none !important}.nv-hinweis{margin:10px 0 4px;font-weight:700;flex-basis:100%}</style>
 <script>
 (function(){
   "use strict";
-  var SCHLUESSEL = 'aszym:' +
-    ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v1';
-
-  function lies(){
-    try { var r = sessionStorage.getItem(SCHLUESSEL); return r ? JSON.parse(r) : {}; }
-    catch (e) { return {}; }
-  }
-  function schreib(d){
-    try { sessionStorage.setItem(SCHLUESSEL, JSON.stringify(d)); } catch (e) {}
-  }
-
-  // Stabiler Schlüssel je Feld. Bevorzugt id/name/data-k; sonst Tag+Position.
-  function feldKey(el, idx){
-    if (el.id) return '#' + el.id;
-    if (el.name) return 'n:' + el.name + ':' + idx;
-    if (el.getAttribute('data-k')) return 'k:' + el.getAttribute('data-k') + ':' + idx;
-    return 't:' + el.tagName + ':' + idx;
-  }
-
-  function alleFelder(){
-    // Felder der Seite – ohne die der Navigationsleiste/Feedback-Box (dino-*).
-    var out = [];
-    var liste = document.querySelectorAll('input, textarea, select');
-    for (var i = 0; i < liste.length; i++){
-      var el = liste[i];
-      if (el.closest && el.closest('.dino-nav, .dino-fb, .dino-home')) continue;
-      if (el.type === 'button' || el.type === 'submit' || el.type === 'file'
-          || el.type === 'hidden') continue;
-      out.push(el);
+  var RE = /^[\s⭐🌟★☆🟢🟡🟠🔴🟣🔵●○·\-–]*(Grundlagen?|Basis|Fortgeschritten|Profi|Experte|Basics|Advanced|Expert)(?![a-zäöüß])/;
+  var AKTIV = /^(active|aktiv|on|sel|selected|is-active|current|a[GFPgfp])$/;
+  var KARTE = /(^|\s)(card|karte|panel|level-card|aufgabe|tab-content|tabpanel)(\s|$)/i;
+  /* v1.3: nach der Leiste kommt nur noch Beiwerk (z. B. „Aktuell: Grundlagen“) – dann eine Ebene höher suchen */
+  var AUFG = 'input,textarea,select,button,[onclick],[contenteditable],.aufgabe,svg,canvas,iframe';
+  function nichtsDanach(el){
+    for (var n = el.nextElementSibling; n; n = n.nextElementSibling) {
+      if (/^(SCRIPT|STYLE)$/.test(n.tagName)) continue;
+      if (n.matches && n.matches(AUFG)) return false;
+      if (n.querySelector && n.querySelector(AUFG)) return false;
     }
-    return out;
+    return true;
   }
-
-  function sichern(){
-    var d = lies();
-    d.__f = d.__f || {};
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], key = feldKey(el, i);
-      if (el.type === 'checkbox' || el.type === 'radio') d.__f[key] = { c: !!el.checked };
-      else d.__f[key] = { v: el.value };
-    }
-    var aktiv = document.querySelector('.tab.aktiv, [data-ziel].aktiv, .karte.aktiv[id]');
-    if (aktiv) d.__karte = aktiv.id || aktiv.getAttribute('data-ziel') || null;
-    schreib(d);
+  function txt(b){ var t = ''; try { t = b.innerText || b.textContent || ''; } catch (e) {} return t.trim(); }
+  function los(){
+    var alle = [].slice.call(document.querySelectorAll('button,[role="button"],a.pill,span.pill,div.pill'))
+      .filter(function(b){ return !b.closest('[class*="dino"],[id^="dino"]') && RE.test(txt(b) || (b.textContent || '').trim()); });
+    var gruppen = [];
+    alle.forEach(function(b){ var g = b.parentElement; if (gruppen.indexOf(g) < 0) gruppen.push(g); });
+    var en = !!(window.SPRACHE && window.SPRACHE.en), SIE = false;
+    try { var m = document.querySelector('meta[name="klasse"]'); SIE = !!m && /^(EF|Q1|Q2)$/.test(m.content); } catch (e) {}
+    var text = '👇 ' + (en ? 'Choose your level.' : (SIE ? 'Wählen Sie die Schwierigkeitsstufe.' : 'Wähle die Schwierigkeitsstufe.'));
+    /* v1.2: einmal gewählte Leisten merken – Seiten mit eigenem Stand stellen die Stufe selbst wieder her */
+    var NVK = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':nv', gew = [];
+    try { gew = JSON.parse(sessionStorage.getItem(NVK) || '[]') || []; } catch (e) { gew = []; }
+    gruppen.forEach(function(g){
+      var ks = alle.filter(function(b){ return b.parentElement === g; });
+      if (ks.length < 2) return;
+      var hk = g.closest('[id]'), sch = (hk ? hk.id : '') + '|' + ks.map(function(b){ return (b.textContent || '').replace(/\s+/g, ' ').trim(); }).join('/');
+      if (!window.NEULADESCHUTZ2 && gew.indexOf(sch) >= 0) {   /* mit Stufe 2 spielt der Klick-Baustein die Wahl selbst nach */   /* schon gewählt: Hinweis nur verborgen einsetzen, nichts zurücksetzen */
+        var bl = g;
+        while (bl.parentElement && nichtsDanach(bl) && !KARTE.test(bl.parentElement.className || '')) bl = bl.parentElement;
+        var h0 = document.createElement('p'); h0.className = 'nv-hinweis'; h0.textContent = text; h0.style.display = 'none';
+        bl.parentElement.insertBefore(h0, bl);
+        return;
+      }
+      ks.forEach(function(b){
+        [].slice.call(b.classList).forEach(function(c){ if (AKTIV.test(c)) b.classList.remove(c); });
+        if (b.getAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false');
+        if (b.getAttribute('aria-selected')) b.setAttribute('aria-selected', 'false');
+      });
+      /* Block = Stufenleiste samt Titel; was danach in der Karte kommt, wartet auf die Wahl */
+      var block = g;
+      while (block.parentElement && nichtsDanach(block) && !KARTE.test(block.parentElement.className || '')) block = block.parentElement;
+      var hw = document.createElement('p'); hw.className = 'nv-hinweis'; hw.textContent = text;
+      block.parentElement.insertBefore(hw, block);
+      var karte = block.parentElement, zu = [];
+      var global = karte === document.body || /^(MAIN|BODY)$/.test(karte.tagName) || !karte.closest || !(KARTE.test(karte.className || '') || karte.closest('.card,.karte,.panel,section,article'));
+      if (!global) for (var n = block.nextElementSibling; n; n = n.nextElementSibling) {
+        if (/^(SCRIPT|STYLE)$/.test(n.tagName) || n.querySelector && n.querySelector('.nv-hinweis')) continue;
+        n.classList.add('nv-zu'); zu.push(n);
+      }
+      else [].slice.call(document.querySelectorAll('.card,.karte,.panel')).forEach(function(k){   /* eine Leiste für die Seite */
+        if (k.contains(g) || k.parentElement.closest('.card,.karte,.panel') || k.closest('[class*="dino"]')) return;
+        k.classList.add('nv-zu'); zu.push(k);
+      });
+      ks.forEach(function(b){
+        b.addEventListener('click', function(){
+          if (gew.indexOf(sch) < 0) { gew.push(sch); try { sessionStorage.setItem(NVK, JSON.stringify(gew)); } catch (e) {} }
+          hw.style.display = 'none';
+          zu.forEach(function(n){ n.classList.remove('nv-zu'); });
+        });
+      });
+    });
   }
-
-  function herstellen(){
-    var d = lies();
-    if (!d.__f) return;
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], s = d.__f[feldKey(el, i)];
-      if (!s) continue;
-      try {
-        if (el.type === 'checkbox' || el.type === 'radio'){
-          if (typeof s.c === 'boolean' && el.checked !== s.c){
-            el.checked = s.c;
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-        } else if (typeof s.v === 'string' && el.value !== s.v){
-          el.value = s.v;
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      } catch (e) {}
-    }
-  }
-
-  // Laufendes Sichern – auch Klicks (Leeren-Knöpfe setzen nur value, feuern kein input).
-  document.addEventListener('input',  sichern, true);
-  document.addEventListener('change', sichern, true);
-  document.addEventListener('click',  function(){ setTimeout(sichern, 0); }, true);
-
-  function start(){
-    herstellen();
-    // Felder, die die Seite erst per JS nachträglich erzeugt, nachziehen.
-    try {
-      var mo = new MutationObserver(function(){ herstellen(); });
-      mo.observe(document.body, { childList: true, subtree: true });
-      // Beobachtung nach kurzer Einschwingzeit beenden (DOM ist dann aufgebaut).
-      setTimeout(function(){ try { mo.disconnect(); } catch (e) {} }, 4000);
-    } catch (e) {}
-  }
-  if (document.readyState === 'loading')
-    document.addEventListener('DOMContentLoaded', start);
-  else start();
+  window.addEventListener('load', los);
+  window.NIVEAUWAHL = { version: 1.3 };
 })();
 </script>
-<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 1 ============ -->
+<!-- ============ ENDE BAUSTEIN Niveauwahl-Nachrüstung ============ -->
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Navigationsleiste  (v8.2, 12.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
+     - v8.2: Fähnchen hängen am sichtbaren Dino-Bild (.dino-ikon, sonst #trex/.dino-ecke) –
+       auch auf Seiten ohne #trex und wenn der Dino nicht unten rechts steht; Lage und Größe
+       folgen dem Dino bei Scrollen, Größenänderung und Ein-/Ausblenden.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -476,6 +849,14 @@
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -487,58 +868,185 @@
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function dino(){
+      var l = document.querySelectorAll('.dino-ikon, #trex, .dino-ecke');
+      for (var i = 0; i < l.length; i++) { var r = l[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return l[i]; }
+      return l[0] || null;
+    }
+    function fahnen(){
+      if (!dino() || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+      var warte = false;
+      function lege(){
+        warte = false;
+        var z = dino(), r = z ? z.getBoundingClientRect() : null;
+        if (!r || r.width === 0 || r.height === 0) { d.style.display = 'none'; return; }
+        var g = Math.min(r.width, r.height);
+        d.style.display = ''; d.style.right = 'auto'; d.style.bottom = 'auto';
+        d.style.left = (r.left + (r.width - g) / 2) + 'px'; d.style.top = (r.top + r.height - g) + 'px';
+        d.style.width = d.style.height = g + 'px';
+        d.firstChild.style.width = d.firstChild.style.height = g + 'px';
+      }
+      function bald(){ if (!warte) { warte = true; requestAnimationFrame(lege); } }
+      lege();
+      window.addEventListener('resize', bald); window.addEventListener('scroll', bald, true);
+      try { new MutationObserver(bald).observe(document.body, { attributes: true, childList: true, subtree: true }); } catch (e) {}
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -562,8 +1070,12 @@
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -726,7 +1238,7 @@
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -777,6 +1289,8 @@
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -795,13 +1309,13 @@
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -818,7 +1332,7 @@
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -828,11 +1342,11 @@
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });
@@ -851,48 +1365,48 @@
    sp = erwartete Schnittpunkte (als Mengen, Reihenfolge egal). */
 const AUFG={
   k1:[
-    {info:'Ein Kreis um den Ursprung – wo schneidet er die Achsen?',
-     auftrag:'Zeichne einen Kreis mit <b>Mittelpunkt M(0|0)</b> und <b>Radius r = 3</b>. Bestimme die <b>vier Schnittpunkte mit den Koordinatenachsen</b>.',
+    {info:SP('Ein Kreis um den Ursprung – wo schneidet er die Achsen?', 'A circle around the origin – where does it cross the axes?'),
+     auftrag:SP('Zeichne einen Kreis mit <b>Mittelpunkt M(0|0)</b> und <b>Radius r = 3</b>. Bestimme die <b>vier Schnittpunkte mit den Koordinatenachsen</b>.', 'Draw a circle with <b>centre M(0|0)</b> and <b>radius r = 3</b>. Find the <b>four points where it crosses the coordinate axes</b>.'),
      sp:[[3,0],[-3,0],[0,3],[0,-3]]},
-    {info:'Ein größerer Kreis – Achsenschnittpunkte ablesen.',
-     auftrag:'Zeichne einen Kreis mit <b>M(0|0)</b> und <b>r = 4</b>. Bestimme die <b>vier Schnittpunkte mit den Achsen</b>.',
+    {info:SP('Ein größerer Kreis – Achsenschnittpunkte ablesen.', 'A bigger circle – read off where it crosses the axes.'),
+     auftrag:SP('Zeichne einen Kreis mit <b>M(0|0)</b> und <b>r = 4</b>. Bestimme die <b>vier Schnittpunkte mit den Achsen</b>.', 'Draw a circle with <b>M(0|0)</b> and <b>r = 4</b>. Find the <b>four points where it crosses the axes</b>.'),
      sp:[[4,0],[-4,0],[0,4],[0,-4]]},
-    {info:'Mittelpunkt verschoben – dieser Kreis geht durch den Ursprung!',
-     auftrag:'Zeichne einen Kreis mit <b>M(3|4)</b> und <b>r = 5</b>. Bestimme die <b>Schnittpunkte mit beiden Achsen</b> (x-Achse und y-Achse).',
-     sp:[[6,0],[0,8],[0,0]], hinweis:'Tipp: Achte genau auf den Ursprung – liegt er vielleicht auf dem Kreis?'}
+    {info:SP('Mittelpunkt verschoben – dieser Kreis geht durch den Ursprung!', 'Centre moved – this circle goes through the origin!'),
+     auftrag:SP('Zeichne einen Kreis mit <b>M(3|4)</b> und <b>r = 5</b>. Bestimme die <b>Schnittpunkte mit beiden Achsen</b> (x-Achse und y-Achse).', 'Draw a circle with <b>M(3|4)</b> and <b>r = 5</b>. Find the <b>points where it crosses both axes</b> (x-axis and y-axis).'),
+     sp:[[6,0],[0,8],[0,0]], hinweis:SP('Tipp: Achte genau auf den Ursprung – liegt er vielleicht auf dem Kreis?', 'Tip: look closely at the origin – could it lie on the circle?')}
   ],
   k2:[
-    {info:'Zwei gleich große Kreise – zwei Schnittpunkte.',
-     auftrag:'Zeichne <b>k₁ um M₁(−3|0) mit r = 5</b> und <b>k₂ um M₂(3|0) mit r = 5</b>. Bestimme die <b>beiden Schnittpunkte</b>.',
+    {info:SP('Zwei gleich große Kreise – zwei Schnittpunkte.', 'Two circles of the same size – two intersection points.'),
+     auftrag:SP('Zeichne <b>k₁ um M₁(−3|0) mit r = 5</b> und <b>k₂ um M₂(3|0) mit r = 5</b>. Bestimme die <b>beiden Schnittpunkte</b>.', 'Draw <b>k₁ around M₁(−3|0) with r = 5</b> and <b>k₂ around M₂(3|0) with r = 5</b>. Find the <b>two intersection points</b>.'),
      sp:[[0,4],[0,-4]]},
-    {info:'Zwei Kreise, nach rechts verschoben.',
-     auftrag:'Zeichne <b>k₁ um M₁(0|0) mit r = 5</b> und <b>k₂ um M₂(6|0) mit r = 5</b>. Bestimme die <b>beiden Schnittpunkte</b>.',
+    {info:SP('Zwei Kreise, nach rechts verschoben.', 'Two circles, moved to the right.'),
+     auftrag:SP('Zeichne <b>k₁ um M₁(0|0) mit r = 5</b> und <b>k₂ um M₂(6|0) mit r = 5</b>. Bestimme die <b>beiden Schnittpunkte</b>.', 'Draw <b>k₁ around M₁(0|0) with r = 5</b> and <b>k₂ around M₂(6|0) with r = 5</b>. Find the <b>two intersection points</b>.'),
      sp:[[3,4],[3,-4]]},
-    {info:'Zwei Kreise übereinander.',
-     auftrag:'Zeichne <b>k₁ um M₁(0|0) mit r = 5</b> und <b>k₂ um M₂(0|6) mit r = 5</b>. Bestimme die <b>beiden Schnittpunkte</b>.',
+    {info:SP('Zwei Kreise übereinander.', 'Two circles one above the other.'),
+     auftrag:SP('Zeichne <b>k₁ um M₁(0|0) mit r = 5</b> und <b>k₂ um M₂(0|6) mit r = 5</b>. Bestimme die <b>beiden Schnittpunkte</b>.', 'Draw <b>k₁ around M₁(0|0) with r = 5</b> and <b>k₂ around M₂(0|6) with r = 5</b>. Find the <b>two intersection points</b>.'),
      sp:[[4,3],[-4,3]]}
   ],
   k3:[
-    {info:'Mittelpunkte abseits des Ursprungs.',
-     auftrag:'Zeichne <b>k₁ um M₁(−4|0) mit r = 5</b> und <b>k₂ um M₂(4|0) mit r = 5</b>. Bestimme die <b>beiden Schnittpunkte</b>.',
+    {info:SP('Mittelpunkte abseits des Ursprungs.', 'Centres away from the origin.'),
+     auftrag:SP('Zeichne <b>k₁ um M₁(−4|0) mit r = 5</b> und <b>k₂ um M₂(4|0) mit r = 5</b>. Bestimme die <b>beiden Schnittpunkte</b>.', 'Draw <b>k₁ around M₁(−4|0) with r = 5</b> and <b>k₂ around M₂(4|0) with r = 5</b>. Find the <b>two intersection points</b>.'),
      sp:[[0,3],[0,-3]]},
-    {info:'Senkrecht angeordnete Mittelpunkte.',
-     auftrag:'Zeichne <b>k₁ um M₁(0|3) mit r = 5</b> und <b>k₂ um M₂(0|−3) mit r = 5</b>. Bestimme die <b>beiden Schnittpunkte</b>.',
+    {info:SP('Senkrecht angeordnete Mittelpunkte.', 'Centres one above the other.'),
+     auftrag:SP('Zeichne <b>k₁ um M₁(0|3) mit r = 5</b> und <b>k₂ um M₂(0|−3) mit r = 5</b>. Bestimme die <b>beiden Schnittpunkte</b>.', 'Draw <b>k₁ around M₁(0|3) with r = 5</b> and <b>k₂ around M₂(0|−3) with r = 5</b>. Find the <b>two intersection points</b>.'),
      sp:[[4,0],[-4,0]]},
-    {info:'Drei Kreise – mehrere Schnittpunkte.',
-     auftrag:'Zeichne <b>k₁ um M₁(−4|0) r = 5</b>, <b>k₂ um M₂(4|0) r = 5</b> und <b>k₃ um M₃(0|0) r = 3</b>. Bestimme die <b>zwei Schnittpunkte von k₁ und k₂</b> sowie die <b>Schnittpunkte von k₃ mit der y-Achse</b>.',
-     sp:[[0,3],[0,-3],[0,3],[0,-3]], hinweis:'Tipp: Hier fallen Schnittpunkte zusammen – k₁∩k₂ und k₃∩y-Achse liegen an denselben Stellen. Gib (0|3) und (0|−3) ein.', felder:2, spUnique:[[0,3],[0,-3]]}
+    {info:SP('Drei Kreise – mehrere Schnittpunkte.', 'Three circles – several intersection points.'),
+     auftrag:SP('Zeichne <b>k₁ um M₁(−4|0) r = 5</b>, <b>k₂ um M₂(4|0) r = 5</b> und <b>k₃ um M₃(0|0) r = 3</b>. Bestimme die <b>zwei Schnittpunkte von k₁ und k₂</b> sowie die <b>Schnittpunkte von k₃ mit der y-Achse</b>.', 'Draw <b>k₁ around M₁(−4|0) r = 5</b>, <b>k₂ around M₂(4|0) r = 5</b> and <b>k₃ around M₃(0|0) r = 3</b>. Find the <b>two intersection points of k₁ and k₂</b> and the <b>points where k₃ crosses the y-axis</b>.'),
+     sp:[[0,3],[0,-3],[0,3],[0,-3]], hinweis:SP('Tipp: Hier fallen Schnittpunkte zusammen – k₁∩k₂ und k₃∩y-Achse liegen an denselben Stellen. Gib (0|3) und (0|−3) ein.', 'Tip: here intersection points coincide – k₁∩k₂ and k₃∩y-axis lie at the same places. Enter (0|3) and (0|−3).'), felder:2, spUnique:[[0,3],[0,-3]]}
   ],
   kg:[
-    {info:'Eine waagerechte Gerade schneidet den Kreis.',
-     auftrag:'Zeichne <b>k um M(0|0) mit r = 5</b> und die <b>waagerechte Gerade y = 3</b>. Bestimme die <b>beiden Schnittpunkte</b>.',
+    {info:SP('Eine waagerechte Gerade schneidet den Kreis.', 'A horizontal line crosses the circle.'),
+     auftrag:SP('Zeichne <b>k um M(0|0) mit r = 5</b> und die <b>waagerechte Gerade y = 3</b>. Bestimme die <b>beiden Schnittpunkte</b>.', 'Draw <b>k around M(0|0) with r = 5</b> and the <b>horizontal line y = 3</b>. Find the <b>two intersection points</b>.'),
      sp:[[4,3],[-4,3]]},
-    {info:'Eine senkrechte Gerade schneidet den Kreis.',
-     auftrag:'Zeichne <b>k um M(0|0) mit r = 5</b> und die <b>senkrechte Gerade x = 4</b>. Bestimme die <b>beiden Schnittpunkte</b>.',
+    {info:SP('Eine senkrechte Gerade schneidet den Kreis.', 'A vertical line crosses the circle.'),
+     auftrag:SP('Zeichne <b>k um M(0|0) mit r = 5</b> und die <b>senkrechte Gerade x = 4</b>. Bestimme die <b>beiden Schnittpunkte</b>.', 'Draw <b>k around M(0|0) with r = 5</b> and the <b>vertical line x = 4</b>. Find the <b>two intersection points</b>.'),
      sp:[[4,3],[4,-3]]},
-    {info:'Achtung: Hier berührt die Gerade den Kreis nur!',
-     auftrag:'Zeichne <b>k um M(0|0) mit r = 5</b> und die <b>waagerechte Gerade y = 5</b>. Bestimme den <b>Schnittpunkt</b>. Wie viele gibt es?',
-     sp:[[0,5]], hinweis:'Tipp: Die Gerade y = 5 berührt den Kreis genau oben – sie ist eine Tangente. Es gibt nur einen Berührpunkt.'}
+    {info:SP('Achtung: Hier berührt die Gerade den Kreis nur!', 'Careful: here the line only touches the circle!'),
+     auftrag:SP('Zeichne <b>k um M(0|0) mit r = 5</b> und die <b>waagerechte Gerade y = 5</b>. Bestimme den <b>Schnittpunkt</b>. Wie viele gibt es?', 'Draw <b>k around M(0|0) with r = 5</b> and the <b>horizontal line y = 5</b>. Find the <b>intersection point</b>. How many are there?'),
+     sp:[[0,5]], hinweis:SP('Tipp: Die Gerade y = 5 berührt den Kreis genau oben – sie ist eine Tangente. Es gibt nur einen Berührpunkt.', 'Tip: the line y = 5 touches the circle exactly at the top – it is a tangent. There is only one point of contact.')}
   ]
 };
 
@@ -917,15 +1431,15 @@ function sollPunkte(k){
 function lade(k){
   const a=AUFG[k][state[k].stufe], s=S(k);
   document.getElementById(k+'info').textContent=a.info;
-  let auf='<b>Aufgabe '+(state[k].stufe+1)+':</b> '+a.auftrag;
-  if(a.hinweis)auf+='<div style="margin-top:.5rem;font-size:.95rem;color:#5a6b78;">'+a.hinweis+'</div>';
+  let auf=SP('<b>Aufgabe ', '<b>Task ')+(state[k].stufe+1)+':</b> '+a.auftrag;
+  if(a.hinweis)auf+='<div style="margin-top:.5rem;font-size:1rem;color:#5a6b78;">'+a.hinweis+'</div>';
   document.getElementById(k+'auftrag').innerHTML=auf;
   // Eingabefelder für die Schnittpunkte
   const n=anzahlFelder(k);
   const wrap=document.getElementById(k+'eingabe'); wrap.innerHTML='';
   for(let i=0;i<n;i++){
     const row=document.createElement('div'); row.className='sp-eingabe';
-    row.innerHTML='<span class="lab">'+(n>1?(i+1)+'. ':'')+'Schnittpunkt:</span>'+
+    row.innerHTML='<span class="lab">'+(n>1?(i+1)+'. ':'')+SP('Schnittpunkt:</span>', 'intersection point:</span>')+
       '<span>(</span><input type="number" id="'+k+'_x'+i+'" inputmode="numeric" placeholder="x">'+
       '<span>|</span><input type="number" id="'+k+'_y'+i+'" inputmode="numeric" placeholder="y"><span>)</span>';
     wrap.appendChild(row);
@@ -936,8 +1450,8 @@ function lade(k){
   document.getElementById(k+'leeren').style.display='none';
   document.getElementById('nb_'+k).classList.remove('zeig');
   if(s.gepr){
-    if(s.ok){fb.className='feedback zeig ok';fb.textContent='✅ Alle Schnittpunkte stimmen!';document.getElementById('nb_'+k).classList.add('zeig');}
-    else{fb.className='feedback zeig nok';fb.textContent=s.msg||'❌ Noch nicht alle Schnittpunkte stimmen.';document.getElementById(k+'leeren').style.display='inline-block';}
+    if(s.ok){fb.className='feedback zeig ok';fb.textContent=SP('✅ Alle Schnittpunkte stimmen!', '✅ All intersection points are correct!');document.getElementById('nb_'+k).classList.add('zeig');}
+    else{fb.className='feedback zeig nok';fb.textContent=s.msg||SP('❌ Noch nicht alle Schnittpunkte stimmen.', '❌ Not all intersection points are correct yet.');document.getElementById(k+'leeren').style.display='inline-block';}
   } else fb.className='feedback';
 }
 
@@ -960,18 +1474,47 @@ function pruefe(k){
   if(!s.ok){
     // wie viele richtig?
     const richtig=hab.filter(h=>soll.includes(h)).length;
-    s.msg='❌ '+richtig+' von '+soll.length+' Schnittpunkten stimmen. Prüfe deine Zeichnung: Lies erst x, dann y ab.';
+    s.msg='❌ '+richtig+SP(' von ', ' of ')+soll.length+SP(' Schnittpunkten stimmen. Prüfe deine Zeichnung: Lies erst x, dann y ab.', ' intersection points are correct. Check your drawing: read off x first, then y.');
   }
   lade(k); pruefeFortschritt();
 }
 function leeren(k){const s=S(k);s.gepr=false;s.ok=false;s.vals=[];s.msg=null;lade(k);}
+
+/* Wiederholung K5-7: Flächeninhalt */
+const WDH=[
+  {info:SP('Ein Rechteck im ersten Quadranten.', 'A rectangle in the first quadrant.'), auftrag:SP('Zeichne das Rechteck <b>A(1|1), B(5|1), C(5|4), D(1|4)</b>. Berechne seinen <b>Flächeninhalt</b> in Kästchen (1 Kästchen = 1 FE).', 'Draw the rectangle <b>A(1|1), B(5|1), C(5|4), D(1|4)</b>. Calculate its <b>area</b> in squares (1 square = 1 unit²).'), soll:12,
+   tipp:SP('Die Seite AB ist 5 − 1 = 4 lang, die Seite BC ist 4 − 1 = 3 lang. Rechne Länge · Breite.', 'Side AB is 5 − 1 = 4 long, side BC is 4 − 1 = 3 long. Calculate length · width.')},
+  {info:SP('Ein Rechteck über mehrere Quadranten.', 'A rectangle across several quadrants.'), auftrag:SP('Zeichne das Rechteck <b>A(−2|−1), B(3|−1), C(3|3), D(−2|3)</b>. Berechne seinen <b>Flächeninhalt</b>.', 'Draw the rectangle <b>A(−2|−1), B(3|−1), C(3|3), D(−2|3)</b>. Calculate its <b>area</b>.'), soll:20,
+   tipp:SP('Von x = −2 bis x = 3 sind es 5 Kästchen, von y = −1 bis y = 3 sind es 4 Kästchen.', 'From x = −2 to x = 3 there are 5 squares, from y = −1 to y = 3 there are 4 squares.')},
+  {info:SP('Ein rechtwinkliges Dreieck.', 'A right-angled triangle.'), auftrag:SP('Zeichne das Dreieck <b>A(−3|−2), B(3|−2), C(3|2)</b>. Es hat bei B einen rechten Winkel. Berechne seinen <b>Flächeninhalt</b>.', 'Draw the triangle <b>A(−3|−2), B(3|−2), C(3|2)</b>. It has a right angle at B. Calculate its <b>area</b>.'), soll:12,
+   tipp:SP('Die Katheten sind AB = 6 und BC = 4 lang. Das Dreieck ist die Hälfte eines Rechtecks: 6 · 4 : 2.', 'The two shorter sides are AB = 6 and BC = 4 long. The triangle is half of a rectangle: 6 · 4 : 2.')}
+];
+state.kw={stufe:0,perStufe:[mk(),mk(),mk()]};
+function ladeW(){
+  const a=WDH[state.kw.stufe], s=S('kw');
+  document.getElementById('kwinfo').textContent=a.info;
+  document.getElementById('kwauftrag').innerHTML=SP('<b>Aufgabe ', '<b>Task ')+(state.kw.stufe+1)+':</b> '+a.auftrag;
+  const inp=document.getElementById('kw_a'); inp.value=(s.vals&&s.vals.length)?s.vals[0]:'';
+  const fb=document.getElementById('fb_kw'); document.getElementById('kwleeren').style.display='none';
+  if(s.gepr){
+    if(s.ok){fb.className='feedback zeig ok';fb.textContent=SP('✅ Richtig! Der Flächeninhalt beträgt ', '✅ Correct! The area is ')+a.soll+SP(' FE.', ' units².');}
+    else{fb.className='feedback zeig nok';fb.innerHTML=SP('❌ Noch nicht richtig. ', '❌ Not right yet. ')+a.tipp;document.getElementById('kwleeren').style.display='inline-block';}
+  } else fb.className='feedback';
+}
+function pruefeW(){
+  const s=S('kw'); if(s.gepr)return;
+  const v=document.getElementById('kw_a').value.trim(); if(v==='')return;
+  s.vals=[parseInt(v,10)]; s.gepr=true; s.ok=s.vals[0]===WDH[state.kw.stufe].soll;
+  ladeW(); pruefeFortschritt();
+}
+function leerenW(){const s=S('kw');s.gepr=false;s.ok=false;s.vals=[];ladeW();}
 
 /* Niveaustufen */
 document.querySelectorAll('[data-stufen]').forEach(box=>{
   const k=box.dataset.stufen;
   box.querySelectorAll('.stufe-btn').forEach(btn=>btn.addEventListener('click',()=>{
     box.querySelectorAll('.stufe-btn').forEach(b=>b.classList.remove('aktiv'));btn.classList.add('aktiv');
-    state[k].stufe=parseInt(btn.dataset.stufe,10);lade(k);
+    state[k].stufe=parseInt(btn.dataset.stufe,10);if(k==='kw')ladeW();else lade(k);
   }));
 });
 /* Tabs */
@@ -986,23 +1529,24 @@ function pruefeFortschritt(){
   document.getElementById('d2').textContent=karteErl('k2')?'✅':'';
   document.getElementById('d3').textContent=karteErl('k3')?'✅':'';
   document.getElementById('dg').textContent=karteErl('kg')?'✅':'';
-  const fertig=karteErl('k1')&&karteErl('k2')&&karteErl('k3')&&karteErl('kg');
+  document.getElementById('dw').textContent=karteErl('kw')?'✅':'';
+  const fertig=karteErl('k1')&&karteErl('k2')&&karteErl('k3')&&karteErl('kg')&&karteErl('kw');
   if(fertig)document.getElementById('d4').textContent='✅';
   document.getElementById('weiter').classList.toggle('zeig',fertig);
 }
 function baueAuswertung(){
   const wrap=document.getElementById('auswertung');wrap.innerHTML='';
-  const zeilen=[['Ein Kreis',karteErl('k1')],['Zwei Kreise',karteErl('k2')],['Knifflige Konstruktionen',karteErl('k3')],['Kreis und Gerade',karteErl('kg')]];
+  const zeilen=[[SP('Ein Kreis', 'One circle'),karteErl('k1')],[SP('Zwei Kreise', 'Two circles'),karteErl('k2')],[SP('Knifflige Konstruktionen', 'Tricky constructions'),karteErl('k3')],[SP('Kreis und Gerade', 'Circle and line'),karteErl('kg')],[SP('Wiederholung: Flächeninhalt', 'Revision: area'),karteErl('kw')]];
   let n=0;zeilen.forEach(([t,ok])=>{if(ok)n++;const d=document.createElement('div');d.className='auswertung-zeile';d.innerHTML='<span>'+t+'</span><span>'+(ok?'✅ erledigt':'⬜ offen')+'</span>';wrap.appendChild(d);});
-  document.getElementById('gesamtPunkte').textContent=n+' von 4 Karten erledigt';
+  document.getElementById('gesamtPunkte').textContent=n+SP(' von 5 Karten erledigt', ' of 5 cards done');
   const txt=document.getElementById('auswertText');
-  if(n===4)txt.innerHTML='<b>Sehr gut!</b> Du kannst Kreise sauber ins Koordinatensystem zeichnen und ihre Schnittpunkte mit anderen Kreisen, den Achsen und Geraden bestimmen. Zeig deine Heftzeichnungen zur Kontrolle deiner Lehrkraft.';
-  else txt.innerHTML='Es sind noch <b>'+(4-n)+'</b> Karte(n) offen. Pro Karte reicht eine vollständig gelöste Niveaustufe.';
+  if(n===5)txt.innerHTML=SP('<b>Sehr gut!</b> Du kannst Kreise sauber ins Koordinatensystem zeichnen und ihre Schnittpunkte mit anderen Kreisen, den Achsen und Geraden bestimmen. Zeig deine Heftzeichnungen zur Kontrolle deiner Lehrkraft.', '<b>Very good!</b> You can draw circles neatly in a coordinate system and find their intersection points with other circles, the axes and lines. Show the drawings in your book to your teacher to check.');
+  else txt.innerHTML=SP('Es sind noch <b>', 'There are still <b>')+(5-n)+SP('</b> Karte(n) offen. Pro Karte reicht eine vollständig gelöste Niveaustufe.', '</b> card(s) open. For each card, one completely solved level is enough.');
 }
 const trex=document.getElementById('trex');trex.addEventListener('click',()=>{trex.classList.add('zeig');setTimeout(()=>trex.classList.remove('zeig'),1800);});
 
 /* Init */
-lade('k1');lade('k2');lade('k3');lade('kg');pruefeFortschritt();
+lade('k1');lade('k2');lade('k3');lade('kg');ladeW();pruefeFortschritt();
 </script>
 </body>
 </html>
