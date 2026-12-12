@@ -89,15 +89,252 @@
 })();
 </script>
 <!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <title>Kommaverschiebung – Übung – Klasse 6</title>
 <meta name="description" content="Übungsaufgaben zur Kommaverschiebung beim Multiplizieren und Dividieren mit Zehnerpotenzen für Klasse 6, mit drei Niveaustufen und Wiederholung.">
+<meta name="description-en" content="Practice tasks on moving the decimal point when multiplying and dividing by powers of ten for Year 6, with three difficulty levels and revision.">
 <meta name="keywords" content="Kommaverschiebung, Zehnerpotenzen, Dezimalzahlen, Multiplizieren, Dividieren, Übung, Brüche, Klasse 6">
 <meta name="typ" content="Übung">
 <meta name="klasse" content="6">
 <meta name="fach" content="mathe">
 <meta name="oberthema" content="Dezimalzahlen">
 <meta name="thema" content="Kommaverschiebung">
+<meta name="kernkompetenzen" content="K6-4">
 <script>
   MathJax = {
     tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] },
@@ -128,7 +365,7 @@
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 
   body {
-    font-family: 'Nunito Sans', sans-serif;
+    font-family: system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
     font-size: 17px;
     background: var(--bg);
     color: var(--ink);
@@ -147,13 +384,13 @@
     box-shadow: 0 2px 8px rgba(0,0,0,0.2);
   }
   .page-header h1 {
-    font-family: 'Nunito', sans-serif;
+    font-family: system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
     font-size: 1.25rem;
     font-weight: 800;
     letter-spacing: -0.01em;
   }
   .page-header .subtitle {
-    font-size: 0.85rem;
+    font-size: 1rem;
     opacity: 0.85;
     margin-top: 0.15rem;
   }
@@ -188,9 +425,9 @@
     padding: 0.75rem 1rem;
     border: none;
     background: none;
-    font-family: 'Nunito', sans-serif;
+    font-family: system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
     font-weight: 700;
-    font-size: 0.88rem;
+    font-size: 1rem;
     color: var(--text-light);
     cursor: pointer;
     border-bottom: 3px solid transparent;
@@ -219,7 +456,7 @@
     border: 1.5px solid var(--line);
   }
   .card-title {
-    font-family: 'Nunito', sans-serif;
+    font-family: system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
     font-weight: 800;
     font-size: 1.05rem;
     color: var(--blue);
@@ -237,7 +474,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.9rem;
+    font-size: 1rem;
     flex-shrink: 0;
   }
 
@@ -246,11 +483,11 @@
 
   .intro-box {
     background: var(--blue-light);
-    border: 1.5px solid #93c5fd;
+    border: 1.5px solid #dbe3ee;
     border-radius: 12px;
     padding: 1rem 1.2rem;
     margin-bottom: 1rem;
-    font-size: 0.95rem;
+    font-size: 1rem;
     line-height: 1.55;
   }
   .intro-box strong { color: var(--blue); }
@@ -271,9 +508,9 @@
     border: 1.5px solid var(--blue);
     background: white;
     color: var(--blue);
-    font-family: 'Nunito', sans-serif;
+    font-family: system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
     font-weight: 700;
-    font-size: 0.85rem;
+    font-size: 1rem;
     cursor: pointer;
     transition: background 0.15s, color 0.15s;
   }
@@ -294,12 +531,12 @@
     line-height: 1.1;
     margin: 0 2px;
   }
-  .frac span:first-child {
+  .frac > span:first-child {
     border-bottom: 1.5px solid currentColor;
     padding: 0 3px 2px;
     font-size: 0.9em;
   }
-  .frac span:last-child {
+  .frac > span:last-child {
     padding: 2px 3px 0;
     font-size: 0.9em;
   }
@@ -315,11 +552,11 @@
   .frac-input input {
     width: 54px;
     text-align: center;
-    font-size: 0.95rem;
+    font-size: 1rem;
     padding: 0.3rem 0.2rem;
     border: 1.5px solid var(--line);
     border-radius: 6px;
-    font-family: 'Nunito Sans', sans-serif;
+    font-family: system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
   }
   .frac-input input:first-child {
     border-bottom: 2px solid var(--ink);
@@ -336,7 +573,7 @@
     gap: 0.5rem;
     flex-wrap: wrap;
     margin: 0.7rem 0;
-    font-size: 0.98rem;
+    font-size: 1rem;
   }
   .antwort-input {
     width: 110px;
@@ -355,9 +592,9 @@
     border: none;
     border-radius: 10px;
     padding: 0.65rem 1.3rem;
-    font-family: 'Nunito', sans-serif;
+    font-family: system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
     font-weight: 700;
-    font-size: 0.92rem;
+    font-size: 1rem;
     cursor: pointer;
     min-height: 44px;
     margin-top: 0.5rem;
@@ -370,7 +607,7 @@
     color: var(--text-light);
     border-radius: 8px;
     padding: 0.4rem 0.8rem;
-    font-size: 0.82rem;
+    font-size: 1rem;
     cursor: pointer;
     min-height: 40px;
     display: none;
@@ -378,14 +615,14 @@
   .clear-btn.visible { display: inline-block; }
 
   .feedback-correct { color: var(--green); font-weight: 800; font-size: 1rem; }
-  .feedback-wrong { color: var(--red); font-weight: 800; font-size: 0.95rem; }
+  .feedback-wrong { color: var(--red); font-weight: 800; font-size: 1rem; }
 
   .result-box {
     display: none;
     margin-top: 1rem;
     padding: 0.9rem;
     border-radius: 10px;
-    font-family: 'Nunito', sans-serif;
+    font-family: system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
     font-weight: 700;
   }
 
@@ -396,7 +633,7 @@
     color: var(--amber-dark);
     border-radius: 8px;
     padding: 0.4rem 0.8rem;
-    font-size: 0.82rem;
+    font-size: 1rem;
     font-weight: 700;
     cursor: pointer;
     min-height: 40px;
@@ -408,19 +645,19 @@
     border-radius: 10px;
     padding: 0.8rem 1rem;
     margin-top: 0.5rem;
-    font-size: 0.9rem;
+    font-size: 1rem;
     line-height: 1.5;
   }
   .tipp-content.open { display: block; }
 
   /* WAHR/FALSCH */
   .wf-item {
-    background: #f8fafc;
+    background: #f6f8fb;
     border-radius: 12px;
     padding: 0.9rem 1rem;
     margin-bottom: 0.7rem;
   }
-  .wf-frage { font-size: 0.95rem; margin-bottom: 0.6rem; }
+  .wf-frage { font-size: 1rem; margin-bottom: 0.6rem; }
   .wf-buttons { display: flex; gap: 0.6rem; }
   .wf-btn {
     flex: 1;
@@ -428,15 +665,15 @@
     border-radius: 8px;
     border: 1.5px solid var(--line);
     background: white;
-    font-family: 'Nunito', sans-serif;
+    font-family: system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
     font-weight: 700;
-    font-size: 0.9rem;
+    font-size: 1rem;
     cursor: pointer;
     color: var(--ink);
   }
   .wf-btn.correct { background: var(--green); border-color: var(--green); color: #fff; }
   .wf-btn.wrong { background: var(--red); border-color: var(--red); color: #fff; }
-  .wf-fb { margin-top: 0.5rem; font-size: 0.88rem; }
+  .wf-fb { margin-top: 0.5rem; font-size: 1rem; }
 
   /* ZUORDNEN */
   .sort-card {
@@ -444,7 +681,7 @@
     border: 1.5px solid var(--line);
     border-radius: 10px;
     padding: 0.7rem 0.8rem;
-    font-size: 0.88rem;
+    font-size: 1rem;
     font-weight: 700;
     cursor: pointer;
     min-height: 44px;
@@ -465,12 +702,12 @@
     justify-content: space-between;
     align-items: center;
     padding: 0.8rem 1rem;
-    background: #f8fafc;
+    background: #f6f8fb;
     border-radius: 10px;
     margin-bottom: 0.6rem;
-    font-size: 0.92rem;
+    font-size: 1rem;
   }
-  .auswertung-zeile .score { font-family: 'Nunito', sans-serif; font-weight: 800; }
+  .auswertung-zeile .score { font-family: system-ui,-apple-system,Segoe UI,Roboto,sans-serif; font-weight: 800; }
   .score.gut { color: var(--green); }
   .score.mittel { color: var(--amber-dark); }
   .score.offen { color: var(--text-light); }
@@ -497,7 +734,7 @@
     border: none;
     border-radius: 12px;
     padding: 0.9rem;
-    font-family: 'Nunito', sans-serif;
+    font-family: system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
     font-weight: 800;
     font-size: 1rem;
     text-align: center;
@@ -523,8 +760,8 @@
     color: white;
     padding: 0.4rem 0.7rem;
     border-radius: 8px;
-    font-size: 0.78rem;
-    font-family: 'Nunito', sans-serif;
+    font-size: 1rem;
+    font-family: system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
     font-weight: 700;
     opacity: 0;
     pointer-events: none;
@@ -534,7 +771,7 @@
   .trex-tooltip.show { opacity: 1; }
 
   @media (max-width: 480px) {
-    .niveau-btn { min-width: 90px; font-size: 0.78rem; }
+    .niveau-btn { min-width: 90px; font-size: 1rem; }
     .antwort-input { width: 90px; }
   }
 </style>
@@ -550,15 +787,15 @@
 <body>
 
 <div class="page-header">
-  <h1>🔢 Kommaverschiebung – Übung</h1>
-  <div class="subtitle">Klasse 6 · Dezimalzahlen · Multiplizieren &amp; Dividieren mit Zehnerpotenzen</div>
+  <h1><span data-sp="de">🔢 Kommaverschiebung – Übung</span><span data-sp="en">🔢 Moving the decimal point – Practice</span></h1>
+  <div class="subtitle"><span data-sp="de">Klasse 6 · Dezimalzahlen · Multiplizieren &amp; Dividieren mit Zehnerpotenzen</span><span data-sp="en">Year 6 · Decimals · Multiplying &amp; dividing by powers of ten</span></div>
   <div class="progress-bar-outer"><div class="progress-bar-inner" id="progressBar"></div></div>
 </div>
 
 <div class="tab-bar">
-  <button class="tab-btn active" id="tabbtn-1" onclick="showTab(1)">1 · Kommaverschiebung</button>
-  <button class="tab-btn" id="tabbtn-2" onclick="showTab(2)">2 · Wiederholung</button>
-  <button class="tab-btn" id="tabbtn-3" onclick="showTab(3)">3 · Auswertung</button>
+  <button class="tab-btn active" id="tabbtn-1" onclick="showTab(1)"><span data-sp="de">1 · Kommaverschiebung</span><span data-sp="en">1 · Moving the decimal point</span></button>
+  <button class="tab-btn" id="tabbtn-2" onclick="showTab(2)"><span data-sp="de">2 · Wiederholung</span><span data-sp="en">2 · Revision</span></button>
+  <button class="tab-btn" id="tabbtn-3" onclick="showTab(3)"><span data-sp="de">3 · Auswertung</span><span data-sp="en">3 · Results</span></button>
 </div>
 
 <!-- ============================================================ -->
@@ -568,61 +805,61 @@
 <div class="card-container">
 
   <div class="card">
-    <div class="card-title"><span class="num">1</span>Aufgaben zur Kommaverschiebung</div>
+    <div class="card-title"><span data-sp="de"><span class="num">1</span>Aufgaben zur Kommaverschiebung</span><span data-sp="en"><span class="num">1</span>Tasks on moving the decimal point</span></div>
     <div class="intro-box">
-      Wähle deine <strong>Niveaustufe</strong>. Berechne die Aufgaben und tippe auf <strong>„Prüfen"</strong>.
+      <span data-sp="de">Wähle deine <strong>Niveaustufe</strong>. Berechne die Aufgaben und tippe auf <strong>„Prüfen"</strong>.</span><span data-sp="en">Choose your <strong>level</strong>. Work out the tasks and tap <strong>"Check"</strong>.</span>
     </div>
     <div class="niveau-bar">
-      <button class="niveau-btn active" id="n1-grund" onclick="setNiveau1('grund')">Grundlagen</button>
-      <button class="niveau-btn" id="n1-fort" onclick="setNiveau1('fort')">Fortgeschritten</button>
-      <button class="niveau-btn" id="n1-profi" onclick="setNiveau1('profi')">Profi</button>
+      <button class="niveau-btn" id="n1-grund" onclick="setNiveau1('grund')"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+      <button class="niveau-btn" id="n1-fort" onclick="setNiveau1('fort')"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+      <button class="niveau-btn" id="n1-profi" onclick="setNiveau1('profi')"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
     </div>
 
     <!-- GRUNDLAGEN -->
     <div class="niveau-block active" id="n1block-grund">
-      <p style="margin-bottom:0.5rem;font-size:0.9rem;color:var(--text-light);">Berechne die Ergebnisse.</p>
+      <p style="margin-bottom:0.5rem;font-size:1rem;color:var(--text-light);"><span data-sp="de">Berechne die Ergebnisse.</span><span data-sp="en">Calculate the results.</span></p>
       <div id="grundAufgaben">
-        <div class="aufgabe-row">a) \(3{,}2 \cdot 10 = \) <input class="antwort-input" id="g1" inputmode="decimal" placeholder="?"><span id="g1fb"></span><button class="clear-btn" id="g1clr" onclick="clearInput('g1')">Leeren</button></div>
-        <div class="aufgabe-row">b) \(0{,}56 \cdot 100 = \) <input class="antwort-input" id="g2" inputmode="decimal" placeholder="?"><span id="g2fb"></span><button class="clear-btn" id="g2clr" onclick="clearInput('g2')">Leeren</button></div>
-        <div class="aufgabe-row">c) \(45 : 10 = \) <input class="antwort-input" id="g3" inputmode="decimal" placeholder="?"><span id="g3fb"></span><button class="clear-btn" id="g3clr" onclick="clearInput('g3')">Leeren</button></div>
-        <div class="aufgabe-row">d) \(7{,}2 : 100 = \) <input class="antwort-input" id="g4" inputmode="decimal" placeholder="?"><span id="g4fb"></span><button class="clear-btn" id="g4clr" onclick="clearInput('g4')">Leeren</button></div>
-        <div class="aufgabe-row">e) \(0{,}004 \cdot 1000 = \) <input class="antwort-input" id="g5" inputmode="decimal" placeholder="?"><span id="g5fb"></span><button class="clear-btn" id="g5clr" onclick="clearInput('g5')">Leeren</button></div>
-        <div class="aufgabe-row">f) \(630 : 1000 = \) <input class="antwort-input" id="g6" inputmode="decimal" placeholder="?"><span id="g6fb"></span><button class="clear-btn" id="g6clr" onclick="clearInput('g6')">Leeren</button></div>
+        <div class="aufgabe-row">a) \(3{,}2 \cdot 10 = \) <input class="antwort-input" id="g1" inputmode="decimal" placeholder="?"><span id="g1fb"></span><button class="clear-btn" id="g1clr" onclick="clearInput('g1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
+        <div class="aufgabe-row">b) \(0{,}56 \cdot 100 = \) <input class="antwort-input" id="g2" inputmode="decimal" placeholder="?"><span id="g2fb"></span><button class="clear-btn" id="g2clr" onclick="clearInput('g2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
+        <div class="aufgabe-row">c) \(45 : 10 = \) <input class="antwort-input" id="g3" inputmode="decimal" placeholder="?"><span id="g3fb"></span><button class="clear-btn" id="g3clr" onclick="clearInput('g3')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
+        <div class="aufgabe-row">d) \(7{,}2 : 100 = \) <input class="antwort-input" id="g4" inputmode="decimal" placeholder="?"><span id="g4fb"></span><button class="clear-btn" id="g4clr" onclick="clearInput('g4')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
+        <div class="aufgabe-row">e) \(0{,}004 \cdot 1000 = \) <input class="antwort-input" id="g5" inputmode="decimal" placeholder="?"><span id="g5fb"></span><button class="clear-btn" id="g5clr" onclick="clearInput('g5')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
+        <div class="aufgabe-row">f) \(630 : 1000 = \) <input class="antwort-input" id="g6" inputmode="decimal" placeholder="?"><span id="g6fb"></span><button class="clear-btn" id="g6clr" onclick="clearInput('g6')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
       </div>
-      <button class="prüf-btn" onclick="checkBlock('grund')">Prüfen</button>
+      <button class="prüf-btn" onclick="checkBlock('grund')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
       <div class="result-box" id="grund-result"></div>
 
       <div style="margin-top:1.3rem;">
-        <div class="card-title" style="font-size:0.95rem;"><span class="num">2</span>Wahr oder falsch?</div>
+        <div class="card-title" style="font-size:1rem;"><span data-sp="de"><span class="num">2</span>Wahr oder falsch?</span><span data-sp="en"><span class="num">2</span>True or false?</span></div>
         <div class="wf-item">
-          <div class="wf-frage">1. Bei \(3{,}2 \cdot 10\) wandert das Komma 1 Stelle nach rechts.</div>
+          <div class="wf-frage"><span data-sp="de">1. Bei \(3{,}2 \cdot 10\) wandert das Komma 1 Stelle nach rechts.</span><span data-sp="en">1. In \(3.2 \cdot 10\) the decimal point moves 1 place to the right.</span></div>
           <div class="wf-buttons">
-            <button class="wf-btn" onclick="checkWF('wf1',true,this)">Wahr</button>
-            <button class="wf-btn" onclick="checkWF('wf1',false,this)">Falsch</button>
+            <button class="wf-btn" onclick="checkWF('wf1',true,this)"><span data-sp="de">Wahr</span><span data-sp="en">True</span></button>
+            <button class="wf-btn" onclick="checkWF('wf1',false,this)"><span data-sp="de">Falsch</span><span data-sp="en">False</span></button>
           </div>
           <div class="wf-fb" id="wf1-fb"></div>
         </div>
         <div class="wf-item">
-          <div class="wf-frage">2. \(10^2\) hat 3 Nullen.</div>
+          <div class="wf-frage"><span data-sp="de">2. \(10^2\) hat 3 Nullen.</span><span data-sp="en">2. \(10^2\) has 3 zeros.</span></div>
           <div class="wf-buttons">
-            <button class="wf-btn" onclick="checkWF('wf2',true,this)">Wahr</button>
-            <button class="wf-btn" onclick="checkWF('wf2',false,this)">Falsch</button>
+            <button class="wf-btn" onclick="checkWF('wf2',true,this)"><span data-sp="de">Wahr</span><span data-sp="en">True</span></button>
+            <button class="wf-btn" onclick="checkWF('wf2',false,this)"><span data-sp="de">Falsch</span><span data-sp="en">False</span></button>
           </div>
           <div class="wf-fb" id="wf2-fb"></div>
         </div>
         <div class="wf-item">
-          <div class="wf-frage">3. Bei einer Division durch eine Zehnerpotenz wird die Zahl größer.</div>
+          <div class="wf-frage"><span data-sp="de">3. Bei einer Division durch eine Zehnerpotenz wird die Zahl größer.</span><span data-sp="en">3. When you divide by a power of ten, the number gets bigger.</span></div>
           <div class="wf-buttons">
-            <button class="wf-btn" onclick="checkWF('wf3',true,this)">Wahr</button>
-            <button class="wf-btn" onclick="checkWF('wf3',false,this)">Falsch</button>
+            <button class="wf-btn" onclick="checkWF('wf3',true,this)"><span data-sp="de">Wahr</span><span data-sp="en">True</span></button>
+            <button class="wf-btn" onclick="checkWF('wf3',false,this)"><span data-sp="de">Falsch</span><span data-sp="en">False</span></button>
           </div>
           <div class="wf-fb" id="wf3-fb"></div>
         </div>
         <div class="wf-item">
-          <div class="wf-frage">4. Der Exponent \(b\) bei \(10^b\) gibt an, wie viele Stellen das Komma wandert.</div>
+          <div class="wf-frage"><span data-sp="de">4. Der Exponent \(b\) bei \(10^b\) gibt an, wie viele Stellen das Komma wandert.</span><span data-sp="en">4. The exponent \(b\) in \(10^b\) tells you how many places the decimal point moves.</span></div>
           <div class="wf-buttons">
-            <button class="wf-btn" onclick="checkWF('wf4',true,this)">Wahr</button>
-            <button class="wf-btn" onclick="checkWF('wf4',false,this)">Falsch</button>
+            <button class="wf-btn" onclick="checkWF('wf4',true,this)"><span data-sp="de">Wahr</span><span data-sp="en">True</span></button>
+            <button class="wf-btn" onclick="checkWF('wf4',false,this)"><span data-sp="de">Falsch</span><span data-sp="en">False</span></button>
           </div>
           <div class="wf-fb" id="wf4-fb"></div>
         </div>
@@ -631,21 +868,21 @@
 
     <!-- FORTGESCHRITTEN -->
     <div class="niveau-block" id="n1block-fort">
-      <p style="margin-bottom:0.5rem;font-size:0.9rem;color:var(--text-light);">Berechne die Ergebnisse (Zehnerpotenz-Schreibweise).</p>
+      <p style="margin-bottom:0.5rem;font-size:1rem;color:var(--text-light);"><span data-sp="de">Berechne die Ergebnisse (Zehnerpotenz-Schreibweise).</span><span data-sp="en">Calculate the results (power-of-ten notation).</span></p>
       <div id="fortAufgaben">
-        <div class="aufgabe-row">a) \(2{,}5 \cdot 10^3 = \) <input class="antwort-input" id="f1" inputmode="decimal" placeholder="?"><span id="f1fb"></span><button class="clear-btn" id="f1clr" onclick="clearInput('f1')">Leeren</button></div>
-        <div class="aufgabe-row">b) \(84{,}6 : 10^2 = \) <input class="antwort-input" id="f2" inputmode="decimal" placeholder="?"><span id="f2fb"></span><button class="clear-btn" id="f2clr" onclick="clearInput('f2')">Leeren</button></div>
-        <div class="aufgabe-row">c) \(0{,}0091 \cdot 10^4 = \) <input class="antwort-input" id="f3" inputmode="decimal" placeholder="?"><span id="f3fb"></span><button class="clear-btn" id="f3clr" onclick="clearInput('f3')">Leeren</button></div>
-        <div class="aufgabe-row">d) \(5300 : 10^3 = \) <input class="antwort-input" id="f4" inputmode="decimal" placeholder="?"><span id="f4fb"></span><button class="clear-btn" id="f4clr" onclick="clearInput('f4')">Leeren</button></div>
-        <div class="aufgabe-row">e) \(0{,}7 \cdot 10^5 = \) <input class="antwort-input" id="f5" inputmode="decimal" placeholder="?"><span id="f5fb"></span><button class="clear-btn" id="f5clr" onclick="clearInput('f5')">Leeren</button></div>
-        <div class="aufgabe-row">f) \(12{,}4 : 10^1 = \) <input class="antwort-input" id="f6" inputmode="decimal" placeholder="?"><span id="f6fb"></span><button class="clear-btn" id="f6clr" onclick="clearInput('f6')">Leeren</button></div>
+        <div class="aufgabe-row">a) \(2{,}5 \cdot 10^3 = \) <input class="antwort-input" id="f1" inputmode="decimal" placeholder="?"><span id="f1fb"></span><button class="clear-btn" id="f1clr" onclick="clearInput('f1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
+        <div class="aufgabe-row">b) \(84{,}6 : 10^2 = \) <input class="antwort-input" id="f2" inputmode="decimal" placeholder="?"><span id="f2fb"></span><button class="clear-btn" id="f2clr" onclick="clearInput('f2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
+        <div class="aufgabe-row">c) \(0{,}0091 \cdot 10^4 = \) <input class="antwort-input" id="f3" inputmode="decimal" placeholder="?"><span id="f3fb"></span><button class="clear-btn" id="f3clr" onclick="clearInput('f3')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
+        <div class="aufgabe-row">d) \(5300 : 10^3 = \) <input class="antwort-input" id="f4" inputmode="decimal" placeholder="?"><span id="f4fb"></span><button class="clear-btn" id="f4clr" onclick="clearInput('f4')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
+        <div class="aufgabe-row">e) \(0{,}7 \cdot 10^5 = \) <input class="antwort-input" id="f5" inputmode="decimal" placeholder="?"><span id="f5fb"></span><button class="clear-btn" id="f5clr" onclick="clearInput('f5')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
+        <div class="aufgabe-row">f) \(12{,}4 : 10^1 = \) <input class="antwort-input" id="f6" inputmode="decimal" placeholder="?"><span id="f6fb"></span><button class="clear-btn" id="f6clr" onclick="clearInput('f6')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
       </div>
-      <button class="prüf-btn" onclick="checkBlock('fort')">Prüfen</button>
+      <button class="prüf-btn" onclick="checkBlock('fort')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
       <div class="result-box" id="fort-result"></div>
 
       <div style="margin-top:1.3rem;">
-        <div class="card-title" style="font-size:0.95rem;"><span class="num">2</span>Term ↔ Ergebnis zuordnen</div>
-        <p style="font-size:0.85rem;color:var(--text-light);margin-bottom:0.7rem;">Tippe zuerst einen Term links an, dann das passende Ergebnis rechts.</p>
+        <div class="card-title" style="font-size:1rem;"><span data-sp="de"><span class="num">2</span>Term ↔ Ergebnis zuordnen</span><span data-sp="en"><span class="num">2</span>Match expression ↔ result</span></div>
+        <p style="font-size:1rem;color:var(--text-light);margin-bottom:0.7rem;"><span data-sp="de">Tippe zuerst einen Term links an, dann das passende Ergebnis rechts.</span><span data-sp="en">First tap an expression on the left, then the matching result on the right.</span></p>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.7rem;" id="zuordnenGame">
           <div>
             <div class="sort-card" id="zl0" onclick="matchLeft(0)">\(4{,}5 \cdot 10^2\)</div>
@@ -659,64 +896,64 @@
           <div>
             <div class="sort-card" id="zr0" onclick="matchRight(0)">450</div>
             <div style="height:0.4rem;"></div>
-            <div class="sort-card" id="zr1" onclick="matchRight(1)">3,2</div>
+            <div class="sort-card" id="zr1" onclick="matchRight(1)"><span data-sp="de">3,2</span><span data-sp="en">3.2</span></div>
             <div style="height:0.4rem;"></div>
-            <div class="sort-card" id="zr2" onclick="matchRight(2)">8,6</div>
+            <div class="sort-card" id="zr2" onclick="matchRight(2)"><span data-sp="de">8,6</span><span data-sp="en">8.6</span></div>
             <div style="height:0.4rem;"></div>
-            <div class="sort-card" id="zr3" onclick="matchRight(3)">0,012</div>
+            <div class="sort-card" id="zr3" onclick="matchRight(3)"><span data-sp="de">0,012</span><span data-sp="en">0.012</span></div>
           </div>
         </div>
-        <div id="zuordnenFeedback" style="margin-top:0.8rem;font-family:'Nunito',sans-serif;font-weight:700;font-size:0.95rem;min-height:1.4em;"></div>
+        <div id="zuordnenFeedback" style="margin-top:0.8rem;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-weight:700;font-size:1rem;min-height:1.4em;"></div>
       </div>
     </div>
 
     <!-- PROFI -->
     <div class="niveau-block" id="n1block-profi">
-      <p style="margin-bottom:0.8rem;font-size:0.9rem;color:var(--text-light);">Mehrschrittige Aufgaben – nutze bei einem Fehler die Musterlösung.</p>
+      <p style="margin-bottom:0.8rem;font-size:1rem;color:var(--text-light);"><span data-sp="de">Mehrschrittige Aufgaben – nutze bei einem Fehler die Musterlösung.</span><span data-sp="en">Multi-step tasks – if you make a mistake, use the model solution.</span></p>
 
-      <div style="background:#f8fafc;border-radius:12px;padding:1rem;margin-bottom:0.8rem;">
-        <div style="font-weight:700;margin-bottom:0.5rem;">1. Ein Reiskorn wiegt \(0{,}025\) g. Wie viel wiegen 1000 Reiskörner? (Antwort in g)</div>
-        <div class="aufgabe-row"><input class="antwort-input" id="p1" inputmode="decimal" placeholder="?"><span id="p1fb"></span><button class="clear-btn" id="p1clr" onclick="clearInput('p1')">Leeren</button></div>
-        <button class="prüf-btn" onclick="checkProfi('p1','25')">Prüfen</button>
-        <button class="tipp-toggle" id="p1mlBtn" style="display:none;margin-left:0.5rem;" onclick="toggleMusterloesung('p1ml')">📖 Musterlösung anzeigen</button>
+      <div style="background:#f6f8fb;border-radius:12px;padding:1rem;margin-bottom:0.8rem;">
+        <div style="font-weight:700;margin-bottom:0.5rem;"><span data-sp="de">1. Ein Reiskorn wiegt \(0{,}025\) g. Wie viel wiegen 1000 Reiskörner? (Antwort in g)</span><span data-sp="en">1. A grain of rice weighs \(0.025\) g. How much do 1000 grains of rice weigh? (Answer in g)</span></div>
+        <div class="aufgabe-row"><input class="antwort-input" id="p1" inputmode="decimal" placeholder="?"><span id="p1fb"></span><button class="clear-btn" id="p1clr" onclick="clearInput('p1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
+        <button class="prüf-btn" onclick="checkProfi('p1','25')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="tipp-toggle" id="p1mlBtn" style="display:none;margin-left:0.5rem;" onclick="toggleMusterloesung('p1ml')"><span data-sp="de">📖 Musterlösung anzeigen</span><span data-sp="en">📖 Show model solution</span></button>
         <div class="tipp-content" id="p1ml">
-          <b>Musterlösung:</b> 1000 Reiskörner sind das 1000-fache von einem Reiskorn, also \(0{,}025 \cdot 1000\). \(1000 = 10^3\), der Exponent ist 3, das Komma wandert 3 Stellen nach rechts: \(0{,}025 \;\rightarrow\; 0{,}25 \;\rightarrow\; 2{,}5 \;\rightarrow\; 25{,}0\). Ergebnis: 25 g.
+          <span data-sp="de"><b>Musterlösung:</b> 1000 Reiskörner sind das 1000-fache von einem Reiskorn, also \(0{,}025 \cdot 1000\). \(1000 = 10^3\), der Exponent ist 3, das Komma wandert 3 Stellen nach rechts: \(0{,}025 \;\rightarrow\; 0{,}25 \;\rightarrow\; 2{,}5 \;\rightarrow\; 25{,}0\). Ergebnis: 25 g.</span><span data-sp="en"><b>Model solution:</b> 1000 grains of rice are 1000 times one grain, so \(0.025 \cdot 1000\). \(1000 = 10^3\), the exponent is 3, the decimal point moves 3 places to the right: \(0.025 \;\rightarrow\; 0.25 \;\rightarrow\; 2.5 \;\rightarrow\; 25.0\). Result: 25 g.</span>
         </div>
       </div>
 
-      <div style="background:#f8fafc;border-radius:12px;padding:1rem;margin-bottom:0.8rem;">
-        <div style="font-weight:700;margin-bottom:0.5rem;">2. Ein Blatt Papier ist \(0{,}098\) mm dick. Wie dick ist ein Stapel aus 100 Blättern? (Antwort in mm)</div>
-        <div class="aufgabe-row"><input class="antwort-input" id="p2" inputmode="decimal" placeholder="?"><span id="p2fb"></span><button class="clear-btn" id="p2clr" onclick="clearInput('p2')">Leeren</button></div>
-        <button class="prüf-btn" onclick="checkProfi('p2','9.8')">Prüfen</button>
-        <button class="tipp-toggle" id="p2mlBtn" style="display:none;margin-left:0.5rem;" onclick="toggleMusterloesung('p2ml')">📖 Musterlösung anzeigen</button>
+      <div style="background:#f6f8fb;border-radius:12px;padding:1rem;margin-bottom:0.8rem;">
+        <div style="font-weight:700;margin-bottom:0.5rem;"><span data-sp="de">2. Ein Blatt Papier ist \(0{,}098\) mm dick. Wie dick ist ein Stapel aus 100 Blättern? (Antwort in mm)</span><span data-sp="en">2. A sheet of paper is \(0.098\) mm thick. How thick is a stack of 100 sheets? (Answer in mm)</span></div>
+        <div class="aufgabe-row"><input class="antwort-input" id="p2" inputmode="decimal" placeholder="?"><span id="p2fb"></span><button class="clear-btn" id="p2clr" onclick="clearInput('p2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
+        <button class="prüf-btn" onclick="checkProfi('p2','9.8')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="tipp-toggle" id="p2mlBtn" style="display:none;margin-left:0.5rem;" onclick="toggleMusterloesung('p2ml')"><span data-sp="de">📖 Musterlösung anzeigen</span><span data-sp="en">📖 Show model solution</span></button>
         <div class="tipp-content" id="p2ml">
-          <b>Musterlösung:</b> 100 Blätter entsprechen \(0{,}098 \cdot 100\). \(100 = 10^2\), der Exponent ist 2, das Komma wandert 2 Stellen nach rechts: \(0{,}098 \;\rightarrow\; 0{,}98 \;\rightarrow\; 9{,}8\). Ergebnis: 9,8 mm.
+          <span data-sp="de"><b>Musterlösung:</b> 100 Blätter entsprechen \(0{,}098 \cdot 100\). \(100 = 10^2\), der Exponent ist 2, das Komma wandert 2 Stellen nach rechts: \(0{,}098 \;\rightarrow\; 0{,}98 \;\rightarrow\; 9{,}8\). Ergebnis: 9,8 mm.</span><span data-sp="en"><b>Model solution:</b> 100 sheets correspond to \(0.098 \cdot 100\). \(100 = 10^2\), the exponent is 2, the decimal point moves 2 places to the right: \(0.098 \;\rightarrow\; 0.98 \;\rightarrow\; 9.8\). Result: 9.8 mm.</span>
         </div>
       </div>
 
-      <div style="background:#f8fafc;border-radius:12px;padding:1rem;margin-bottom:0.8rem;">
-        <div style="font-weight:700;margin-bottom:0.5rem;">3. Berechne (in zwei Schritten): \((3{,}4 \cdot 100) : 10 = \)</div>
-        <div class="aufgabe-row"><input class="antwort-input" id="p3" inputmode="decimal" placeholder="?"><span id="p3fb"></span><button class="clear-btn" id="p3clr" onclick="clearInput('p3')">Leeren</button></div>
-        <button class="prüf-btn" onclick="checkProfi('p3','34')">Prüfen</button>
-        <button class="tipp-toggle" id="p3mlBtn" style="display:none;margin-left:0.5rem;" onclick="toggleMusterloesung('p3ml')">📖 Musterlösung anzeigen</button>
+      <div style="background:#f6f8fb;border-radius:12px;padding:1rem;margin-bottom:0.8rem;">
+        <div style="font-weight:700;margin-bottom:0.5rem;"><span data-sp="de">3. Berechne (in zwei Schritten): \((3{,}4 \cdot 100) : 10 = \)</span><span data-sp="en">3. Calculate (in two steps): \((3.4 \cdot 100) : 10 = \)</span></div>
+        <div class="aufgabe-row"><input class="antwort-input" id="p3" inputmode="decimal" placeholder="?"><span id="p3fb"></span><button class="clear-btn" id="p3clr" onclick="clearInput('p3')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
+        <button class="prüf-btn" onclick="checkProfi('p3','34')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="tipp-toggle" id="p3mlBtn" style="display:none;margin-left:0.5rem;" onclick="toggleMusterloesung('p3ml')"><span data-sp="de">📖 Musterlösung anzeigen</span><span data-sp="en">📖 Show model solution</span></button>
         <div class="tipp-content" id="p3ml">
-          <b>Musterlösung:</b> Zuerst \(3{,}4 \cdot 100\): Komma 2 Stellen nach rechts \(\rightarrow 340\). Dann \(340 : 10\): Komma 1 Stelle nach links \(\rightarrow 34\). Ergebnis: 34.
+          <span data-sp="de"><b>Musterlösung:</b> Zuerst \(3{,}4 \cdot 100\): Komma 2 Stellen nach rechts \(\rightarrow 340\). Dann \(340 : 10\): Komma 1 Stelle nach links \(\rightarrow 34\). Ergebnis: 34.</span><span data-sp="en"><b>Model solution:</b> First \(3.4 \cdot 100\): decimal point 2 places to the right \(\rightarrow 340\). Then \(340 : 10\): decimal point 1 place to the left \(\rightarrow 34\). Result: 34.</span>
         </div>
       </div>
 
-      <div style="background:#f8fafc;border-radius:12px;padding:1rem;">
-        <div style="font-weight:700;margin-bottom:0.5rem;">4. Berechne (in zwei Schritten): \((0{,}0025 \cdot 10^4) : 10 = \)</div>
-        <div class="aufgabe-row"><input class="antwort-input" id="p4" inputmode="decimal" placeholder="?"><span id="p4fb"></span><button class="clear-btn" id="p4clr" onclick="clearInput('p4')">Leeren</button></div>
-        <button class="prüf-btn" onclick="checkProfi('p4','2.5')">Prüfen</button>
-        <button class="tipp-toggle" id="p4mlBtn" style="display:none;margin-left:0.5rem;" onclick="toggleMusterloesung('p4ml')">📖 Musterlösung anzeigen</button>
+      <div style="background:#f6f8fb;border-radius:12px;padding:1rem;">
+        <div style="font-weight:700;margin-bottom:0.5rem;"><span data-sp="de">4. Berechne (in zwei Schritten): \((0{,}0025 \cdot 10^4) : 10 = \)</span><span data-sp="en">4. Calculate (in two steps): \((0.0025 \cdot 10^4) : 10 = \)</span></div>
+        <div class="aufgabe-row"><input class="antwort-input" id="p4" inputmode="decimal" placeholder="?"><span id="p4fb"></span><button class="clear-btn" id="p4clr" onclick="clearInput('p4')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
+        <button class="prüf-btn" onclick="checkProfi('p4','2.5')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="tipp-toggle" id="p4mlBtn" style="display:none;margin-left:0.5rem;" onclick="toggleMusterloesung('p4ml')"><span data-sp="de">📖 Musterlösung anzeigen</span><span data-sp="en">📖 Show model solution</span></button>
         <div class="tipp-content" id="p4ml">
-          <b>Musterlösung:</b> Zuerst \(0{,}0025 \cdot 10^4\): Exponent 4, Komma 4 Stellen nach rechts \(\rightarrow 25\). Dann \(25 : 10\): Komma 1 Stelle nach links \(\rightarrow 2{,}5\). Ergebnis: 2,5.
+          <span data-sp="de"><b>Musterlösung:</b> Zuerst \(0{,}0025 \cdot 10^4\): Exponent 4, Komma 4 Stellen nach rechts \(\rightarrow 25\). Dann \(25 : 10\): Komma 1 Stelle nach links \(\rightarrow 2{,}5\). Ergebnis: 2,5.</span><span data-sp="en"><b>Model solution:</b> First \(0.0025 \cdot 10^4\): exponent 4, decimal point 4 places to the right \(\rightarrow 25\). Then \(25 : 10\): decimal point 1 place to the left \(\rightarrow 2.5\). Result: 2.5.</span>
         </div>
       </div>
     </div>
 
-    <div id="tab1done" style="display:none;margin-top:1rem;padding:0.8rem;background:var(--green);border-radius:10px;border:1.5px solid var(--green);color:#ffffff;font-family:'Nunito',sans-serif;font-weight:700;">
-      ✅ Stark! Weiter zur Wiederholung →
+    <div id="tab1done" style="display:none;margin-top:1rem;padding:0.8rem;background:var(--green);border-radius:10px;border:1.5px solid var(--green);color:#ffffff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-weight:700;">
+      <span data-sp="de">✅ Stark! Weiter zur Wiederholung →</span><span data-sp="en">✅ Great! On to revision →</span>
     </div>
   </div>
 
@@ -730,13 +967,13 @@
 <div class="card-container">
 
   <div class="card">
-    <div class="card-title"><span class="num">3</span>Wiederholung: Brüche multiplizieren &amp; dividieren</div>
+    <div class="card-title"><span data-sp="de"><span class="num">3</span>Wiederholung: Brüche multiplizieren &amp; dividieren</span><span data-sp="en"><span class="num">3</span>Revision: multiplying &amp; dividing fractions</span></div>
     <div class="intro-box">
-      Dieses Thema kennst du schon! Berechne die Aufgaben und gib <strong>Zähler</strong> und <strong>Nenner</strong> in gekürzter Form ein.
+      <span data-sp="de">Dieses Thema kennst du schon! Berechne die Aufgaben und gib <strong>Zähler</strong> und <strong>Nenner</strong> in gekürzter Form ein.</span><span data-sp="en">You already know this topic! Work out the tasks and enter the <strong>numerator</strong> and <strong>denominator</strong> in simplified form.</span>
     </div>
     <div class="niveau-bar">
-      <button class="niveau-btn active" id="n2-grund" onclick="setNiveau2('grund')">Grundlagen</button>
-      <button class="niveau-btn" id="n2-fort" onclick="setNiveau2('fort')">Fortgeschritten</button>
+      <button class="niveau-btn" id="n2-grund" onclick="setNiveau2('grund')"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+      <button class="niveau-btn" id="n2-fort" onclick="setNiveau2('fort')"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
     </div>
 
     <!-- GRUNDLAGEN -->
@@ -744,24 +981,24 @@
       <div class="aufgabe-row">
         a) <span class="frac"><span>1</span><span>2</span></span> · <span class="frac"><span>1</span><span>4</span></span> =
         <span class="frac-input"><input id="wm1z" inputmode="numeric" placeholder="Z"><input id="wm1n" inputmode="numeric" placeholder="N"></span>
-        <span id="wm1fb"></span><button class="clear-btn" id="wm1clr" onclick="clearFrac('wm1')">Leeren</button>
+        <span id="wm1fb"></span><button class="clear-btn" id="wm1clr" onclick="clearFrac('wm1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="aufgabe-row">
         b) <span class="frac"><span>2</span><span>3</span></span> · <span class="frac"><span>1</span><span>2</span></span> =
         <span class="frac-input"><input id="wm2z" inputmode="numeric" placeholder="Z"><input id="wm2n" inputmode="numeric" placeholder="N"></span>
-        <span id="wm2fb"></span><button class="clear-btn" id="wm2clr" onclick="clearFrac('wm2')">Leeren</button>
+        <span id="wm2fb"></span><button class="clear-btn" id="wm2clr" onclick="clearFrac('wm2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="aufgabe-row">
         c) <span class="frac"><span>1</span><span>3</span></span> : <span class="frac"><span>2</span><span>5</span></span> =
         <span class="frac-input"><input id="wd1z" inputmode="numeric" placeholder="Z"><input id="wd1n" inputmode="numeric" placeholder="N"></span>
-        <span id="wd1fb"></span><button class="clear-btn" id="wd1clr" onclick="clearFrac('wd1')">Leeren</button>
+        <span id="wd1fb"></span><button class="clear-btn" id="wd1clr" onclick="clearFrac('wd1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="aufgabe-row">
         d) <span class="frac"><span>3</span><span>4</span></span> : <span class="frac"><span>1</span><span>2</span></span> =
         <span class="frac-input"><input id="wd2z" inputmode="numeric" placeholder="Z"><input id="wd2n" inputmode="numeric" placeholder="N"></span>
-        <span id="wd2fb"></span><button class="clear-btn" id="wd2clr" onclick="clearFrac('wd2')">Leeren</button>
+        <span id="wd2fb"></span><button class="clear-btn" id="wd2clr" onclick="clearFrac('wd2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
-      <button class="prüf-btn" onclick="checkWiederholung('grund')">Prüfen</button>
+      <button class="prüf-btn" onclick="checkWiederholung('grund')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
       <div class="result-box" id="wgrund-result"></div>
     </div>
 
@@ -770,29 +1007,29 @@
       <div class="aufgabe-row">
         a) <span class="frac"><span>3</span><span>5</span></span> · <span class="frac"><span>2</span><span>9</span></span> =
         <span class="frac-input"><input id="wm3z" inputmode="numeric" placeholder="Z"><input id="wm3n" inputmode="numeric" placeholder="N"></span>
-        <span id="wm3fb"></span><button class="clear-btn" id="wm3clr" onclick="clearFrac('wm3')">Leeren</button>
+        <span id="wm3fb"></span><button class="clear-btn" id="wm3clr" onclick="clearFrac('wm3')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="aufgabe-row">
         b) <span class="frac"><span>4</span><span>7</span></span> · <span class="frac"><span>7</span><span>8</span></span> =
         <span class="frac-input"><input id="wm4z" inputmode="numeric" placeholder="Z"><input id="wm4n" inputmode="numeric" placeholder="N"></span>
-        <span id="wm4fb"></span><button class="clear-btn" id="wm4clr" onclick="clearFrac('wm4')">Leeren</button>
+        <span id="wm4fb"></span><button class="clear-btn" id="wm4clr" onclick="clearFrac('wm4')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="aufgabe-row">
         c) <span class="frac"><span>5</span><span>9</span></span> : <span class="frac"><span>10</span><span>27</span></span> =
         <span class="frac-input"><input id="wd3z" inputmode="numeric" placeholder="Z"><input id="wd3n" inputmode="numeric" placeholder="N"></span>
-        <span id="wd3fb"></span><button class="clear-btn" id="wd3clr" onclick="clearFrac('wd3')">Leeren</button>
+        <span id="wd3fb"></span><button class="clear-btn" id="wd3clr" onclick="clearFrac('wd3')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="aufgabe-row">
         d) <span class="frac"><span>7</span><span>8</span></span> : <span class="frac"><span>21</span><span>16</span></span> =
         <span class="frac-input"><input id="wd4z" inputmode="numeric" placeholder="Z"><input id="wd4n" inputmode="numeric" placeholder="N"></span>
-        <span id="wd4fb"></span><button class="clear-btn" id="wd4clr" onclick="clearFrac('wd4')">Leeren</button>
+        <span id="wd4fb"></span><button class="clear-btn" id="wd4clr" onclick="clearFrac('wd4')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
-      <button class="prüf-btn" onclick="checkWiederholung('fort')">Prüfen</button>
+      <button class="prüf-btn" onclick="checkWiederholung('fort')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
       <div class="result-box" id="wfort-result"></div>
     </div>
 
-    <div id="tab2done" style="display:none;margin-top:1rem;padding:0.8rem;background:var(--green);border-radius:10px;border:1.5px solid var(--green);color:#ffffff;font-family:'Nunito',sans-serif;font-weight:700;">
-      ✅ Sehr gut wiederholt! Weiter zur Auswertung →
+    <div id="tab2done" style="display:none;margin-top:1rem;padding:0.8rem;background:var(--green);border-radius:10px;border:1.5px solid var(--green);color:#ffffff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-weight:700;">
+      <span data-sp="de">✅ Sehr gut wiederholt! Weiter zur Auswertung →</span><span data-sp="en">✅ Well revised! On to the results →</span>
     </div>
   </div>
 
@@ -806,9 +1043,9 @@
 <div class="card-container">
 
   <div class="card">
-    <div class="card-title"><span class="num">4</span>Deine Auswertung</div>
+    <div class="card-title"><span data-sp="de"><span class="num">4</span>Deine Auswertung</span><span data-sp="en"><span class="num">4</span>Your results</span></div>
     <div id="auswertungInhalt">
-      <p style="color:var(--text-light);font-size:0.92rem;">Bearbeite zuerst die Aufgaben in Karte 1 und 2 – deine Ergebnisse erscheinen hier automatisch.</p>
+      <p style="color:var(--text-light);font-size:1rem;"><span data-sp="de">Bearbeite zuerst die Aufgaben in Karte 1 und 2 – deine Ergebnisse erscheinen hier automatisch.</span><span data-sp="en">First work through the tasks on cards 1 and 2 – your results will appear here automatically.</span></p>
     </div>
   </div>
 
@@ -816,7 +1053,7 @@
 </div>
 
 <div class="weiter-footer" id="weiterFooter">
-  <a href="#" class="weiter-btn">Weiter →</a>
+  <span data-sp="de"><a href="https://szymczak75.github.io/Schule/dino_hub.html?klasse=6" class="weiter-btn">Weiter →</a></span><span data-sp="en"><a href="https://szymczak75.github.io/Schule/dino_hub.html?klasse=6" class="weiter-btn">Next →</a></span>
 </div>
 
 <div class="trex-mark dino-ecke" onclick="showTrexTooltip()"><img class="dino-ikon" src="data:image/webp;base64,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" alt="Dino" width="72" height="72" draggable="false"></div>
@@ -868,7 +1105,7 @@ function toggleMusterloesung(id) {
   const el = document.getElementById(id);
   el.classList.toggle('open');
   const btn = document.getElementById(id + 'Btn');
-  btn.textContent = el.classList.contains('open') ? '📖 Musterlösung schließen' : '📖 Musterlösung anzeigen';
+  btn.textContent = el.classList.contains('open') ? SP('📖 Musterlösung schließen', '📖 Hide model solution') : SP('📖 Musterlösung anzeigen', '📖 Show model solution');
 }
 function showTrexTooltip() {
   const tt = document.getElementById('trexTooltip');
@@ -907,15 +1144,15 @@ function setNiveau2(level) {
 // ============================================================
 const answersGrund = { g1:'32', g2:'56', g3:'4.5', g4:'0.072', g5:'4', g6:'0.63' };
 const hintsGrund = {
-  g1:'10 hat 1 Null → Komma 1 Stelle nach rechts.', g2:'100 hat 2 Nullen → Komma 2 Stellen nach rechts.',
-  g3:'Division durch 10 → Komma 1 Stelle nach links.', g4:'Division durch 100 → Komma 2 Stellen nach links.',
-  g5:'1000 hat 3 Nullen → Komma 3 Stellen nach rechts.', g6:'Division durch 1000 → Komma 3 Stellen nach links.'
+  g1:SP('10 hat 1 Null → Komma 1 Stelle nach rechts.', '10 has 1 zero → decimal point 1 place to the right.'), g2:SP('100 hat 2 Nullen → Komma 2 Stellen nach rechts.', '100 has 2 zeros → decimal point 2 places to the right.'),
+  g3:SP('Division durch 10 → Komma 1 Stelle nach links.', 'Division by 10 → decimal point 1 place to the left.'), g4:SP('Division durch 100 → Komma 2 Stellen nach links.', 'Division by 100 → decimal point 2 places to the left.'),
+  g5:SP('1000 hat 3 Nullen → Komma 3 Stellen nach rechts.', '1000 has 3 zeros → decimal point 3 places to the right.'), g6:SP('Division durch 1000 → Komma 3 Stellen nach links.', 'Division by 1000 → decimal point 3 places to the left.')
 };
 const answersFort = { f1:'2500', f2:'0.846', f3:'91', f4:'5.3', f5:'70000', f6:'1.24' };
 const hintsFort = {
-  f1:'Exponent 3 → Komma 3 Stellen nach rechts.', f2:'Exponent 2 → Komma 2 Stellen nach links.',
-  f3:'Exponent 4 → Komma 4 Stellen nach rechts.', f4:'Exponent 3 → Komma 3 Stellen nach links.',
-  f5:'Exponent 5 → Komma 5 Stellen nach rechts.', f6:'Exponent 1 → Komma 1 Stelle nach links.'
+  f1:SP('Exponent 3 → Komma 3 Stellen nach rechts.', 'Exponent 3 → decimal point 3 places to the right.'), f2:SP('Exponent 2 → Komma 2 Stellen nach links.', 'Exponent 2 → decimal point 2 places to the left.'),
+  f3:SP('Exponent 4 → Komma 4 Stellen nach rechts.', 'Exponent 4 → decimal point 4 places to the right.'), f4:SP('Exponent 3 → Komma 3 Stellen nach links.', 'Exponent 3 → decimal point 3 places to the left.'),
+  f5:SP('Exponent 5 → Komma 5 Stellen nach rechts.', 'Exponent 5 → decimal point 5 places to the right.'), f6:SP('Exponent 1 → Komma 1 Stelle nach links.', 'Exponent 1 → decimal point 1 place to the left.')
 };
 const hintStage = {};
 
@@ -923,10 +1160,10 @@ function revealHint(key, answers, hints) {
   hintStage[key] = (hintStage[key] || 0) + 1;
   const fb = document.getElementById(key+'fb');
   if (hintStage[key] === 1) {
-    fb.innerHTML = `<span class="feedback-wrong">❌</span><br><div class="tipp-content open" style="margin-top:0.4rem;">💡 ${hints[key]}</div><button class="tipp-toggle" style="margin-top:0.3rem;" onclick="revealHint('${key}', window.__ansRef, window.__hintRef)">Lösung anzeigen</button>`;
+    fb.innerHTML = SP(`<span class="feedback-wrong">❌</span><br><div class="tipp-content open" style="margin-top:0.4rem;">💡 ${hints[key]}</div><button class="tipp-toggle" style="margin-top:0.3rem;" onclick="revealHint('${key}', window.__ansRef, window.__hintRef)">Lösung anzeigen</button>`, `<span class="feedback-wrong">❌</span><br><div class="tipp-content open" style="margin-top:0.4rem;">💡 ${hints[key]}</div><button class="tipp-toggle" style="margin-top:0.3rem;" onclick="revealHint('${key}', window.__ansRef, window.__hintRef)">Show solution</button>`);
   } else {
-    const disp = answers[key].replace('.', ',');
-    fb.innerHTML = `<span class="feedback-wrong">❌</span><br><div class="tipp-content open" style="margin-top:0.4rem;">💡 ${hints[key]}<br><b>Lösung: ${disp}</b></div>`;
+    const disp = answers[key].replace('.', SP(',', '.'));
+    fb.innerHTML = SP(`<span class="feedback-wrong">❌</span><br><div class="tipp-content open" style="margin-top:0.4rem;">💡 ${hints[key]}<br><b>Lösung: ${disp}</b></div>`, `<span class="feedback-wrong">❌</span><br><div class="tipp-content open" style="margin-top:0.4rem;">💡 ${hints[key]}<br><b>Solution: ${disp}</b></div>`);
   }
 }
 
@@ -951,7 +1188,7 @@ function checkBlock(which) {
     } else {
       inp.classList.add('wrong'); inp.classList.remove('correct');
       hintStage[key] = 0;
-      fb.innerHTML = `<span class="feedback-wrong">❌</span> <button class="tipp-toggle" style="padding:0.25rem 0.6rem;font-size:0.78rem;min-height:30px;" onclick="revealHint('${key}', window.__ansRef, window.__hintRef)">💡 Tipp</button>`;
+      fb.innerHTML = SP(`<span class="feedback-wrong">❌</span> <button class="tipp-toggle" style="padding:0.25rem 0.6rem;font-size:1rem;min-height:30px;" onclick="revealHint('${key}', window.__ansRef, window.__hintRef)">💡 Tipp</button>`, `<span class="feedback-wrong">❌</span> <button class="tipp-toggle" style="padding:0.25rem 0.6rem;font-size:1rem;min-height:30px;" onclick="revealHint('${key}', window.__ansRef, window.__hintRef)">💡 Tip</button>`);
       clr.classList.add('visible');
     }
   }
@@ -960,11 +1197,11 @@ function checkBlock(which) {
   state.tab1[which].correct = correctCount;
   if (correctCount === Object.keys(answers).length) {
     res.style.background = 'var(--green)'; res.style.color = '#fff'; res.style.border = '1.5px solid var(--green)';
-    res.textContent = '✅ Alle Aufgaben richtig!';
+    res.textContent = SP('✅ Alle Aufgaben richtig!', '✅ All tasks correct!');
     state.tab1[which].done = true;
   } else {
     res.style.background = 'var(--red)'; res.style.color = '#fff'; res.style.border = '1.5px solid var(--red)';
-    res.textContent = `❌ ${correctCount} von ${Object.keys(answers).length} richtig. Schau dir die Tipps an!`;
+    res.textContent = SP(`❌ ${correctCount} von ${Object.keys(answers).length} richtig. Schau dir die Tipps an!`, `❌ ${correctCount} of ${Object.keys(answers).length} correct. Have a look at the tips!`);
   }
   checkTab1Done();
   checkWeiter();
@@ -983,11 +1220,11 @@ function checkWF(id, chosen, btnEl) {
   const fb = document.getElementById(id+'-fb');
   if (isRight) {
     btnEl.classList.add('correct');
-    fb.innerHTML = '<span class="feedback-correct">✅ Richtig!</span>';
+    fb.innerHTML = SP('<span class="feedback-correct">✅ Richtig!</span>', '<span class="feedback-correct">✅ Correct!</span>');
   } else {
     btnEl.classList.add('wrong');
-    const correctLabel = wfCorrect[id] ? 'Wahr' : 'Falsch';
-    fb.innerHTML = `<span class="feedback-wrong">❌ Richtig wäre: ${correctLabel}</span>`;
+    const correctLabel = wfCorrect[id] ? SP('Wahr', 'True') : SP('Falsch', 'False');
+    fb.innerHTML = SP(`<span class="feedback-wrong">❌ Richtig wäre: ${correctLabel}</span>`, `<span class="feedback-wrong">❌ It should be: ${correctLabel}</span>`);
   }
   checkTab1Done();
   checkWeiter();
@@ -1022,17 +1259,17 @@ function tryMatch() {
     document.getElementById('zl'+selLeft).classList.remove('selected'); document.getElementById('zl'+selLeft).classList.add('correct');
     document.getElementById('zr'+selRight).classList.remove('selected'); document.getElementById('zr'+selRight).classList.add('correct');
     matchedPairs.add(selLeft);
-    fb.innerHTML = '<span class="feedback-correct">✅ Richtig!</span>';
+    fb.innerHTML = SP('<span class="feedback-correct">✅ Richtig!</span>', '<span class="feedback-correct">✅ Correct!</span>');
     if (matchedPairs.size === matchPairs.length) {
       state.zuordnung.done = true;
-      fb.innerHTML = '<span class="feedback-correct">✅ Alle Paare gefunden!</span>';
+      fb.innerHTML = SP('<span class="feedback-correct">✅ Alle Paare gefunden!</span>', '<span class="feedback-correct">✅ All pairs found!</span>');
       checkTab1Done();
       checkWeiter();
     }
   } else {
     document.getElementById('zl'+selLeft).classList.add('wrong');
     document.getElementById('zr'+selRight).classList.add('wrong');
-    fb.innerHTML = '<span class="feedback-wrong">❌ Das passt noch nicht.</span>';
+    fb.innerHTML = SP('<span class="feedback-wrong">❌ Das passt noch nicht.</span>', '<span class="feedback-wrong">❌ That doesn\'t match yet.</span>');
     setTimeout(() => {
       document.getElementById('zl'+selLeft).classList.remove('selected','wrong');
       document.getElementById('zr'+selRight).classList.remove('selected','wrong');
@@ -1053,12 +1290,12 @@ function checkProfi(id, answer) {
   const ans = parseFloat(answer);
   if (!isNaN(num) && Math.abs(num-ans) < 0.00001) {
     inp.classList.add('correct'); inp.classList.remove('wrong');
-    fb.innerHTML = '<span class="feedback-correct">✅ Richtig!</span>';
+    fb.innerHTML = SP('<span class="feedback-correct">✅ Richtig!</span>', '<span class="feedback-correct">✅ Correct!</span>');
     clr.classList.remove('visible');
     state.tab1.profi.done[id] = true;
   } else {
     inp.classList.add('wrong'); inp.classList.remove('correct');
-    fb.innerHTML = '<span class="feedback-wrong">❌ Noch nicht richtig.</span>';
+    fb.innerHTML = SP('<span class="feedback-wrong">❌ Noch nicht richtig.</span>', '<span class="feedback-wrong">❌ Not right yet.</span>');
     clr.classList.add('visible');
     document.getElementById(id+'mlBtn').style.display = 'inline-block';
   }
@@ -1114,7 +1351,7 @@ function checkWiederholung(level) {
     } else {
       zInp.classList.add('wrong'); zInp.classList.remove('correct');
       nInp.classList.add('wrong'); nInp.classList.remove('correct');
-      fb.innerHTML = `<span class="feedback-wrong">❌ Lösung: ${cz}/${cn} (gekürzt)</span>`;
+      fb.innerHTML = SP(`<span class="feedback-wrong">❌ Lösung: ${cz}/${cn} (gekürzt)</span>`, `<span class="feedback-wrong">❌ Solution: ${cz}/${cn} (simplified)</span>`);
       clr.classList.add('visible');
     }
   }
@@ -1123,11 +1360,11 @@ function checkWiederholung(level) {
   state.tab2[level].correct = correctCount;
   if (correctCount === Object.keys(items).length) {
     res.style.background = 'var(--green)'; res.style.color = '#fff'; res.style.border = '1.5px solid var(--green)';
-    res.textContent = '✅ Alle Aufgaben richtig!';
+    res.textContent = SP('✅ Alle Aufgaben richtig!', '✅ All tasks correct!');
     state.tab2[level].done = true;
   } else {
     res.style.background = 'var(--red)'; res.style.color = '#fff'; res.style.border = '1.5px solid var(--red)';
-    res.textContent = `❌ ${correctCount} von ${Object.keys(items).length} richtig.`;
+    res.textContent = SP(`❌ ${correctCount} von ${Object.keys(items).length} richtig.`, `❌ ${correctCount} of ${Object.keys(items).length} correct.`);
   }
   checkTab2Done();
   checkWeiter();
@@ -1158,34 +1395,34 @@ function checkWeiter() {
 function renderAuswertung() {
   const el = document.getElementById('auswertungInhalt');
   let html = '';
-  html += '<div class="card-title" style="font-size:0.95rem;margin-bottom:0.6rem;">Kommaverschiebung</div>';
+  html += SP('<div class="card-title" style="font-size:1rem;margin-bottom:0.6rem;">Kommaverschiebung</div>', '<div class="card-title" style="font-size:1rem;margin-bottom:0.6rem;">Moving the decimal point</div>');
   if (state.tab1.grund.correct > 0 || state.tab1.grund.done) {
-    html += auswertungZeile('Grundlagen', state.tab1.grund.correct, state.tab1.grund.total);
+    html += auswertungZeile(SP('Grundlagen', 'Basics'), state.tab1.grund.correct, state.tab1.grund.total);
   }
   if (state.tab1.fort.correct > 0 || state.tab1.fort.done) {
-    html += auswertungZeile('Fortgeschritten', state.tab1.fort.correct, state.tab1.fort.total);
+    html += auswertungZeile(SP('Fortgeschritten', 'Advanced'), state.tab1.fort.correct, state.tab1.fort.total);
   }
   const profiDone = Object.keys(state.tab1.profi.done).length;
   if (profiDone > 0) {
-    html += auswertungZeile('Profi', profiDone, state.tab1.profi.total);
+    html += auswertungZeile(SP('Profi', 'Expert'), profiDone, state.tab1.profi.total);
   }
   const wfDone = Object.keys(state.wf).length;
   if (wfDone > 0) {
     const wfCorrectCount = Object.values(state.wf).filter(Boolean).length;
-    html += auswertungZeile('Wahr/Falsch', wfCorrectCount, wfDone);
+    html += auswertungZeile(SP('Wahr/Falsch', 'True/false'), wfCorrectCount, wfDone);
   }
   if (state.tab1.grund.correct === 0 && !state.tab1.fort.done && profiDone === 0 && wfDone === 0) {
-    html += '<p style="color:var(--text-light);font-size:0.9rem;">Noch keine Aufgaben aus Karte 1 bearbeitet.</p>';
+    html += SP('<p style="color:var(--text-light);font-size:1rem;">Noch keine Aufgaben aus Karte 1 bearbeitet.</p>', '<p style="color:var(--text-light);font-size:1rem;">No tasks from card 1 done yet.</p>');
   }
-  html += '<div class="card-title" style="font-size:0.95rem;margin:1rem 0 0.6rem;">Wiederholung: Brüche</div>';
+  html += SP('<div class="card-title" style="font-size:1rem;margin:1rem 0 0.6rem;">Wiederholung: Brüche</div>', '<div class="card-title" style="font-size:1rem;margin:1rem 0 0.6rem;">Revision: fractions</div>');
   if (state.tab2.grund.correct > 0 || state.tab2.grund.done) {
-    html += auswertungZeile('Grundlagen', state.tab2.grund.correct, state.tab2.grund.total);
+    html += auswertungZeile(SP('Grundlagen', 'Basics'), state.tab2.grund.correct, state.tab2.grund.total);
   }
   if (state.tab2.fort.correct > 0 || state.tab2.fort.done) {
-    html += auswertungZeile('Fortgeschritten', state.tab2.fort.correct, state.tab2.fort.total);
+    html += auswertungZeile(SP('Fortgeschritten', 'Advanced'), state.tab2.fort.correct, state.tab2.fort.total);
   }
   if (state.tab2.grund.correct === 0 && state.tab2.fort.correct === 0) {
-    html += '<p style="color:var(--text-light);font-size:0.9rem;">Noch keine Aufgaben aus Karte 2 bearbeitet.</p>';
+    html += SP('<p style="color:var(--text-light);font-size:1rem;">Noch keine Aufgaben aus Karte 2 bearbeitet.</p>', '<p style="color:var(--text-light);font-size:1rem;">No tasks from card 2 done yet.</p>');
   }
   el.innerHTML = html;
 }
@@ -1195,122 +1432,237 @@ function auswertungZeile(label, correct, total) {
   else if (correct > 0) cls = 'mittel';
   return `<div class="auswertung-zeile"><span>${label}</span><span class="score ${cls}">${correct} / ${total}</span></div>`;
 }
+
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
+(function(){
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
+
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
+    }
+    return null;
+  }
+
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
+          }
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
+        }
+      }
+      aus += t.charAt(i); i++;
+    }
+    return aus;
+  }
+
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
+  }
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
+})();
 </script>
 <!-- ============================================================
-     BAUSTEIN: Neulade-Schutz Stufe 1  (v1, 16.10.2026)
-     Lernseiten-Anweisung TEIL 6 (sessionStorage).
-     Für bestehende Seiten, die NICHT mit dem Baukasten (helfer.js)
-     gebaut wurden und noch keinen eigenen sessionStorage-Schutz haben.
-     Einfügen: UNVERÄNDERT vor dem Navigations-Baustein bzw. vor dem T-Rex.
-     Wird vom Nachrüst-Skript am Marker BAUSTEIN/ENDE BAUSTEIN erkannt.
+     BAUSTEIN: Niveauwahl-Nachrüstung  (v1.3, 12.12.2026)
+     - v1.3: folgt nach der Stufenleiste nur Beiwerk ohne Aufgaben (z. B. „Aktuell: …“), zählt die
+       nächsthöhere Ebene als Leiste – sonst blieben die Aufgaben vor der Wahl sichtbar.
+     - v1.2: gewählte Stufenleisten bleiben nach dem Neuladen gewählt (sessionStorage 'aszym:<Datei>:nv'),
+       nur auf Seiten ohne Neulade-Schutz Stufe 2 (dort spielt der Klick-Baustein die Wahl nach).
+     - v1.1: klappt nichts mehr eigenmächtig auf (Seiten blenden Stufenleiste oder Karten selbst aus).
+     Lernseiten-Anweisung TEIL 2.3 („erst wählen, dann Aufgaben“) für BESTANDSSEITEN, deren
+     Stufen-Logik nicht einzeln umgebaut wird. Neue Seiten setzen die Regel selbst um.
+     Einfügen: UNVERÄNDERT direkt vor der Navigationsleiste (nach allen Seitenskripten).
 
-     Leistet NUR Stufe 1: Feldwerte (input/textarea/select), Häkchen
-     (checkbox/radio) und die zuletzt offene Karte/Tab überstehen ein
-     Neuladen. Prüfergebnisse, MC-Markierungen und Zuordnungen kommen
-     NICHT zurück – dann erneut „Prüfen". Voller Schutz = Stufe 2 (Baukasten).
-
-     Eigenständig, greift nicht in die Seitenlogik ein:
-     - speichert bei jedem input/change/click (Leeren-Knöpfe inklusive),
-     - stellt beim Laden wieder her und per MutationObserver auch Felder,
-       die die Seite erst per JavaScript nachträglich erzeugt,
-     - Schlüssel pro Feld: id ODER name ODER data-k, sonst Positions-Index;
-       alle Zugriffe in try/catch; ausschließlich sessionStorage (TEIL 6).
+     Was er tut (nach dem load-Ereignis, vor dem Nachspielen des Neulade-Schutzes Stufe 2):
+       - findet die Stufen-Knöpfe (Text beginnt mit Grundlagen/Fortgeschritten/Profi/Experte,
+         auch mit Sternen oder Farbpunkt davor) und fasst sie nach ihrem Elternelement zu Gruppen,
+       - nimmt die Vorauswahl weg (Klassen active/aktiv/on/sel/selected/aG/aF/aP),
+       - setzt darüber „👇 Wähle die Schwierigkeitsstufe.“ (Oberstufe „Wählen Sie …“,
+         Englisch „Choose your level.“),
+       - blendet in der Karte alles aus, was nach der Stufenleiste kommt, bis eine Stufe getippt
+         wird; die Seite selbst zeigt dann wie bisher die gewählte Stufe,
+       - klappt eingeklappte Stufen-Menüs auf (Knöpfe müssen sichtbar sein).
+     Eine Leiste für die ganze Seite (nicht in einer Karte): dann warten alle Karten
+     (.card/.karte/.panel) auf die Wahl, die Reiter bleiben sichtbar.
      ============================================================ -->
+<style>.nv-zu{display:none !important}.nv-hinweis{margin:10px 0 4px;font-weight:700;flex-basis:100%}</style>
 <script>
 (function(){
   "use strict";
-  var SCHLUESSEL = 'aszym:' +
-    ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v1';
-
-  function lies(){
-    try { var r = sessionStorage.getItem(SCHLUESSEL); return r ? JSON.parse(r) : {}; }
-    catch (e) { return {}; }
-  }
-  function schreib(d){
-    try { sessionStorage.setItem(SCHLUESSEL, JSON.stringify(d)); } catch (e) {}
-  }
-
-  // Stabiler Schlüssel je Feld. Bevorzugt id/name/data-k; sonst Tag+Position.
-  function feldKey(el, idx){
-    if (el.id) return '#' + el.id;
-    if (el.name) return 'n:' + el.name + ':' + idx;
-    if (el.getAttribute('data-k')) return 'k:' + el.getAttribute('data-k') + ':' + idx;
-    return 't:' + el.tagName + ':' + idx;
-  }
-
-  function alleFelder(){
-    // Felder der Seite – ohne die der Navigationsleiste/Feedback-Box (dino-*).
-    var out = [];
-    var liste = document.querySelectorAll('input, textarea, select');
-    for (var i = 0; i < liste.length; i++){
-      var el = liste[i];
-      if (el.closest && el.closest('.dino-nav, .dino-fb, .dino-home')) continue;
-      if (el.type === 'button' || el.type === 'submit' || el.type === 'file'
-          || el.type === 'hidden') continue;
-      out.push(el);
+  var RE = /^[\s⭐🌟★☆🟢🟡🟠🔴🟣🔵●○·\-–]*(Grundlagen?|Basis|Fortgeschritten|Profi|Experte|Basics|Advanced|Expert)(?![a-zäöüß])/;
+  var AKTIV = /^(active|aktiv|on|sel|selected|is-active|current|a[GFPgfp])$/;
+  var KARTE = /(^|\s)(card|karte|panel|level-card|aufgabe|tab-content|tabpanel)(\s|$)/i;
+  /* v1.3: nach der Leiste kommt nur noch Beiwerk (z. B. „Aktuell: Grundlagen“) – dann eine Ebene höher suchen */
+  var AUFG = 'input,textarea,select,button,[onclick],[contenteditable],.aufgabe,svg,canvas,iframe';
+  function nichtsDanach(el){
+    for (var n = el.nextElementSibling; n; n = n.nextElementSibling) {
+      if (/^(SCRIPT|STYLE)$/.test(n.tagName)) continue;
+      if (n.matches && n.matches(AUFG)) return false;
+      if (n.querySelector && n.querySelector(AUFG)) return false;
     }
-    return out;
+    return true;
   }
-
-  function sichern(){
-    var d = lies();
-    d.__f = d.__f || {};
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], key = feldKey(el, i);
-      if (el.type === 'checkbox' || el.type === 'radio') d.__f[key] = { c: !!el.checked };
-      else d.__f[key] = { v: el.value };
-    }
-    var aktiv = document.querySelector('.tab.aktiv, [data-ziel].aktiv, .karte.aktiv[id]');
-    if (aktiv) d.__karte = aktiv.id || aktiv.getAttribute('data-ziel') || null;
-    schreib(d);
+  function txt(b){ var t = ''; try { t = b.innerText || b.textContent || ''; } catch (e) {} return t.trim(); }
+  function los(){
+    var alle = [].slice.call(document.querySelectorAll('button,[role="button"],a.pill,span.pill,div.pill'))
+      .filter(function(b){ return !b.closest('[class*="dino"],[id^="dino"]') && RE.test(txt(b) || (b.textContent || '').trim()); });
+    var gruppen = [];
+    alle.forEach(function(b){ var g = b.parentElement; if (gruppen.indexOf(g) < 0) gruppen.push(g); });
+    var en = !!(window.SPRACHE && window.SPRACHE.en), SIE = false;
+    try { var m = document.querySelector('meta[name="klasse"]'); SIE = !!m && /^(EF|Q1|Q2)$/.test(m.content); } catch (e) {}
+    var text = '👇 ' + (en ? 'Choose your level.' : (SIE ? 'Wählen Sie die Schwierigkeitsstufe.' : 'Wähle die Schwierigkeitsstufe.'));
+    /* v1.2: einmal gewählte Leisten merken – Seiten mit eigenem Stand stellen die Stufe selbst wieder her */
+    var NVK = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':nv', gew = [];
+    try { gew = JSON.parse(sessionStorage.getItem(NVK) || '[]') || []; } catch (e) { gew = []; }
+    gruppen.forEach(function(g){
+      var ks = alle.filter(function(b){ return b.parentElement === g; });
+      if (ks.length < 2) return;
+      var hk = g.closest('[id]'), sch = (hk ? hk.id : '') + '|' + ks.map(function(b){ return (b.textContent || '').replace(/\s+/g, ' ').trim(); }).join('/');
+      if (!window.NEULADESCHUTZ2 && gew.indexOf(sch) >= 0) {   /* mit Stufe 2 spielt der Klick-Baustein die Wahl selbst nach */   /* schon gewählt: Hinweis nur verborgen einsetzen, nichts zurücksetzen */
+        var bl = g;
+        while (bl.parentElement && nichtsDanach(bl) && !KARTE.test(bl.parentElement.className || '')) bl = bl.parentElement;
+        var h0 = document.createElement('p'); h0.className = 'nv-hinweis'; h0.textContent = text; h0.style.display = 'none';
+        bl.parentElement.insertBefore(h0, bl);
+        return;
+      }
+      ks.forEach(function(b){
+        [].slice.call(b.classList).forEach(function(c){ if (AKTIV.test(c)) b.classList.remove(c); });
+        if (b.getAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false');
+        if (b.getAttribute('aria-selected')) b.setAttribute('aria-selected', 'false');
+      });
+      /* Block = Stufenleiste samt Titel; was danach in der Karte kommt, wartet auf die Wahl */
+      var block = g;
+      while (block.parentElement && nichtsDanach(block) && !KARTE.test(block.parentElement.className || '')) block = block.parentElement;
+      var hw = document.createElement('p'); hw.className = 'nv-hinweis'; hw.textContent = text;
+      block.parentElement.insertBefore(hw, block);
+      var karte = block.parentElement, zu = [];
+      var global = karte === document.body || /^(MAIN|BODY)$/.test(karte.tagName) || !karte.closest || !(KARTE.test(karte.className || '') || karte.closest('.card,.karte,.panel,section,article'));
+      if (!global) for (var n = block.nextElementSibling; n; n = n.nextElementSibling) {
+        if (/^(SCRIPT|STYLE)$/.test(n.tagName) || n.querySelector && n.querySelector('.nv-hinweis')) continue;
+        n.classList.add('nv-zu'); zu.push(n);
+      }
+      else [].slice.call(document.querySelectorAll('.card,.karte,.panel')).forEach(function(k){   /* eine Leiste für die Seite */
+        if (k.contains(g) || k.parentElement.closest('.card,.karte,.panel') || k.closest('[class*="dino"]')) return;
+        k.classList.add('nv-zu'); zu.push(k);
+      });
+      ks.forEach(function(b){
+        b.addEventListener('click', function(){
+          if (gew.indexOf(sch) < 0) { gew.push(sch); try { sessionStorage.setItem(NVK, JSON.stringify(gew)); } catch (e) {} }
+          hw.style.display = 'none';
+          zu.forEach(function(n){ n.classList.remove('nv-zu'); });
+        });
+      });
+    });
   }
-
-  function herstellen(){
-    var d = lies();
-    if (!d.__f) return;
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], s = d.__f[feldKey(el, i)];
-      if (!s) continue;
-      try {
-        if (el.type === 'checkbox' || el.type === 'radio'){
-          if (typeof s.c === 'boolean' && el.checked !== s.c){
-            el.checked = s.c;
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-        } else if (typeof s.v === 'string' && el.value !== s.v){
-          el.value = s.v;
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      } catch (e) {}
-    }
-  }
-
-  // Laufendes Sichern – auch Klicks (Leeren-Knöpfe setzen nur value, feuern kein input).
-  document.addEventListener('input',  sichern, true);
-  document.addEventListener('change', sichern, true);
-  document.addEventListener('click',  function(){ setTimeout(sichern, 0); }, true);
-
-  function start(){
-    herstellen();
-    // Felder, die die Seite erst per JS nachträglich erzeugt, nachziehen.
-    try {
-      var mo = new MutationObserver(function(){ herstellen(); });
-      mo.observe(document.body, { childList: true, subtree: true });
-      // Beobachtung nach kurzer Einschwingzeit beenden (DOM ist dann aufgebaut).
-      setTimeout(function(){ try { mo.disconnect(); } catch (e) {} }, 4000);
-    } catch (e) {}
-  }
-  if (document.readyState === 'loading')
-    document.addEventListener('DOMContentLoaded', start);
-  else start();
+  window.addEventListener('load', los);
+  window.NIVEAUWAHL = { version: 1.3 };
 })();
 </script>
-<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 1 ============ -->
+<!-- ============ ENDE BAUSTEIN Niveauwahl-Nachrüstung ============ -->
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Navigationsleiste  (v8.2, 12.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
+     - v8.2: Fähnchen hängen am sichtbaren Dino-Bild (.dino-ikon, sonst #trex/.dino-ecke) –
+       auch auf Seiten ohne #trex und wenn der Dino nicht unten rechts steht; Lage und Größe
+       folgen dem Dino bei Scrollen, Größenänderung und Ein-/Ausblenden.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -1398,6 +1750,14 @@ function auswertungZeile(label, correct, total) {
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -1409,58 +1769,185 @@ function auswertungZeile(label, correct, total) {
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function dino(){
+      var l = document.querySelectorAll('.dino-ikon, #trex, .dino-ecke');
+      for (var i = 0; i < l.length; i++) { var r = l[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return l[i]; }
+      return l[0] || null;
+    }
+    function fahnen(){
+      if (!dino() || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+      var warte = false;
+      function lege(){
+        warte = false;
+        var z = dino(), r = z ? z.getBoundingClientRect() : null;
+        if (!r || r.width === 0 || r.height === 0) { d.style.display = 'none'; return; }
+        var g = Math.min(r.width, r.height);
+        d.style.display = ''; d.style.right = 'auto'; d.style.bottom = 'auto';
+        d.style.left = (r.left + (r.width - g) / 2) + 'px'; d.style.top = (r.top + r.height - g) + 'px';
+        d.style.width = d.style.height = g + 'px';
+        d.firstChild.style.width = d.firstChild.style.height = g + 'px';
+      }
+      function bald(){ if (!warte) { warte = true; requestAnimationFrame(lege); } }
+      lege();
+      window.addEventListener('resize', bald); window.addEventListener('scroll', bald, true);
+      try { new MutationObserver(bald).observe(document.body, { attributes: true, childList: true, subtree: true }); } catch (e) {}
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -1484,8 +1971,12 @@ function auswertungZeile(label, correct, total) {
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -1648,7 +2139,7 @@ function auswertungZeile(label, correct, total) {
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -1699,6 +2190,8 @@ function auswertungZeile(label, correct, total) {
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -1717,13 +2210,13 @@ function auswertungZeile(label, correct, total) {
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -1740,7 +2233,7 @@ function auswertungZeile(label, correct, total) {
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -1750,11 +2243,11 @@ function auswertungZeile(label, correct, total) {
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });

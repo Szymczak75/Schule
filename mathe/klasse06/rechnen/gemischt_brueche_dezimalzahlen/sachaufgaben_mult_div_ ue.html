@@ -89,14 +89,251 @@
 })();
 </script>
 <!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="description" content="Übungsseite Klasse 6: Sachaufgaben zum Multiplizieren und Dividieren von Brüchen und Dezimalzahlen mit umschaltbaren Niveaustufen.">
+<meta name="description-en" content="Year 6 practice page: word problems on multiplying and dividing fractions and decimals with switchable difficulty levels.">
 <meta name="keywords" content="Sachaufgaben, Multiplikation, Division, Brüche, Dezimalzahlen, Klasse 6, Textaufgaben, Rechnen">
 <meta name="typ" content="Übung">
 <meta name="klasse" content="6">
 <meta name="fach" content="mathe">
 <meta name="oberthema" content="Rechnen">
 <meta name="thema" content="Multiplikation und Division von Brüchen und Dezimalzahlen">
+<meta name="kernkompetenzen" content="K6-3, K6-4">
 <title>Sachaufgaben · Multiplizieren & Dividieren</title>
 <script>
   MathJax = {
@@ -107,30 +344,30 @@
 <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
 <style>
   :root{
-    --blau:#1f6feb;
-    --blau-dunkel:#15489c;
-    --hellblau:#e8f1ff;
-    --hellblau2:#d4e6ff;
+    --blau:#2f5fa6;
+    --blau-dunkel:#1f4680;
+    --hellblau:#e6eefb;
+    --hellblau2:#e6eefb;
     --gruen:#1f9d4d;
     --gruen-bg:#e2f7e9;
     --rot:#d62b2b;
     --rot-bg:#fde5e5;
     --tinte:#1d2733;
     --grau:#5b6677;
-    --linie:#c9d6e8;
+    --linie:#e6eefb;
     --karte:#ffffff;
-    --bg:#f4f8ff;
-    --gold:#e0a93b;
+    --bg:#f6f8fb;
+    --gold:#b8860b;
     --radius:18px;
     --schatten:0 4px 18px rgba(31,111,235,.12);
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
   html,body{margin:0;padding:0;}
   body{
-    font-family:'Nunito',system-ui,sans-serif;
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
     background:
-      radial-gradient(circle at 12% 8%, #e9f2ff 0, transparent 40%),
-      radial-gradient(circle at 88% 92%, #eaf6ff 0, transparent 45%),
+      radial-gradient(circle at 12% 8%, #f6f8fb 0, transparent 40%),
+      radial-gradient(circle at 88% 92%, #f6f8fb 0, transparent 45%),
       var(--bg);
     color:var(--tinte);
     font-size:17px;
@@ -142,7 +379,7 @@
 
   /* Kopf */
   header.kopf{
-    background:linear-gradient(135deg,var(--blau) 0%, #4d8cff 100%);
+    background:linear-gradient(135deg,var(--blau) 0%, #dbe3ee 100%);
     color:#fff;border-radius:var(--radius);
     padding:22px 24px;box-shadow:var(--schatten);
     position:relative;overflow:hidden;
@@ -153,11 +390,11 @@
     background:rgba(255,255,255,.12);
   }
   .kopf .eyebrow{
-    font-size:.82rem;letter-spacing:.14em;text-transform:uppercase;
+    font-size:1rem;letter-spacing:.14em;text-transform:uppercase;
     font-weight:700;opacity:.9;margin:0 0 4px;
   }
   .kopf h1{
-    font-family:'Fraunces',serif;font-weight:700;
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-weight:700;
     font-size:1.7rem;margin:0;line-height:1.15;
   }
   .kopf p.sub{margin:8px 0 0;font-size:1rem;opacity:.95;max-width:46ch;}
@@ -169,14 +406,14 @@
   nav.tabs button{
     flex:1 1 auto;min-height:48px;min-width:120px;
     border:2px solid var(--linie);background:var(--karte);
-    color:var(--blau-dunkel);font-family:'Nunito';font-weight:800;
-    font-size:.96rem;border-radius:14px;padding:8px 12px;cursor:pointer;
+    color:var(--blau-dunkel);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-weight:800;
+    font-size:1rem;border-radius:14px;padding:8px 12px;cursor:pointer;
     transition:transform .08s, background .15s, border-color .15s;
   }
   nav.tabs button .num{
     display:inline-flex;align-items:center;justify-content:center;
     width:24px;height:24px;border-radius:50%;background:var(--hellblau2);
-    color:var(--blau-dunkel);font-size:.8rem;margin-right:7px;
+    color:var(--blau-dunkel);font-size:1rem;margin-right:7px;
   }
   nav.tabs button.aktiv{
     background:var(--blau);color:#fff;border-color:var(--blau);
@@ -191,16 +428,16 @@
   .karte{
     display:none;background:var(--karte);border-radius:var(--radius);
     padding:22px 20px;box-shadow:var(--schatten);margin-top:12px;
-    border:1px solid #e3ecfb;
+    border:1px solid #e6eefb;
   }
   .karte.sichtbar{display:block;animation:fade .25s ease;}
   @keyframes fade{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
 
   .karte h2{
-    font-family:'Fraunces',serif;font-size:1.32rem;margin:0 0 4px;
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:1.32rem;margin:0 0 4px;
     color:var(--blau-dunkel);
   }
-  .karte .hint-top{color:var(--grau);font-size:.95rem;margin:0 0 16px;}
+  .karte .hint-top{color:var(--grau);font-size:1rem;margin:0 0 16px;}
 
   /* Niveau-Umschalter */
   .niveau{
@@ -208,29 +445,29 @@
     padding:10px 12px;background:var(--hellblau);
   }
   .niveau .nlabel{
-    font-weight:800;font-size:.9rem;color:var(--blau-dunkel);
+    font-weight:800;font-size:1rem;color:var(--blau-dunkel);
     display:flex;align-items:center;gap:8px;cursor:pointer;min-height:32px;
   }
-  .niveau .nlabel .chev{transition:transform .2s;font-size:.8rem;}
+  .niveau .nlabel .chev{transition:transform .2s;font-size:1rem;}
   .niveau.offen .nlabel .chev{transform:rotate(180deg);}
   .niveau .stufen{display:none;gap:8px;margin-top:10px;flex-wrap:wrap;}
   .niveau.offen .stufen{display:flex;}
   .niveau .stufen button{
     flex:1 1 30%;min-width:96px;min-height:44px;border-radius:12px;
     border:2px solid var(--linie);background:#fff;font-weight:800;
-    font-family:'Nunito';font-size:.92rem;color:var(--blau-dunkel);cursor:pointer;
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:1rem;color:var(--blau-dunkel);cursor:pointer;
   }
   .niveau .stufen button.aktiv{background:var(--blau);color:#fff;border-color:var(--blau);}
   .niveau .stufen button:active{transform:scale(.97);}
-  .niveau .aktuell{font-size:.82rem;color:var(--grau);margin-top:6px;}
+  .niveau .aktuell{font-size:1rem;color:var(--grau);margin-top:6px;}
 
   /* Aufgabenblock */
   .aufgabe{
     border:1px solid var(--linie);border-radius:14px;padding:16px;
-    margin-bottom:16px;background:#fcfdff;
+    margin-bottom:16px;background:#f6f8fb;
   }
   .aufgabe .anr{
-    font-weight:800;color:var(--blau);font-size:.85rem;
+    font-weight:800;color:var(--blau);font-size:1rem;
     text-transform:uppercase;letter-spacing:.06em;margin:0 0 6px;
   }
   .aufgabe .text{margin:0 0 12px;}
@@ -241,7 +478,7 @@
   .eingabe-zeile{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0;}
   .eingabe-zeile label{font-weight:700;}
   input[type=text]{
-    font-family:'Nunito';font-size:1.05rem;font-weight:700;
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:1.05rem;font-weight:700;
     padding:10px 12px;border:2px solid var(--linie);border-radius:12px;
     min-height:48px;width:140px;background:#fff;color:var(--tinte);
   }
@@ -251,7 +488,7 @@
   /* Buttons */
   .btn{
     min-height:48px;min-width:120px;border:none;border-radius:14px;
-    font-family:'Nunito';font-weight:800;font-size:1rem;cursor:pointer;
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-weight:800;font-size:1rem;cursor:pointer;
     padding:10px 18px;transition:transform .08s, filter .15s;
   }
   .btn:active{transform:scale(.97);}
@@ -312,25 +549,25 @@
   .fb .tt{
     visibility:hidden;opacity:0;position:absolute;left:0;bottom:130%;
     background:var(--tinte);color:#fff;padding:8px 10px;border-radius:8px;
-    font-size:.82rem;font-weight:600;width:210px;z-index:20;transition:opacity .15s;
+    font-size:1rem;font-weight:600;width:210px;z-index:20;transition:opacity .15s;
     line-height:1.35;
   }
   .fb.an .tt{visibility:visible;opacity:1;}
 
   /* Auswertung */
   .erg-zeile{display:flex;justify-content:space-between;align-items:center;
-    padding:12px 14px;border-radius:12px;margin-bottom:8px;background:#fcfdff;
+    padding:12px 14px;border-radius:12px;margin-bottom:8px;background:#f6f8fb;
     border:1px solid var(--linie);font-weight:700;}
   .erg-zeile .pkt{font-weight:800;}
   .erg-zeile.voll{background:var(--gruen-bg);border-color:var(--gruen);}
-  .erg-zeile.teil{background:#fff7e0;border-color:var(--gold);}
+  .erg-zeile.teil{background:#fdf3d9;border-color:var(--gold);}
   .erg-zeile.leer{background:#f2f4f8;}
   .gesamt{
     margin-top:14px;padding:16px;border-radius:14px;text-align:center;
-    background:linear-gradient(135deg,var(--blau),#4d8cff);color:#fff;
+    background:linear-gradient(135deg,var(--blau),#dbe3ee);color:#fff;
   }
-  .gesamt .zahl{font-family:'Fraunces',serif;font-size:2rem;font-weight:700;}
-  .balken{height:14px;border-radius:8px;background:#dfe8f7;overflow:hidden;margin:10px 0;}
+  .gesamt .zahl{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:2rem;font-weight:700;}
+  .balken{height:14px;border-radius:8px;background:#e6eefb;overflow:hidden;margin:10px 0;}
   .balken>i{display:block;height:100%;background:var(--gruen);width:0;transition:width .6s;}
 
   /* Weiter-Button */
@@ -340,7 +577,7 @@
   .weiter-wrap.show{display:flex;}
   .weiter{
     width:100%;max-width:520px;min-height:54px;border:none;border-radius:16px;
-    background:var(--gruen);color:#fff;font-family:'Nunito';font-weight:800;
+    background:var(--gruen);color:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-weight:800;
     font-size:1.1rem;cursor:pointer;box-shadow:0 6px 18px rgba(31,157,77,.35);
   }
   .weiter:active{transform:scale(.99);}
@@ -351,13 +588,13 @@
   .rex .bubble{
     position:absolute;right:0;bottom:120%;white-space:nowrap;
     background:var(--tinte);color:#fff;padding:6px 10px;border-radius:8px;
-    font-size:.8rem;font-family:'Nunito';font-weight:700;opacity:0;
+    font-size:1rem;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-weight:700;opacity:0;
     visibility:hidden;transition:opacity .15s;}
   .rex.an .bubble{opacity:1;visibility:visible;}
 
-  .small{font-size:.86rem;color:var(--grau);}
+  .small{font-size:1rem;color:var(--grau);}
   .pill{display:inline-block;background:var(--hellblau);color:var(--blau-dunkel);
-    border-radius:999px;padding:2px 10px;font-size:.78rem;font-weight:800;margin-left:6px;}
+    border-radius:999px;padding:2px 10px;font-size:1rem;font-weight:800;margin-left:6px;}
 </style>
 <style id="dino-stil">
 /* Markenzeichen: feiernder Dino (Lernseiten-Anweisung 8.3) */
@@ -367,76 +604,640 @@
 .dino-ecke>:not(.dino-huelle):not(.dino-ikon){position:absolute!important;right:calc(100% + 6px)!important;bottom:26px!important;left:auto!important;top:auto!important;white-space:nowrap}
 .dino-tipp-fest{right:96px!important;bottom:34px!important;left:auto!important;top:auto!important}
 </style>
+<!-- =============================================================================
+     BAUSTEIN: Formeltool  (v2.1, 11.12.2026)
+     Gepflegt im Wartungs-Projekt (_wartung/allgemein/baustein_formeltool.html).
+     Einfügen: UNVERÄNDERT in den <head> (vom Kommentar BAUSTEIN bis ENDE BAUSTEIN).
+     Einfache Form – keine Verschachtelung: In jedem Kästchen steht normaler Text.
+     v2.1: zweisprachig – mit dem Sprach-Baustein (TEIL 3.9) auf Englisch alle Tasten-Titel und
+         Screenreader-Bezeichnungen englisch (Bedienung gleich, Malpunkt bleibt ·).
+     v2: Tastenleiste dezent UNTER der Eingabezeile, nur sichtbar, solange das Feld aktiv ist
+         (Option leiste:'immer' zeigt sie dauerhaft). Die Grundlinie des Feldes ist die der
+         Eingabezeile – eine Bezeichnung davor (b =) steht auf gleicher Höhe
+         (im umgebenden Flex-Container align-items:baseline).
+
+     Ein Feld anlegen:   var fd = FT.feld(element, { art: 'frei' });
+       art 'frei'   Eingabezeile + Tastenleiste (Formeltool)
+           'bruch'  nur Zähler und Nenner (getrennte Eingabe, keine Tastenleiste)
+           'gem'    Ganze, Zähler, Nenner (getrennte Eingabe als gemischte Zahl)
+       tasten   Auswahl/Reihenfolge der Tasten bei 'frei', Vorgabe:
+                ['bruch','gem','hoch','tief','wurzel','nwurzel','mal']
+       tastatur 'text' (Vorgabe) | 'zahl' (iPad-Zifferntastatur – hat KEIN Minus)
+       label    Bezeichnung für Screenreader, z. B. 'Antwort'
+       leiste   'fokus' (Vorgabe, v2): Tasten erscheinen beim Antippen des Feldes | 'immer'
+       aendern  function(fd) – wird nach jeder Änderung aufgerufen (Zustand sichern!)
+     Am Feld:  fd.zustand() → Daten (JSON-fähig, für sessionStorage, TEIL 6)
+               fd.setze(daten)   fd.leeren()   fd.sperre(true|false)   fd.leer()
+               fd.zahl()   → { w:[Zähler,Nenner], gek, dez, vz } oder null (keine Zahl)
+               fd.linear() → Rechentext für FT.rechne/FT.gleichwertig
+               fd.tex()    → LaTeX zum Anzeigen der Eingabe (in \( … \) setzen)
+               fd.hat('bruch') → true, wenn der Baustein vorkommt (Formvorgaben)
+     Ohne Feld: FT.zahl(daten), FT.linear(daten), FT.tex(daten) – z. B. für die Auswertung
+               FT.leseZahl('2 3/4')  Dezimalzahl, a/b, g a/b, Periode 0,(3) – auch mit −
+               FT.rechne('2x^2', {x:3})  → 18      (NaN, wenn unlesbar)
+               FT.gleichwertig('2(x+1)', '2x+2')   → true (Zahlenprobe an 8 Stellen)
+     Einbau in eine eigene Aufgabe (Zustand nach TEIL 6):
+       var fd = FT.feld($('a1-feld'), { art: 'frei', label: 'Ergebnis',
+                 aendern: function(){ S.a1 = fd.zustand(); sichern(); } });
+       if (S.a1) fd.setze(S.a1);
+       Zahl prüfen:  var p = fd.zahl();  richtig = p && p.w[0] * 4 === 3 * p.w[1];  (gekürzt: p.gek)
+       Term prüfen:  FT.gleichwertig(fd.linear(), '2x+3')
+       Nach dem Prüfen sperren: fd.sperre(true); Leeren-Knopf: fd.leeren(); fd.sperre(false);
+     Tippen im Text: · oder *, : oder /, ^ für Hochzahlen im Kästchen (x^2), Klammern,
+     Variablen sind einzelne Buchstaben (ab = a·b), Index per Taste (x₁ → x_1).
+     Darstellung: Brüche div-basiert mit waagerechtem Strich (TEIL 7.2), Schrift ≥ 1rem,
+     Tasten ≥ 44×44 px, Farben nur aus dem Schema (TEIL 2.2).
+     ========================================================================== -->
+<style>
+/* ===== BAUSTEIN-CSS: Formeltool (v2.1) ===== */
+.ft{display:inline-flex;flex-direction:column;align-items:flex-start;max-width:100%;vertical-align:baseline;color-scheme:light;}
+.ft-leiste{display:none;flex-wrap:wrap;gap:.3rem;margin:.35rem 0 0;}
+.ft.ft-aktiv > .ft-leiste,.ft.ft-immer > .ft-leiste{display:flex;}
+.ft.ft-gesperrt > .ft-leiste{display:none;}
+.ft-taste{min-width:44px;min-height:44px;padding:.15rem .45rem;border:1px solid #dbe3ee;border-radius:.5rem;
+  background:#ffffff;color:#1f4680;font:inherit;font-size:1rem;font-weight:600;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;line-height:1.1;}
+.ft-taste:active{transform:scale(.96);background:#e6eefb;}
+.ft-taste:disabled{opacity:.45;cursor:default;}
+.ft-taste .ft-sym-hoch{font-size:1rem;position:relative;top:-.55em;margin-left:.05em;}
+.ft-taste .ft-sym-tief{font-size:1rem;position:relative;top:.45em;margin-left:.05em;}
+.ft-taste .ft-sym-wz{border-top:2px solid currentColor;padding:0 .15em;margin-left:.05em;}
+.ft-taste .ft-sym-nw{font-size:1rem;position:relative;top:-.6em;margin-right:-.15em;}
+.ft-sym-bruch{display:inline-flex;flex-direction:column;align-items:center;line-height:1.05;margin:0 .1em;}
+.ft-sym-bruch > span{display:block;padding:0 .2em;font-size:1rem;}
+.ft-sym-bruch > span:first-child{border-bottom:2px solid currentColor;}
+.ft-zeile{display:inline-flex;flex-wrap:wrap;align-items:center;min-height:52px;min-width:8rem;max-width:100%;
+  padding:.3rem .5rem;border:2px solid #2f5fa6;border-radius:.6rem;background:#ffffff;color:#22303f;
+  font-size:1.15rem;cursor:text;}
+.ft-zeile.ft-fokus{border-color:#2f5fa6;}
+.ft-zeile.ft-zu{background:#f6f8fb;cursor:default;}
+.ft input{font:inherit;font-size:1.15rem;color:#22303f;-webkit-text-fill-color:#22303f;background:transparent;border:0;outline:none;
+  margin:0;padding:.1rem 0;text-align:center;min-width:1ch;border-radius:.3rem;}
+.ft input.ft-x{padding:.1rem .05rem;}
+.ft input.ft-s{border:2px dashed #2f5fa6;min-width:1.6rem;padding:.05rem .15rem;}
+.ft input.ft-s:focus{border-style:solid;border-color:#2f5fa6;}
+.ft input.ft-s.ft-voll{border-color:transparent;}
+.ft input.ft-s.ft-voll:focus{border-color:#2f5fa6;}
+.ft input.zu,.ft input[readonly]{cursor:default;}
+.ft-bruch{display:inline-flex;flex-direction:column;align-items:center;margin:0 .15em;vertical-align:middle;}
+.ft-bruch > .ft-oben{display:block;border-bottom:2px solid currentColor;padding:0 .1em .1em;}
+.ft-bruch > .ft-unten{display:block;padding:.1em .1em 0;}
+.ft-gem{display:inline-flex;align-items:center;}
+.ft-hoch{display:inline-block;position:relative;top:-.55em;}
+.ft-hoch > input,.ft-tief > input,.ft-nw > input{font-size:1rem;}
+.ft-tief{display:inline-block;position:relative;top:.55em;}
+.ft-wurzel{display:inline-flex;align-items:stretch;margin:0 .1em;}
+.ft-wurzel > .ft-wz{font-size:1.3rem;line-height:1;align-self:center;}
+.ft-wurzel > .ft-rad{display:inline-flex;align-items:center;border-top:2px solid currentColor;padding:.1em .1em 0;}
+.ft-nw{display:inline-block;position:relative;top:-.75em;margin-right:-.25em;}
+.ft-fest .ft-zeile{padding:.3rem .7rem;}
+.ft-hilfe{font-size:1rem;color:#22303f;margin:.3rem 0 0;}
+/* ===== ENDE BAUSTEIN-CSS Formeltool ===== */
+</style>
+<script>
+/* ============================================================
+   BAUSTEIN: Formeltool-Engine (v2.1, 11.12.2026) – unverändert übernehmen
+   ============================================================ */
+var FT = (function(){
+"use strict";
+var VERSION = 'v2.1';
+var EN = !!(window.SPRACHE && window.SPRACHE.en);          /* v2.1: Sprach-Baustein, TEIL 3.9 */
+function TX(de, en){ return EN ? en : de; }
+var SLOTS = { x:['v'], bruch:['z','n'], gem:['g','z','n'], hoch:['v'], tief:['v'], wurzel:['v'], nwurzel:['n','v'] };
+var NAMEN = EN ? { z:'numerator', n:'denominator', g:'whole number', v:'input' }
+              : { z:'Zähler', n:'Nenner', g:'Ganze', v:'Eingabe' };
+var TASTEN = {
+  bruch:   { titel:TX('Bruch', 'fraction'), html:'<span class="ft-sym-bruch"><span>a</span><span>b</span></span>' },
+  gem:     { titel:TX('gemischte Zahl', 'mixed number'), html:'1<span class="ft-sym-bruch"><span>a</span><span>b</span></span>' },
+  hoch:    { titel:TX('Hochzahl', 'exponent'), html:'x<span class="ft-sym-hoch">n</span>' },
+  tief:    { titel:TX('Index (tiefgestellt)', 'subscript'), html:'x<span class="ft-sym-tief">1</span>' },
+  wurzel:  { titel:TX('Quadratwurzel', 'square root'), html:'√<span class="ft-sym-wz">x</span>' },
+  nwurzel: { titel:TX('n-te Wurzel', 'n-th root'), html:'<span class="ft-sym-nw">n</span>√<span class="ft-sym-wz">x</span>' },
+  mal:     { titel:TX('Malpunkt', 'multiplication sign'), html:'·', zeichen:'·' },
+  klammer: { titel:TX('Klammer auf', 'opening bracket'), html:'(', zeichen:'(' },
+  klammerzu: { titel:TX('Klammer zu', 'closing bracket'), html:')', zeichen:')' },
+  minus:   { titel:TX('Minus', 'minus'), html:'−', zeichen:'-' },
+  loeschen:{ titel:TX('Baustein löschen', 'delete block'), html:'⌫' }
+};
+var STANDARD = ['bruch','gem','hoch','tief','wurzel','nwurzel','mal','loeschen'];
+
+/* ---------- Modell ---------- */
+function ftLeeresTeil(t){ var o = { t:t }; SLOTS[t].forEach(function(s){ o[s] = ''; }); return o; }
+function ftKopie(teile){ return teile.map(function(p){ var o = { t:p.t }; SLOTS[p.t].forEach(function(s){ o[s] = String(p[s] == null ? '' : p[s]); }); return o; }); }
+function ftGueltig(daten){
+  return Array.isArray(daten) && daten.length > 0 && daten.every(function(p){ return p && SLOTS[p.t]; });
+}
+/* frei: beginnt und endet mit Text, zwischen zwei Bausteinen steht immer ein Textstück */
+function ftOrdne(teile){
+  var r = [];
+  teile.forEach(function(p){
+    var l = r[r.length - 1];
+    if (p.t === 'x' && l && l.t === 'x') { l.v += p.v; return; }
+    if (p.t !== 'x' && (!l || l.t !== 'x')) r.push({ t:'x', v:'' });
+    r.push(p);
+  });
+  if (!r.length || r[r.length - 1].t !== 'x') r.push({ t:'x', v:'' });
+  return r;
+}
+
+/* ---------- Zahlen lesen (wie Rückblick-KA-Engine) ---------- */
+function ftGgt(a, b){ a = Math.abs(a); b = Math.abs(b); while (b) { var t = a % b; a = b; b = t; } return a || 1; }
+function ftKurz(z, n){ if (n < 0) { z = -z; n = -n; } var t = ftGgt(z, n); return [z / t, n / t]; }
+function ftLeseZahl(roh){
+  var s = String(roh == null ? '' : roh).trim().replace(/[−–]/g, '-');
+  var kl = s.match(/^\((.*)\)$/); if (kl) s = kl[1].trim();
+  var vz = 1, r0 = s.match(/^([+-])\s*(.*)$/);
+  if (r0) { if (r0[1] === '-') vz = -1; s = r0[2]; }
+  var p = ftBetrag(s);
+  if (p && vz < 0) p.w = [-p.w[0], p.w[1]];
+  if (p) p.vz = !!r0;
+  return p;
+}
+function ftBetrag(s){
+  if (!s || s.length > 24) return null;
+  s = s.replace(/…|\.\.\.+/g, '~').replace(/\./g, ',').replace(/\s+/g, ' ').replace(/[÷:]/g, '/').replace(/⁄/g, '/');
+  s = s.replace(/((?:\d̅)+)/g, function(t){ return '(' + t.replace(/̅/g, '') + ')'; });
+  var r;
+  if ((r = s.match(/^(\d+) (\d+) ?\/ ?(\d+)$/))) {
+    if (!+r[3]) return null;
+    return { w: ftKurz(+r[1] * +r[3] + +r[2], +r[3]), gek: ftGgt(+r[2], +r[3]) === 1, dez: false };
+  }
+  var t = s.replace(/ /g, '');
+  if ((r = t.match(/^(\d+)\/(\d+)$/))) {
+    if (!+r[2]) return null;
+    return { w: ftKurz(+r[1], +r[2]), gek: ftGgt(+r[1], +r[2]) === 1, dez: false };
+  }
+  if ((r = t.match(/^(\d*),(\d*)\((\d+)\)$/)) || (r = t.match(/^(\d*),(\d*?)(\d)~$/))) {
+    var I = r[1] || '0', P = r[2], Q = r[3];
+    var N = parseInt(I + P + Q, 10), M = parseInt(I + P, 10);
+    return { w: ftKurz(N - M, (Math.pow(10, Q.length) - 1) * Math.pow(10, P.length)), gek: true, dez: true };
+  }
+  if ((r = t.match(/^(\d*),(\d+)$/)) || (r = t.match(/^(\d+),?()$/))) {
+    return { w: ftKurz(parseInt((r[1] || '0') + r[2], 10), Math.pow(10, r[2].length)), gek: true, dez: true };
+  }
+  return null;
+}
+/* Eingabe aus dem Formeltool als Zahl: Text allein, oder [Vorzeichen] Bruch / gemischte Zahl */
+function ftZahl(daten){
+  if (!ftGueltig(daten)) return null;
+  var t = daten.filter(function(p){ return !(p.t === 'x' && !String(p.v).trim()); });
+  if (t.length === 1 && t[0].t === 'x') return ftLeseZahl(t[0].v);
+  var vz = 1, mitVz = false;
+  if (t.length === 2 && t[0].t === 'x') {
+    var v0 = String(t[0].v).trim().replace(/[−–]/g, '-');
+    if (v0 !== '-' && v0 !== '+') return null;
+    vz = v0 === '-' ? -1 : 1; mitVz = true; t = [t[1]];
+  }
+  if (t.length !== 1) return null;
+  var s = t[0], z, n, w;
+  if (s.t === 'bruch') {
+    z = ftLeseZahl(s.z); n = ftLeseZahl(s.n);
+    if (!z || !n || !n.w[0]) return null;
+    w = ftKurz(vz * z.w[0] * n.w[1], z.w[1] * n.w[0]);
+    var ganz = z.w[1] === 1 && n.w[1] === 1;
+    return { w: w, gek: ganz && ftGgt(z.w[0], n.w[0]) === 1 && n.w[0] > 0, dez: false, vz: mitVz || z.vz || n.vz };
+  }
+  if (s.t === 'gem') {
+    var g = ftLeseZahl(s.g); z = ftLeseZahl(s.z); n = ftLeseZahl(s.n);
+    if (!g || !z || !n || g.vz || z.vz || n.vz) return null;
+    if (g.w[1] !== 1 || z.w[1] !== 1 || n.w[1] !== 1 || !n.w[0]) return null;
+    w = ftKurz(vz * (g.w[0] * n.w[0] + z.w[0]), n.w[0]);
+    return { w: w, gek: ftGgt(z.w[0], n.w[0]) === 1, dez: false, vz: mitVz };
+  }
+  return null;
+}
+
+/* ---------- Rechentext und Darstellung ---------- */
+function ftLinear(daten){
+  if (!ftGueltig(daten)) return '';
+  return daten.map(function(p){
+    switch (p.t) {
+      case 'x':       return p.v;
+      case 'bruch':   return '((' + p.z + ')/(' + p.n + '))';
+      case 'gem':     return '((' + p.g + ')+(' + p.z + ')/(' + p.n + '))';
+      case 'hoch':    return '^(' + p.v + ')';
+      case 'tief':    return '_' + String(p.v).replace(/\s+/g, '');
+      case 'wurzel':  return 'sqrt(' + p.v + ')';
+      case 'nwurzel': return 'root(' + p.n + ';' + p.v + ')';
+    }
+    return '';
+  }).join('');
+}
+function ftTexText(v){
+  var s = String(v == null ? '' : v).replace(/[\\{}$%#&~]/g, '').replace(/[−–]/g, '-');
+  if (!s.trim()) return '';
+  s = s.replace(/(\d),(\d)/g, '$1{,}$2').replace(/[·*×]/g, '\\cdot ').replace(/</g, '\\lt ').replace(/>/g, '\\gt ');
+  s = s.replace(/\^\s*\(([^()]*)\)/g, '^{($1)}').replace(/\^\s*(-?[A-Za-z0-9,{}]+)/g, '^{$1}');
+  s = s.replace(/_\s*([A-Za-z0-9]+)/g, '_{$1}');
+  return s;
+}
+function ftFeldTex(v){ var s = ftTexText(v); return s === '' ? '\\square' : s; }
+function ftTex(daten){
+  if (!ftGueltig(daten)) return '';
+  var out = [];
+  daten.forEach(function(p, i){
+    var s = '';
+    switch (p.t) {
+      case 'x':       s = ftTexText(p.v); break;
+      case 'bruch':   s = '\\frac{' + ftFeldTex(p.z) + '}{' + ftFeldTex(p.n) + '}'; break;
+      case 'gem':     s = ftFeldTex(p.g) + '\\frac{' + ftFeldTex(p.z) + '}{' + ftFeldTex(p.n) + '}'; break;
+      case 'hoch':    s = '^{' + ftFeldTex(p.v) + '}'; break;
+      case 'tief':    s = '_{' + ftFeldTex(p.v) + '}'; break;
+      case 'wurzel':  s = '\\sqrt{' + ftFeldTex(p.v) + '}'; break;
+      case 'nwurzel': s = '\\sqrt[' + ftFeldTex(p.n) + ']{' + ftFeldTex(p.v) + '}'; break;
+    }
+    /* Hochzahl direkt hinter einem Bruch/einer Wurzel: Klammer zeigen, wie gerechnet wird */
+    var nach = daten[i + 1];
+    if (p.t !== 'x' && p.t !== 'hoch' && p.t !== 'tief' && nach && nach.t === 'x' && !String(nach.v).trim()) nach = daten[i + 2];
+    if ((p.t === 'bruch' || p.t === 'gem') && nach && nach.t === 'hoch') s = '\\left(' + s + '\\right)';
+    if ((p.t === 'hoch' || p.t === 'tief') && !out.join('').trim()) s = '{}' + s;
+    out.push(s);
+  });
+  return out.join('');
+}
+
+/* ---------- Rechnen: Tokenizer und Parser ---------- */
+function ftTokens(s){
+  s = String(s).replace(/[−–]/g, '-').replace(/[·×*]/g, '*').replace(/[:÷]/g, '/')
+       .replace(/²/g, '^2').replace(/³/g, '^3').replace(/√/g, 'sqrt');
+  var out = [], i = 0, r;
+  while (i < s.length) {
+    var c = s.charAt(i), rest = s.slice(i);
+    if (/\s/.test(c)) { i++; continue; }
+    if ((r = rest.match(/^\d+(?:[.,]\d+)?/))) { out.push({ t:'n', v: parseFloat(r[0].replace(',', '.')) }); i += r[0].length; continue; }
+    if ((r = rest.match(/^(sqrt|root|wurzel)(?=\s*\()/i))) { out.push({ t:'f', v: r[1].toLowerCase() === 'root' ? 'root' : 'sqrt' }); i += r[0].length; continue; }
+    if (c === 'π') { out.push({ t:'n', v: Math.PI }); i++; continue; }
+    if ((r = rest.match(/^[A-Za-zÄÖÜäöüß](?:_\{?([A-Za-z0-9]+)\}?)?/))) {
+      out.push({ t:'v', v: r[0].charAt(0) + (r[1] ? '_' + r[1] : '') }); i += r[0].length; continue;
+    }
+    if ('+-*/^();'.indexOf(c) >= 0) { out.push({ t:c }); i++; continue; }
+    return null;
+  }
+  return out;
+}
+function ftBaum(s){
+  var tk = ftTokens(s); if (!tk || !tk.length) return null;
+  var i = 0;
+  function sieh(){ return tk[i]; }
+  function nimm(t){ if (tk[i] && tk[i].t === t) { i++; return true; } return false; }
+  function startFaktor(t){ return t && (t.t === 'n' || t.t === 'v' || t.t === 'f' || t.t === '('); }
+  function ausdruck(){
+    var a = term();
+    while (sieh() && (sieh().t === '+' || sieh().t === '-')) { var op = tk[i++].t; a = [op, a, term()]; }
+    return a;
+  }
+  function term(){
+    var a = vorz();
+    for (;;) {
+      var t = sieh();
+      if (t && (t.t === '*' || t.t === '/')) { i++; a = [t.t, a, vorz()]; }
+      else if (startFaktor(t)) a = ['*', a, potenz()];
+      else return a;
+    }
+  }
+  function vorz(){
+    if (nimm('-')) return ['neg', vorz()];
+    if (nimm('+')) return vorz();
+    return potenz();
+  }
+  function potenz(){
+    var b = atom();
+    if (nimm('^')) return ['^', b, vorz()];
+    return b;
+  }
+  function atom(){
+    var t = tk[i++];
+    if (!t) throw 0;
+    if (t.t === 'n') return ['n', t.v];
+    if (t.t === 'v') return ['v', t.v];
+    if (t.t === '(') { var a = ausdruck(); if (!nimm(')')) throw 0; return a; }
+    if (t.t === 'f') {
+      if (!nimm('(')) throw 0;
+      if (t.v === 'sqrt') { var x = ausdruck(); if (!nimm(')')) throw 0; return ['sqrt', x]; }
+      var n = ausdruck(); if (!nimm(';')) throw 0; var y = ausdruck(); if (!nimm(')')) throw 0; return ['root', n, y];
+    }
+    throw 0;
+  }
+  try { var e = ausdruck(); return i === tk.length ? e : null; } catch (x) { return null; }
+}
+function ftWerte(e, bel){
+  switch (e[0]) {
+    case 'n': return e[1];
+    case 'v': return Object.prototype.hasOwnProperty.call(bel, e[1]) ? +bel[e[1]] : NaN;
+    case 'neg': return -ftWerte(e[1], bel);
+    case '+': return ftWerte(e[1], bel) + ftWerte(e[2], bel);
+    case '-': return ftWerte(e[1], bel) - ftWerte(e[2], bel);
+    case '*': return ftWerte(e[1], bel) * ftWerte(e[2], bel);
+    case '/': return ftWerte(e[1], bel) / ftWerte(e[2], bel);
+    case '^': return Math.pow(ftWerte(e[1], bel), ftWerte(e[2], bel));
+    case 'sqrt': return Math.sqrt(ftWerte(e[1], bel));
+    case 'root':
+      var n = ftWerte(e[1], bel), x = ftWerte(e[2], bel);
+      if (x < 0 && Math.round(n) === n && Math.abs(n % 2) === 1) return -Math.pow(-x, 1 / n);
+      return Math.pow(x, 1 / n);
+  }
+  return NaN;
+}
+function ftRechne(s, bel){ var e = ftBaum(s); return e ? ftWerte(e, bel || {}) : NaN; }
+function ftVariablen(s){
+  var tk = ftTokens(s) || [], v = [];
+  tk.forEach(function(t){ if (t.t === 'v' && v.indexOf(t.v) < 0) v.push(t.v); });
+  return v;
+}
+var PROBE = [0.731, 1.913, -1.37, 2.57, 0.43, 3.11, -0.67, 1.29];
+function ftGleichwertig(a, b, vars){
+  var ea = ftBaum(a), eb = ftBaum(b);
+  if (!ea || !eb) return false;
+  vars = vars || ftVariablen(a).concat(ftVariablen(b));
+  var gueltige = 0;
+  for (var k = 0; k < PROBE.length; k++) {
+    var bel = {};
+    vars.forEach(function(v, j){ bel[v] = PROBE[(k + 3 * j) % PROBE.length] + 0.137 * j; });
+    var x = ftWerte(ea, bel), y = ftWerte(eb, bel);
+    if (!isFinite(x) || !isFinite(y)) continue;
+    gueltige++;
+    if (Math.abs(x - y) > 1e-7 * Math.max(1, Math.abs(x), Math.abs(y))) return false;
+  }
+  return gueltige >= 4;
+}
+
+/* ---------- Feld ---------- */
+function ftFeld(el, opt){
+  opt = opt || {};
+  var fd = this;
+  this.art = opt.art === 'bruch' || opt.art === 'gem' ? opt.art : 'frei';
+  this.opt = opt; this.zu = false; this.fokus = null;
+  this.teile = this.art === 'frei' ? [{ t:'x', v:'' }] : [ftLeeresTeil(this.art)];
+  this.box = document.createElement('div');
+  this.box.className = 'ft' + (this.art === 'frei' ? '' : ' ft-fest') + (opt.leiste === 'immer' ? ' ft-immer' : '');
+  if (this.art === 'frei') {
+    this.leiste = document.createElement('div');
+    this.leiste.className = 'ft-leiste';
+    (opt.tasten || STANDARD).forEach(function(k){
+      var d = TASTEN[k]; if (!d) return;
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'ft-taste'; b.innerHTML = d.html;
+      b.title = d.titel; b.setAttribute('aria-label', d.titel);
+      /* Fokus im Kästchen lassen (iPad-Tastatur bleibt offen) */
+      b.addEventListener('pointerdown', function(e){ e.preventDefault(); });
+      b.addEventListener('mousedown', function(e){ e.preventDefault(); });
+      b.addEventListener('click', function(){
+        if (fd.zu) return;
+        if (k === 'loeschen') fd.loesche();
+        else if (d.zeichen) fd.tippe(d.zeichen);
+        else fd.fuegeEin(k);
+      });
+      fd.leiste.appendChild(b);
+    });
+  }
+  this.zeile = document.createElement('div');
+  this.zeile.className = 'ft-zeile';
+  this.zeile.setAttribute('role', 'group');
+  this.zeile.setAttribute('aria-label', opt.label || TX('Eingabe', 'input'));
+  this.box.appendChild(this.zeile);
+  if (this.leiste) this.box.appendChild(this.leiste);
+  el.appendChild(this.box);
+  /* v2: Tastenleiste nur, solange das Feld aktiv ist */
+  this.box.addEventListener('focusin', function(){ if (!fd.zu) fd.box.classList.add('ft-aktiv'); });
+  this.box.addEventListener('focusout', function(){
+    setTimeout(function(){ if (!fd.box.contains(document.activeElement)) fd.box.classList.remove('ft-aktiv'); }, 0);
+  });
+
+  this.zeile.addEventListener('input', function(e){
+    var inp = e.target; if (!inp.__ft) return;
+    fd.teile[inp.__ft.i][inp.__ft.s] = inp.value;
+    ftBreite(inp); fd.melde();
+  });
+  this.zeile.addEventListener('focusin', function(e){
+    if (e.target.__ft) { fd.fokus = e.target; fd.zeile.classList.add('ft-fokus'); }
+  });
+  this.zeile.addEventListener('focusout', function(){ fd.zeile.classList.remove('ft-fokus'); });
+  this.zeile.addEventListener('keydown', function(e){ fd.taste(e); });
+  this.zeile.addEventListener('click', function(e){
+    if (e.target === fd.zeile && !fd.zu) { var a = fd.eingaben(); var l = a[a.length - 1]; if (l) ftSetze(l, l.value.length); }
+  });
+  this.zeichne();
+}
+function ftBreite(inp){
+  var n = Math.max(inp.value.length, inp.classList.contains('ft-s') ? 1 : 0);
+  inp.style.width = (n + 1) + 'ch';
+  if (inp.classList.contains('ft-s')) inp.classList.toggle('ft-voll', inp.value.trim() !== '');
+}
+function ftSetze(inp, pos){
+  try { inp.focus(); inp.setSelectionRange(pos, pos); } catch (e) { try { inp.focus(); } catch (x) {} }
+}
+ftFeld.prototype.eingaben = function(){ return Array.prototype.slice.call(this.zeile.querySelectorAll('input')); };
+ftFeld.prototype.zeichne = function(ziel){
+  var fd = this, z = this.zeile, tm = this.opt.tastatur === 'zahl' ? 'decimal' : 'text';
+  z.innerHTML = ''; this.fokus = null;
+  function inp(i, s, cls, name){
+    var e = document.createElement('input');
+    e.type = 'text'; e.className = cls; e.value = fd.teile[i][s];
+    e.setAttribute('inputmode', tm); e.setAttribute('autocomplete', 'off');
+    e.setAttribute('autocapitalize', 'off'); e.setAttribute('autocorrect', 'off'); e.setAttribute('spellcheck', 'false');
+    e.setAttribute('aria-label', name);
+    e.__ft = { i:i, s:s };
+    if (fd.zu) { e.readOnly = true; e.classList.add('zu'); }
+    ftBreite(e);
+    return e;
+  }
+  function span(cls){ var s = document.createElement('span'); s.className = cls; return s; }
+  this.teile.forEach(function(p, i){
+    var w;
+    switch (p.t) {
+      case 'x':
+        z.appendChild(inp(i, 'v', 'ft-x', fd.opt.label || TX('Eingabe', 'input'))); break;
+      case 'bruch':
+        w = span('ft-bruch');
+        var o = span('ft-oben'); o.appendChild(inp(i, 'z', 'ft-s', NAMEN.z));
+        var u = span('ft-unten'); u.appendChild(inp(i, 'n', 'ft-s', NAMEN.n));
+        w.appendChild(o); w.appendChild(u); z.appendChild(w); break;
+      case 'gem':
+        w = span('ft-gem'); w.appendChild(inp(i, 'g', 'ft-s', NAMEN.g));
+        var b = span('ft-bruch');
+        var o2 = span('ft-oben'); o2.appendChild(inp(i, 'z', 'ft-s', NAMEN.z));
+        var u2 = span('ft-unten'); u2.appendChild(inp(i, 'n', 'ft-s', NAMEN.n));
+        b.appendChild(o2); b.appendChild(u2); w.appendChild(b); z.appendChild(w); break;
+      case 'hoch':
+        w = span('ft-hoch'); w.appendChild(inp(i, 'v', 'ft-s', TX('Hochzahl', 'exponent'))); z.appendChild(w); break;
+      case 'tief':
+        w = span('ft-tief'); w.appendChild(inp(i, 'v', 'ft-s', TX('Index', 'subscript'))); z.appendChild(w); break;
+      case 'wurzel':
+        w = span('ft-wurzel'); var wz = span('ft-wz'); wz.textContent = '√'; w.appendChild(wz);
+        var r = span('ft-rad'); r.appendChild(inp(i, 'v', 'ft-s', TX('unter der Wurzel', 'under the root'))); w.appendChild(r);
+        z.appendChild(w); break;
+      case 'nwurzel':
+        var nw = span('ft-nw'); nw.appendChild(inp(i, 'n', 'ft-s', TX('Wurzelexponent', 'root index'))); z.appendChild(nw);
+        w = span('ft-wurzel'); var wz2 = span('ft-wz'); wz2.textContent = '√'; w.appendChild(wz2);
+        var r2 = span('ft-rad'); r2.appendChild(inp(i, 'v', 'ft-s', TX('unter der Wurzel', 'under the root'))); w.appendChild(r2);
+        z.appendChild(w); break;
+    }
+  });
+  this.zeile.classList.toggle('ft-zu', this.zu);
+  this.box.classList.toggle('ft-gesperrt', this.zu);
+  if (this.zu) this.box.classList.remove('ft-aktiv');
+  if (this.leiste) Array.prototype.forEach.call(this.leiste.children, function(b){ b.disabled = fd.zu; });
+  if (ziel) {
+    var ziel_el = this.eingaben().filter(function(e){ return e.__ft.i === ziel.i && e.__ft.s === ziel.s; })[0];
+    if (ziel_el) ftSetze(ziel_el, ziel.pos == null ? ziel_el.value.length : ziel.pos);
+  }
+};
+ftFeld.prototype.melde = function(){ if (typeof this.opt.aendern === 'function') this.opt.aendern(this); };
+/* Wo steht die Schreibmarke? → { i, s, pos } */
+ftFeld.prototype.marke = function(){
+  var f = this.fokus;
+  if (!f || !f.__ft) { var l = this.teile.length - 1; return { i:l, s:SLOTS[this.teile[l].t][0], pos:String(this.teile[l][SLOTS[this.teile[l].t][0]]).length }; }
+  var pos = f.value.length;
+  try { if (typeof f.selectionStart === 'number') pos = f.selectionStart; } catch (e) {}
+  return { i:f.__ft.i, s:f.__ft.s, pos:pos };
+};
+ftFeld.prototype.fuegeEin = function(typ){
+  if (this.art !== 'frei' || !SLOTS[typ] || typ === 'x') return;
+  var m = this.marke(), t = this.teile, neu = ftLeeresTeil(typ), stelle;
+  if (t[m.i].t === 'x') {
+    var v = t[m.i].v;
+    t.splice(m.i, 1, { t:'x', v:v.slice(0, m.pos) }, neu, { t:'x', v:v.slice(m.pos) });
+    stelle = m.i + 1;
+  } else {
+    t.splice(m.i + 1, 0, { t:'x', v:'' }, neu);
+    stelle = m.i + 2;
+  }
+  this.teile = ftOrdne(t);
+  stelle = this.teile.indexOf(neu);
+  this.zeichne({ i:stelle, s:SLOTS[typ][0], pos:0 });
+  this.melde();
+};
+ftFeld.prototype.tippe = function(zeichen){
+  var m = this.marke(), p = this.teile[m.i], alt = String(p[m.s]);
+  p[m.s] = alt.slice(0, m.pos) + zeichen + alt.slice(m.pos);
+  this.zeichne({ i:m.i, s:m.s, pos:m.pos + zeichen.length });
+  this.melde();
+};
+/* Baustein an der Schreibmarke (oder direkt davor) entfernen; Text links und rechts bleibt */
+ftFeld.prototype.loesche = function(){
+  if (this.art !== 'frei') return;
+  var m = this.marke(), t = this.teile, i = m.i;
+  if (t[i].t === 'x') { if (m.pos > 0 || i === 0) return; i = i - 1; }
+  var links = t[i - 1], rechts = t[i + 1], pos = links ? links.v.length : 0;
+  t.splice(i, 1);
+  this.teile = ftOrdne(t);
+  this.zeichne({ i:Math.max(0, i - 1), s:'v', pos:pos });
+  this.melde();
+};
+ftFeld.prototype.taste = function(e){
+  var inp = e.target; if (!inp.__ft || this.zu) return;
+  var a = this.eingaben(), k = a.indexOf(inp), pos = inp.selectionStart, bis = inp.selectionEnd;
+  var p = this.teile[inp.__ft.i];
+  if (e.key === 'ArrowLeft' && pos === 0 && bis === 0 && k > 0) { e.preventDefault(); ftSetze(a[k - 1], a[k - 1].value.length); }
+  else if (e.key === 'ArrowRight' && pos === inp.value.length && k < a.length - 1) { e.preventDefault(); ftSetze(a[k + 1], 0); }
+  else if (e.key === 'Backspace' && pos === 0 && bis === 0 && this.art === 'frei') {
+    var leer = function(q){ return SLOTS[q.t].every(function(s){ return !String(q[s]).trim(); }); };
+    if (p.t !== 'x' && leer(p)) { e.preventDefault(); this.loesche(); }
+    else if (p.t === 'x' && inp.__ft.i > 0) {
+      e.preventDefault();
+      if (leer(this.teile[inp.__ft.i - 1])) this.loesche();
+      else ftSetze(a[k - 1], a[k - 1].value.length);
+    }
+    else if (k > 0) { e.preventDefault(); ftSetze(a[k - 1], a[k - 1].value.length); }
+  }
+  else if (e.key === 'Enter' && typeof this.opt.enter === 'function') { e.preventDefault(); this.opt.enter(this); }
+};
+ftFeld.prototype.zustand = function(){ return ftKopie(this.teile); };
+ftFeld.prototype.setze = function(daten){
+  if (!ftGueltig(daten)) return;
+  var t = ftKopie(daten);
+  if (this.art === 'frei') t = ftOrdne(t);
+  else if (t.length !== 1 || t[0].t !== this.art) return;
+  this.teile = t; this.zeichne();
+};
+ftFeld.prototype.leeren = function(){ this.teile = this.art === 'frei' ? [{ t:'x', v:'' }] : [ftLeeresTeil(this.art)]; this.zeichne(); this.melde(); };
+ftFeld.prototype.sperre = function(an){ this.zu = !!an; this.zeichne(); };
+ftFeld.prototype.leer = function(){ return this.teile.every(function(p){ return SLOTS[p.t].every(function(s){ return !String(p[s]).trim(); }); }); };
+ftFeld.prototype.zahl = function(){ return ftZahl(this.teile); };
+ftFeld.prototype.linear = function(){ return ftLinear(this.teile); };
+ftFeld.prototype.tex = function(){ return ftTex(this.teile); };
+ftFeld.prototype.hat = function(typ){ return this.teile.some(function(p){ return p.t === typ; }); };
+
+return {
+  version: VERSION,
+  feld: function(el, opt){ return new ftFeld(el, opt); },
+  zahl: ftZahl, linear: ftLinear, tex: ftTex, leseZahl: ftLeseZahl,
+  rechne: ftRechne, gleichwertig: ftGleichwertig, variablen: ftVariablen, gueltig: ftGueltig
+};
+})();
+/* ============ ENDE BAUSTEIN Formeltool-Engine ============ */
+</script>
+<!-- ============ ENDE BAUSTEIN Formeltool ============ -->
 </head>
 <body>
 <div class="wrap">
 
   <header class="kopf">
-    <p class="eyebrow">Klasse 6 · Übung</p>
-    <h1>Sachaufgaben: Multiplizieren & Dividieren</h1>
-    <p class="sub">Brüche, Dezimalzahlen und beides gemischt – mit umschaltbaren Niveaustufen. Tippe oben auf eine Karte, um zu wechseln.</p>
+    <p class="eyebrow"><span data-sp="de">Klasse 6 · Übung</span><span data-sp="en">Year 6 · Practice</span></p>
+    <h1><span data-sp="de">Sachaufgaben: Multiplizieren & Dividieren</span><span data-sp="en">Word problems: multiplying & dividing</span></h1>
+    <p class="sub"><span data-sp="de">Brüche, Dezimalzahlen und beides gemischt – mit umschaltbaren Niveaustufen. Tippe oben auf eine Karte, um zu wechseln.</span><span data-sp="en">Fractions, decimals and both mixed – with switchable difficulty levels. Tap a card at the top to switch.</span></p>
   </header>
 
   <nav class="tabs" id="tabs">
-    <button class="aktiv" data-tab="0"><span class="num">1</span>Brüche · Brüche</button>
-    <button data-tab="1"><span class="num">2</span>Dezimal · Dezimal</button>
-    <button data-tab="2"><span class="num">3</span>Gemischt</button>
-    <button data-tab="3"><span class="num">↻</span>Wiederholung</button>
-    <button data-tab="4"><span class="num">∑</span>Auswertung</button>
+    <button class="aktiv" data-tab="0"><span data-sp="de"><span class="num">1</span>Brüche · Brüche</span><span data-sp="en"><span class="num">1</span>Fractions · fractions</span></button>
+    <button data-tab="1"><span data-sp="de"><span class="num">2</span>Dezimal · Dezimal</span><span data-sp="en"><span class="num">2</span>Decimal · decimal</span></button>
+    <button data-tab="2"><span data-sp="de"><span class="num">3</span>Gemischt</span><span data-sp="en"><span class="num">3</span>Mixed</span></button>
+    <button data-tab="3"><span data-sp="de"><span class="num">↻</span>Wiederholung</span><span data-sp="en"><span class="num">↻</span>Revision</span></button>
+    <button data-tab="4"><span data-sp="de"><span class="num">∑</span>Auswertung</span><span data-sp="en"><span class="num">∑</span>Results</span></button>
   </nav>
 
   <!-- ====================== KARTE 0: BRÜCHE · BRÜCHE ====================== -->
   <section class="karte sichtbar" data-karte="0">
-    <h2>Karte 1 · Sachaufgaben mit Brüchen</h2>
-    <p class="hint-top">Multiplizieren und Dividieren von Brüchen in Anwendungssituationen.</p>
+    <h2><span data-sp="de">Karte 1 · Sachaufgaben mit Brüchen</span><span data-sp="en">Card 1 · Word problems with fractions</span></h2>
+    <p class="hint-top"><span data-sp="de">Multiplizieren und Dividieren von Brüchen in Anwendungssituationen.</span><span data-sp="en">Multiplying and dividing fractions in real-life situations.</span></p>
 
     <div class="niveau" data-niv="0">
-      <div class="nlabel" onclick="toggleNiveau(0)">⚙️ Niveaustufe wählen <span class="chev">▾</span></div>
+      <div class="nlabel" onclick="toggleNiveau(0)"><span data-sp="de">⚙️ Niveaustufe wählen <span class="chev">▾</span></span><span data-sp="en">⚙️ Choose a level <span class="chev">▾</span></span></div>
       <div class="stufen">
-        <button class="aktiv" onclick="setStufe(0,'g')">Grundlagen</button>
-        <button onclick="setStufe(0,'f')">Fortgeschritten</button>
-        <button onclick="setStufe(0,'p')">Profi</button>
+        <button class="aktiv" onclick="setStufe(0,'g')"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+        <button onclick="setStufe(0,'f')"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+        <button onclick="setStufe(0,'p')"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
       </div>
-      <div class="aktuell">Aktuell: <b id="niv-text-0">Grundlagen</b></div>
+      <div class="aktuell"><span data-sp="de">Aktuell:</span><span data-sp="en">Current:</span> <b id="niv-text-0"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></b></div>
     </div>
 
     <!-- GRUNDLAGEN -->
     <div class="stufe-block aktiv" data-stufe="0-g">
       <div class="aufgabe" data-aid="0-g-1">
-        <p class="anr">Aufgabe 1</p>
-        <p class="text">Ein Rezept braucht <span class="frac"><span>3</span><span>4</span></span> Liter Milch. Lea kocht die <b>doppelte</b> Menge. Wie viel Liter Milch braucht sie? Schreibe das Ergebnis als Bruch (gekürzt).</p>
+        <p class="anr"><span data-sp="de">Aufgabe 1</span><span data-sp="en">Task 1</span></p>
+        <p class="text"><span data-sp="de">Ein Rezept braucht <span class="frac"><span>3</span><span>4</span></span> Liter Milch. Lea kocht die <b>doppelte</b> Menge. Wie viel Liter Milch braucht sie? Schreibe das Ergebnis als Bruch (gekürzt).</span><span data-sp="en">A recipe needs <span class="frac"><span>3</span><span>4</span></span> litre of milk. Lea makes <b>double</b> the amount. How many litres of milk does she need? Write the result as a fraction (simplified).</span></p>
         <div class="eingabe-zeile">
-          <input type="text" inputmode="text" data-feld="0-g-1" placeholder="Bruch, z.B. a/b">
-          <span class="einheit">Liter</span>
+          <input type="hidden" data-feld="0-g-1"><span class="ft-platz" data-ft="0-g-1"></span>
+          <span class="einheit"><span data-sp="de">Liter</span><span data-sp="en">Litres</span></span>
         </div>
         <div class="btn-reihe">
-          <button class="btn btn-pruefen" onclick="pruefeFrac('0-g-1',3,2)">Prüfen</button>
-          <button class="btn btn-leeren" data-leeren="0-g-1" style="display:none" onclick="leeren('0-g-1')">Leeren</button>
+          <button class="btn btn-pruefen" onclick="pruefeFrac('0-g-1',3,2)"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-leeren" data-leeren="0-g-1" style="display:none" onclick="leeren('0-g-1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" data-fb="0-g-1"></div>
         <div class="tipps" data-tipps="0-g-1">
-          <details><summary>Tipp 1</summary><div class="tinhalt">„Doppelte Menge" bedeutet mal 2. Du multiplizierst also <span class="frac"><span>3</span><span>4</span></span> mit 2.</div></details>
-          <details><summary>Tipp 2</summary><div class="tinhalt">Eine ganze Zahl mal Bruch: Multipliziere nur den Zähler. Also $\frac{3\cdot 2}{4}$.</div></details>
-          <details><summary>Lösung</summary><div class="tinhalt">$\frac{3}{4}\cdot 2=\frac{6}{4}=\frac{3}{2}$, also <span class="frac"><span>3</span><span>2</span></span> Liter (= 1,5 Liter).</div></details>
+          <details><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="tinhalt"><span data-sp="de">„Doppelte Menge" bedeutet mal 2. Du multiplizierst also <span class="frac"><span>3</span><span>4</span></span> mit 2.</span><span data-sp="en">"Double the amount" means times 2. So you multiply <span class="frac"><span>3</span><span>4</span></span> by 2.</span></div></details>
+          <details><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="tinhalt"><span data-sp="de">Eine ganze Zahl mal Bruch: Multipliziere nur den Zähler. Also $\frac{3\cdot 2}{4}$.</span><span data-sp="en">A whole number times a fraction: multiply only the numerator. So $\frac{3\cdot 2}{4}$.</span></div></details>
+          <details><summary><span data-sp="de">Lösung</span><span data-sp="en">Solution</span></summary><div class="tinhalt"><span data-sp="de">$\frac{3}{4}\cdot 2=\frac{6}{4}=\frac{3}{2}$, also <span class="frac"><span>3</span><span>2</span></span> Liter (= 1,5 Liter).</span><span data-sp="en">$\frac{3}{4}\cdot 2=\frac{6}{4}=\frac{3}{2}$, so <span class="frac"><span>3</span><span>2</span></span> litres (= 1.5 litres).</span></div></details>
         </div>
       </div>
 
       <div class="aufgabe" data-aid="0-g-2">
-        <p class="anr">Aufgabe 2</p>
-        <p class="text">Ein Brett ist <span class="frac"><span>6</span><span>7</span></span> m lang. Es wird in Stücke von <span class="frac"><span>3</span><span>7</span></span> m geteilt. Wie viele Stücke entstehen?</p>
+        <p class="anr"><span data-sp="de">Aufgabe 2</span><span data-sp="en">Task 2</span></p>
+        <p class="text"><span data-sp="de">Ein Brett ist <span class="frac"><span>6</span><span>7</span></span> m lang. Es wird in Stücke von <span class="frac"><span>3</span><span>7</span></span> m geteilt. Wie viele Stücke entstehen?</span><span data-sp="en">A board is <span class="frac"><span>6</span><span>7</span></span> m long. It is divided into pieces of <span class="frac"><span>3</span><span>7</span></span> m. How many pieces are there?</span></p>
         <div class="eingabe-zeile">
-          <input type="text" inputmode="numeric" data-feld="0-g-2" placeholder="Anzahl">
-          <span class="einheit">Stücke</span>
+          <input data-sp-attr='{"placeholder": "Number"}' type="text" inputmode="numeric" data-feld="0-g-2" placeholder="Anzahl">
+          <span class="einheit"><span data-sp="de">Stücke</span><span data-sp="en">pieces</span></span>
         </div>
         <div class="btn-reihe">
-          <button class="btn btn-pruefen" onclick="pruefeZahl('0-g-2',2)">Prüfen</button>
-          <button class="btn btn-leeren" data-leeren="0-g-2" style="display:none" onclick="leeren('0-g-2')">Leeren</button>
+          <button class="btn btn-pruefen" onclick="pruefeZahl('0-g-2',2)"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-leeren" data-leeren="0-g-2" style="display:none" onclick="leeren('0-g-2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" data-fb="0-g-2"></div>
         <div class="tipps" data-tipps="0-g-2">
-          <details><summary>Tipp 1</summary><div class="tinhalt">„In Stücke teilen" → Division: <span class="frac"><span>6</span><span>7</span></span> $:$ <span class="frac"><span>3</span><span>7</span></span>.</div></details>
-          <details><summary>Tipp 2</summary><div class="tinhalt">Dividieren heißt mit dem Kehrwert malnehmen: $\frac{6}{7}\cdot\frac{7}{3}$.</div></details>
-          <details><summary>Lösung</summary><div class="tinhalt">$\frac{6}{7}\cdot\frac{7}{3}=\frac{42}{21}=2$. Es entstehen 2 Stücke.</div></details>
+          <details><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="tinhalt"><span data-sp="de">„In Stücke teilen" → Division: <span class="frac"><span>6</span><span>7</span></span> $:$ <span class="frac"><span>3</span><span>7</span></span>.</span><span data-sp="en">"Divide into pieces" → division: <span class="frac"><span>6</span><span>7</span></span> $:$ <span class="frac"><span>3</span><span>7</span></span>.</span></div></details>
+          <details><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="tinhalt"><span data-sp="de">Dividieren heißt mit dem Kehrwert malnehmen: $\frac{6}{7}\cdot\frac{7}{3}$.</span><span data-sp="en">Dividing means multiplying by the reciprocal: $\frac{6}{7}\cdot\frac{7}{3}$.</span></div></details>
+          <details><summary><span data-sp="de">Lösung</span><span data-sp="en">Solution</span></summary><div class="tinhalt"><span data-sp="de">$\frac{6}{7}\cdot\frac{7}{3}=\frac{42}{21}=2$. Es entstehen 2 Stücke.</span><span data-sp="en">$\frac{6}{7}\cdot\frac{7}{3}=\frac{42}{21}=2$. There are 2 pieces.</span></div></details>
         </div>
       </div>
     </div>
@@ -444,40 +1245,40 @@
     <!-- FORTGESCHRITTEN -->
     <div class="stufe-block" data-stufe="0-f">
       <div class="aufgabe" data-aid="0-f-1">
-        <p class="anr">Aufgabe 1</p>
-        <p class="text">Von einem Grundstück sind <span class="frac"><span>2</span><span>3</span></span> bebaubar. Davon werden <span class="frac"><span>3</span><span>5</span></span> tatsächlich bebaut. Welcher Anteil des ganzen Grundstücks ist bebaut?</p>
+        <p class="anr"><span data-sp="de">Aufgabe 1</span><span data-sp="en">Task 1</span></p>
+        <p class="text"><span data-sp="de">Von einem Grundstück sind <span class="frac"><span>2</span><span>3</span></span> bebaubar. Davon werden <span class="frac"><span>3</span><span>5</span></span> tatsächlich bebaut. Welcher Anteil des ganzen Grundstücks ist bebaut?</span><span data-sp="en"><span class="frac"><span>2</span><span>3</span></span> of a plot can be built on. Of this, <span class="frac"><span>3</span><span>5</span></span> is actually built on. What fraction of the whole plot is built on?</span></p>
         <div class="eingabe-zeile">
-          <input type="text" data-feld="0-f-1" placeholder="Bruch, z.B. a/b">
-          <span class="einheit">des Grundstücks</span>
+          <input type="hidden" data-feld="0-f-1"><span class="ft-platz" data-ft="0-f-1"></span>
+          <span class="einheit"><span data-sp="de">des Grundstücks</span><span data-sp="en">of the plot</span></span>
         </div>
         <div class="btn-reihe">
-          <button class="btn btn-pruefen" onclick="pruefeFrac('0-f-1',2,5)">Prüfen</button>
-          <button class="btn btn-leeren" data-leeren="0-f-1" style="display:none" onclick="leeren('0-f-1')">Leeren</button>
+          <button class="btn btn-pruefen" onclick="pruefeFrac('0-f-1',2,5)"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-leeren" data-leeren="0-f-1" style="display:none" onclick="leeren('0-f-1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" data-fb="0-f-1"></div>
         <div class="tipps" data-tipps="0-f-1">
-          <details><summary>Tipp 1</summary><div class="tinhalt">„Anteil von einem Anteil" → multiplizieren: <span class="frac"><span>3</span><span>5</span></span> von <span class="frac"><span>2</span><span>3</span></span>.</div></details>
-          <details><summary>Tipp 2</summary><div class="tinhalt">$\frac{3}{5}\cdot\frac{2}{3}$. Vor dem Multiplizieren kannst du die 3 kürzen.</div></details>
-          <details><summary>Lösung</summary><div class="tinhalt">$\frac{3}{5}\cdot\frac{2}{3}=\frac{2}{5}$. Also <span class="frac"><span>2</span><span>5</span></span> des Grundstücks.</div></details>
+          <details><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="tinhalt"><span data-sp="de">„Anteil von einem Anteil" → multiplizieren: <span class="frac"><span>3</span><span>5</span></span> von <span class="frac"><span>2</span><span>3</span></span>.</span><span data-sp="en">"A fraction of a fraction" → multiply: <span class="frac"><span>3</span><span>5</span></span> of <span class="frac"><span>2</span><span>3</span></span>.</span></div></details>
+          <details><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="tinhalt"><span data-sp="de">$\frac{3}{5}\cdot\frac{2}{3}$. Vor dem Multiplizieren kannst du die 3 kürzen.</span><span data-sp="en">$\frac{3}{5}\cdot\frac{2}{3}$. You can cancel the 3 before multiplying.</span></div></details>
+          <details><summary><span data-sp="de">Lösung</span><span data-sp="en">Solution</span></summary><div class="tinhalt"><span data-sp="de">$\frac{3}{5}\cdot\frac{2}{3}=\frac{2}{5}$. Also <span class="frac"><span>2</span><span>5</span></span> des Grundstücks.</span><span data-sp="en">$\frac{3}{5}\cdot\frac{2}{3}=\frac{2}{5}$. So <span class="frac"><span>2</span><span>5</span></span> of the plot.</span></div></details>
         </div>
       </div>
 
       <div class="aufgabe" data-aid="0-f-2">
-        <p class="anr">Aufgabe 2</p>
-        <p class="text">Aus <span class="frac"><span>9</span><span>4</span></span> kg Mehl werden Tüten zu je <span class="frac"><span>3</span><span>8</span></span> kg gefüllt. Wie viele Tüten ergeben sich?</p>
+        <p class="anr"><span data-sp="de">Aufgabe 2</span><span data-sp="en">Task 2</span></p>
+        <p class="text"><span data-sp="de">Aus <span class="frac"><span>9</span><span>4</span></span> kg Mehl werden Tüten zu je <span class="frac"><span>3</span><span>8</span></span> kg gefüllt. Wie viele Tüten ergeben sich?</span><span data-sp="en"><span class="frac"><span>9</span><span>4</span></span> kg of flour is filled into bags of <span class="frac"><span>3</span><span>8</span></span> kg each. How many bags are there?</span></p>
         <div class="eingabe-zeile">
-          <input type="text" inputmode="numeric" data-feld="0-f-2" placeholder="Anzahl">
-          <span class="einheit">Tüten</span>
+          <input data-sp-attr='{"placeholder": "Number"}' type="text" inputmode="numeric" data-feld="0-f-2" placeholder="Anzahl">
+          <span class="einheit"><span data-sp="de">Tüten</span><span data-sp="en">bags</span></span>
         </div>
         <div class="btn-reihe">
-          <button class="btn btn-pruefen" onclick="pruefeZahl('0-f-2',6)">Prüfen</button>
-          <button class="btn btn-leeren" data-leeren="0-f-2" style="display:none" onclick="leeren('0-f-2')">Leeren</button>
+          <button class="btn btn-pruefen" onclick="pruefeZahl('0-f-2',6)"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-leeren" data-leeren="0-f-2" style="display:none" onclick="leeren('0-f-2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" data-fb="0-f-2"></div>
         <div class="tipps" data-tipps="0-f-2">
-          <details><summary>Tipp 1</summary><div class="tinhalt">„In Portionen aufteilen" → Division: <span class="frac"><span>9</span><span>4</span></span> $:$ <span class="frac"><span>3</span><span>8</span></span>.</div></details>
-          <details><summary>Tipp 2</summary><div class="tinhalt">Mit Kehrwert: $\frac{9}{4}\cdot\frac{8}{3}$. Kürze 9 mit 3 und 8 mit 4.</div></details>
-          <details><summary>Lösung</summary><div class="tinhalt">$\frac{9}{4}\cdot\frac{8}{3}=\frac{3\cdot 2}{1}=6$. Also 6 Tüten.</div></details>
+          <details><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="tinhalt"><span data-sp="de">„In Portionen aufteilen" → Division: <span class="frac"><span>9</span><span>4</span></span> $:$ <span class="frac"><span>3</span><span>8</span></span>.</span><span data-sp="en">"Split into portions" → division: <span class="frac"><span>9</span><span>4</span></span> $:$ <span class="frac"><span>3</span><span>8</span></span>.</span></div></details>
+          <details><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="tinhalt"><span data-sp="de">Mit Kehrwert: $\frac{9}{4}\cdot\frac{8}{3}$. Kürze 9 mit 3 und 8 mit 4.</span><span data-sp="en">With the reciprocal: $\frac{9}{4}\cdot\frac{8}{3}$. Cancel 9 with 3 and 8 with 4.</span></div></details>
+          <details><summary><span data-sp="de">Lösung</span><span data-sp="en">Solution</span></summary><div class="tinhalt"><span data-sp="de">$\frac{9}{4}\cdot\frac{8}{3}=\frac{3\cdot 2}{1}=6$. Also 6 Tüten.</span><span data-sp="en">$\frac{9}{4}\cdot\frac{8}{3}=\frac{3\cdot 2}{1}=6$. So 6 bags.</span></div></details>
         </div>
       </div>
     </div>
@@ -485,36 +1286,36 @@
     <!-- PROFI -->
     <div class="stufe-block" data-stufe="0-p">
       <div class="aufgabe" data-aid="0-p-1">
-        <p class="anr">Aufgabe 1</p>
-        <p class="text">Ein Wassertank fasst <span class="frac"><span>15</span><span>4</span></span> Liter. Erst werden <span class="frac"><span>2</span><span>3</span></span> des Tanks gefüllt, davon wieder <span class="frac"><span>1</span><span>2</span></span> entnommen. Wie viel Liter bleiben im Tank?</p>
+        <p class="anr"><span data-sp="de">Aufgabe 1</span><span data-sp="en">Task 1</span></p>
+        <p class="text"><span data-sp="de">Ein Wassertank fasst <span class="frac"><span>15</span><span>4</span></span> Liter. Erst werden <span class="frac"><span>2</span><span>3</span></span> des Tanks gefüllt, davon wieder <span class="frac"><span>1</span><span>2</span></span> entnommen. Wie viel Liter bleiben im Tank?</span><span data-sp="en">A water tank holds <span class="frac"><span>15</span><span>4</span></span> litres. First <span class="frac"><span>2</span><span>3</span></span> of the tank is filled, then <span class="frac"><span>1</span><span>2</span></span> of that is taken out again. How many litres are left in the tank?</span></p>
         <div class="eingabe-zeile">
-          <input type="text" data-feld="0-p-1" placeholder="Bruch, z.B. a/b">
-          <span class="einheit">Liter</span>
+          <input type="hidden" data-feld="0-p-1"><span class="ft-platz" data-ft="0-p-1"></span>
+          <span class="einheit"><span data-sp="de">Liter</span><span data-sp="en">Litres</span></span>
         </div>
         <div class="btn-reihe">
-          <button class="btn btn-pruefen" onclick="pruefeFrac('0-p-1',5,4)">Prüfen</button>
-          <button class="btn btn-leeren" data-leeren="0-p-1" style="display:none" onclick="leeren('0-p-1')">Leeren</button>
+          <button class="btn btn-pruefen" onclick="pruefeFrac('0-p-1',5,4)"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-leeren" data-leeren="0-p-1" style="display:none" onclick="leeren('0-p-1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" data-fb="0-p-1"></div>
         <div class="tipps" data-tipps="0-p-1">
-          <details><summary>Tipp 1</summary><div class="tinhalt">Schritt 1: gefüllte Menge = <span class="frac"><span>2</span><span>3</span></span> $\cdot$ <span class="frac"><span>15</span><span>4</span></span>.</div></details>
-          <details><summary>Tipp 2</summary><div class="tinhalt">Schritt 2: Die Hälfte davon bleibt, also nochmal $\cdot\frac{1}{2}$. Du rechnest $\frac{2}{3}\cdot\frac{15}{4}\cdot\frac{1}{2}$.</div></details>
-          <details><summary>Lösung</summary><div class="tinhalt">$\frac{2}{3}\cdot\frac{15}{4}=\frac{30}{12}=\frac{5}{2}$. Davon die Hälfte: $\frac{5}{2}\cdot\frac{1}{2}=\frac{5}{4}$. Also <span class="frac"><span>5</span><span>4</span></span> Liter (= 1,25 Liter).</div></details>
+          <details><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="tinhalt"><span data-sp="de">Schritt 1: gefüllte Menge = <span class="frac"><span>2</span><span>3</span></span> $\cdot$ <span class="frac"><span>15</span><span>4</span></span>.</span><span data-sp="en">Step 1: amount filled = <span class="frac"><span>2</span><span>3</span></span> $\cdot$ <span class="frac"><span>15</span><span>4</span></span>.</span></div></details>
+          <details><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="tinhalt"><span data-sp="de">Schritt 2: Die Hälfte davon bleibt, also nochmal $\cdot\frac{1}{2}$. Du rechnest $\frac{2}{3}\cdot\frac{15}{4}\cdot\frac{1}{2}$.</span><span data-sp="en">Step 2: half of it stays, so again $\cdot\frac{1}{2}$. You calculate $\frac{2}{3}\cdot\frac{15}{4}\cdot\frac{1}{2}$.</span></div></details>
+          <details><summary><span data-sp="de">Lösung</span><span data-sp="en">Solution</span></summary><div class="tinhalt"><span data-sp="de">$\frac{2}{3}\cdot\frac{15}{4}=\frac{30}{12}=\frac{5}{2}$. Davon die Hälfte: $\frac{5}{2}\cdot\frac{1}{2}=\frac{5}{4}$. Also <span class="frac"><span>5</span><span>4</span></span> Liter (= 1,25 Liter).</span><span data-sp="en">$\frac{2}{3}\cdot\frac{15}{4}=\frac{30}{12}=\frac{5}{2}$. Half of that: $\frac{5}{2}\cdot\frac{1}{2}=\frac{5}{4}$. So <span class="frac"><span>5</span><span>4</span></span> litres (= 1.25 litres).</span></div></details>
         </div>
       </div>
 
       <div class="aufgabe" data-aid="0-p-2">
-        <p class="anr">Aufgabe 2 · Multiple Choice</p>
-        <p class="text">Ein Seil ist <span class="frac"><span>7</span><span>2</span></span> m lang. Wie viele Teilstücke von <span class="frac"><span>7</span><span>10</span></span> m kann man abschneiden?</p>
+        <p class="anr"><span data-sp="de">Aufgabe 2 · Multiple Choice</span><span data-sp="en">Task 2 · Multiple choice</span></p>
+        <p class="text"><span data-sp="de">Ein Seil ist <span class="frac"><span>7</span><span>2</span></span> m lang. Wie viele Teilstücke von <span class="frac"><span>7</span><span>10</span></span> m kann man abschneiden?</span><span data-sp="en">A rope is <span class="frac"><span>7</span><span>2</span></span> m long. How many pieces of <span class="frac"><span>7</span><span>10</span></span> m can you cut off?</span></p>
         <div class="mc-list" data-mc="0-p-2">
-          <button class="mc-opt" onclick="waehleMC('0-p-2',this,0)"><span class="marke"></span>4 Stücke</button>
-          <button class="mc-opt" onclick="waehleMC('0-p-2',this,1)"><span class="marke"></span>5 Stücke</button>
-          <button class="mc-opt" onclick="waehleMC('0-p-2',this,2)"><span class="marke"></span>6 Stücke</button>
-          <button class="mc-opt" onclick="waehleMC('0-p-2',this,3)"><span class="marke"></span>7 Stücke</button>
+          <button class="mc-opt" onclick="waehleMC('0-p-2',this,0)"><span class="marke"></span><span data-sp="de">4 Stücke</span><span data-sp="en">4 pieces</span></button>
+          <button class="mc-opt" onclick="waehleMC('0-p-2',this,1)"><span class="marke"></span><span data-sp="de">5 Stücke</span><span data-sp="en">5 pieces</span></button>
+          <button class="mc-opt" onclick="waehleMC('0-p-2',this,2)"><span class="marke"></span><span data-sp="de">6 Stücke</span><span data-sp="en">6 pieces</span></button>
+          <button class="mc-opt" onclick="waehleMC('0-p-2',this,3)"><span class="marke"></span><span data-sp="de">7 Stücke</span><span data-sp="en">7 pieces</span></button>
         </div>
         <div class="btn-reihe">
-          <button class="btn btn-pruefen" onclick="pruefeMC('0-p-2',1)">Prüfen</button>
-          <button class="btn btn-leeren" data-leeren="0-p-2" style="display:none" onclick="leerenMC('0-p-2')">Leeren</button>
+          <button class="btn btn-pruefen" onclick="pruefeMC('0-p-2',1)"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-leeren" data-leeren="0-p-2" style="display:none" onclick="leerenMC('0-p-2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" data-fb="0-p-2"></div>
       </div>
@@ -523,56 +1324,56 @@
 
   <!-- ====================== KARTE 1: DEZIMAL · DEZIMAL ====================== -->
   <section class="karte" data-karte="1">
-    <h2>Karte 2 · Sachaufgaben mit Dezimalzahlen</h2>
-    <p class="hint-top">Multiplizieren und Dividieren von Dezimalzahlen im Sachzusammenhang.</p>
+    <h2><span data-sp="de">Karte 2 · Sachaufgaben mit Dezimalzahlen</span><span data-sp="en">Card 2 · Word problems with decimals</span></h2>
+    <p class="hint-top"><span data-sp="de">Multiplizieren und Dividieren von Dezimalzahlen im Sachzusammenhang.</span><span data-sp="en">Multiplying and dividing decimals in context.</span></p>
 
     <div class="niveau" data-niv="1">
-      <div class="nlabel" onclick="toggleNiveau(1)">⚙️ Niveaustufe wählen <span class="chev">▾</span></div>
+      <div class="nlabel" onclick="toggleNiveau(1)"><span data-sp="de">⚙️ Niveaustufe wählen <span class="chev">▾</span></span><span data-sp="en">⚙️ Choose a level <span class="chev">▾</span></span></div>
       <div class="stufen">
-        <button class="aktiv" onclick="setStufe(1,'g')">Grundlagen</button>
-        <button onclick="setStufe(1,'f')">Fortgeschritten</button>
-        <button onclick="setStufe(1,'p')">Profi</button>
+        <button class="aktiv" onclick="setStufe(1,'g')"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+        <button onclick="setStufe(1,'f')"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+        <button onclick="setStufe(1,'p')"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
       </div>
-      <div class="aktuell">Aktuell: <b id="niv-text-1">Grundlagen</b></div>
+      <div class="aktuell"><span data-sp="de">Aktuell:</span><span data-sp="en">Current:</span> <b id="niv-text-1"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></b></div>
     </div>
 
     <!-- GRUNDLAGEN -->
     <div class="stufe-block aktiv" data-stufe="1-g">
       <div class="aufgabe" data-aid="1-g-1">
-        <p class="anr">Aufgabe 1</p>
-        <p class="text">Ein Liter Saft kostet 1,20 €. Wie viel kosten 3,5 Liter?</p>
+        <p class="anr"><span data-sp="de">Aufgabe 1</span><span data-sp="en">Task 1</span></p>
+        <p class="text"><span data-sp="de">Ein Liter Saft kostet 1,20 €. Wie viel kosten 3,5 Liter?</span><span data-sp="en">A litre of juice costs €1.20. How much do 3.5 litres cost?</span></p>
         <div class="eingabe-zeile">
-          <input type="text" inputmode="decimal" data-feld="1-g-1" placeholder="Betrag in €">
+          <input data-sp-attr='{"placeholder": "Amount in €"}' type="text" inputmode="decimal" data-feld="1-g-1" placeholder="Betrag in €">
           <span class="einheit">€</span>
         </div>
         <div class="btn-reihe">
-          <button class="btn btn-pruefen" onclick="pruefeDez('1-g-1',4.20)">Prüfen</button>
-          <button class="btn btn-leeren" data-leeren="1-g-1" style="display:none" onclick="leeren('1-g-1')">Leeren</button>
+          <button class="btn btn-pruefen" onclick="pruefeDez('1-g-1',4.20)"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-leeren" data-leeren="1-g-1" style="display:none" onclick="leeren('1-g-1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" data-fb="1-g-1"></div>
         <div class="tipps" data-tipps="1-g-1">
-          <details><summary>Tipp 1</summary><div class="tinhalt">Preis pro Liter mal Anzahl Liter: $1{,}20 \cdot 3{,}5$.</div></details>
-          <details><summary>Tipp 2</summary><div class="tinhalt">Rechne ohne Komma ($120\cdot 35$) und setze danach das Komma. Insgesamt 3 Nachkommastellen → 2 bleiben nach dem Runden auf Cent.</div></details>
-          <details><summary>Lösung</summary><div class="tinhalt">$1{,}20\cdot 3{,}5 = 4{,}20$. Es kostet 4,20 €.</div></details>
+          <details><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="tinhalt"><span data-sp="de">Preis pro Liter mal Anzahl Liter: $1{,}20 \cdot 3{,}5$.</span><span data-sp="en">Price per litre times number of litres: $1.20 \cdot 3.5$.</span></div></details>
+          <details><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="tinhalt"><span data-sp="de">Rechne ohne Komma ($120\cdot 35$) und setze danach das Komma. Insgesamt 3 Nachkommastellen → 2 bleiben nach dem Runden auf Cent.</span><span data-sp="en">Calculate without the decimal point ($120\cdot 35$) and then put the decimal point back. 3 decimal places in total → 2 remain after rounding to the cent.</span></div></details>
+          <details><summary><span data-sp="de">Lösung</span><span data-sp="en">Solution</span></summary><div class="tinhalt"><span data-sp="de">$1{,}20\cdot 3{,}5 = 4{,}20$. Es kostet 4,20 €.</span><span data-sp="en">$1.20\cdot 3.5 = 4.20$. It costs €4.20.</span></div></details>
         </div>
       </div>
 
       <div class="aufgabe" data-aid="1-g-2">
-        <p class="anr">Aufgabe 2</p>
-        <p class="text">7,5 m Stoff werden in gleich lange Streifen zu je 1,5 m geschnitten. Wie viele Streifen entstehen?</p>
+        <p class="anr"><span data-sp="de">Aufgabe 2</span><span data-sp="en">Task 2</span></p>
+        <p class="text"><span data-sp="de">7,5 m Stoff werden in gleich lange Streifen zu je 1,5 m geschnitten. Wie viele Streifen entstehen?</span><span data-sp="en">7.5 m of fabric is cut into strips of 1.5 m each. How many strips are there?</span></p>
         <div class="eingabe-zeile">
-          <input type="text" inputmode="numeric" data-feld="1-g-2" placeholder="Anzahl">
-          <span class="einheit">Streifen</span>
+          <input data-sp-attr='{"placeholder": "Number"}' type="text" inputmode="numeric" data-feld="1-g-2" placeholder="Anzahl">
+          <span class="einheit"><span data-sp="de">Streifen</span><span data-sp="en">strips</span></span>
         </div>
         <div class="btn-reihe">
-          <button class="btn btn-pruefen" onclick="pruefeDez('1-g-2',5)">Prüfen</button>
-          <button class="btn btn-leeren" data-leeren="1-g-2" style="display:none" onclick="leeren('1-g-2')">Leeren</button>
+          <button class="btn btn-pruefen" onclick="pruefeDez('1-g-2',5)"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-leeren" data-leeren="1-g-2" style="display:none" onclick="leeren('1-g-2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" data-fb="1-g-2"></div>
         <div class="tipps" data-tipps="1-g-2">
-          <details><summary>Tipp 1</summary><div class="tinhalt">„In gleich lange Teile" → Division: $7{,}5 : 1{,}5$.</div></details>
-          <details><summary>Tipp 2</summary><div class="tinhalt">Erweitere beide Zahlen mal 10: $75 : 15$.</div></details>
-          <details><summary>Lösung</summary><div class="tinhalt">$7{,}5 : 1{,}5 = 5$. Es entstehen 5 Streifen.</div></details>
+          <details><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="tinhalt"><span data-sp="de">„In gleich lange Teile" → Division: $7{,}5 : 1{,}5$.</span><span data-sp="en">"Into parts of equal length" → division: $7.5 : 1.5$.</span></div></details>
+          <details><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="tinhalt"><span data-sp="de">Erweitere beide Zahlen mal 10: $75 : 15$.</span><span data-sp="en">Multiply both numbers by 10: $75 : 15$.</span></div></details>
+          <details><summary><span data-sp="de">Lösung</span><span data-sp="en">Solution</span></summary><div class="tinhalt"><span data-sp="de">$7{,}5 : 1{,}5 = 5$. Es entstehen 5 Streifen.</span><span data-sp="en">$7.5 : 1.5 = 5$. There are 5 strips.</span></div></details>
         </div>
       </div>
     </div>
@@ -580,40 +1381,40 @@
     <!-- FORTGESCHRITTEN -->
     <div class="stufe-block" data-stufe="1-f">
       <div class="aufgabe" data-aid="1-f-1">
-        <p class="anr">Aufgabe 1</p>
-        <p class="text">Ein Auto verbraucht 6,5 Liter auf 100 km. Wie viel Liter braucht es für 250 km?</p>
+        <p class="anr"><span data-sp="de">Aufgabe 1</span><span data-sp="en">Task 1</span></p>
+        <p class="text"><span data-sp="de">Ein Auto verbraucht 6,5 Liter auf 100 km. Wie viel Liter braucht es für 250 km?</span><span data-sp="en">A car uses 6.5 litres per 100 km. How many litres does it need for 250 km?</span></p>
         <div class="eingabe-zeile">
-          <input type="text" inputmode="decimal" data-feld="1-f-1" placeholder="Dezimalzahl">
-          <span class="einheit">Liter</span>
+          <input data-sp-attr='{"placeholder": "Decimal"}' type="text" inputmode="decimal" data-feld="1-f-1" placeholder="Dezimalzahl">
+          <span class="einheit"><span data-sp="de">Liter</span><span data-sp="en">Litres</span></span>
         </div>
         <div class="btn-reihe">
-          <button class="btn btn-pruefen" onclick="pruefeDez('1-f-1',16.25)">Prüfen</button>
-          <button class="btn btn-leeren" data-leeren="1-f-1" style="display:none" onclick="leeren('1-f-1')">Leeren</button>
+          <button class="btn btn-pruefen" onclick="pruefeDez('1-f-1',16.25)"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-leeren" data-leeren="1-f-1" style="display:none" onclick="leeren('1-f-1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" data-fb="1-f-1"></div>
         <div class="tipps" data-tipps="1-f-1">
-          <details><summary>Tipp 1</summary><div class="tinhalt">Verbrauch pro 100 km mal Anzahl der 100-km-Abschnitte. 250 km sind 2,5 Abschnitte.</div></details>
-          <details><summary>Tipp 2</summary><div class="tinhalt">Rechne $6{,}5 \cdot 2{,}5$.</div></details>
-          <details><summary>Lösung</summary><div class="tinhalt">$6{,}5\cdot 2{,}5 = 16{,}25$. Das Auto braucht 16,25 Liter.</div></details>
+          <details><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="tinhalt"><span data-sp="de">Verbrauch pro 100 km mal Anzahl der 100-km-Abschnitte. 250 km sind 2,5 Abschnitte.</span><span data-sp="en">Consumption per 100 km times the number of 100 km sections. 250 km is 2.5 sections.</span></div></details>
+          <details><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="tinhalt"><span data-sp="de">Rechne $6{,}5 \cdot 2{,}5$.</span><span data-sp="en">Calculate $6.5 \cdot 2.5$.</span></div></details>
+          <details><summary><span data-sp="de">Lösung</span><span data-sp="en">Solution</span></summary><div class="tinhalt"><span data-sp="de">$6{,}5\cdot 2{,}5 = 16{,}25$. Das Auto braucht 16,25 Liter.</span><span data-sp="en">$6.5\cdot 2.5 = 16.25$. The car needs 16.25 litres.</span></div></details>
         </div>
       </div>
 
       <div class="aufgabe" data-aid="1-f-2">
-        <p class="anr">Aufgabe 2</p>
-        <p class="text">Eine Packung Reis (2,4 kg) kostet 4,08 €. Wie viel kostet 1 kg?</p>
+        <p class="anr"><span data-sp="de">Aufgabe 2</span><span data-sp="en">Task 2</span></p>
+        <p class="text"><span data-sp="de">Eine Packung Reis (2,4 kg) kostet 4,08 €. Wie viel kostet 1 kg?</span><span data-sp="en">A pack of rice (2.4 kg) costs €4.08. How much does 1 kg cost?</span></p>
         <div class="eingabe-zeile">
-          <input type="text" inputmode="decimal" data-feld="1-f-2" placeholder="Betrag in €">
+          <input data-sp-attr='{"placeholder": "Amount in €"}' type="text" inputmode="decimal" data-feld="1-f-2" placeholder="Betrag in €">
           <span class="einheit">€/kg</span>
         </div>
         <div class="btn-reihe">
-          <button class="btn btn-pruefen" onclick="pruefeDez('1-f-2',1.70)">Prüfen</button>
-          <button class="btn btn-leeren" data-leeren="1-f-2" style="display:none" onclick="leeren('1-f-2')">Leeren</button>
+          <button class="btn btn-pruefen" onclick="pruefeDez('1-f-2',1.70)"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-leeren" data-leeren="1-f-2" style="display:none" onclick="leeren('1-f-2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" data-fb="1-f-2"></div>
         <div class="tipps" data-tipps="1-f-2">
-          <details><summary>Tipp 1</summary><div class="tinhalt">Preis pro Kilo → Gesamtpreis durch Gewicht teilen: $4{,}08 : 2{,}4$.</div></details>
-          <details><summary>Tipp 2</summary><div class="tinhalt">Erweitere mal 10: $40{,}8 : 24$.</div></details>
-          <details><summary>Lösung</summary><div class="tinhalt">$4{,}08 : 2{,}4 = 1{,}70$. Ein Kilo kostet 1,70 €.</div></details>
+          <details><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="tinhalt"><span data-sp="de">Preis pro Kilo → Gesamtpreis durch Gewicht teilen: $4{,}08 : 2{,}4$.</span><span data-sp="en">Price per kilo → divide the total price by the weight: $4.08 : 2.4$.</span></div></details>
+          <details><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="tinhalt"><span data-sp="de">Erweitere mal 10: $40{,}8 : 24$.</span><span data-sp="en">Multiply by 10: $40.8 : 24$.</span></div></details>
+          <details><summary><span data-sp="de">Lösung</span><span data-sp="en">Solution</span></summary><div class="tinhalt"><span data-sp="de">$4{,}08 : 2{,}4 = 1{,}70$. Ein Kilo kostet 1,70 €.</span><span data-sp="en">$4.08 : 2.4 = 1.70$. One kilo costs €1.70.</span></div></details>
         </div>
       </div>
     </div>
@@ -621,36 +1422,36 @@
     <!-- PROFI -->
     <div class="stufe-block" data-stufe="1-p">
       <div class="aufgabe" data-aid="1-p-1">
-        <p class="anr">Aufgabe 1</p>
-        <p class="text">Ein Handwerker arbeitet 3 Tage je 7,5 Stunden und verlangt 28,40 € pro Stunde. Wie hoch ist der Gesamtlohn?</p>
+        <p class="anr"><span data-sp="de">Aufgabe 1</span><span data-sp="en">Task 1</span></p>
+        <p class="text"><span data-sp="de">Ein Handwerker arbeitet 3 Tage je 7,5 Stunden und verlangt 28,40 € pro Stunde. Wie hoch ist der Gesamtlohn?</span><span data-sp="en">A tradesman works 3 days of 7.5 hours each and charges €28.40 per hour. How much is the total pay?</span></p>
         <div class="eingabe-zeile">
-          <input type="text" inputmode="decimal" data-feld="1-p-1" placeholder="Betrag in €">
+          <input data-sp-attr='{"placeholder": "Amount in €"}' type="text" inputmode="decimal" data-feld="1-p-1" placeholder="Betrag in €">
           <span class="einheit">€</span>
         </div>
         <div class="btn-reihe">
-          <button class="btn btn-pruefen" onclick="pruefeDez('1-p-1',639)">Prüfen</button>
-          <button class="btn btn-leeren" data-leeren="1-p-1" style="display:none" onclick="leeren('1-p-1')">Leeren</button>
+          <button class="btn btn-pruefen" onclick="pruefeDez('1-p-1',639)"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-leeren" data-leeren="1-p-1" style="display:none" onclick="leeren('1-p-1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" data-fb="1-p-1"></div>
         <div class="tipps" data-tipps="1-p-1">
-          <details><summary>Tipp 1</summary><div class="tinhalt">Schritt 1: Gesamtstunden = $3 \cdot 7{,}5$.</div></details>
-          <details><summary>Tipp 2</summary><div class="tinhalt">Schritt 2: Stunden mal Stundenlohn = $22{,}5 \cdot 28{,}40$.</div></details>
-          <details><summary>Lösung</summary><div class="tinhalt">$3\cdot 7{,}5 = 22{,}5$ Std. $22{,}5 \cdot 28{,}40 = 639{,}00$ €.</div></details>
+          <details><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="tinhalt"><span data-sp="de">Schritt 1: Gesamtstunden = $3 \cdot 7{,}5$.</span><span data-sp="en">Step 1: total hours = $3 \cdot 7.5$.</span></div></details>
+          <details><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="tinhalt"><span data-sp="de">Schritt 2: Stunden mal Stundenlohn = $22{,}5 \cdot 28{,}40$.</span><span data-sp="en">Step 2: hours times hourly rate = $22.5 \cdot 28.40$.</span></div></details>
+          <details><summary><span data-sp="de">Lösung</span><span data-sp="en">Solution</span></summary><div class="tinhalt"><span data-sp="de">$3\cdot 7{,}5 = 22{,}5$ Std. $22{,}5 \cdot 28{,}40 = 639{,}00$ €.</span><span data-sp="en">$3\cdot 7.5 = 22.5$ h. $22.5 \cdot 28.40 = 639.00$ €.</span></div></details>
         </div>
       </div>
 
       <div class="aufgabe" data-aid="1-p-2">
-        <p class="anr">Aufgabe 2 · Multiple Choice</p>
-        <p class="text">Ein Tank fasst 52,5 Liter. Pro Minute fließen 1,75 Liter ab. Nach wie vielen Minuten ist er leer?</p>
+        <p class="anr"><span data-sp="de">Aufgabe 2 · Multiple Choice</span><span data-sp="en">Task 2 · Multiple choice</span></p>
+        <p class="text"><span data-sp="de">Ein Tank fasst 52,5 Liter. Pro Minute fließen 1,75 Liter ab. Nach wie vielen Minuten ist er leer?</span><span data-sp="en">A tank holds 52.5 litres. 1.75 litres flow out per minute. After how many minutes is it empty?</span></p>
         <div class="mc-list" data-mc="1-p-2">
-          <button class="mc-opt" onclick="waehleMC('1-p-2',this,0)"><span class="marke"></span>25 Minuten</button>
-          <button class="mc-opt" onclick="waehleMC('1-p-2',this,1)"><span class="marke"></span>28 Minuten</button>
-          <button class="mc-opt" onclick="waehleMC('1-p-2',this,2)"><span class="marke"></span>30 Minuten</button>
-          <button class="mc-opt" onclick="waehleMC('1-p-2',this,3)"><span class="marke"></span>32 Minuten</button>
+          <button class="mc-opt" onclick="waehleMC('1-p-2',this,0)"><span class="marke"></span><span data-sp="de">25 Minuten</span><span data-sp="en">25 minutes</span></button>
+          <button class="mc-opt" onclick="waehleMC('1-p-2',this,1)"><span class="marke"></span><span data-sp="de">28 Minuten</span><span data-sp="en">28 minutes</span></button>
+          <button class="mc-opt" onclick="waehleMC('1-p-2',this,2)"><span class="marke"></span><span data-sp="de">30 Minuten</span><span data-sp="en">30 minutes</span></button>
+          <button class="mc-opt" onclick="waehleMC('1-p-2',this,3)"><span class="marke"></span><span data-sp="de">32 Minuten</span><span data-sp="en">32 minutes</span></button>
         </div>
         <div class="btn-reihe">
-          <button class="btn btn-pruefen" onclick="pruefeMC('1-p-2',2)">Prüfen</button>
-          <button class="btn btn-leeren" data-leeren="1-p-2" style="display:none" onclick="leerenMC('1-p-2')">Leeren</button>
+          <button class="btn btn-pruefen" onclick="pruefeMC('1-p-2',2)"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-leeren" data-leeren="1-p-2" style="display:none" onclick="leerenMC('1-p-2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" data-fb="1-p-2"></div>
       </div>
@@ -659,56 +1460,56 @@
 
   <!-- ====================== KARTE 2: GEMISCHT ====================== -->
   <section class="karte" data-karte="2">
-    <h2>Karte 3 · Gemischte Sachaufgaben</h2>
-    <p class="hint-top">Brüche und Dezimalzahlen kommen zusammen vor – wandle bei Bedarf um.</p>
+    <h2><span data-sp="de">Karte 3 · Gemischte Sachaufgaben</span><span data-sp="en">Card 3 · Mixed word problems</span></h2>
+    <p class="hint-top"><span data-sp="de">Brüche und Dezimalzahlen kommen zusammen vor – wandle bei Bedarf um.</span><span data-sp="en">Fractions and decimals appear together – convert where needed.</span></p>
 
     <div class="niveau" data-niv="2">
-      <div class="nlabel" onclick="toggleNiveau(2)">⚙️ Niveaustufe wählen <span class="chev">▾</span></div>
+      <div class="nlabel" onclick="toggleNiveau(2)"><span data-sp="de">⚙️ Niveaustufe wählen <span class="chev">▾</span></span><span data-sp="en">⚙️ Choose a level <span class="chev">▾</span></span></div>
       <div class="stufen">
-        <button class="aktiv" onclick="setStufe(2,'g')">Grundlagen</button>
-        <button onclick="setStufe(2,'f')">Fortgeschritten</button>
-        <button onclick="setStufe(2,'p')">Profi</button>
+        <button class="aktiv" onclick="setStufe(2,'g')"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+        <button onclick="setStufe(2,'f')"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+        <button onclick="setStufe(2,'p')"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
       </div>
-      <div class="aktuell">Aktuell: <b id="niv-text-2">Grundlagen</b></div>
+      <div class="aktuell"><span data-sp="de">Aktuell:</span><span data-sp="en">Current:</span> <b id="niv-text-2"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></b></div>
     </div>
 
     <!-- GRUNDLAGEN -->
     <div class="stufe-block aktiv" data-stufe="2-g">
       <div class="aufgabe" data-aid="2-g-1">
-        <p class="anr">Aufgabe 1</p>
-        <p class="text">Eine Tafel Schokolade wiegt 0,5 kg. Mia isst <span class="frac"><span>1</span><span>4</span></span> davon. Wie viel kg isst sie?</p>
+        <p class="anr"><span data-sp="de">Aufgabe 1</span><span data-sp="en">Task 1</span></p>
+        <p class="text"><span data-sp="de">Eine Tafel Schokolade wiegt 0,5 kg. Mia isst <span class="frac"><span>1</span><span>4</span></span> davon. Wie viel kg isst sie?</span><span data-sp="en">A bar of chocolate weighs 0.5 kg. Mia eats <span class="frac"><span>1</span><span>4</span></span> of it. How many kg does she eat?</span></p>
         <div class="eingabe-zeile">
-          <input type="text" inputmode="decimal" data-feld="2-g-1" placeholder="Dezimalzahl">
+          <input data-sp-attr='{"placeholder": "Decimal"}' type="text" inputmode="decimal" data-feld="2-g-1" placeholder="Dezimalzahl">
           <span class="einheit">kg</span>
         </div>
         <div class="btn-reihe">
-          <button class="btn btn-pruefen" onclick="pruefeDez('2-g-1',0.125)">Prüfen</button>
-          <button class="btn btn-leeren" data-leeren="2-g-1" style="display:none" onclick="leeren('2-g-1')">Leeren</button>
+          <button class="btn btn-pruefen" onclick="pruefeDez('2-g-1',0.125)"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-leeren" data-leeren="2-g-1" style="display:none" onclick="leeren('2-g-1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" data-fb="2-g-1"></div>
         <div class="tipps" data-tipps="2-g-1">
-          <details><summary>Tipp 1</summary><div class="tinhalt">„<span class="frac"><span>1</span><span>4</span></span> von 0,5 kg" → multiplizieren.</div></details>
-          <details><summary>Tipp 2</summary><div class="tinhalt">Du kannst <span class="frac"><span>1</span><span>4</span></span> als 0,25 schreiben: $0{,}5 \cdot 0{,}25$.</div></details>
-          <details><summary>Lösung</summary><div class="tinhalt">$0{,}5 \cdot 0{,}25 = 0{,}125$ kg.</div></details>
+          <details><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="tinhalt"><span data-sp="de">„<span class="frac"><span>1</span><span>4</span></span> von 0,5 kg" → multiplizieren.</span><span data-sp="en">"<span class="frac"><span>1</span><span>4</span></span> of 0.5 kg" → multiply.</span></div></details>
+          <details><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="tinhalt"><span data-sp="de">Du kannst <span class="frac"><span>1</span><span>4</span></span> als 0,25 schreiben: $0{,}5 \cdot 0{,}25$.</span><span data-sp="en">You can write <span class="frac"><span>1</span><span>4</span></span> as 0.25: $0.5 \cdot 0.25$.</span></div></details>
+          <details><summary><span data-sp="de">Lösung</span><span data-sp="en">Solution</span></summary><div class="tinhalt"><span data-sp="de">$0{,}5 \cdot 0{,}25 = 0{,}125$ kg.</span><span data-sp="en">$0.5 \cdot 0.25 = 0.125$ kg.</span></div></details>
         </div>
       </div>
 
       <div class="aufgabe" data-aid="2-g-2">
-        <p class="anr">Aufgabe 2</p>
-        <p class="text">2,5 Liter Saft werden in Gläser zu je <span class="frac"><span>1</span><span>4</span></span> Liter gefüllt. Wie viele Gläser werden voll?</p>
+        <p class="anr"><span data-sp="de">Aufgabe 2</span><span data-sp="en">Task 2</span></p>
+        <p class="text"><span data-sp="de">2,5 Liter Saft werden in Gläser zu je <span class="frac"><span>1</span><span>4</span></span> Liter gefüllt. Wie viele Gläser werden voll?</span><span data-sp="en">2.5 litres of juice is poured into glasses of <span class="frac"><span>1</span><span>4</span></span> litre each. How many glasses are filled?</span></p>
         <div class="eingabe-zeile">
-          <input type="text" inputmode="numeric" data-feld="2-g-2" placeholder="Anzahl">
-          <span class="einheit">Gläser</span>
+          <input data-sp-attr='{"placeholder": "Number"}' type="text" inputmode="numeric" data-feld="2-g-2" placeholder="Anzahl">
+          <span class="einheit"><span data-sp="de">Gläser</span><span data-sp="en">Glasses</span></span>
         </div>
         <div class="btn-reihe">
-          <button class="btn btn-pruefen" onclick="pruefeZahl('2-g-2',10)">Prüfen</button>
-          <button class="btn btn-leeren" data-leeren="2-g-2" style="display:none" onclick="leeren('2-g-2')">Leeren</button>
+          <button class="btn btn-pruefen" onclick="pruefeZahl('2-g-2',10)"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-leeren" data-leeren="2-g-2" style="display:none" onclick="leeren('2-g-2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" data-fb="2-g-2"></div>
         <div class="tipps" data-tipps="2-g-2">
-          <details><summary>Tipp 1</summary><div class="tinhalt">„In Gläser füllen" → Division: $2{,}5 : \frac{1}{4}$.</div></details>
-          <details><summary>Tipp 2</summary><div class="tinhalt"><span class="frac"><span>1</span><span>4</span></span> Liter = 0,25 Liter. Rechne $2{,}5 : 0{,}25$.</div></details>
-          <details><summary>Lösung</summary><div class="tinhalt">$2{,}5 : 0{,}25 = 10$. Es werden 10 Gläser voll.</div></details>
+          <details><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="tinhalt"><span data-sp="de">„In Gläser füllen" → Division: $2{,}5 : \frac{1}{4}$.</span><span data-sp="en">"Pour into glasses" → division: $2.5 : \frac{1}{4}$.</span></div></details>
+          <details><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="tinhalt"><span data-sp="de"><span class="frac"><span>1</span><span>4</span></span> Liter = 0,25 Liter. Rechne $2{,}5 : 0{,}25$.</span><span data-sp="en"><span class="frac"><span>1</span><span>4</span></span> litre = 0.25 litres. Calculate $2.5 : 0.25$.</span></div></details>
+          <details><summary><span data-sp="de">Lösung</span><span data-sp="en">Solution</span></summary><div class="tinhalt"><span data-sp="de">$2{,}5 : 0{,}25 = 10$. Es werden 10 Gläser voll.</span><span data-sp="en">$2.5 : 0.25 = 10$. 10 glasses are filled.</span></div></details>
         </div>
       </div>
     </div>
@@ -716,40 +1517,40 @@
     <!-- FORTGESCHRITTEN -->
     <div class="stufe-block" data-stufe="2-f">
       <div class="aufgabe" data-aid="2-f-1">
-        <p class="anr">Aufgabe 1</p>
-        <p class="text">Ein Rohr ist 4,8 m lang. Davon werden <span class="frac"><span>5</span><span>6</span></span> verbaut. Wie viele Meter werden verbaut?</p>
+        <p class="anr"><span data-sp="de">Aufgabe 1</span><span data-sp="en">Task 1</span></p>
+        <p class="text"><span data-sp="de">Ein Rohr ist 4,8 m lang. Davon werden <span class="frac"><span>5</span><span>6</span></span> verbaut. Wie viele Meter werden verbaut?</span><span data-sp="en">A pipe is 4.8 m long. <span class="frac"><span>5</span><span>6</span></span> of it is used. How many metres are used?</span></p>
         <div class="eingabe-zeile">
-          <input type="text" inputmode="decimal" data-feld="2-f-1" placeholder="Dezimalzahl">
+          <input data-sp-attr='{"placeholder": "Decimal"}' type="text" inputmode="decimal" data-feld="2-f-1" placeholder="Dezimalzahl">
           <span class="einheit">m</span>
         </div>
         <div class="btn-reihe">
-          <button class="btn btn-pruefen" onclick="pruefeDez('2-f-1',4)">Prüfen</button>
-          <button class="btn btn-leeren" data-leeren="2-f-1" style="display:none" onclick="leeren('2-f-1')">Leeren</button>
+          <button class="btn btn-pruefen" onclick="pruefeDez('2-f-1',4)"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-leeren" data-leeren="2-f-1" style="display:none" onclick="leeren('2-f-1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" data-fb="2-f-1"></div>
         <div class="tipps" data-tipps="2-f-1">
-          <details><summary>Tipp 1</summary><div class="tinhalt">„<span class="frac"><span>5</span><span>6</span></span> von 4,8 m" → multiplizieren.</div></details>
-          <details><summary>Tipp 2</summary><div class="tinhalt">Teile 4,8 durch 6 (= ein Sechstel) und nimm das Ergebnis mal 5.</div></details>
-          <details><summary>Lösung</summary><div class="tinhalt">$4{,}8 : 6 = 0{,}8$; $0{,}8 \cdot 5 = 4{,}0$. Es werden 4 m verbaut.</div></details>
+          <details><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="tinhalt"><span data-sp="de">„<span class="frac"><span>5</span><span>6</span></span> von 4,8 m" → multiplizieren.</span><span data-sp="en">"<span class="frac"><span>5</span><span>6</span></span> of 4.8 m" → multiply.</span></div></details>
+          <details><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="tinhalt"><span data-sp="de">Teile 4,8 durch 6 (= ein Sechstel) und nimm das Ergebnis mal 5.</span><span data-sp="en">Divide 4.8 by 6 (= one sixth) and multiply the result by 5.</span></div></details>
+          <details><summary><span data-sp="de">Lösung</span><span data-sp="en">Solution</span></summary><div class="tinhalt"><span data-sp="de">$4{,}8 : 6 = 0{,}8$; $0{,}8 \cdot 5 = 4{,}0$. Es werden 4 m verbaut.</span><span data-sp="en">$4.8 : 6 = 0.8$; $0.8 \cdot 5 = 4.0$. 4 m are used.</span></div></details>
         </div>
       </div>
 
       <div class="aufgabe" data-aid="2-f-2">
-        <p class="anr">Aufgabe 2</p>
-        <p class="text">Ein Beutel mit <span class="frac"><span>3</span><span>4</span></span> kg Nüssen wird auf Tüten zu je 0,15 kg verteilt. Wie viele Tüten ergeben sich?</p>
+        <p class="anr"><span data-sp="de">Aufgabe 2</span><span data-sp="en">Task 2</span></p>
+        <p class="text"><span data-sp="de">Ein Beutel mit <span class="frac"><span>3</span><span>4</span></span> kg Nüssen wird auf Tüten zu je 0,15 kg verteilt. Wie viele Tüten ergeben sich?</span><span data-sp="en">A bag with <span class="frac"><span>3</span><span>4</span></span> kg of nuts is shared into small bags of 0.15 kg each. How many small bags are there?</span></p>
         <div class="eingabe-zeile">
-          <input type="text" inputmode="numeric" data-feld="2-f-2" placeholder="Anzahl">
-          <span class="einheit">Tüten</span>
+          <input data-sp-attr='{"placeholder": "Number"}' type="text" inputmode="numeric" data-feld="2-f-2" placeholder="Anzahl">
+          <span class="einheit"><span data-sp="de">Tüten</span><span data-sp="en">bags</span></span>
         </div>
         <div class="btn-reihe">
-          <button class="btn btn-pruefen" onclick="pruefeZahl('2-f-2',5)">Prüfen</button>
-          <button class="btn btn-leeren" data-leeren="2-f-2" style="display:none" onclick="leeren('2-f-2')">Leeren</button>
+          <button class="btn btn-pruefen" onclick="pruefeZahl('2-f-2',5)"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-leeren" data-leeren="2-f-2" style="display:none" onclick="leeren('2-f-2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" data-fb="2-f-2"></div>
         <div class="tipps" data-tipps="2-f-2">
-          <details><summary>Tipp 1</summary><div class="tinhalt">„Auf Tüten verteilen" → Division. Wandle <span class="frac"><span>3</span><span>4</span></span> kg in 0,75 kg um.</div></details>
-          <details><summary>Tipp 2</summary><div class="tinhalt">Rechne $0{,}75 : 0{,}15$ (beide mal 100: $75 : 15$).</div></details>
-          <details><summary>Lösung</summary><div class="tinhalt">$0{,}75 : 0{,}15 = 5$. Es ergeben sich 5 Tüten.</div></details>
+          <details><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="tinhalt"><span data-sp="de">„Auf Tüten verteilen" → Division. Wandle <span class="frac"><span>3</span><span>4</span></span> kg in 0,75 kg um.</span><span data-sp="en">"Share into bags" → division. Convert <span class="frac"><span>3</span><span>4</span></span> kg into 0.75 kg.</span></div></details>
+          <details><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="tinhalt"><span data-sp="de">Rechne $0{,}75 : 0{,}15$ (beide mal 100: $75 : 15$).</span><span data-sp="en">Calculate $0.75 : 0.15$ (both times 100: $75 : 15$).</span></div></details>
+          <details><summary><span data-sp="de">Lösung</span><span data-sp="en">Solution</span></summary><div class="tinhalt"><span data-sp="de">$0{,}75 : 0{,}15 = 5$. Es ergeben sich 5 Tüten.</span><span data-sp="en">$0.75 : 0.15 = 5$. There are 5 bags.</span></div></details>
         </div>
       </div>
     </div>
@@ -757,36 +1558,36 @@
     <!-- PROFI -->
     <div class="stufe-block" data-stufe="2-p">
       <div class="aufgabe" data-aid="2-p-1">
-        <p class="anr">Aufgabe 1</p>
-        <p class="text">Ein Tank fasst 12,6 Liter. Er ist zu <span class="frac"><span>2</span><span>3</span></span> gefüllt. Dieser Inhalt wird auf Flaschen zu je 0,7 Liter verteilt. Wie viele Flaschen werden voll?</p>
+        <p class="anr"><span data-sp="de">Aufgabe 1</span><span data-sp="en">Task 1</span></p>
+        <p class="text"><span data-sp="de">Ein Tank fasst 12,6 Liter. Er ist zu <span class="frac"><span>2</span><span>3</span></span> gefüllt. Dieser Inhalt wird auf Flaschen zu je 0,7 Liter verteilt. Wie viele Flaschen werden voll?</span><span data-sp="en">A tank holds 12.6 litres. It is <span class="frac"><span>2</span><span>3</span></span> full. This content is shared into bottles of 0.7 litres each. How many bottles are filled?</span></p>
         <div class="eingabe-zeile">
-          <input type="text" inputmode="numeric" data-feld="2-p-1" placeholder="Anzahl">
-          <span class="einheit">Flaschen</span>
+          <input data-sp-attr='{"placeholder": "Number"}' type="text" inputmode="numeric" data-feld="2-p-1" placeholder="Anzahl">
+          <span class="einheit"><span data-sp="de">Flaschen</span><span data-sp="en">bottles</span></span>
         </div>
         <div class="btn-reihe">
-          <button class="btn btn-pruefen" onclick="pruefeZahl('2-p-1',12)">Prüfen</button>
-          <button class="btn btn-leeren" data-leeren="2-p-1" style="display:none" onclick="leeren('2-p-1')">Leeren</button>
+          <button class="btn btn-pruefen" onclick="pruefeZahl('2-p-1',12)"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-leeren" data-leeren="2-p-1" style="display:none" onclick="leeren('2-p-1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" data-fb="2-p-1"></div>
         <div class="tipps" data-tipps="2-p-1">
-          <details><summary>Tipp 1</summary><div class="tinhalt">Schritt 1: Inhalt = <span class="frac"><span>2</span><span>3</span></span> $\cdot$ 12,6 Liter.</div></details>
-          <details><summary>Tipp 2</summary><div class="tinhalt">Schritt 2: Inhalt durch 0,7 teilen. $12{,}6 : 3 = 4{,}2$, mal 2 = 8,4 Liter.</div></details>
-          <details><summary>Lösung</summary><div class="tinhalt">Inhalt: $\frac{2}{3}\cdot 12{,}6 = 8{,}4$ L. Dann $8{,}4 : 0{,}7 = 12$. Es werden 12 Flaschen voll.</div></details>
+          <details><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="tinhalt"><span data-sp="de">Schritt 1: Inhalt = <span class="frac"><span>2</span><span>3</span></span> $\cdot$ 12,6 Liter.</span><span data-sp="en">Step 1: content = <span class="frac"><span>2</span><span>3</span></span> $\cdot$ 12.6 litres.</span></div></details>
+          <details><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="tinhalt"><span data-sp="de">Schritt 2: Inhalt durch 0,7 teilen. $12{,}6 : 3 = 4{,}2$, mal 2 = 8,4 Liter.</span><span data-sp="en">Step 2: divide the content by 0.7. $12.6 : 3 = 4.2$, times 2 = 8.4 litres.</span></div></details>
+          <details><summary><span data-sp="de">Lösung</span><span data-sp="en">Solution</span></summary><div class="tinhalt"><span data-sp="de">Inhalt: $\frac{2}{3}\cdot 12{,}6 = 8{,}4$ L. Dann $8{,}4 : 0{,}7 = 12$. Es werden 12 Flaschen voll.</span><span data-sp="en">Content: $\frac{2}{3}\cdot 12.6 = 8.4$ l. Then $8.4 : 0.7 = 12$. 12 bottles are filled.</span></div></details>
         </div>
       </div>
 
       <div class="aufgabe" data-aid="2-p-2">
-        <p class="anr">Aufgabe 2 · Multiple Choice</p>
-        <p class="text">1,5 kg Teig ergeben Brötchen zu je <span class="frac"><span>1</span><span>8</span></span> kg. Eine Bäckerei macht das an 4 Tagen. Wie viele Brötchen sind das insgesamt?</p>
+        <p class="anr"><span data-sp="de">Aufgabe 2 · Multiple Choice</span><span data-sp="en">Task 2 · Multiple choice</span></p>
+        <p class="text"><span data-sp="de">1,5 kg Teig ergeben Brötchen zu je <span class="frac"><span>1</span><span>8</span></span> kg. Eine Bäckerei macht das an 4 Tagen. Wie viele Brötchen sind das insgesamt?</span><span data-sp="en">1.5 kg of dough makes rolls of <span class="frac"><span>1</span><span>8</span></span> kg each. A bakery does this on 4 days. How many rolls is that in total?</span></p>
         <div class="mc-list" data-mc="2-p-2">
-          <button class="mc-opt" onclick="waehleMC('2-p-2',this,0)"><span class="marke"></span>36 Brötchen</button>
-          <button class="mc-opt" onclick="waehleMC('2-p-2',this,1)"><span class="marke"></span>40 Brötchen</button>
-          <button class="mc-opt" onclick="waehleMC('2-p-2',this,2)"><span class="marke"></span>44 Brötchen</button>
-          <button class="mc-opt" onclick="waehleMC('2-p-2',this,3)"><span class="marke"></span>48 Brötchen</button>
+          <button class="mc-opt" onclick="waehleMC('2-p-2',this,0)"><span class="marke"></span><span data-sp="de">36 Brötchen</span><span data-sp="en">36 rolls</span></button>
+          <button class="mc-opt" onclick="waehleMC('2-p-2',this,1)"><span class="marke"></span><span data-sp="de">40 Brötchen</span><span data-sp="en">40 rolls</span></button>
+          <button class="mc-opt" onclick="waehleMC('2-p-2',this,2)"><span class="marke"></span><span data-sp="de">44 Brötchen</span><span data-sp="en">44 rolls</span></button>
+          <button class="mc-opt" onclick="waehleMC('2-p-2',this,3)"><span class="marke"></span><span data-sp="de">48 Brötchen</span><span data-sp="en">48 rolls</span></button>
         </div>
         <div class="btn-reihe">
-          <button class="btn btn-pruefen" onclick="pruefeMC('2-p-2',3)">Prüfen</button>
-          <button class="btn btn-leeren" data-leeren="2-p-2" style="display:none" onclick="leerenMC('2-p-2')">Leeren</button>
+          <button class="btn btn-pruefen" onclick="pruefeMC('2-p-2',3)"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-leeren" data-leeren="2-p-2" style="display:none" onclick="leerenMC('2-p-2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" data-fb="2-p-2"></div>
       </div>
@@ -795,54 +1596,54 @@
 
   <!-- ====================== KARTE 3: WIEDERHOLUNG ====================== -->
   <section class="karte" data-karte="3">
-    <h2>Karte 4 · Wiederholung <span class="pill">früheres Thema</span></h2>
-    <p class="hint-top">Brüche und Dezimalzahlen ineinander umwandeln – Grundlage für die heutigen Aufgaben.</p>
+    <h2><span data-sp="de">Karte 4 · Wiederholung <span class="pill">früheres Thema</span></span><span data-sp="en">Card 4 · Revision <span class="pill">earlier topic</span></span></h2>
+    <p class="hint-top"><span data-sp="de">Brüche und Dezimalzahlen ineinander umwandeln – Grundlage für die heutigen Aufgaben.</span><span data-sp="en">Converting between fractions and decimals – the basis for today's tasks.</span></p>
 
     <div class="niveau" data-niv="3">
-      <div class="nlabel" onclick="toggleNiveau(3)">⚙️ Niveaustufe wählen <span class="chev">▾</span></div>
+      <div class="nlabel" onclick="toggleNiveau(3)"><span data-sp="de">⚙️ Niveaustufe wählen <span class="chev">▾</span></span><span data-sp="en">⚙️ Choose a level <span class="chev">▾</span></span></div>
       <div class="stufen">
-        <button class="aktiv" onclick="setStufe(3,'g')">Grundlagen</button>
-        <button onclick="setStufe(3,'f')">Fortgeschritten</button>
-        <button onclick="setStufe(3,'p')">Profi</button>
+        <button class="aktiv" onclick="setStufe(3,'g')"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+        <button onclick="setStufe(3,'f')"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+        <button onclick="setStufe(3,'p')"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
       </div>
-      <div class="aktuell">Aktuell: <b id="niv-text-3">Grundlagen</b></div>
+      <div class="aktuell"><span data-sp="de">Aktuell:</span><span data-sp="en">Current:</span> <b id="niv-text-3"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></b></div>
     </div>
 
     <!-- GRUNDLAGEN -->
     <div class="stufe-block aktiv" data-stufe="3-g">
       <div class="aufgabe" data-aid="3-g-1">
-        <p class="anr">Aufgabe 1</p>
-        <p class="text">Schreibe <span class="frac"><span>1</span><span>2</span></span> als Dezimalzahl.</p>
+        <p class="anr"><span data-sp="de">Aufgabe 1</span><span data-sp="en">Task 1</span></p>
+        <p class="text"><span data-sp="de">Schreibe <span class="frac"><span>1</span><span>2</span></span> als Dezimalzahl.</span><span data-sp="en">Write <span class="frac"><span>1</span><span>2</span></span> as a decimal.</span></p>
         <div class="eingabe-zeile">
-          <input type="text" inputmode="decimal" data-feld="3-g-1" placeholder="Dezimalzahl">
+          <input data-sp-attr='{"placeholder": "Decimal"}' type="text" inputmode="decimal" data-feld="3-g-1" placeholder="Dezimalzahl">
         </div>
         <div class="btn-reihe">
-          <button class="btn btn-pruefen" onclick="pruefeDez('3-g-1',0.5)">Prüfen</button>
-          <button class="btn btn-leeren" data-leeren="3-g-1" style="display:none" onclick="leeren('3-g-1')">Leeren</button>
+          <button class="btn btn-pruefen" onclick="pruefeDez('3-g-1',0.5)"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-leeren" data-leeren="3-g-1" style="display:none" onclick="leeren('3-g-1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" data-fb="3-g-1"></div>
         <div class="tipps" data-tipps="3-g-1">
-          <details><summary>Tipp 1</summary><div class="tinhalt">Ein Bruch ist eine Division: Zähler $:$ Nenner, also $1:2$.</div></details>
-          <details><summary>Tipp 2</summary><div class="tinhalt">Die Hälfte von 1 ist 0,5.</div></details>
-          <details><summary>Lösung</summary><div class="tinhalt"><span class="frac"><span>1</span><span>2</span></span> $= 0{,}5$.</div></details>
+          <details><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="tinhalt"><span data-sp="de">Ein Bruch ist eine Division: Zähler $:$ Nenner, also $1:2$.</span><span data-sp="en">A fraction is a division: numerator $:$ denominator, so $1:2$.</span></div></details>
+          <details><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="tinhalt"><span data-sp="de">Die Hälfte von 1 ist 0,5.</span><span data-sp="en">Half of 1 is 0.5.</span></div></details>
+          <details><summary><span data-sp="de">Lösung</span><span data-sp="en">Solution</span></summary><div class="tinhalt"><span class="frac"><span>1</span><span>2</span></span> $= 0{,}5$.</div></details>
         </div>
       </div>
 
       <div class="aufgabe" data-aid="3-g-2">
-        <p class="anr">Aufgabe 2</p>
-        <p class="text">Schreibe 0,75 als gekürzten Bruch (Form Zähler/Nenner, z.B. 7/15).</p>
+        <p class="anr"><span data-sp="de">Aufgabe 2</span><span data-sp="en">Task 2</span></p>
+        <p class="text"><span data-sp="de">Schreibe 0,75 als gekürzten Bruch (Form Zähler/Nenner, z.B. 7/15).</span><span data-sp="en">Write 0.75 as a simplified fraction (form numerator/denominator, e.g. 7/15).</span></p>
         <div class="eingabe-zeile">
-          <input type="text" data-feld="3-g-2" placeholder="Bruch, z.B. a/b">
+          <input type="hidden" data-feld="3-g-2"><span class="ft-platz" data-ft="3-g-2"></span>
         </div>
         <div class="btn-reihe">
-          <button class="btn btn-pruefen" onclick="pruefeFrac('3-g-2',3,4)">Prüfen</button>
-          <button class="btn btn-leeren" data-leeren="3-g-2" style="display:none" onclick="leeren('3-g-2')">Leeren</button>
+          <button class="btn btn-pruefen" onclick="pruefeFrac('3-g-2',3,4)"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-leeren" data-leeren="3-g-2" style="display:none" onclick="leeren('3-g-2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" data-fb="3-g-2"></div>
         <div class="tipps" data-tipps="3-g-2">
-          <details><summary>Tipp 1</summary><div class="tinhalt">0,75 bedeutet 75 Hundertstel: <span class="frac"><span>75</span><span>100</span></span>.</div></details>
-          <details><summary>Tipp 2</summary><div class="tinhalt">Kürze <span class="frac"><span>75</span><span>100</span></span> mit 25.</div></details>
-          <details><summary>Lösung</summary><div class="tinhalt"><span class="frac"><span>75</span><span>100</span></span> $=$ <span class="frac"><span>3</span><span>4</span></span>.</div></details>
+          <details><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="tinhalt"><span data-sp="de">0,75 bedeutet 75 Hundertstel: <span class="frac"><span>75</span><span>100</span></span>.</span><span data-sp="en">0.75 means 75 hundredths: <span class="frac"><span>75</span><span>100</span></span>.</span></div></details>
+          <details><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="tinhalt"><span data-sp="de">Kürze <span class="frac"><span>75</span><span>100</span></span> mit 25.</span><span data-sp="en">Simplify <span class="frac"><span>75</span><span>100</span></span> by 25.</span></div></details>
+          <details><summary><span data-sp="de">Lösung</span><span data-sp="en">Solution</span></summary><div class="tinhalt"><span class="frac"><span>75</span><span>100</span></span> $=$ <span class="frac"><span>3</span><span>4</span></span>.</div></details>
         </div>
       </div>
     </div>
@@ -850,38 +1651,38 @@
     <!-- FORTGESCHRITTEN -->
     <div class="stufe-block" data-stufe="3-f">
       <div class="aufgabe" data-aid="3-f-1">
-        <p class="anr">Aufgabe 1</p>
-        <p class="text">Schreibe <span class="frac"><span>3</span><span>8</span></span> als Dezimalzahl.</p>
+        <p class="anr"><span data-sp="de">Aufgabe 1</span><span data-sp="en">Task 1</span></p>
+        <p class="text"><span data-sp="de">Schreibe <span class="frac"><span>3</span><span>8</span></span> als Dezimalzahl.</span><span data-sp="en">Write <span class="frac"><span>3</span><span>8</span></span> as a decimal.</span></p>
         <div class="eingabe-zeile">
-          <input type="text" inputmode="decimal" data-feld="3-f-1" placeholder="Dezimalzahl">
+          <input data-sp-attr='{"placeholder": "Decimal"}' type="text" inputmode="decimal" data-feld="3-f-1" placeholder="Dezimalzahl">
         </div>
         <div class="btn-reihe">
-          <button class="btn btn-pruefen" onclick="pruefeDez('3-f-1',0.375)">Prüfen</button>
-          <button class="btn btn-leeren" data-leeren="3-f-1" style="display:none" onclick="leeren('3-f-1')">Leeren</button>
+          <button class="btn btn-pruefen" onclick="pruefeDez('3-f-1',0.375)"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-leeren" data-leeren="3-f-1" style="display:none" onclick="leeren('3-f-1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" data-fb="3-f-1"></div>
         <div class="tipps" data-tipps="3-f-1">
-          <details><summary>Tipp 1</summary><div class="tinhalt">Rechne $3 : 8$ schriftlich.</div></details>
-          <details><summary>Tipp 2</summary><div class="tinhalt">$30:8=3$ Rest 6 → erste Nachkommastelle 3, weiter mit 60:8 …</div></details>
-          <details><summary>Lösung</summary><div class="tinhalt"><span class="frac"><span>3</span><span>8</span></span> $= 0{,}375$.</div></details>
+          <details><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="tinhalt"><span data-sp="de">Rechne $3 : 8$ schriftlich.</span><span data-sp="en">Calculate $3 : 8$ in writing.</span></div></details>
+          <details><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="tinhalt"><span data-sp="de">$30:8=3$ Rest 6 → erste Nachkommastelle 3, weiter mit 60:8 …</span><span data-sp="en">$30:8=3$ remainder 6 → first decimal place 3, continue with 60:8 …</span></div></details>
+          <details><summary><span data-sp="de">Lösung</span><span data-sp="en">Solution</span></summary><div class="tinhalt"><span class="frac"><span>3</span><span>8</span></span> $= 0{,}375$.</div></details>
         </div>
       </div>
 
       <div class="aufgabe" data-aid="3-f-2">
-        <p class="anr">Aufgabe 2</p>
-        <p class="text">Schreibe 1,25 als gekürzten Bruch (z.B. 7/3).</p>
+        <p class="anr"><span data-sp="de">Aufgabe 2</span><span data-sp="en">Task 2</span></p>
+        <p class="text"><span data-sp="de">Schreibe 1,25 als gekürzten Bruch (z.B. 7/3).</span><span data-sp="en">Write 1.25 as a simplified fraction (e.g. 7/3).</span></p>
         <div class="eingabe-zeile">
-          <input type="text" data-feld="3-f-2" placeholder="Bruch, z.B. a/b">
+          <input type="hidden" data-feld="3-f-2"><span class="ft-platz" data-ft="3-f-2"></span>
         </div>
         <div class="btn-reihe">
-          <button class="btn btn-pruefen" onclick="pruefeFrac('3-f-2',5,4)">Prüfen</button>
-          <button class="btn btn-leeren" data-leeren="3-f-2" style="display:none" onclick="leeren('3-f-2')">Leeren</button>
+          <button class="btn btn-pruefen" onclick="pruefeFrac('3-f-2',5,4)"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-leeren" data-leeren="3-f-2" style="display:none" onclick="leeren('3-f-2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" data-fb="3-f-2"></div>
         <div class="tipps" data-tipps="3-f-2">
-          <details><summary>Tipp 1</summary><div class="tinhalt">1,25 = <span class="frac"><span>125</span><span>100</span></span>.</div></details>
-          <details><summary>Tipp 2</summary><div class="tinhalt">Kürze <span class="frac"><span>125</span><span>100</span></span> mit 25.</div></details>
-          <details><summary>Lösung</summary><div class="tinhalt"><span class="frac"><span>125</span><span>100</span></span> $=$ <span class="frac"><span>5</span><span>4</span></span>.</div></details>
+          <details><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="tinhalt"><span data-sp="de">1,25 =</span><span data-sp="en">1.25 =</span> <span class="frac"><span>125</span><span>100</span></span>.</div></details>
+          <details><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="tinhalt"><span data-sp="de">Kürze <span class="frac"><span>125</span><span>100</span></span> mit 25.</span><span data-sp="en">Simplify <span class="frac"><span>125</span><span>100</span></span> by 25.</span></div></details>
+          <details><summary><span data-sp="de">Lösung</span><span data-sp="en">Solution</span></summary><div class="tinhalt"><span class="frac"><span>125</span><span>100</span></span> $=$ <span class="frac"><span>5</span><span>4</span></span>.</div></details>
         </div>
       </div>
     </div>
@@ -889,8 +1690,8 @@
     <!-- PROFI -->
     <div class="stufe-block" data-stufe="3-p">
       <div class="aufgabe" data-aid="3-p-1">
-        <p class="anr">Aufgabe 1 · Paare verbinden</p>
-        <p class="text">Verbinde jeden Bruch mit der passenden Dezimalzahl. Tippe links einen Bruch an, dann rechts die Dezimalzahl. Erneutes Tippen löst ein Paar.</p>
+        <p class="anr"><span data-sp="de">Aufgabe 1 · Paare verbinden</span><span data-sp="en">Task 1 · Matching pairs</span></p>
+        <p class="text"><span data-sp="de">Verbinde jeden Bruch mit der passenden Dezimalzahl. Tippe links einen Bruch an, dann rechts die Dezimalzahl. Erneutes Tippen löst ein Paar.</span><span data-sp="en">Connect each fraction with the matching decimal. Tap a fraction on the left, then the decimal on the right. Tapping again removes a pair.</span></p>
         <div class="pair-wrap" data-pair="3-p-1">
           <div class="pair-col" data-side="L">
             <button class="pair-item" data-key="a" onclick="pairTap('3-p-1','L','a',this)"><span class="frac"><span>2</span><span>5</span></span></button>
@@ -898,14 +1699,14 @@
             <button class="pair-item" data-key="c" onclick="pairTap('3-p-1','L','c',this)"><span class="frac"><span>9</span><span>8</span></span></button>
           </div>
           <div class="pair-col" data-side="R">
-            <button class="pair-item" data-key="0" onclick="pairTap('3-p-1','R','0',this)">1,125</button>
-            <button class="pair-item" data-key="1" onclick="pairTap('3-p-1','R','1',this)">0,4</button>
-            <button class="pair-item" data-key="2" onclick="pairTap('3-p-1','R','2',this)">0,35</button>
+            <button class="pair-item" data-key="0" onclick="pairTap('3-p-1','R','0',this)"><span data-sp="de">1,125</span><span data-sp="en">1.125</span></button>
+            <button class="pair-item" data-key="1" onclick="pairTap('3-p-1','R','1',this)"><span data-sp="de">0,4</span><span data-sp="en">0.4</span></button>
+            <button class="pair-item" data-key="2" onclick="pairTap('3-p-1','R','2',this)"><span data-sp="de">0,35</span><span data-sp="en">0.35</span></button>
           </div>
         </div>
         <div class="btn-reihe">
-          <button class="btn btn-pruefen" onclick="pruefePaare('3-p-1')">Prüfen</button>
-          <button class="btn btn-leeren" data-leeren="3-p-1" style="display:none" onclick="leerenPaare('3-p-1')">Leeren</button>
+          <button class="btn btn-pruefen" onclick="pruefePaare('3-p-1')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-leeren" data-leeren="3-p-1" style="display:none" onclick="leerenPaare('3-p-1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" data-fb="3-p-1"></div>
       </div>
@@ -914,23 +1715,23 @@
 
   <!-- ====================== KARTE 4: AUSWERTUNG ====================== -->
   <section class="karte" data-karte="4">
-    <h2>Karte 5 · Auswertung</h2>
-    <p class="hint-top">Hier siehst du deinen Stand pro Themenkarte – jeweils in der gerade gewählten Niveaustufe.</p>
+    <h2><span data-sp="de">Karte 5 · Auswertung</span><span data-sp="en">Card 5 · Results</span></h2>
+    <p class="hint-top"><span data-sp="de">Hier siehst du deinen Stand pro Themenkarte – jeweils in der gerade gewählten Niveaustufe.</span><span data-sp="en">Here you can see your progress for each topic card – always at the currently selected level.</span></p>
     <div id="aus-liste"></div>
     <div class="gesamt">
-      <div>Gesamt richtig</div>
+      <div><span data-sp="de">Gesamt richtig</span><span data-sp="en">Total correct</span></div>
       <div class="zahl"><span id="aus-richtig">0</span> / <span id="aus-gesamt">0</span></div>
       <div class="balken"><i id="aus-balken"></i></div>
-      <div id="aus-text" class="small" style="color:#eaf2ff">Bearbeite die Aufgaben und tippe auf Prüfen.</div>
+      <div id="aus-text" class="small" style="color:#f6f8fb"><span data-sp="de">Bearbeite die Aufgaben und tippe auf Prüfen.</span><span data-sp="en">Work through the tasks and tap Check.</span></div>
     </div>
-    <p class="small" style="margin-top:14px">Hinweis: Wenn du eine Niveaustufe wechselst, zählt für die Auswertung die jeweils <b>angezeigte</b> Stufe. Jede Stufe behält ihren eigenen Stand.</p>
+    <p class="small" style="margin-top:14px"><span data-sp="de">Hinweis: Wenn du eine Niveaustufe wechselst, zählt für die Auswertung die jeweils <b>angezeigte</b> Stufe. Jede Stufe behält ihren eigenen Stand.</span><span data-sp="en">Note: if you change the level, the results count the level that is <b>shown</b>. Each level keeps its own progress.</span></p>
   </section>
 
 </div>
 
 <!-- Weiter-Button -->
 <div class="weiter-wrap" id="weiterWrap">
-  <button class="weiter" onclick="weiter()">Weiter zur nächsten Seite →</button>
+  <button class="weiter" onclick="weiter()"><span data-sp="de">Weiter zur nächsten Seite →</span><span data-sp="en">On to the next page →</span></button>
 </div>
 
 <!-- T-Rex -->
@@ -940,15 +1741,16 @@
   .pair-wrap{display:flex;gap:14px;margin:10px 0;}
   .pair-col{flex:1;display:flex;flex-direction:column;gap:10px;}
   .pair-item{min-height:48px;border:2px solid var(--linie);border-radius:12px;
-    background:#fff;font-family:'Nunito';font-weight:800;font-size:1.05rem;
+    background:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-weight:800;font-size:1.05rem;
     color:var(--tinte);cursor:pointer;padding:8px;}
   .pair-item.markiert{border-color:var(--blau);background:var(--hellblau);}
   .pair-item.verbunden{border-color:var(--gruen);background:var(--gruen-bg);}
-  .pair-item .pno{font-size:.7rem;color:var(--gruen);display:block;font-weight:800;}
+  .pair-item .pno{font-size:1rem;color:var(--gruen);display:block;font-weight:800;}
   .pair-item.korrekt{border-color:var(--gruen);background:var(--gruen-bg);}
   .pair-item.falsch-wahl{border-color:var(--rot);background:var(--rot-bg);}
 </style>
 
+<script>/* SPRACHE: Attribute (TEIL 3.9) */(function(){if(!window.SPRACHE||!SPRACHE.en)return;document.querySelectorAll('[data-sp-attr]').forEach(function(e){var m={};try{m=JSON.parse(e.getAttribute('data-sp-attr'));}catch(x){}Object.keys(m).forEach(function(k){if(k==='#text'){if(e.tagName==='TEXTAREA')e.value=m[k];else e.textContent=m[k];}else e.setAttribute(k,m[k]);});});})();</script>
 <script>
 /* =================== ZUSTAND (nur JS-Speicher) =================== */
 /* Stand pro Aufgaben-ID. IDs codieren bereits Karte+Stufe (z.B. "0-g-1"). */
@@ -971,7 +1773,7 @@ function setTab(i){
     k.classList.toggle('sichtbar', +k.dataset.karte===i);
   });
   if(i===4) renderAuswertung();
-  if(window.MathJax && MathJax.typesetPromise) MathJax.typesetPromise();
+  if(window.MathJax&&MathJax.typesetPromise) MathJax.typesetPromise();
   window.scrollTo({top:0,behavior:'smooth'});
 }
 document.querySelectorAll('#tabs button').forEach(b=>{
@@ -988,13 +1790,13 @@ function setStufe(k,s){
   box.querySelectorAll('.stufen button').forEach((b,idx)=>{
     b.classList.toggle('aktiv', ['g','f','p'][idx]===s);
   });
-  const txt={g:'Grundlagen',f:'Fortgeschritten',p:'Profi'}[s];
+  const txt={g:SP('Grundlagen', 'Basics'),f:SP('Fortgeschritten', 'Advanced'),p:SP('Profi', 'Expert')}[s];
   document.getElementById('niv-text-'+k).textContent=txt;
   // Stufenblöcke der Karte umschalten (nur Ein-/Ausblenden, kein Reset)
   document.querySelectorAll('.karte[data-karte="'+k+'"] .stufe-block').forEach(blk=>{
     blk.classList.toggle('aktiv', blk.dataset.stufe===k+'-'+s);
   });
-  if(window.MathJax && MathJax.typesetPromise) MathJax.typesetPromise();
+  if(window.MathJax&&MathJax.typesetPromise) MathJax.typesetPromise();
 }
 
 /* =================== FEEDBACK-HELFER =================== */
@@ -1002,9 +1804,9 @@ function zeigeFeedback(aid, ok, korrektText){
   const fb=document.querySelector('[data-fb="'+aid+'"]');
   fb.className='feedback show '+(ok?'ok':'no');
   if(ok){
-    fb.innerHTML='<span class="ic">✅</span> Richtig! Gut gemacht.';
+    fb.innerHTML=SP('<span class="ic">✅</span> Richtig! Gut gemacht.', '<span class="ic">✅</span> Correct! Well done.');
   }else{
-    fb.innerHTML='<span class="ic">❌</span> Noch nicht richtig.'+(korrektText?' Richtige Antwort: <b>'+korrektText+'</b>':'');
+    fb.innerHTML=SP('<span class="ic">❌</span> Noch nicht richtig.', '<span class="ic">❌</span> Not right yet.')+(korrektText?SP(' Richtige Antwort: <b>', ' Correct answer: <b>')+korrektText+'</b>':'');
   }
   // Leeren-Button bei Fehler einblenden
   const lb=document.querySelector('[data-leeren="'+aid+'"]');
@@ -1012,7 +1814,7 @@ function zeigeFeedback(aid, ok, korrektText){
   // Tipps bei Fehler (für Freitext) einblenden
   const tp=document.querySelector('[data-tipps="'+aid+'"]');
   if(tp) tp.classList.toggle('show', !ok);
-  if(window.MathJax && MathJax.typesetPromise) MathJax.typesetPromise();
+  if(window.MathJax&&MathJax.typesetPromise) MathJax.typesetPromise();
   pruefeAllesFertig();
 }
 
@@ -1084,7 +1886,7 @@ function pruefeMC(aid, sollIdx){
   if(s.mcIndex===null || s.mcIndex===undefined){
     const fb=document.querySelector('[data-fb="'+aid+'"]');
     fb.className='feedback show no';
-    fb.innerHTML='<span class="ic">❌</span> Bitte zuerst eine Antwort antippen.';
+    fb.innerHTML=SP('<span class="ic">❌</span> Bitte zuerst eine Antwort antippen.', '<span class="ic">❌</span> Please tap an answer first.');
     return;
   }
   const ok = s.mcIndex===sollIdx;
@@ -1155,8 +1957,8 @@ function renderPaare(aid){
     const rEl=wrap.querySelector('.pair-col[data-side="R"] .pair-item[data-key="'+rk+'"]');
     if(lEl&&rEl){
       lEl.classList.add('verbunden'); rEl.classList.add('verbunden');
-      const t1=document.createElement('span');t1.className='pno';t1.textContent='Paar '+n;
-      const t2=document.createElement('span');t2.className='pno';t2.textContent='Paar '+n;
+      const t1=document.createElement('span');t1.className='pno';t1.textContent=SP('Paar ', 'Pair ')+n;
+      const t2=document.createElement('span');t2.className='pno';t2.textContent=SP('Paar ', 'Pair ')+n;
       lEl.appendChild(t1); rEl.appendChild(t2);
       n++;
     }
@@ -1170,7 +1972,7 @@ function pruefePaare(aid){
   if(Object.keys(s.pairs).length<keys.length){
     const fb=document.querySelector('[data-fb="'+aid+'"]');
     fb.className='feedback show no';
-    fb.innerHTML='<span class="ic">❌</span> Bitte alle drei Paare verbinden.';
+    fb.innerHTML=SP('<span class="ic">❌</span> Bitte alle drei Paare verbinden.', '<span class="ic">❌</span> Please connect all three pairs.');
     return;
   }
   let ok=true;
@@ -1186,8 +1988,8 @@ function pruefePaare(aid){
   const fb=document.querySelector('[data-fb="'+aid+'"]');
   fb.className='feedback show '+(ok?'ok':'no');
   fb.innerHTML = ok
-    ? '<span class="ic">✅</span> Alle Paare richtig!'
-    : '<span class="ic">❌</span> Noch nicht alle richtig. Richtig: 2/5 = 0,4 · 7/20 = 0,35 · 9/8 = 1,125.';
+    ? SP('<span class="ic">✅</span> Alle Paare richtig!', '<span class="ic">✅</span> All pairs correct!')
+    : SP('<span class="ic">❌</span> Noch nicht alle richtig. Richtig: 2/5 = 0,4 · 7/20 = 0,35 · 9/8 = 1,125.', '<span class="ic">❌</span> Not all correct yet. Correct: 2/5 = 0.4 · 7/20 = 0.35 · 9/8 = 1.125.');
   document.querySelector('[data-leeren="'+aid+'"]').style.display = ok?'none':'inline-block';
   pruefeAllesFertig();
 }
@@ -1208,6 +2010,7 @@ function leerenPaare(aid){
 function leeren(aid){
   const inp=document.querySelector('[data-feld="'+aid+'"]');
   if(inp) inp.value='';
+  if(window.FTF && FTF[aid]) FTF[aid].leeren();
   const s=getS(aid); s.value=''; s.status=null;
   const fb=document.querySelector('[data-fb="'+aid+'"]');fb.className='feedback';fb.innerHTML='';
   document.querySelector('[data-leeren="'+aid+'"]').style.display='none';
@@ -1216,7 +2019,7 @@ function leeren(aid){
 }
 
 function formatZahl(n){
-  let s=(''+n).replace('.',',');
+  let s=(''+n).replace('.',SP(',', '.'));
   return s;
 }
 
@@ -1234,8 +2037,8 @@ function aktiveAids(){
 function renderAuswertung(){
   const cont=document.getElementById('aus-liste');
   cont.innerHTML='';
-  const titel={0:'Brüche · Brüche',1:'Dezimal · Dezimal',2:'Gemischt',3:'Wiederholung'};
-  const stufeName={g:'Grundlagen',f:'Fortgeschritten',p:'Profi'};
+  const titel={0:SP('Brüche · Brüche', 'Fractions · fractions'),1:SP('Dezimal · Dezimal', 'Decimal · decimal'),2:SP('Gemischt', 'Mixed'),3:SP('Wiederholung', 'Revision')};
+  const stufeName={g:SP('Grundlagen', 'Basics'),f:SP('Fortgeschritten', 'Advanced'),p:SP('Profi', 'Expert')};
   let gesamtR=0, gesamtN=0;
   [0,1,2,3].forEach(k=>{
     const s=niveau[k];
@@ -1262,9 +2065,9 @@ function renderAuswertung(){
   const proz = gesamtN? Math.round(gesamtR/gesamtN*100):0;
   document.getElementById('aus-balken').style.width=proz+'%';
   let txt;
-  if(gesamtR===gesamtN && gesamtN>0) txt='Perfekt – alle Aufgaben der angezeigten Stufen richtig! 🦖';
-  else if(proz>=60) txt='Gut dabei! Schau dir die offenen Aufgaben nochmal an.';
-  else txt='Bearbeite die Aufgaben und nutze die Tipps bei Fehlern.';
+  if(gesamtR===gesamtN && gesamtN>0) txt=SP('Perfekt – alle Aufgaben der angezeigten Stufen richtig! 🦖', 'Perfect – all tasks at the shown levels are correct! 🦖');
+  else if(proz>=60) txt=SP('Gut dabei! Schau dir die offenen Aufgaben nochmal an.', 'Good progress! Have another look at the open tasks.');
+  else txt=SP('Bearbeite die Aufgaben und nutze die Tipps bei Fehlern.', 'Work through the tasks and use the tips if you make mistakes.');
   document.getElementById('aus-text').textContent=txt;
 }
 
@@ -1281,7 +2084,7 @@ function pruefeAllesFertig(){
 }
 function weiter(){
   // Einzelseite: Platzhalter
-  window.location.href='#';
+  window.location.href='https://szymczak75.github.io/Schule/dino_hub.html?klasse=6';
 }
 
 /* =================== T-REX =================== */
@@ -1295,124 +2098,248 @@ function toggleRex(){
 
 /* =================== INIT =================== */
 window.addEventListener('load',()=>{
-  if(window.MathJax && MathJax.typesetPromise) MathJax.typesetPromise();
+  if(window.MathJax&&MathJax.typesetPromise) MathJax.typesetPromise();
+});
+
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
+(function(){
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
+
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
+    }
+    return null;
+  }
+
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
+          }
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
+        }
+      }
+      aus += t.charAt(i); i++;
+    }
+    return aus;
+  }
+
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
+  }
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
+})();
+
+/* Bruch-Antworten im Formeltool (TEIL 4.7) – Wert landet im versteckten Feld, die Prüfung liest a/b */
+window.FTF = {};
+document.querySelectorAll('[data-ft]').forEach(function(sp){
+  var aid = sp.getAttribute('data-ft');
+  var inp = document.querySelector('input[type="hidden"][data-feld="' + aid + '"]');
+  FTF[aid] = FT.feld(sp, { art: 'frei', tasten: ['bruch', 'gem'], label: SP('Bruch', 'Fraction'),
+    aendern: function(f){ var z = f.zahl(); inp.value = z ? (z.w[0] + '/' + z.w[1]) : f.linear(); } });
 });
 </script>
 <!-- ============================================================
-     BAUSTEIN: Neulade-Schutz Stufe 1  (v1, 16.10.2026)
-     Lernseiten-Anweisung TEIL 6 (sessionStorage).
-     Für bestehende Seiten, die NICHT mit dem Baukasten (helfer.js)
-     gebaut wurden und noch keinen eigenen sessionStorage-Schutz haben.
-     Einfügen: UNVERÄNDERT vor dem Navigations-Baustein bzw. vor dem T-Rex.
-     Wird vom Nachrüst-Skript am Marker BAUSTEIN/ENDE BAUSTEIN erkannt.
+     BAUSTEIN: Niveauwahl-Nachrüstung  (v1.3, 12.12.2026)
+     - v1.3: folgt nach der Stufenleiste nur Beiwerk ohne Aufgaben (z. B. „Aktuell: …“), zählt die
+       nächsthöhere Ebene als Leiste – sonst blieben die Aufgaben vor der Wahl sichtbar.
+     - v1.2: gewählte Stufenleisten bleiben nach dem Neuladen gewählt (sessionStorage 'aszym:<Datei>:nv'),
+       nur auf Seiten ohne Neulade-Schutz Stufe 2 (dort spielt der Klick-Baustein die Wahl nach).
+     - v1.1: klappt nichts mehr eigenmächtig auf (Seiten blenden Stufenleiste oder Karten selbst aus).
+     Lernseiten-Anweisung TEIL 2.3 („erst wählen, dann Aufgaben“) für BESTANDSSEITEN, deren
+     Stufen-Logik nicht einzeln umgebaut wird. Neue Seiten setzen die Regel selbst um.
+     Einfügen: UNVERÄNDERT direkt vor der Navigationsleiste (nach allen Seitenskripten).
 
-     Leistet NUR Stufe 1: Feldwerte (input/textarea/select), Häkchen
-     (checkbox/radio) und die zuletzt offene Karte/Tab überstehen ein
-     Neuladen. Prüfergebnisse, MC-Markierungen und Zuordnungen kommen
-     NICHT zurück – dann erneut „Prüfen". Voller Schutz = Stufe 2 (Baukasten).
-
-     Eigenständig, greift nicht in die Seitenlogik ein:
-     - speichert bei jedem input/change/click (Leeren-Knöpfe inklusive),
-     - stellt beim Laden wieder her und per MutationObserver auch Felder,
-       die die Seite erst per JavaScript nachträglich erzeugt,
-     - Schlüssel pro Feld: id ODER name ODER data-k, sonst Positions-Index;
-       alle Zugriffe in try/catch; ausschließlich sessionStorage (TEIL 6).
+     Was er tut (nach dem load-Ereignis, vor dem Nachspielen des Neulade-Schutzes Stufe 2):
+       - findet die Stufen-Knöpfe (Text beginnt mit Grundlagen/Fortgeschritten/Profi/Experte,
+         auch mit Sternen oder Farbpunkt davor) und fasst sie nach ihrem Elternelement zu Gruppen,
+       - nimmt die Vorauswahl weg (Klassen active/aktiv/on/sel/selected/aG/aF/aP),
+       - setzt darüber „👇 Wähle die Schwierigkeitsstufe.“ (Oberstufe „Wählen Sie …“,
+         Englisch „Choose your level.“),
+       - blendet in der Karte alles aus, was nach der Stufenleiste kommt, bis eine Stufe getippt
+         wird; die Seite selbst zeigt dann wie bisher die gewählte Stufe,
+       - klappt eingeklappte Stufen-Menüs auf (Knöpfe müssen sichtbar sein).
+     Eine Leiste für die ganze Seite (nicht in einer Karte): dann warten alle Karten
+     (.card/.karte/.panel) auf die Wahl, die Reiter bleiben sichtbar.
      ============================================================ -->
+<style>.nv-zu{display:none !important}.nv-hinweis{margin:10px 0 4px;font-weight:700;flex-basis:100%}</style>
 <script>
 (function(){
   "use strict";
-  var SCHLUESSEL = 'aszym:' +
-    ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v1';
-
-  function lies(){
-    try { var r = sessionStorage.getItem(SCHLUESSEL); return r ? JSON.parse(r) : {}; }
-    catch (e) { return {}; }
-  }
-  function schreib(d){
-    try { sessionStorage.setItem(SCHLUESSEL, JSON.stringify(d)); } catch (e) {}
-  }
-
-  // Stabiler Schlüssel je Feld. Bevorzugt id/name/data-k; sonst Tag+Position.
-  function feldKey(el, idx){
-    if (el.id) return '#' + el.id;
-    if (el.name) return 'n:' + el.name + ':' + idx;
-    if (el.getAttribute('data-k')) return 'k:' + el.getAttribute('data-k') + ':' + idx;
-    return 't:' + el.tagName + ':' + idx;
-  }
-
-  function alleFelder(){
-    // Felder der Seite – ohne die der Navigationsleiste/Feedback-Box (dino-*).
-    var out = [];
-    var liste = document.querySelectorAll('input, textarea, select');
-    for (var i = 0; i < liste.length; i++){
-      var el = liste[i];
-      if (el.closest && el.closest('.dino-nav, .dino-fb, .dino-home')) continue;
-      if (el.type === 'button' || el.type === 'submit' || el.type === 'file'
-          || el.type === 'hidden') continue;
-      out.push(el);
+  var RE = /^[\s⭐🌟★☆🟢🟡🟠🔴🟣🔵●○·\-–]*(Grundlagen?|Basis|Fortgeschritten|Profi|Experte|Basics|Advanced|Expert)(?![a-zäöüß])/;
+  var AKTIV = /^(active|aktiv|on|sel|selected|is-active|current|a[GFPgfp])$/;
+  var KARTE = /(^|\s)(card|karte|panel|level-card|aufgabe|tab-content|tabpanel)(\s|$)/i;
+  /* v1.3: nach der Leiste kommt nur noch Beiwerk (z. B. „Aktuell: Grundlagen“) – dann eine Ebene höher suchen */
+  var AUFG = 'input,textarea,select,button,[onclick],[contenteditable],.aufgabe,svg,canvas,iframe';
+  function nichtsDanach(el){
+    for (var n = el.nextElementSibling; n; n = n.nextElementSibling) {
+      if (/^(SCRIPT|STYLE)$/.test(n.tagName)) continue;
+      if (n.matches && n.matches(AUFG)) return false;
+      if (n.querySelector && n.querySelector(AUFG)) return false;
     }
-    return out;
+    return true;
   }
-
-  function sichern(){
-    var d = lies();
-    d.__f = d.__f || {};
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], key = feldKey(el, i);
-      if (el.type === 'checkbox' || el.type === 'radio') d.__f[key] = { c: !!el.checked };
-      else d.__f[key] = { v: el.value };
-    }
-    var aktiv = document.querySelector('.tab.aktiv, [data-ziel].aktiv, .karte.aktiv[id]');
-    if (aktiv) d.__karte = aktiv.id || aktiv.getAttribute('data-ziel') || null;
-    schreib(d);
+  function txt(b){ var t = ''; try { t = b.innerText || b.textContent || ''; } catch (e) {} return t.trim(); }
+  function los(){
+    var alle = [].slice.call(document.querySelectorAll('button,[role="button"],a.pill,span.pill,div.pill'))
+      .filter(function(b){ return !b.closest('[class*="dino"],[id^="dino"]') && RE.test(txt(b) || (b.textContent || '').trim()); });
+    var gruppen = [];
+    alle.forEach(function(b){ var g = b.parentElement; if (gruppen.indexOf(g) < 0) gruppen.push(g); });
+    var en = !!(window.SPRACHE && window.SPRACHE.en), SIE = false;
+    try { var m = document.querySelector('meta[name="klasse"]'); SIE = !!m && /^(EF|Q1|Q2)$/.test(m.content); } catch (e) {}
+    var text = '👇 ' + (en ? 'Choose your level.' : (SIE ? 'Wählen Sie die Schwierigkeitsstufe.' : 'Wähle die Schwierigkeitsstufe.'));
+    /* v1.2: einmal gewählte Leisten merken – Seiten mit eigenem Stand stellen die Stufe selbst wieder her */
+    var NVK = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':nv', gew = [];
+    try { gew = JSON.parse(sessionStorage.getItem(NVK) || '[]') || []; } catch (e) { gew = []; }
+    gruppen.forEach(function(g){
+      var ks = alle.filter(function(b){ return b.parentElement === g; });
+      if (ks.length < 2) return;
+      var hk = g.closest('[id]'), sch = (hk ? hk.id : '') + '|' + ks.map(function(b){ return (b.textContent || '').replace(/\s+/g, ' ').trim(); }).join('/');
+      if (!window.NEULADESCHUTZ2 && gew.indexOf(sch) >= 0) {   /* mit Stufe 2 spielt der Klick-Baustein die Wahl selbst nach */   /* schon gewählt: Hinweis nur verborgen einsetzen, nichts zurücksetzen */
+        var bl = g;
+        while (bl.parentElement && nichtsDanach(bl) && !KARTE.test(bl.parentElement.className || '')) bl = bl.parentElement;
+        var h0 = document.createElement('p'); h0.className = 'nv-hinweis'; h0.textContent = text; h0.style.display = 'none';
+        bl.parentElement.insertBefore(h0, bl);
+        return;
+      }
+      ks.forEach(function(b){
+        [].slice.call(b.classList).forEach(function(c){ if (AKTIV.test(c)) b.classList.remove(c); });
+        if (b.getAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false');
+        if (b.getAttribute('aria-selected')) b.setAttribute('aria-selected', 'false');
+      });
+      /* Block = Stufenleiste samt Titel; was danach in der Karte kommt, wartet auf die Wahl */
+      var block = g;
+      while (block.parentElement && nichtsDanach(block) && !KARTE.test(block.parentElement.className || '')) block = block.parentElement;
+      var hw = document.createElement('p'); hw.className = 'nv-hinweis'; hw.textContent = text;
+      block.parentElement.insertBefore(hw, block);
+      var karte = block.parentElement, zu = [];
+      var global = karte === document.body || /^(MAIN|BODY)$/.test(karte.tagName) || !karte.closest || !(KARTE.test(karte.className || '') || karte.closest('.card,.karte,.panel,section,article'));
+      if (!global) for (var n = block.nextElementSibling; n; n = n.nextElementSibling) {
+        if (/^(SCRIPT|STYLE)$/.test(n.tagName) || n.querySelector && n.querySelector('.nv-hinweis')) continue;
+        n.classList.add('nv-zu'); zu.push(n);
+      }
+      else [].slice.call(document.querySelectorAll('.card,.karte,.panel')).forEach(function(k){   /* eine Leiste für die Seite */
+        if (k.contains(g) || k.parentElement.closest('.card,.karte,.panel') || k.closest('[class*="dino"]')) return;
+        k.classList.add('nv-zu'); zu.push(k);
+      });
+      ks.forEach(function(b){
+        b.addEventListener('click', function(){
+          if (gew.indexOf(sch) < 0) { gew.push(sch); try { sessionStorage.setItem(NVK, JSON.stringify(gew)); } catch (e) {} }
+          hw.style.display = 'none';
+          zu.forEach(function(n){ n.classList.remove('nv-zu'); });
+        });
+      });
+    });
   }
-
-  function herstellen(){
-    var d = lies();
-    if (!d.__f) return;
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], s = d.__f[feldKey(el, i)];
-      if (!s) continue;
-      try {
-        if (el.type === 'checkbox' || el.type === 'radio'){
-          if (typeof s.c === 'boolean' && el.checked !== s.c){
-            el.checked = s.c;
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-        } else if (typeof s.v === 'string' && el.value !== s.v){
-          el.value = s.v;
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      } catch (e) {}
-    }
-  }
-
-  // Laufendes Sichern – auch Klicks (Leeren-Knöpfe setzen nur value, feuern kein input).
-  document.addEventListener('input',  sichern, true);
-  document.addEventListener('change', sichern, true);
-  document.addEventListener('click',  function(){ setTimeout(sichern, 0); }, true);
-
-  function start(){
-    herstellen();
-    // Felder, die die Seite erst per JS nachträglich erzeugt, nachziehen.
-    try {
-      var mo = new MutationObserver(function(){ herstellen(); });
-      mo.observe(document.body, { childList: true, subtree: true });
-      // Beobachtung nach kurzer Einschwingzeit beenden (DOM ist dann aufgebaut).
-      setTimeout(function(){ try { mo.disconnect(); } catch (e) {} }, 4000);
-    } catch (e) {}
-  }
-  if (document.readyState === 'loading')
-    document.addEventListener('DOMContentLoaded', start);
-  else start();
+  window.addEventListener('load', los);
+  window.NIVEAUWAHL = { version: 1.3 };
 })();
 </script>
-<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 1 ============ -->
+<!-- ============ ENDE BAUSTEIN Niveauwahl-Nachrüstung ============ -->
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Navigationsleiste  (v8.2, 12.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
+     - v8.2: Fähnchen hängen am sichtbaren Dino-Bild (.dino-ikon, sonst #trex/.dino-ecke) –
+       auch auf Seiten ohne #trex und wenn der Dino nicht unten rechts steht; Lage und Größe
+       folgen dem Dino bei Scrollen, Größenänderung und Ein-/Ausblenden.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -1500,6 +2427,14 @@ window.addEventListener('load',()=>{
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -1511,58 +2446,185 @@ window.addEventListener('load',()=>{
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function dino(){
+      var l = document.querySelectorAll('.dino-ikon, #trex, .dino-ecke');
+      for (var i = 0; i < l.length; i++) { var r = l[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return l[i]; }
+      return l[0] || null;
+    }
+    function fahnen(){
+      if (!dino() || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+      var warte = false;
+      function lege(){
+        warte = false;
+        var z = dino(), r = z ? z.getBoundingClientRect() : null;
+        if (!r || r.width === 0 || r.height === 0) { d.style.display = 'none'; return; }
+        var g = Math.min(r.width, r.height);
+        d.style.display = ''; d.style.right = 'auto'; d.style.bottom = 'auto';
+        d.style.left = (r.left + (r.width - g) / 2) + 'px'; d.style.top = (r.top + r.height - g) + 'px';
+        d.style.width = d.style.height = g + 'px';
+        d.firstChild.style.width = d.firstChild.style.height = g + 'px';
+      }
+      function bald(){ if (!warte) { warte = true; requestAnimationFrame(lege); } }
+      lege();
+      window.addEventListener('resize', bald); window.addEventListener('scroll', bald, true);
+      try { new MutationObserver(bald).observe(document.body, { attributes: true, childList: true, subtree: true }); } catch (e) {}
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -1586,8 +2648,12 @@ window.addEventListener('load',()=>{
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -1750,7 +2816,7 @@ window.addEventListener('load',()=>{
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -1801,6 +2867,8 @@ window.addEventListener('load',()=>{
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -1819,13 +2887,13 @@ window.addEventListener('load',()=>{
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -1842,7 +2910,7 @@ window.addEventListener('load',()=>{
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -1852,11 +2920,11 @@ window.addEventListener('load',()=>{
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });
