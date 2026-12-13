@@ -89,8 +89,245 @@
 })();
 </script>
 <!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Übung EF: lineare Sachaufgabe mit zwei Flugzeugen (Funktion aufstellen, Landezeitpunkt, gleiche Höhe) und quadratische Sachaufgabe zum Weitwurf mit Scheitel, Abwurfhöhe und Aufprallweite.">
+<meta name="kernkompetenzen" content="K8-6, K8-8, K8-10, K10-3, K10-4, K10-5">
+<meta name="description-en" content="EF practice: linear word problem with two aeroplanes (setting up the function, time of landing, same height) and quadratic word problem on a long throw with vertex, release height and landing distance.">
 <meta name="keywords" content="lineare Funktionen, quadratische Funktionen, Sachaufgaben, Modellieren, Scheitelpunkt, Nullstellen, Steigung, Funktionswert">
 <meta name="typ" content="Übung">
 <meta name="klasse" content="EF">
@@ -122,7 +359,7 @@
   html{font-size:100%;}
   body{
     margin:0; background:var(--bg); color:var(--ink);
-    font-family:'Nunito', system-ui, sans-serif;
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
     font-size:1.05rem; line-height:1.5;
   }
   .wrap{max-width:1000px; margin:0 auto; padding:16px 14px 90px;}
@@ -224,7 +461,7 @@
     border-radius:12px; padding:12px 14px; margin:10px 0 0;
   }
   .amber .ah{font-weight:800; color:var(--amber-dark); font-size:1.05rem;}
-  .amber .btn.tip{background:var(--amber); border-color:var(--amber-dark); color:#3a2b03;}
+  .amber .btn.tip{background:var(--amber); border-color:var(--amber-dark); color:#96690a;}
   .tip-lvl{display:none; margin:8px 0 0; padding-left:2px;}
   .sol-body{display:none; margin-top:10px;}
   .sol-body p{margin:7px 0;}
@@ -259,10 +496,10 @@
 
   /* Koordinatensystem */
   .kos{margin:12px 0; border:1px solid var(--line); border-radius:12px; padding:8px; background:#fff;}
-  .kos svg{width:100%; height:auto; display:block;}
+  .kos svg:not(mjx-container svg){width:100%; height:auto; display:block;}
   .kos text{font-family:inherit; fill:var(--ink); font-size:1rem;}
   .kos .axis{stroke:var(--ink); stroke-width:2; fill:none;}
-  .kos .grid{stroke:#e7edf6; stroke-width:1;}
+  .kos .grid{stroke:#f6f8fb; stroke-width:1;}
   .kos .tick{stroke:var(--ink); stroke-width:1.5;}
   .kos .klaus{stroke:var(--ink); stroke-width:2.5; fill:none; stroke-dasharray:7 6;}
   .legend{font-size:1rem; margin-top:4px;}
@@ -325,6 +562,125 @@
     P.__dinoSperre=true;
   }catch(e){}
 })();
+
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
+(function(){
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
+
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
+    }
+    return null;
+  }
+
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
+          }
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
+        }
+      }
+      aus += t.charAt(i); i++;
+    }
+    return aus;
+  }
+
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
+  }
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
+})();
 </script>
 <style>input.zu{cursor:default}</style>
 <!-- ===== ENDE BAUSTEIN iPad-Feldsperre ===== -->
@@ -333,73 +689,85 @@
 <div class="wrap">
 
   <header class="top">
-    <h1>Sachaufgaben: Flugzeuge &amp; Weitwurf</h1>
-    <p>Rechnen Sie <strong>alles ausführlich ins Heft</strong>. Hier tragen Sie nur Ihre
+    <h1><span data-sp="de">Sachaufgaben: Flugzeuge &amp; Weitwurf</span><span data-sp="en">Word problems: aeroplanes &amp; long throw</span></h1>
+    <p><span data-sp="de">Rechnen Sie <strong>alles ausführlich ins Heft</strong>. Hier tragen Sie nur Ihre
     <strong>Zwischenergebnisse</strong> zur Kontrolle ein. Nach dem Prüfen bekommen Sie
     Rückmeldung; bei einem Fehler können Sie Tipps und die Musterlösung aufklappen und die
-    Aufgabe mit <em>Leeren</em> neu versuchen.</p>
+    Aufgabe mit <em>Leeren</em> neu versuchen.</span><span data-sp="en">Do <strong>all calculations in full in your exercise book</strong>. Here you only enter your
+    <strong>intermediate results</strong> to check them. After checking you get
+    feedback; if there is a mistake you can open tips and the model solution and try the
+    task again with <em>Clear</em>.</span></p>
   </header>
 
   <nav class="tabs" id="tabs">
     <button class="tab active" data-target="c-start">Start</button>
-    <button class="tab" data-target="c-a1a">1a · Flugzeug A</button>
-    <button class="tab" data-target="c-a1b">1b · Flugzeug B</button>
-    <button class="tab" data-target="c-a2z">2 · Weitwurf: Zuordnen</button>
-    <button class="tab" data-target="c-a2r">2 · Weitwurf: Rechnen</button>
-    <button class="tab" data-target="c-wdh">🔁 Wiederholung</button>
-    <button class="tab" data-target="c-aus">✓ Auswertung</button>
+    <button class="tab" data-target="c-a1a"><span data-sp="de">1a · Flugzeug A</span><span data-sp="en">1a · Aeroplane A</span></button>
+    <button class="tab" data-target="c-a1b"><span data-sp="de">1b · Flugzeug B</span><span data-sp="en">1b · Aeroplane B</span></button>
+    <button class="tab" data-target="c-a2z"><span data-sp="de">2 · Weitwurf: Zuordnen</span><span data-sp="en">2 · Long throw: matching</span></button>
+    <button class="tab" data-target="c-a2r"><span data-sp="de">2 · Weitwurf: Rechnen</span><span data-sp="en">2 · Long throw: calculating</span></button>
+    <button class="tab" data-target="c-wdh"><span data-sp="de">🔁 Wiederholung</span><span data-sp="en">🔁 Revision</span></button>
+    <button class="tab" data-target="c-aus"><span data-sp="de">✓ Auswertung</span><span data-sp="en">✓ Results</span></button>
   </nav>
 
   <!-- ============ START ============ -->
   <section class="card show" id="c-start">
-    <h2>So arbeiten Sie</h2>
-    <p class="lead">Zwei Sachaufgaben: eine <strong>lineare</strong> (zwei Flugzeuge) und eine
-    <strong>quadratische</strong> (Weitwurf). Geführt Schritt für Schritt.</p>
-    <p>• Führe jede Rechnung sauber im Heft aus.<br>
+    <h2><span data-sp="de">So arbeiten Sie</span><span data-sp="en">How to work</span></h2>
+    <p class="lead"><span data-sp="de">Zwei Sachaufgaben: eine <strong>lineare</strong> (zwei Flugzeuge) und eine
+    <strong>quadratische</strong> (Weitwurf). Geführt Schritt für Schritt.</span><span data-sp="en">Two word problems: a <strong>linear</strong> one (two aeroplanes) and a
+    <strong>quadratic</strong> one (long throw). Guided step by step.</span></p>
+    <p><span data-sp="de">• Führe jede Rechnung sauber im Heft aus.<br>
        • Übertrage nur die geforderten Ergebnisse in die Felder und tippen Sie <strong>Prüfen</strong>.<br>
        • Achte auf die <strong>Einheiten</strong> – wählen Sie sie im Auswahlmenü mit.<br>
        • Oben unter jedem Aufgabentitel sehen Sie, ob <strong>mit/ohne Hilfsmittel</strong>
-         und ob <strong>gerechnet</strong> oder <strong>abgelesen</strong> werden soll.</p>
-    <p>Am Ende finden Sie in der <strong>Auswertung</strong> eine kurze Bilanz und eine
-    aufklappbare, elegante Gesamt-Musterlösung.</p>
+         und ob <strong>gerechnet</strong> oder <strong>abgelesen</strong> werden soll.</span><span data-sp="en">• Do every calculation neatly in your exercise book.<br>
+       • Only transfer the required results into the fields and tap <strong>Check</strong>.<br>
+       • Pay attention to the <strong>units</strong> – choose them in the drop-down menu too.<br>
+       • Under each task title you can see whether it is <strong>with/without aids</strong>
+         and whether you should <strong>calculate</strong> or <strong>read off</strong>.</span></p>
+    <p><span data-sp="de">Am Ende finden Sie in der <strong>Auswertung</strong> eine kurze Bilanz und eine
+    aufklappbare, elegante Gesamt-Musterlösung.</span><span data-sp="en">At the end you will find a short summary in the <strong>results</strong> and an
+    expandable, elegant complete model solution.</span></p>
   </section>
 
   <!-- ============ AUFGABE 1a ============ -->
   <section class="card" id="c-a1a">
-    <h2>Aufgabe 1a – Flugzeug A (Landeanflug)</h2>
+    <h2><span data-sp="de">Aufgabe 1a – Flugzeug A (Landeanflug)</span><span data-sp="en">Task 1a – Aeroplane A (landing approach)</span></h2>
     <div class="op-tags">
-      <span class="op-tag">ohne Hilfsmittel</span>
-      <span class="op-tag">rechnerisch</span>
+      <span data-sp="de"><span class="op-tag">ohne Hilfsmittel</span>
+      <span class="op-tag">rechnerisch</span></span><span data-sp="en"><span class="op-tag">without aids</span>
+      <span class="op-tag">by calculation</span></span>
     </div>
-    <p>Ein Flugzeug befindet sich im Landeanflug. Die Höhe \(h\) (in Metern) hängt von der
-    Zeit \(t\) (in Minuten) linear ab. Gemessen wurde:</p>
-    <p class="lead">nach \(t=2\) min eine Höhe von \(2600\) m &nbsp;•&nbsp;
-       nach \(t=6\) min eine Höhe von \(1800\) m.</p>
+    <p><span data-sp="de">Ein Flugzeug befindet sich im Landeanflug. Die Höhe \(h\) (in Metern) hängt von der
+    Zeit \(t\) (in Minuten) linear ab. Gemessen wurde:</span><span data-sp="en">An aeroplane is on its landing approach. The height \(h\) (in metres) depends linearly on the
+    time \(t\) (in minutes). The measurements were:</span></p>
+    <p class="lead"><span data-sp="de">nach \(t=2\) min eine Höhe von \(2600\) m &nbsp;•&nbsp;
+       nach \(t=6\) min eine Höhe von \(1800\) m.</span><span data-sp="en">after \(t=2\) min a height of \(2600\) m &nbsp;•&nbsp;
+       after \(t=6\) min a height of \(1800\) m.</span></p>
 
     <div class="task">
-      <h4>1) Funktion aufstellen &amp; Landezeitpunkt</h4>
-      <p>Bestimmen Sie im Heft \(h_A(t)=m\cdot t+b\) und den Landezeitpunkt (Höhe \(0\) m).</p>
+      <h4><span data-sp="de">1) Funktion aufstellen &amp; Landezeitpunkt</span><span data-sp="en">1) Setting up the function &amp; time of landing</span></h4>
+      <p><span data-sp="de">Bestimmen Sie im Heft \(h_A(t)=m\cdot t+b\) und den Landezeitpunkt (Höhe \(0\) m).</span><span data-sp="en">In your exercise book find \(h_A(t)=m\cdot t+b\) and the time of landing (height \(0\) m).</span></p>
 
       <div class="field">
-        <label>Steigung \(m\):</label>
+        <label><span data-sp="de">Steigung \(m\):</span><span data-sp="en">Gradient \(m\):</span></label>
         <div class="inrow">
-          <input class="num" id="a1a-m" inputmode="decimal" type="text" placeholder="Zahl">
-          <span class="fixunit">m pro min</span>
+          <input data-sp-attr='{"placeholder": "Number"}' class="num" id="a1a-m" inputmode="decimal" type="text" placeholder="Zahl">
+          <span class="fixunit"><span data-sp="de">m pro min</span><span data-sp="en">m per min</span></span>
         </div>
       </div>
       <div class="field">
-        <label>Achsenabschnitt \(b\):</label>
+        <label><span data-sp="de">Achsenabschnitt \(b\):</span><span data-sp="en">Intercept \(b\):</span></label>
         <div class="inrow">
-          <input class="num" id="a1a-b" inputmode="decimal" type="text" placeholder="Zahl">
+          <input data-sp-attr='{"placeholder": "Number"}' class="num" id="a1a-b" inputmode="decimal" type="text" placeholder="Zahl">
           <span class="fixunit">m</span>
         </div>
       </div>
       <div class="field">
-        <label>Landezeitpunkt \(t\):</label>
+        <label><span data-sp="de">Landezeitpunkt \(t\):</span><span data-sp="en">Time of landing \(t\):</span></label>
         <div class="inrow">
-          <input class="num" id="a1a-t" inputmode="decimal" type="text" placeholder="Zahl">
+          <input data-sp-attr='{"placeholder": "Number"}' class="num" id="a1a-t" inputmode="decimal" type="text" placeholder="Zahl">
           <select class="unit" id="a1a-t-u">
-            <option value="">Einheit…</option>
+            <option data-sp-attr='{"#text": "Unit…"}' value="">Einheit…</option>
             <option value="s">s</option>
             <option value="min">min</option>
             <option value="h">h</option>
@@ -407,53 +775,56 @@
         </div>
       </div>
 
-      <button class="btn" data-check="a1a">Prüfen</button>
-      <button class="btn clear" data-clear="a1a">Leeren</button>
+      <button class="btn" data-check="a1a"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+      <button class="btn clear" data-clear="a1a"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       <div class="fb" id="fb-a1a"></div>
 
       <div class="help" id="help-a1a">
         <div class="amber">
-          <span class="ah">💡 Tipp</span>
+          <span class="ah"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></span>
           <div>
-            <button class="btn tip" data-tip="a1a">Tipp anzeigen</button>
-            <div class="tip-lvl">Die Steigung \(m\) ist die <em>Höhenänderung geteilt durch
-            die Zeitänderung</em> zwischen den beiden Messpunkten.</div>
-            <div class="tip-lvl">Setzen Sie einen der beiden Punkte in \(h_A(t)=m\cdot t+b\) ein,
-            um \(b\) zu bestimmen. Für die Landung gilt \(h_A(t)=0\).</div>
+            <button class="btn tip" data-tip="a1a"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+            <div class="tip-lvl"><span data-sp="de">Die Steigung \(m\) ist die <em>Höhenänderung geteilt durch
+            die Zeitänderung</em> zwischen den beiden Messpunkten.</span><span data-sp="en">The gradient \(m\) is the <em>change in height divided by
+            the change in time</em> between the two measurement points.</span></div>
+            <div class="tip-lvl"><span data-sp="de">Setzen Sie einen der beiden Punkte in \(h_A(t)=m\cdot t+b\) ein,
+            um \(b\) zu bestimmen. Für die Landung gilt \(h_A(t)=0\).</span><span data-sp="en">Substitute one of the two points into \(h_A(t)=m\cdot t+b\)
+            to find \(b\). For the landing, \(h_A(t)=0\).</span></div>
           </div>
         </div>
         <div class="amber">
-          <span class="ah">📘 Musterlösung</span>
-          <div><button class="btn tip" data-sol="a1a">Musterlösung anzeigen</button></div>
+          <span class="ah"><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></span>
+          <div><button class="btn tip" data-sol="a1a"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button></div>
           <div class="sol-body" id="sol-a1a">
             <p>\(m=\dfrac{1800-2600}{6-2}=\dfrac{-800}{4}=-200\)</p>
-            <p>Punkt \((2\mid 2600)\) einsetzen: \(2600=-200\cdot 2+b\Rightarrow b=3000\)</p>
-            <p>Also \(h_A(t)=-200\cdot t+3000\).</p>
-            <p>Landung: \(0=-200\cdot t+3000\Rightarrow t=15\) min.</p>
+            <p><span data-sp="de">Punkt \((2\mid 2600)\) einsetzen: \(2600=-200\cdot 2+b\Rightarrow b=3000\)</span><span data-sp="en">Substitute the point \((2\mid 2600)\): \(2600=-200\cdot 2+b\Rightarrow b=3000\)</span></p>
+            <p><span data-sp="de">Also \(h_A(t)=-200\cdot t+3000\).</span><span data-sp="en">So \(h_A(t)=-200\cdot t+3000\).</span></p>
+            <p><span data-sp="de">Landung: \(0=-200\cdot t+3000\Rightarrow t=15\) min.</span><span data-sp="en">Landing: \(0=-200\cdot t+3000\Rightarrow t=15\) min.</span></p>
           </div>
         </div>
       </div>
     </div>
 
     <div class="task">
-      <h4>2) Bedeutung von \(m\) im Sachzusammenhang</h4>
-      <p>Was bedeutet die Steigung \(m\) hier?</p>
+      <h4><span data-sp="de">2) Bedeutung von \(m\) im Sachzusammenhang</span><span data-sp="en">2) Meaning of \(m\) in context</span></h4>
+      <p><span data-sp="de">Was bedeutet die Steigung \(m\) hier?</span><span data-sp="en">What does the gradient \(m\) mean here?</span></p>
       <div class="mc" id="mc-a1a2">
-        <button class="mc-opt" data-ok="1">Das Flugzeug sinkt pro Minute um 200 m.</button>
-        <button class="mc-opt" data-ok="0">Das Flugzeug steigt pro Minute um 200 m.</button>
-        <button class="mc-opt" data-ok="0">Das Flugzeug sinkt pro Sekunde 200 m.</button>
-        <button class="mc-opt" data-ok="0">Das Flugzeug sinkt insgesamt nur um 200 m.</button>
+        <button class="mc-opt" data-ok="1"><span data-sp="de">Das Flugzeug sinkt pro Minute um 200 m.</span><span data-sp="en">The aeroplane descends 200 m per minute.</span></button>
+        <button class="mc-opt" data-ok="0"><span data-sp="de">Das Flugzeug steigt pro Minute um 200 m.</span><span data-sp="en">The aeroplane climbs 200 m per minute.</span></button>
+        <button class="mc-opt" data-ok="0"><span data-sp="de">Das Flugzeug sinkt pro Sekunde 200 m.</span><span data-sp="en">The aeroplane descends 200 m per second.</span></button>
+        <button class="mc-opt" data-ok="0"><span data-sp="de">Das Flugzeug sinkt insgesamt nur um 200 m.</span><span data-sp="en">The aeroplane descends only 200 m in total.</span></button>
       </div>
-      <button class="btn" data-check="a1a2">Prüfen</button>
-      <button class="btn clear" data-clear="a1a2">Leeren</button>
+      <button class="btn" data-check="a1a2"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+      <button class="btn clear" data-clear="a1a2"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       <div class="fb" id="fb-a1a2"></div>
       <div class="help" id="help-a1a2">
         <div class="amber">
-          <span class="ah">💡 Tipp</span>
+          <span class="ah"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></span>
           <div>
-            <button class="btn tip" data-tip="a1a2">Tipp anzeigen</button>
-            <div class="tip-lvl">Achten Sie auf das <em>Vorzeichen</em> von \(m\) und darauf, dass
-            \(m\) eine Änderung <em>pro Minute</em> beschreibt, nicht eine Gesamtstrecke.</div>
+            <button class="btn tip" data-tip="a1a2"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+            <div class="tip-lvl"><span data-sp="de">Achten Sie auf das <em>Vorzeichen</em> von \(m\) und darauf, dass
+            \(m\) eine Änderung <em>pro Minute</em> beschreibt, nicht eine Gesamtstrecke.</span><span data-sp="en">Pay attention to the <em>sign</em> of \(m\) and to the fact that
+            \(m\) describes a change <em>per minute</em>, not a total distance.</span></div>
           </div>
         </div>
       </div>
@@ -462,44 +833,47 @@
 
   <!-- ============ AUFGABE 1b ============ -->
   <section class="card" id="c-a1b">
-    <h2>Aufgabe 1b – Flugzeug B (Steigflug)</h2>
+    <h2><span data-sp="de">Aufgabe 1b – Flugzeug B (Steigflug)</span><span data-sp="en">Task 1b – Aeroplane B (climb)</span></h2>
     <div class="op-tags">
-      <span class="op-tag">ohne Hilfsmittel</span>
-      <span class="op-tag">rechnerisch</span>
+      <span data-sp="de"><span class="op-tag">ohne Hilfsmittel</span>
+      <span class="op-tag">rechnerisch</span></span><span data-sp="en"><span class="op-tag">without aids</span>
+      <span class="op-tag">by calculation</span></span>
     </div>
-    <p>Ein zweites Flugzeug startet. Seine Höhe (in Metern) beschreibt
-    \(h_B(t)=100\cdot t+600\) mit \(t\) in Minuten.</p>
+    <p><span data-sp="de">Ein zweites Flugzeug startet. Seine Höhe (in Metern) beschreibt
+    \(h_B(t)=100\cdot t+600\) mit \(t\) in Minuten.</span><span data-sp="en">A second aeroplane takes off. Its height (in metres) is described by
+    \(h_B(t)=100\cdot t+600\) with \(t\) in minutes.</span></p>
 
     <div class="task">
-      <h4>1) Wann ist Flugzeug B in 1000 m Höhe?</h4>
-      <p>Bestimmen Sie den Zeitpunkt \(t\) mit \(h_B(t)=1000\).</p>
+      <h4><span data-sp="de">1) Wann ist Flugzeug B in 1000 m Höhe?</span><span data-sp="en">1) When is aeroplane B at a height of 1000 m?</span></h4>
+      <p><span data-sp="de">Bestimmen Sie den Zeitpunkt \(t\) mit \(h_B(t)=1000\).</span><span data-sp="en">Find the time \(t\) with \(h_B(t)=1000\).</span></p>
       <div class="field">
-        <label>Zeitpunkt \(t\):</label>
+        <label><span data-sp="de">Zeitpunkt \(t\):</span><span data-sp="en">Time \(t\):</span></label>
         <div class="inrow">
-          <input class="num" id="a1b-t1" inputmode="decimal" type="text" placeholder="Zahl">
+          <input data-sp-attr='{"placeholder": "Number"}' class="num" id="a1b-t1" inputmode="decimal" type="text" placeholder="Zahl">
           <select class="unit" id="a1b-t1-u">
-            <option value="">Einheit…</option>
+            <option data-sp-attr='{"#text": "Unit…"}' value="">Einheit…</option>
             <option value="s">s</option>
             <option value="min">min</option>
             <option value="h">h</option>
           </select>
         </div>
       </div>
-      <button class="btn" data-check="a1b1">Prüfen</button>
-      <button class="btn clear" data-clear="a1b1">Leeren</button>
+      <button class="btn" data-check="a1b1"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+      <button class="btn clear" data-clear="a1b1"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       <div class="fb" id="fb-a1b1"></div>
       <div class="help" id="help-a1b1">
         <div class="amber">
-          <span class="ah">💡 Tipp</span>
+          <span class="ah"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></span>
           <div>
-            <button class="btn tip" data-tip="a1b1">Tipp anzeigen</button>
-            <div class="tip-lvl">Setzen Sie \(h_B(t)=1000\) und lösen Sie die lineare Gleichung nach
-            \(t\) auf.</div>
+            <button class="btn tip" data-tip="a1b1"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+            <div class="tip-lvl"><span data-sp="de">Setzen Sie \(h_B(t)=1000\) und lösen Sie die lineare Gleichung nach
+            \(t\) auf.</span><span data-sp="en">Set \(h_B(t)=1000\) and solve the linear equation for
+            \(t\).</span></div>
           </div>
         </div>
         <div class="amber">
-          <span class="ah">📘 Musterlösung</span>
-          <div><button class="btn tip" data-sol="a1b1">Musterlösung anzeigen</button></div>
+          <span class="ah"><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></span>
+          <div><button class="btn tip" data-sol="a1b1"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button></div>
           <div class="sol-body" id="sol-a1b1">
             <p>\(100\cdot t+600=1000\Rightarrow 100\cdot t=400\Rightarrow t=4\) min.</p>
           </div>
@@ -508,15 +882,16 @@
     </div>
 
     <div class="task">
-      <h4>2) Wann sind beide Flugzeuge gleich hoch?</h4>
-      <p>Geben Sie den Zeitpunkt und die zugehörige Höhe an, zu dem beide Flugzeuge gleich hoch sind.
-      Die Funktion von Flugzeug A haben Sie in 1a bestimmt.</p>
+      <h4><span data-sp="de">2) Wann sind beide Flugzeuge gleich hoch?</span><span data-sp="en">2) When are both aeroplanes at the same height?</span></h4>
+      <p><span data-sp="de">Geben Sie den Zeitpunkt und die zugehörige Höhe an, zu dem beide Flugzeuge gleich hoch sind.
+      Die Funktion von Flugzeug A haben Sie in 1a bestimmt.</span><span data-sp="en">Give the time and the corresponding height at which both aeroplanes are at the same height.
+      You found the function of aeroplane A in 1a.</span></p>
       <div class="field">
-        <label>Zeitpunkt \(t\):</label>
+        <label><span data-sp="de">Zeitpunkt \(t\):</span><span data-sp="en">Time \(t\):</span></label>
         <div class="inrow">
-          <input class="num" id="a1b-t2" inputmode="decimal" type="text" placeholder="Zahl">
+          <input data-sp-attr='{"placeholder": "Number"}' class="num" id="a1b-t2" inputmode="decimal" type="text" placeholder="Zahl">
           <select class="unit" id="a1b-t2-u">
-            <option value="">Einheit…</option>
+            <option data-sp-attr='{"#text": "Unit…"}' value="">Einheit…</option>
             <option value="s">s</option>
             <option value="min">min</option>
             <option value="h">h</option>
@@ -524,72 +899,81 @@
         </div>
       </div>
       <div class="field">
-        <label>gemeinsame Höhe \(h\):</label>
+        <label><span data-sp="de">gemeinsame Höhe \(h\):</span><span data-sp="en">common height \(h\):</span></label>
         <div class="inrow">
-          <input class="num" id="a1b-h2" inputmode="decimal" type="text" placeholder="Zahl">
+          <input data-sp-attr='{"placeholder": "Number"}' class="num" id="a1b-h2" inputmode="decimal" type="text" placeholder="Zahl">
           <select class="unit" id="a1b-h2-u">
-            <option value="">Einheit…</option>
+            <option data-sp-attr='{"#text": "Unit…"}' value="">Einheit…</option>
             <option value="cm">cm</option>
             <option value="m">m</option>
             <option value="km">km</option>
           </select>
         </div>
       </div>
-      <button class="btn" data-check="a1b2">Prüfen</button>
-      <button class="btn clear" data-clear="a1b2">Leeren</button>
+      <button class="btn" data-check="a1b2"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+      <button class="btn clear" data-clear="a1b2"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       <div class="fb" id="fb-a1b2"></div>
       <div class="help" id="help-a1b2">
         <div class="amber">
-          <span class="ah">💡 Tipp</span>
+          <span class="ah"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></span>
           <div>
-            <button class="btn tip" data-tip="a1b2">Tipp anzeigen</button>
-            <div class="tip-lvl">„Gleich hoch" heißt \(h_A(t)=h_B(t)\). Stellen Sie die Gleichung
-            auf und sortieren Sie die \(t\)-Terme auf eine Seite.</div>
-            <div class="tip-lvl">Setzen Sie Ihr \(t\) anschließend in <em>eine</em> der beiden
-            Funktionen ein, um die Höhe zu erhalten.</div>
+            <button class="btn tip" data-tip="a1b2"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+            <div class="tip-lvl"><span data-sp="de">„Gleich hoch" heißt \(h_A(t)=h_B(t)\). Stellen Sie die Gleichung
+            auf und sortieren Sie die \(t\)-Terme auf eine Seite.</span><span data-sp="en">"Same height" means \(h_A(t)=h_B(t)\). Set up the equation
+            and bring the \(t\) terms to one side.</span></div>
+            <div class="tip-lvl"><span data-sp="de">Setzen Sie Ihr \(t\) anschließend in <em>eine</em> der beiden
+            Funktionen ein, um die Höhe zu erhalten.</span><span data-sp="en">Then substitute your \(t\) into <em>one</em> of the two
+            functions to get the height.</span></div>
           </div>
         </div>
         <div class="amber">
-          <span class="ah">📘 Musterlösung</span>
-          <div><button class="btn tip" data-sol="a1b2">Musterlösung anzeigen</button></div>
+          <span class="ah"><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></span>
+          <div><button class="btn tip" data-sol="a1b2"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button></div>
           <div class="sol-body" id="sol-a1b2">
             <p>\(-200\cdot t+3000=100\cdot t+600\)</p>
             <p>\(3000-600=100\cdot t+200\cdot t\Rightarrow 2400=300\cdot t\Rightarrow t=8\) min.</p>
-            <p>Höhe: \(h_B(8)=100\cdot 8+600=1400\) m.</p>
+            <p><span data-sp="de">Höhe: \(h_B(8)=100\cdot 8+600=1400\) m.</span><span data-sp="en">Height: \(h_B(8)=100\cdot 8+600=1400\) m.</span></p>
           </div>
         </div>
       </div>
     </div>
 
     <div class="task">
-      <h4>3) Stoßen die Flugzeuge zusammen?</h4>
-      <p>Beide sind bei \(t=8\) min gleich hoch. Bedeutet das einen Zusammenstoß?
-      Begründen Sie Ihre Antwort in ein bis zwei Sätzen.</p>
-      <textarea class="txt" id="a1b3-txt" rows="3"
+      <h4><span data-sp="de">3) Stoßen die Flugzeuge zusammen?</span><span data-sp="en">3) Do the aeroplanes collide?</span></h4>
+      <p><span data-sp="de">Beide sind bei \(t=8\) min gleich hoch. Bedeutet das einen Zusammenstoß?
+      Begründen Sie Ihre Antwort in ein bis zwei Sätzen.</span><span data-sp="en">Both are at the same height at \(t=8\) min. Does that mean a collision?
+      Give reasons for your answer in one or two sentences.</span></p>
+      <textarea data-sp-attr='{"placeholder": "Write your reasoning here …"}' class="txt" id="a1b3-txt" rows="3"
         placeholder="Schreiben Sie hier Ihre Begründung …"></textarea>
-      <button class="btn" data-check="a1b3">Prüfen</button>
-      <button class="btn clear" data-clear="a1b3">Leeren</button>
+      <button class="btn" data-check="a1b3"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+      <button class="btn clear" data-clear="a1b3"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       <div class="fb" id="fb-a1b3"></div>
       <div class="help" id="help-a1b3">
         <div class="amber">
-          <span class="ah">💡 Tipp</span>
+          <span class="ah"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></span>
           <div>
-            <button class="btn tip" data-tip="a1b3">Tipp anzeigen</button>
-            <div class="tip-lvl">Überlegen Sie, <em>welche</em> Größe die Funktionen beschreiben.
-            Enthalten sie die waagerechte Position der Flugzeuge?</div>
-            <div class="tip-lvl">Zwei Flugzeuge stoßen nur zusammen, wenn sie zur selben Zeit
-            am selben <em>Ort</em> sind – nicht schon, wenn sie gleich hoch sind.</div>
+            <button class="btn tip" data-tip="a1b3"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+            <div class="tip-lvl"><span data-sp="de">Überlegen Sie, <em>welche</em> Größe die Funktionen beschreiben.
+            Enthalten sie die waagerechte Position der Flugzeuge?</span><span data-sp="en">Think about <em>which</em> quantity the functions describe.
+            Do they contain the horizontal position of the aeroplanes?</span></div>
+            <div class="tip-lvl"><span data-sp="de">Zwei Flugzeuge stoßen nur zusammen, wenn sie zur selben Zeit
+            am selben <em>Ort</em> sind – nicht schon, wenn sie gleich hoch sind.</span><span data-sp="en">Two aeroplanes only collide if they are at the same <em>place</em>
+            at the same time – not just because they are at the same height.</span></div>
           </div>
         </div>
         <div class="amber">
-          <span class="ah">📘 Musterlösung</span>
-          <div><button class="btn tip" data-sol="a1b3">Musterlösung anzeigen</button></div>
+          <span class="ah"><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></span>
+          <div><button class="btn tip" data-sol="a1b3"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button></div>
           <div class="sol-body" id="sol-a1b3">
-            <p><strong>Nein, ein Zusammenstoß lässt sich daraus nicht folgern.</strong> Bei
+            <p><span data-sp="de"><strong>Nein, ein Zusammenstoß lässt sich daraus nicht folgern.</strong> Bei
             \(t=8\) min haben beide Flugzeuge nur die gleiche <em>Flughöhe</em> (1400 m). Die
             Modelle beschreiben ausschließlich die Höhe über der Zeit, nicht die waagerechte
             Position im Luftraum. Die Flugzeuge können sich deshalb an ganz verschiedenen
-            Orten befinden – gleiche Höhe bedeutet nicht gleicher Ort.</p>
+            Orten befinden – gleiche Höhe bedeutet nicht gleicher Ort.</span><span data-sp="en"><strong>No, a collision cannot be concluded from this.</strong> At
+            \(t=8\) min both aeroplanes only have the same <em>altitude</em> (1400 m). The
+            models only describe the height over time, not the horizontal
+            position in the airspace. The aeroplanes can therefore be in completely different
+            places – the same height does not mean the same place.</span></p>
           </div>
         </div>
       </div>
@@ -598,103 +982,115 @@
 
   <!-- ============ AUFGABE 2 – ZUORDNEN & ABLESEN ============ -->
   <section class="card" id="c-a2z">
-    <h2>Aufgabe 2 – Weitwurf: Zuordnen &amp; Ablesen</h2>
+    <h2><span data-sp="de">Aufgabe 2 – Weitwurf: Zuordnen &amp; Ablesen</span><span data-sp="en">Task 2 – Long throw: matching &amp; reading off</span></h2>
     <div class="op-tags">
-      <span class="op-tag">ohne Hilfsmittel</span>
-      <span class="op-tag">ablesen &amp; begründen</span>
+      <span data-sp="de"><span class="op-tag">ohne Hilfsmittel</span>
+      <span class="op-tag">ablesen &amp; begründen</span></span><span data-sp="en"><span class="op-tag">without aids</span>
+      <span class="op-tag">read off &amp; give reasons</span></span>
     </div>
-    <p>Anne, Karina und Klaus werfen den Schlagball. \(x\) ist die Weite in Metern, der
-    Funktionswert die Höhe in Metern.</p>
-    <p class="lead">Anne: \(f(x)=-0{,}04\cdot x^2+1{,}6\cdot x+1{,}8\)<br>
+    <p><span data-sp="de">Anne, Karina und Klaus werfen den Schlagball. \(x\) ist die Weite in Metern, der
+    Funktionswert die Höhe in Metern.</span><span data-sp="en">Anne, Karina and Klaus throw a ball. \(x\) is the distance in metres, the
+    function value is the height in metres.</span></p>
+    <p class="lead"><span data-sp="de">Anne: \(f(x)=-0{,}04\cdot x^2+1{,}6\cdot x+1{,}8\)<br>
        Karina: \(g(x)=-0{,}02\cdot (x-20)^2+9{,}6\)<br>
-       Klaus: Abwurf bei \(2\) m, höchster Punkt nach \(20\) m in \(22\) m Höhe.</p>
+       Klaus: Abwurf bei \(2\) m, höchster Punkt nach \(20\) m in \(22\) m Höhe.</span><span data-sp="en">Anne: \(f(x)=-0.04\cdot x^2+1.6\cdot x+1.8\)<br>
+       Karina: \(g(x)=-0.02\cdot (x-20)^2+9.6\)<br>
+       Klaus: release at \(2\) m, highest point after \(20\) m at a height of \(22\) m.</span></p>
 
-    <p><strong>Teil a) im Heft:</strong> Die Skizze zeigt bereits Klaus’ Wurf (gestrichelt).
+    <p><span data-sp="de"><strong>Teil a) im Heft:</strong> Die Skizze zeigt bereits Klaus’ Wurf (gestrichelt).
     Zeichnen Sie die Würfe von <strong>Karina</strong> und <strong>Anne</strong> in Ihr Heft in
-    dasselbe Koordinatensystem ein.</p>
+    dasselbe Koordinatensystem ein.</span><span data-sp="en"><strong>Part a) in your exercise book:</strong> the sketch already shows Klaus's throw (dashed).
+    Draw the throws of <strong>Karina</strong> and <strong>Anne</strong> in your exercise book in
+    the same coordinate system.</span></p>
 
-    <div class="kos"><svg id="kosSvg" viewBox="0 0 640 400" role="img"
+    <div class="kos"><svg data-sp-attr='{"aria-label": "Coordinate system: distance x in metres horizontally, height in metres vertically, dashed trajectory of Klaus&#39;s throw"}' id="kosSvg" viewBox="0 0 640 400" role="img"
         aria-label="Koordinatensystem: Weite x in Meter waagerecht, Höhe in Meter senkrecht, gestrichelte Wurfparabel von Klaus"></svg></div>
-    <p class="legend">– – – &nbsp;Klaus’ Wurf (gegeben)</p>
+    <p class="legend"><span data-sp="de">– – – &nbsp;Klaus’ Wurf (gegeben)</span><span data-sp="en">– – – &nbsp;Klaus's throw (given)</span></p>
 
     <div class="task">
-      <h4>Teil b) Wie hoch fliegt Karinas Ball?</h4>
-      <p>Lesen Sie die maximale Höhe an der Scheitelform von \(g\) ab.</p>
+      <h4><span data-sp="de">Teil b) Wie hoch fliegt Karinas Ball?</span><span data-sp="en">Part b) How high does Karina's ball fly?</span></h4>
+      <p><span data-sp="de">Lesen Sie die maximale Höhe an der Scheitelform von \(g\) ab.</span><span data-sp="en">Read off the maximum height from the vertex form of \(g\).</span></p>
       <div class="field">
-        <label>maximale Höhe:</label>
+        <label><span data-sp="de">maximale Höhe:</span><span data-sp="en">maximum height:</span></label>
         <div class="inrow">
-          <input class="num" id="a2b-h" inputmode="decimal" type="text" placeholder="Zahl">
+          <input data-sp-attr='{"placeholder": "Number"}' class="num" id="a2b-h" inputmode="decimal" type="text" placeholder="Zahl">
           <select class="unit" id="a2b-h-u">
-            <option value="">Einheit…</option>
+            <option data-sp-attr='{"#text": "Unit…"}' value="">Einheit…</option>
             <option value="cm">cm</option>
             <option value="m">m</option>
             <option value="km">km</option>
           </select>
         </div>
       </div>
-      <p>Woran erkennen Sie das?</p>
+      <p><span data-sp="de">Woran erkennen Sie das?</span><span data-sp="en">How can you tell?</span></p>
       <div class="mc" id="mc-a2b">
-        <button class="mc-opt" data-ok="1">An der Scheitelform: \(9{,}6\) ist der Höhenwert des Scheitels \((20\mid 9{,}6)\) – der höchste Punkt.</button>
-        <button class="mc-opt" data-ok="0">Am Faktor \(-0{,}02\) vor der Klammer – das ist die größte Höhe.</button>
-        <button class="mc-opt" data-ok="0">An der \(20\) in der Klammer – das ist die größte Höhe.</button>
-        <button class="mc-opt" data-ok="0">An der Stelle \(x=0\) – dort ist der Ball am höchsten.</button>
+        <button class="mc-opt" data-ok="1"><span data-sp="de">An der Scheitelform: \(9{,}6\) ist der Höhenwert des Scheitels \((20\mid 9{,}6)\) – der höchste Punkt.</span><span data-sp="en">From the vertex form: \(9.6\) is the height of the vertex \((20\mid 9.6)\) – the highest point.</span></button>
+        <button class="mc-opt" data-ok="0"><span data-sp="de">Am Faktor \(-0{,}02\) vor der Klammer – das ist die größte Höhe.</span><span data-sp="en">From the factor \(-0.02\) in front of the bracket – that is the greatest height.</span></button>
+        <button class="mc-opt" data-ok="0"><span data-sp="de">An der \(20\) in der Klammer – das ist die größte Höhe.</span><span data-sp="en">From the \(20\) in the bracket – that is the greatest height.</span></button>
+        <button class="mc-opt" data-ok="0"><span data-sp="de">An der Stelle \(x=0\) – dort ist der Ball am höchsten.</span><span data-sp="en">At \(x=0\) – that is where the ball is highest.</span></button>
       </div>
-      <button class="btn" data-check="a2b">Prüfen</button>
-      <button class="btn clear" data-clear="a2b">Leeren</button>
+      <button class="btn" data-check="a2b"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+      <button class="btn clear" data-clear="a2b"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       <div class="fb" id="fb-a2b"></div>
       <div class="help" id="help-a2b">
         <div class="amber">
-          <span class="ah">💡 Tipp</span>
+          <span class="ah"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></span>
           <div>
-            <button class="btn tip" data-tip="a2b">Tipp anzeigen</button>
-            <div class="tip-lvl">In der Scheitelform \(a\cdot(x-d)^2+e\) können Sie den höchsten
-            (bzw. tiefsten) Höhenwert direkt an einem der Werte ablesen.</div>
+            <button class="btn tip" data-tip="a2b"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+            <div class="tip-lvl"><span data-sp="de">In der Scheitelform \(a\cdot(x-d)^2+e\) können Sie den höchsten
+            (bzw. tiefsten) Höhenwert direkt an einem der Werte ablesen.</span><span data-sp="en">In the vertex form \(a\cdot(x-d)^2+e\) you can read off the highest
+            (or lowest) height directly from one of the values.</span></div>
           </div>
         </div>
       </div>
     </div>
 
     <div class="task">
-      <h4>Punkt, Stelle oder Funktionswert?</h4>
-      <p>Ordnen Sie jede Teilfrage der gesuchten Größe zu: <em>Frage antippen</em>, dann die
+      <h4><span data-sp="de">Punkt, Stelle oder Funktionswert?</span><span data-sp="en">Point, x-value or function value?</span></h4>
+      <p><span data-sp="de">Ordnen Sie jede Teilfrage der gesuchten Größe zu: <em>Frage antippen</em>, dann die
       passende <em>Kategorie antippen</em>. Zum Zurückholen die Frage in der Kategorie erneut
-      antippen.</p>
+      antippen.</span><span data-sp="en">Match each sub-question to the quantity being looked for: <em>tap the question</em>, then
+      <em>tap the matching category</em>. To take it back, tap the question in the category
+      again.</span></p>
 
       <div class="pool" id="z-pool">
-        <button class="chip" data-z="z1" data-cat="FW">Wie hoch fliegt Karinas Ball?</button>
-        <button class="chip" data-z="z2" data-cat="FW">Aus welcher Höhe wirft Karina ab?</button>
-        <button class="chip" data-z="z3" data-cat="P">Wo erreicht Anne die größte Höhe? (mit Höhe)</button>
-        <button class="chip" data-z="z4" data-cat="FW">Höhe nach 15 m</button>
-        <button class="chip" data-z="z5" data-cat="S">Weite beim Aufprall auf den Boden</button>
+        <button class="chip" data-z="z1" data-cat="FW"><span data-sp="de">Wie hoch fliegt Karinas Ball?</span><span data-sp="en">How high does Karina's ball fly?</span></button>
+        <button class="chip" data-z="z2" data-cat="FW"><span data-sp="de">Aus welcher Höhe wirft Karina ab?</span><span data-sp="en">From what height does Karina throw?</span></button>
+        <button class="chip" data-z="z3" data-cat="P"><span data-sp="de">Wo erreicht Anne die größte Höhe? (mit Höhe)</span><span data-sp="en">Where does Anne reach the greatest height? (with height)</span></button>
+        <button class="chip" data-z="z4" data-cat="FW"><span data-sp="de">Höhe nach 15 m</span><span data-sp="en">Height after 15 m</span></button>
+        <button class="chip" data-z="z5" data-cat="S"><span data-sp="de">Weite beim Aufprall auf den Boden</span><span data-sp="en">Distance when hitting the ground</span></button>
       </div>
 
       <div class="cats" id="z-cats">
-        <div class="cat" data-cat="P"><div class="cat-h">Punkt \((x\mid y)\)</div><div class="drop" id="drop-P"></div></div>
-        <div class="cat" data-cat="S"><div class="cat-h">Stelle (\(x\)-Wert)</div><div class="drop" id="drop-S"></div></div>
-        <div class="cat" data-cat="FW"><div class="cat-h">Funktionswert (\(y\)-Wert)</div><div class="drop" id="drop-FW"></div></div>
+        <div class="cat" data-cat="P"><div class="cat-h"><span data-sp="de">Punkt \((x\mid y)\)</span><span data-sp="en">Point \((x\mid y)\)</span></div><div class="drop" id="drop-P"></div></div>
+        <div class="cat" data-cat="S"><div class="cat-h"><span data-sp="de">Stelle (\(x\)-Wert)</span><span data-sp="en">x-value (position \(x\))</span></div><div class="drop" id="drop-S"></div></div>
+        <div class="cat" data-cat="FW"><div class="cat-h"><span data-sp="de">Funktionswert (\(y\)-Wert)</span><span data-sp="en">Function value (\(y\)-value)</span></div><div class="drop" id="drop-FW"></div></div>
       </div>
 
-      <button class="btn" data-check="a2z">Prüfen</button>
-      <button class="btn clear" data-clear="a2z">Leeren</button>
+      <button class="btn" data-check="a2z"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+      <button class="btn clear" data-clear="a2z"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       <div class="fb" id="fb-a2z"></div>
       <div class="help" id="help-a2z">
         <div class="amber">
-          <span class="ah">💡 Tipp</span>
+          <span class="ah"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></span>
           <div>
-            <button class="btn tip" data-tip="a2z">Tipp anzeigen</button>
-            <div class="tip-lvl">Fragen Sie sich: Suche ich einen <em>x-Wert</em> (Stelle), einen
-            <em>y-Wert/eine Höhe</em> (Funktionswert) oder <em>beides zusammen</em> (Punkt)?</div>
+            <button class="btn tip" data-tip="a2z"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+            <div class="tip-lvl"><span data-sp="de">Fragen Sie sich: Suche ich einen <em>x-Wert</em> (Stelle), einen
+            <em>y-Wert/eine Höhe</em> (Funktionswert) oder <em>beides zusammen</em> (Punkt)?</span><span data-sp="en">Ask yourself: am I looking for an <em>x-value</em>, a
+            <em>y-value/a height</em> (function value) or <em>both together</em> (point)?</span></div>
           </div>
         </div>
         <div class="amber">
-          <span class="ah">📘 Musterlösung</span>
-          <div><button class="btn tip" data-sol="a2z">Musterlösung anzeigen</button></div>
+          <span class="ah"><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></span>
+          <div><button class="btn tip" data-sol="a2z"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button></div>
           <div class="sol-body" id="sol-a2z">
-            <p><strong>Funktionswert</strong> (eine Höhe = \(y\)-Wert): „Wie hoch fliegt Karinas
-            Ball?", „Aus welcher Höhe wirft Karina ab?", „Höhe nach 15 m".</p>
-            <p><strong>Stelle</strong> (ein \(x\)-Wert): „Weite beim Aufprall".</p>
-            <p><strong>Punkt</strong> (\(x\) und \(y\)): „Wo erreicht Anne die größte Höhe?" –
-            gefragt ist der Scheitel \((x\mid y)\).</p>
+            <p><span data-sp="de"><strong>Funktionswert</strong> (eine Höhe = \(y\)-Wert): „Wie hoch fliegt Karinas
+            Ball?", „Aus welcher Höhe wirft Karina ab?", „Höhe nach 15 m".</span><span data-sp="en"><strong>Function value</strong> (a height = \(y\)-value): "How high does Karina's
+            ball fly?", "From what height does Karina throw?", "Height after 15 m".</span></p>
+            <p><span data-sp="de"><strong>Stelle</strong> (ein \(x\)-Wert): „Weite beim Aufprall".</span><span data-sp="en"><strong>x-value</strong> (an \(x\)-value): "Distance when hitting the ground".</span></p>
+            <p><span data-sp="de"><strong>Punkt</strong> (\(x\) und \(y\)): „Wo erreicht Anne die größte Höhe?" –
+            gefragt ist der Scheitel \((x\mid y)\).</span><span data-sp="en"><strong>Point</strong> (\(x\) and \(y\)): "Where does Anne reach the greatest height?" –
+            the vertex \((x\mid y)\) is asked for.</span></p>
           </div>
         </div>
       </div>
@@ -703,109 +1099,115 @@
 
   <!-- ============ AUFGABE 2 – RECHNEN ============ -->
   <section class="card" id="c-a2r">
-    <h2>Aufgabe 2 – Weitwurf: Rechnen</h2>
+    <h2><span data-sp="de">Aufgabe 2 – Weitwurf: Rechnen</span><span data-sp="en">Task 2 – Long throw: calculating</span></h2>
     <div class="op-tags">
-      <span class="op-tag">ohne Hilfsmittel</span>
-      <span class="op-tag">rechnerisch</span>
+      <span data-sp="de"><span class="op-tag">ohne Hilfsmittel</span>
+      <span class="op-tag">rechnerisch</span></span><span data-sp="en"><span class="op-tag">without aids</span>
+      <span class="op-tag">by calculation</span></span>
     </div>
-    <p class="lead">Anne: \(f(x)=-0{,}04\cdot x^2+1{,}6\cdot x+1{,}8\) &nbsp;•&nbsp;
-       Karina: \(g(x)=-0{,}02\cdot (x-20)^2+9{,}6\)</p>
+    <p class="lead"><span data-sp="de">Anne: \(f(x)=-0{,}04\cdot x^2+1{,}6\cdot x+1{,}8\) &nbsp;•&nbsp;
+       Karina: \(g(x)=-0{,}02\cdot (x-20)^2+9{,}6\)</span><span data-sp="en">Anne: \(f(x)=-0.04\cdot x^2+1.6\cdot x+1.8\) &nbsp;•&nbsp;
+       Karina: \(g(x)=-0.02\cdot (x-20)^2+9.6\)</span></p>
 
     <div class="task">
-      <h4>Teil c) Aus welcher Höhe wirft Karina ab?</h4>
+      <h4><span data-sp="de">Teil c) Aus welcher Höhe wirft Karina ab?</span><span data-sp="en">Part c) From what height does Karina throw?</span></h4>
       <div class="field">
-        <label>Abwurfhöhe:</label>
+        <label><span data-sp="de">Abwurfhöhe:</span><span data-sp="en">Release height:</span></label>
         <div class="inrow">
-          <input class="num" id="a2c-h" inputmode="decimal" type="text" placeholder="Zahl">
+          <input data-sp-attr='{"placeholder": "Number"}' class="num" id="a2c-h" inputmode="decimal" type="text" placeholder="Zahl">
           <select class="unit" id="a2c-h-u">
-            <option value="">Einheit…</option>
+            <option data-sp-attr='{"#text": "Unit…"}' value="">Einheit…</option>
             <option value="cm">cm</option>
             <option value="m">m</option>
             <option value="km">km</option>
           </select>
         </div>
       </div>
-      <button class="btn" data-check="a2c">Prüfen</button>
-      <button class="btn clear" data-clear="a2c">Leeren</button>
+      <button class="btn" data-check="a2c"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+      <button class="btn clear" data-clear="a2c"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       <div class="fb" id="fb-a2c"></div>
       <div class="help" id="help-a2c">
         <div class="amber">
-          <span class="ah">💡 Tipp</span>
+          <span class="ah"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></span>
           <div>
-            <button class="btn tip" data-tip="a2c">Tipp anzeigen</button>
-            <div class="tip-lvl">Der Abwurf ist bei \(x=0\). Setzen Sie also \(x=0\) in \(g\) ein
-            und beachten Sie die Klammer mit dem Quadrat zuerst.</div>
+            <button class="btn tip" data-tip="a2c"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+            <div class="tip-lvl"><span data-sp="de">Der Abwurf ist bei \(x=0\). Setzen Sie also \(x=0\) in \(g\) ein
+            und beachten Sie die Klammer mit dem Quadrat zuerst.</span><span data-sp="en">The release is at \(x=0\). So substitute \(x=0\) into \(g\)
+            and work out the bracket with the square first.</span></div>
           </div>
         </div>
         <div class="amber">
-          <span class="ah">📘 Musterlösung</span>
-          <div><button class="btn tip" data-sol="a2c">Musterlösung anzeigen</button></div>
+          <span class="ah"><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></span>
+          <div><button class="btn tip" data-sol="a2c"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button></div>
           <div class="sol-body" id="sol-a2c">
-            <p>\(g(0)=-0{,}02\cdot(0-20)^2+9{,}6=-0{,}02\cdot 400+9{,}6=-8+9{,}6=1{,}6\) m.</p>
+            <p><span data-sp="de">\(g(0)=-0{,}02\cdot(0-20)^2+9{,}6=-0{,}02\cdot 400+9{,}6=-8+9{,}6=1{,}6\)</span><span data-sp="en">\(g(0)=-0.02\cdot(0-20)^2+9.6=-0.02\cdot 400+9.6=-8+9.6=1.6\)</span> m.</p>
           </div>
         </div>
       </div>
     </div>
 
     <div class="task">
-      <h4>Teil d) Wo erreicht Anne die größte Höhe?</h4>
-      <p>Bestimmen Sie den Scheitelpunkt \(S(x\mid y)\) von \(f\).</p>
+      <h4><span data-sp="de">Teil d) Wo erreicht Anne die größte Höhe?</span><span data-sp="en">Part d) Where does Anne reach the greatest height?</span></h4>
+      <p><span data-sp="de">Bestimmen Sie den Scheitelpunkt \(S(x\mid y)\) von \(f\).</span><span data-sp="en">Find the vertex \(S(x\mid y)\) of \(f\).</span></p>
       <div class="field">
-        <label>\(x\)-Koordinate:</label>
+        <label><span data-sp="de">\(x\)-Koordinate:</span><span data-sp="en">\(x\)-coordinate:</span></label>
         <div class="inrow">
-          <input class="num" id="a2d-x" inputmode="decimal" type="text" placeholder="Zahl">
+          <input data-sp-attr='{"placeholder": "Number"}' class="num" id="a2d-x" inputmode="decimal" type="text" placeholder="Zahl">
           <span class="fixunit">m</span>
         </div>
       </div>
       <div class="field">
-        <label>\(y\)-Koordinate (Höhe):</label>
+        <label><span data-sp="de">\(y\)-Koordinate (Höhe):</span><span data-sp="en">\(y\)-coordinate (height):</span></label>
         <div class="inrow">
-          <input class="num" id="a2d-y" inputmode="decimal" type="text" placeholder="Zahl">
+          <input data-sp-attr='{"placeholder": "Number"}' class="num" id="a2d-y" inputmode="decimal" type="text" placeholder="Zahl">
           <span class="fixunit">m</span>
         </div>
       </div>
-      <button class="btn" data-check="a2d">Prüfen</button>
-      <button class="btn clear" data-clear="a2d">Leeren</button>
+      <button class="btn" data-check="a2d"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+      <button class="btn clear" data-clear="a2d"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       <div class="fb" id="fb-a2d"></div>
       <div class="help" id="help-a2d">
         <div class="amber">
-          <span class="ah">💡 Tipp</span>
+          <span class="ah"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></span>
           <div>
-            <button class="btn tip" data-tip="a2d">Tipp anzeigen</button>
-            <div class="tip-lvl">Die Scheitelstelle einer Parabel \(a\cdot x^2+b\cdot x+c\)
-            finden Sie mit \(x=-\dfrac{b}{2a}\).</div>
-            <div class="tip-lvl">Setzen Sie diese Stelle wieder in \(f\) ein, um die zugehörige
-            Höhe (den \(y\)-Wert) zu erhalten.</div>
+            <button class="btn tip" data-tip="a2d"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+            <div class="tip-lvl"><span data-sp="de">Die Scheitelstelle einer Parabel \(a\cdot x^2+b\cdot x+c\)
+            finden Sie mit \(x=-\dfrac{b}{2a}\).</span><span data-sp="en">You find the x-value of the vertex of a parabola \(a\cdot x^2+b\cdot x+c\)
+            with \(x=-\dfrac{b}{2a}\).</span></div>
+            <div class="tip-lvl"><span data-sp="de">Setzen Sie diese Stelle wieder in \(f\) ein, um die zugehörige
+            Höhe (den \(y\)-Wert) zu erhalten.</span><span data-sp="en">Substitute this value back into \(f\) to get the corresponding
+            height (the \(y\)-value).</span></div>
           </div>
         </div>
         <div class="amber">
-          <span class="ah">📘 Musterlösung</span>
-          <div><button class="btn tip" data-sol="a2d">Musterlösung anzeigen</button></div>
+          <span class="ah"><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></span>
+          <div><button class="btn tip" data-sol="a2d"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button></div>
           <div class="sol-body" id="sol-a2d">
-            <p>\(x=-\dfrac{1{,}6}{2\cdot(-0{,}04)}=-\dfrac{1{,}6}{-0{,}08}=20\)</p>
-            <p>\(f(20)=-0{,}04\cdot 400+1{,}6\cdot 20+1{,}8=-16+32+1{,}8=17{,}8\)</p>
-            <p>Also \(S(20\mid 17{,}8)\).</p>
+            <p><span data-sp="de">\(x=-\dfrac{1{,}6}{2\cdot(-0{,}04)}=-\dfrac{1{,}6}{-0{,}08}=20\)</span><span data-sp="en">\(x=-\dfrac{1.6}{2\cdot(-0.04)}=-\dfrac{1.6}{-0.08}=20\)</span></p>
+            <p><span data-sp="de">\(f(20)=-0{,}04\cdot 400+1{,}6\cdot 20+1{,}8=-16+32+1{,}8=17{,}8\)</span><span data-sp="en">\(f(20)=-0.04\cdot 400+1.6\cdot 20+1.8=-16+32+1.8=17.8\)</span></p>
+            <p><span data-sp="de">Also \(S(20\mid 17{,}8)\).</span><span data-sp="en">So \(S(20\mid 17.8)\).</span></p>
           </div>
         </div>
       </div>
     </div>
 
     <div class="task">
-      <h4>Teil e) Der weiteste Wurf</h4>
-      <p>Entnimm Ihrer Skizze (Heft): Wer wirft am weitesten? Rechnen Sie für <em>diesen</em> Wurf
-      die Höhe nach 15 m und die Weite beim Aufprall.</p>
-      <p>Wer wirft am weitesten?</p>
+      <h4><span data-sp="de">Teil e) Der weiteste Wurf</span><span data-sp="en">Part e) The longest throw</span></h4>
+      <p><span data-sp="de">Entnimm Ihrer Skizze (Heft): Wer wirft am weitesten? Rechnen Sie für <em>diesen</em> Wurf
+      die Höhe nach 15 m und die Weite beim Aufprall.</span><span data-sp="en">Use your sketch (exercise book): who throws furthest? For <em>this</em> throw calculate
+      the height after 15 m and the distance when it hits the ground.</span></p>
+      <p><span data-sp="de">Wer wirft am weitesten?</span><span data-sp="en">Who throws furthest?</span></p>
       <div class="mc" id="mc-a2e">
         <button class="mc-opt" data-ok="1">Karina</button>
         <button class="mc-opt" data-ok="0">Anne</button>
         <button class="mc-opt" data-ok="0">Klaus</button>
       </div>
       <div class="field">
-        <label>Höhe nach 15 m:</label>
+        <label><span data-sp="de">Höhe nach 15 m:</span><span data-sp="en">Height after 15 m:</span></label>
         <div class="inrow">
-          <input class="num" id="a2e-h" inputmode="decimal" type="text" placeholder="Zahl">
+          <input data-sp-attr='{"placeholder": "Number"}' class="num" id="a2e-h" inputmode="decimal" type="text" placeholder="Zahl">
           <select class="unit" id="a2e-h-u">
-            <option value="">Einheit…</option>
+            <option data-sp-attr='{"#text": "Unit…"}' value="">Einheit…</option>
             <option value="cm">cm</option>
             <option value="m">m</option>
             <option value="km">km</option>
@@ -813,42 +1215,48 @@
         </div>
       </div>
       <div class="field">
-        <label>Weite beim Aufprall (auf 0,1 m gerundet):</label>
+        <label><span data-sp="de">Weite beim Aufprall (auf 0,1 m gerundet):</span><span data-sp="en">Distance when hitting the ground (rounded to 0.1 m):</span></label>
         <div class="inrow">
-          <input class="num" id="a2e-w" inputmode="decimal" type="text" placeholder="Zahl">
+          <input data-sp-attr='{"placeholder": "Number"}' class="num" id="a2e-w" inputmode="decimal" type="text" placeholder="Zahl">
           <select class="unit" id="a2e-w-u">
-            <option value="">Einheit…</option>
+            <option data-sp-attr='{"#text": "Unit…"}' value="">Einheit…</option>
             <option value="cm">cm</option>
             <option value="m">m</option>
             <option value="km">km</option>
           </select>
         </div>
       </div>
-      <button class="btn" data-check="a2e">Prüfen</button>
-      <button class="btn clear" data-clear="a2e">Leeren</button>
+      <button class="btn" data-check="a2e"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+      <button class="btn clear" data-clear="a2e"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       <div class="fb" id="fb-a2e"></div>
       <div class="help" id="help-a2e">
         <div class="amber">
-          <span class="ah">💡 Tipp</span>
+          <span class="ah"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></span>
           <div>
-            <button class="btn tip" data-tip="a2e">Tipp anzeigen</button>
-            <div class="tip-lvl">Der weiteste Wurf hat die größte <em>Nullstelle</em> (dort
-            landet der Ball). Vergleichen Sie die Aufprallweiten der drei Würfe.</div>
-            <div class="tip-lvl">Höhe nach 15 m: setzen Sie \(x=15\) ein. Aufprall: setzen Sie die
-            Funktion \(=0\) und lösen Sie (Klammer isolieren, Wurzel ziehen).</div>
+            <button class="btn tip" data-tip="a2e"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+            <div class="tip-lvl"><span data-sp="de">Der weiteste Wurf hat die größte <em>Nullstelle</em> (dort
+            landet der Ball). Vergleichen Sie die Aufprallweiten der drei Würfe.</span><span data-sp="en">The longest throw has the largest <em>zero</em> (that is where
+            the ball lands). Compare the landing distances of the three throws.</span></div>
+            <div class="tip-lvl"><span data-sp="de">Höhe nach 15 m: setzen Sie \(x=15\) ein. Aufprall: setzen Sie die
+            Funktion \(=0\) und lösen Sie (Klammer isolieren, Wurzel ziehen).</span><span data-sp="en">Height after 15 m: substitute \(x=15\). Landing: set the
+            function \(=0\) and solve (isolate the bracket, take the square root).</span></div>
           </div>
         </div>
         <div class="amber">
-          <span class="ah">📘 Musterlösung</span>
-          <div><button class="btn tip" data-sol="a2e">Musterlösung anzeigen</button></div>
+          <span class="ah"><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></span>
+          <div><button class="btn tip" data-sol="a2e"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button></div>
           <div class="sol-body" id="sol-a2e">
-            <p>Aufprallweiten (Nullstellen): Anne \(\approx 41{,}1\) m, Karina
+            <p><span data-sp="de">Aufprallweiten (Nullstellen): Anne \(\approx 41{,}1\) m, Karina
             \(\approx 41{,}9\) m, Klaus \(\approx 41{,}0\) m &rarr; <strong>Karina</strong>
-            wirft knapp am weitesten.</p>
-            <p>Höhe nach 15 m: \(g(15)=-0{,}02\cdot(15-20)^2+9{,}6=-0{,}02\cdot 25+9{,}6
-            =-0{,}5+9{,}6=9{,}1\) m.</p>
-            <p>Aufprall: \(-0{,}02\cdot(x-20)^2+9{,}6=0\Rightarrow (x-20)^2=480\Rightarrow
-            x-20=\sqrt{480}\approx 21{,}9\Rightarrow x\approx 41{,}9\) m.</p>
+            wirft knapp am weitesten.</span><span data-sp="en">Landing distances (zeros): Anne \(\approx 41.1\) m, Karina
+            \(\approx 41.9\) m, Klaus \(\approx 41.0\) m &rarr; <strong>Karina</strong>
+            throws just the furthest.</span></p>
+            <p><span data-sp="de">Höhe nach 15 m: \(g(15)=-0{,}02\cdot(15-20)^2+9{,}6=-0{,}02\cdot 25+9{,}6
+            =-0{,}5+9{,}6=9{,}1\) m.</span><span data-sp="en">Height after 15 m: \(g(15)=-0.02\cdot(15-20)^2+9.6=-0.02\cdot 25+9.6
+            =-0.5+9.6=9.1\) m.</span></p>
+            <p><span data-sp="de">Aufprall: \(-0{,}02\cdot(x-20)^2+9{,}6=0\Rightarrow (x-20)^2=480\Rightarrow
+            x-20=\sqrt{480}\approx 21{,}9\Rightarrow x\approx 41{,}9\) m.</span><span data-sp="en">Landing: \(-0.02\cdot(x-20)^2+9.6=0\Rightarrow (x-20)^2=480\Rightarrow
+            x-20=\sqrt{480}\approx 21.9\Rightarrow x\approx 41.9\) m.</span></p>
           </div>
         </div>
       </div>
@@ -857,41 +1265,43 @@
 
   <!-- ============ WIEDERHOLUNG ============ -->
   <section class="card" id="c-wdh">
-    <h2>🔁 Wiederholung – Quadratische Gleichungen lösen</h2>
+    <h2><span data-sp="de">🔁 Wiederholung – Quadratische Gleichungen lösen</span><span data-sp="en">🔁 Revision – solving quadratic equations</span></h2>
     <div class="op-tags">
-      <span class="op-tag">ohne Hilfsmittel</span>
-      <span class="op-tag">rechnerisch</span>
+      <span data-sp="de"><span class="op-tag">ohne Hilfsmittel</span>
+      <span class="op-tag">rechnerisch</span></span><span data-sp="en"><span class="op-tag">without aids</span>
+      <span class="op-tag">by calculation</span></span>
     </div>
-    <p>Das brauchen Sie beim Weitwurf für die Aufprallweite. Wählen Sie Ihre Stufe:</p>
+    <p><span data-sp="de">Das brauchen Sie beim Weitwurf für die Aufprallweite. Wählen Sie Ihre Stufe:</span><span data-sp="en">You need this for the landing distance in the long throw. Choose your level:</span></p>
     <div class="levels" id="wdh-levels">
-      <button class="lvlbtn active" data-stage="G">Grundlagen</button>
-      <button class="lvlbtn" data-stage="F">Fortgeschritten</button>
-      <button class="lvlbtn" data-stage="P">Profi</button>
+      <button class="lvlbtn" data-stage="G"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+      <button class="lvlbtn" data-stage="F"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+      <button class="lvlbtn" data-stage="P"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
     </div>
 
     <!-- Grundlagen -->
     <div class="stage show" data-stage="G">
       <div class="task">
-        <h4>Lösen Sie \(x^2=49\)</h4>
+        <h4><span data-sp="de">Lösen Sie \(x^2=49\)</span><span data-sp="en">Solve \(x^2=49\)</span></h4>
         <div class="inrow">
-          <input class="num" id="wG-1" inputmode="decimal" type="text" placeholder="Lösung 1">
-          <input class="num" id="wG-2" inputmode="decimal" type="text" placeholder="Lösung 2">
+          <input data-sp-attr='{"placeholder": "Solution 1"}' class="num" id="wG-1" inputmode="decimal" type="text" placeholder="Lösung 1">
+          <input data-sp-attr='{"placeholder": "Solution 2"}' class="num" id="wG-2" inputmode="decimal" type="text" placeholder="Lösung 2">
         </div>
-        <button class="btn" data-check="wG">Prüfen</button>
-        <button class="btn clear" data-clear="wG">Leeren</button>
+        <button class="btn" data-check="wG"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn clear" data-clear="wG"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         <div class="fb" id="fb-wG"></div>
         <div class="help" id="help-wG">
           <div class="amber">
-            <span class="ah">💡 Tipp</span>
+            <span class="ah"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></span>
             <div>
-              <button class="btn tip" data-tip="wG">Tipp anzeigen</button>
-              <div class="tip-lvl">Beim Wurzelziehen aus \(x^2\) entstehen <em>zwei</em>
-              Lösungen mit \(+\) und \(-\).</div>
+              <button class="btn tip" data-tip="wG"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+              <div class="tip-lvl"><span data-sp="de">Beim Wurzelziehen aus \(x^2\) entstehen <em>zwei</em>
+              Lösungen mit \(+\) und \(-\).</span><span data-sp="en">Taking the square root of \(x^2\) gives <em>two</em>
+              solutions with \(+\) and \(-\).</span></div>
             </div>
           </div>
           <div class="amber">
-            <span class="ah">📘 Musterlösung</span>
-            <div><button class="btn tip" data-sol="wG">Musterlösung anzeigen</button></div>
+            <span class="ah"><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></span>
+            <div><button class="btn tip" data-sol="wG"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button></div>
             <div class="sol-body" id="sol-wG"><p>\(x^2=49\Rightarrow x=\pm\sqrt{49}
             \Rightarrow x_1=7,\ x_2=-7\).</p></div>
           </div>
@@ -902,26 +1312,27 @@
     <!-- Fortgeschritten -->
     <div class="stage" data-stage="F">
       <div class="task">
-        <h4>Lösen Sie \((x-3)^2=16\)</h4>
+        <h4><span data-sp="de">Lösen Sie \((x-3)^2=16\)</span><span data-sp="en">Solve \((x-3)^2=16\)</span></h4>
         <div class="inrow">
-          <input class="num" id="wF-1" inputmode="decimal" type="text" placeholder="Lösung 1">
-          <input class="num" id="wF-2" inputmode="decimal" type="text" placeholder="Lösung 2">
+          <input data-sp-attr='{"placeholder": "Solution 1"}' class="num" id="wF-1" inputmode="decimal" type="text" placeholder="Lösung 1">
+          <input data-sp-attr='{"placeholder": "Solution 2"}' class="num" id="wF-2" inputmode="decimal" type="text" placeholder="Lösung 2">
         </div>
-        <button class="btn" data-check="wF">Prüfen</button>
-        <button class="btn clear" data-clear="wF">Leeren</button>
+        <button class="btn" data-check="wF"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn clear" data-clear="wF"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         <div class="fb" id="fb-wF"></div>
         <div class="help" id="help-wF">
           <div class="amber">
-            <span class="ah">💡 Tipp</span>
+            <span class="ah"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></span>
             <div>
-              <button class="btn tip" data-tip="wF">Tipp anzeigen</button>
-              <div class="tip-lvl">Ziehen Sie zuerst die Wurzel (mit \(\pm\)) und lösen Sie danach die
-              beiden linearen Gleichungen nach \(x\) auf.</div>
+              <button class="btn tip" data-tip="wF"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+              <div class="tip-lvl"><span data-sp="de">Ziehen Sie zuerst die Wurzel (mit \(\pm\)) und lösen Sie danach die
+              beiden linearen Gleichungen nach \(x\) auf.</span><span data-sp="en">First take the square root (with \(\pm\)), then solve the
+              two linear equations for \(x\).</span></div>
             </div>
           </div>
           <div class="amber">
-            <span class="ah">📘 Musterlösung</span>
-            <div><button class="btn tip" data-sol="wF">Musterlösung anzeigen</button></div>
+            <span class="ah"><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></span>
+            <div><button class="btn tip" data-sol="wF"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button></div>
             <div class="sol-body" id="sol-wF"><p>\((x-3)^2=16\Rightarrow x-3=\pm 4
             \Rightarrow x_1=7,\ x_2=-1\).</p></div>
           </div>
@@ -932,26 +1343,27 @@
     <!-- Profi -->
     <div class="stage" data-stage="P">
       <div class="task">
-        <h4>Lösen Sie \(x^2-6\cdot x+8=0\)</h4>
+        <h4><span data-sp="de">Lösen Sie \(x^2-6\cdot x+8=0\)</span><span data-sp="en">Solve \(x^2-6\cdot x+8=0\)</span></h4>
         <div class="inrow">
-          <input class="num" id="wP-1" inputmode="decimal" type="text" placeholder="Lösung 1">
-          <input class="num" id="wP-2" inputmode="decimal" type="text" placeholder="Lösung 2">
+          <input data-sp-attr='{"placeholder": "Solution 1"}' class="num" id="wP-1" inputmode="decimal" type="text" placeholder="Lösung 1">
+          <input data-sp-attr='{"placeholder": "Solution 2"}' class="num" id="wP-2" inputmode="decimal" type="text" placeholder="Lösung 2">
         </div>
-        <button class="btn" data-check="wP">Prüfen</button>
-        <button class="btn clear" data-clear="wP">Leeren</button>
+        <button class="btn" data-check="wP"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="btn clear" data-clear="wP"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         <div class="fb" id="fb-wP"></div>
         <div class="help" id="help-wP">
           <div class="amber">
-            <span class="ah">💡 Tipp</span>
+            <span class="ah"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></span>
             <div>
-              <button class="btn tip" data-tip="wP">Tipp anzeigen</button>
-              <div class="tip-lvl">Nutzen Sie die \(pq\)-Formel: \(x=-\dfrac{p}{2}\pm\sqrt{\left(
-              \dfrac{p}{2}\right)^2-q}\) mit \(p=-6\) und \(q=8\).</div>
+              <button class="btn tip" data-tip="wP"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+              <div class="tip-lvl"><span data-sp="de">Nutzen Sie die \(pq\)-Formel: \(x=-\dfrac{p}{2}\pm\sqrt{\left(
+              \dfrac{p}{2}\right)^2-q}\) mit \(p=-6\) und \(q=8\).</span><span data-sp="en">Use the \(pq\) formula: \(x=-\dfrac{p}{2}\pm\sqrt{\left(
+              \dfrac{p}{2}\right)^2-q}\) with \(p=-6\) and \(q=8\).</span></div>
             </div>
           </div>
           <div class="amber">
-            <span class="ah">📘 Musterlösung</span>
-            <div><button class="btn tip" data-sol="wP">Musterlösung anzeigen</button></div>
+            <span class="ah"><span data-sp="de">📘 Musterlösung</span><span data-sp="en">📘 Model solution</span></span>
+            <div><button class="btn tip" data-sol="wP"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button></div>
             <div class="sol-body" id="sol-wP"><p>\(x=3\pm\sqrt{9-8}=3\pm 1
             \Rightarrow x_1=4,\ x_2=2\).</p></div>
           </div>
@@ -962,38 +1374,49 @@
 
   <!-- ============ AUSWERTUNG ============ -->
   <section class="card" id="c-aus">
-    <h2>✓ Auswertung</h2>
-    <p>Tippen Sie auf <strong>Auswertung anzeigen</strong>, um Ihren Stand zu sehen. Danach können Sie die elegante Gesamt-Musterlösung aufklappen.</p>
-    <button class="btn" id="aus-btn">Auswertung anzeigen</button>
+    <h2><span data-sp="de">✓ Auswertung</span><span data-sp="en">✓ Results</span></h2>
+    <p><span data-sp="de">Tippen Sie auf <strong>Auswertung anzeigen</strong>, um Ihren Stand zu sehen. Danach können Sie die elegante Gesamt-Musterlösung aufklappen.</span><span data-sp="en">Tap <strong>Show results</strong> to see your progress. Then you can open the elegant complete model solution.</span></p>
+    <button class="btn" id="aus-btn"><span data-sp="de">Auswertung anzeigen</span><span data-sp="en">Show results</span></button>
 
     <div id="aus-out" style="display:none;">
       <div class="score" id="aus-score"></div>
       <div class="res-list" id="aus-list"></div>
 
       <div class="amber">
-        <span class="ah">📘 Elegante Gesamt-Musterlösung</span>
-        <div><button class="btn tip" id="aus-sol-btn">Gesamt-Musterlösung anzeigen</button></div>
+        <span class="ah"><span data-sp="de">📘 Elegante Gesamt-Musterlösung</span><span data-sp="en">📘 Elegant complete model solution</span></span>
+        <div><button class="btn tip" id="aus-sol-btn"><span data-sp="de">Gesamt-Musterlösung anzeigen</span><span data-sp="en">Show complete model solution</span></button></div>
         <div class="sol-body" id="aus-sol">
-          <h3>Aufgabe 1 – Flugzeuge</h3>
-          <p><strong>Flugzeug A:</strong>
+          <h3><span data-sp="de">Aufgabe 1 – Flugzeuge</span><span data-sp="en">Task 1 – aeroplanes</span></h3>
+          <p><span data-sp="de"><strong>Flugzeug A:</strong>
           \(m=\dfrac{1800-2600}{6-2}=-200\), aus \((2\mid 2600)\) folgt \(b=3000\),
           also \(h_A(t)=-200\cdot t+3000\). Landung bei \(h_A(t)=0\Rightarrow t=15\) min.
-          Deutung: das Flugzeug sinkt um \(200\) m pro Minute.</p>
-          <p><strong>Flugzeug B:</strong> \(h_B(t)=100\cdot t+600\).
+          Deutung: das Flugzeug sinkt um \(200\) m pro Minute.</span><span data-sp="en"><strong>Aeroplane A:</strong>
+          \(m=\dfrac{1800-2600}{6-2}=-200\), from \((2\mid 2600)\) it follows that \(b=3000\),
+          so \(h_A(t)=-200\cdot t+3000\). Landing at \(h_A(t)=0\Rightarrow t=15\) min.
+          Interpretation: the aeroplane descends \(200\) m per minute.</span></p>
+          <p><span data-sp="de"><strong>Flugzeug B:</strong> \(h_B(t)=100\cdot t+600\).
           \(h_B(t)=1000\Rightarrow t=4\) min. Gleiche Höhe:
           \(-200\cdot t+3000=100\cdot t+600\Rightarrow t=8\) min, Höhe \(1400\) m.
           <em>Kein</em> Zusammenstoß: gleiche Höhe zur gleichen Zeit ist nur gleiche Flughöhe,
-          nicht derselbe Ort.</p>
+          nicht derselbe Ort.</span><span data-sp="en"><strong>Aeroplane B:</strong> \(h_B(t)=100\cdot t+600\).
+          \(h_B(t)=1000\Rightarrow t=4\) min. Same height:
+          \(-200\cdot t+3000=100\cdot t+600\Rightarrow t=8\) min, height \(1400\) m.
+          <em>No</em> collision: the same height at the same time is only the same altitude,
+          not the same place.</span></p>
 
-          <h3>Aufgabe 2 – Weitwurf</h3>
-          <p><strong>b)</strong> Karinas größte Höhe \(=9{,}6\) m (Höhenwert des Scheitels
-          \((20\mid 9{,}6)\) in der Scheitelform).</p>
-          <p><strong>c)</strong> Abwurfhöhe \(g(0)=-0{,}02\cdot 400+9{,}6=1{,}6\) m.</p>
-          <p><strong>d)</strong> Annes Scheitel: \(x=-\dfrac{1{,}6}{-0{,}08}=20\),
-          \(f(20)=17{,}8\Rightarrow S(20\mid 17{,}8)\).</p>
-          <p><strong>e)</strong> Nullstellen: Anne \(\approx41{,}1\) m, Karina
+          <h3><span data-sp="de">Aufgabe 2 – Weitwurf</span><span data-sp="en">Task 2 – long throw</span></h3>
+          <p><span data-sp="de"><strong>b)</strong> Karinas größte Höhe \(=9{,}6\) m (Höhenwert des Scheitels
+          \((20\mid 9{,}6)\) in der Scheitelform).</span><span data-sp="en"><strong>b)</strong> Karina's greatest height \(=9.6\) m (height of the vertex
+          \((20\mid 9.6)\) in the vertex form).</span></p>
+          <p><span data-sp="de"><strong>c)</strong> Abwurfhöhe \(g(0)=-0{,}02\cdot 400+9{,}6=1{,}6\) m.</span><span data-sp="en"><strong>c)</strong> Release height \(g(0)=-0.02\cdot 400+9.6=1.6\) m.</span></p>
+          <p><span data-sp="de"><strong>d)</strong> Annes Scheitel: \(x=-\dfrac{1{,}6}{-0{,}08}=20\),
+          \(f(20)=17{,}8\Rightarrow S(20\mid 17{,}8)\).</span><span data-sp="en"><strong>d)</strong> Anne's vertex: \(x=-\dfrac{1.6}{-0.08}=20\),
+          \(f(20)=17.8\Rightarrow S(20\mid 17.8)\).</span></p>
+          <p><span data-sp="de"><strong>e)</strong> Nullstellen: Anne \(\approx41{,}1\) m, Karina
           \(\approx41{,}9\) m, Klaus \(\approx41{,}0\) m &rarr; Karina am weitesten.
-          \(g(15)=9{,}1\) m; Aufprall \((x-20)^2=480\Rightarrow x\approx41{,}9\) m.</p>
+          \(g(15)=9{,}1\) m; Aufprall \((x-20)^2=480\Rightarrow x\approx41{,}9\) m.</span><span data-sp="en"><strong>e)</strong> Zeros: Anne \(\approx41.1\) m, Karina
+          \(\approx41.9\) m, Klaus \(\approx41.0\) m &rarr; Karina furthest.
+          \(g(15)=9.1\) m; landing \((x-20)^2=480\Rightarrow x\approx41.9\) m.</span></p>
         </div>
       </div>
     </div>
@@ -1002,120 +1425,116 @@
 </div>
 
 <!-- ============================================================
-     BAUSTEIN: Neulade-Schutz Stufe 1  (v1, 16.10.2026)
-     Lernseiten-Anweisung TEIL 6 (sessionStorage).
-     Für bestehende Seiten, die NICHT mit dem Baukasten (helfer.js)
-     gebaut wurden und noch keinen eigenen sessionStorage-Schutz haben.
-     Einfügen: UNVERÄNDERT vor dem Navigations-Baustein bzw. vor dem T-Rex.
-     Wird vom Nachrüst-Skript am Marker BAUSTEIN/ENDE BAUSTEIN erkannt.
+     BAUSTEIN: Niveauwahl-Nachrüstung  (v1.3, 12.12.2026)
+     - v1.3: folgt nach der Stufenleiste nur Beiwerk ohne Aufgaben (z. B. „Aktuell: …“), zählt die
+       nächsthöhere Ebene als Leiste – sonst blieben die Aufgaben vor der Wahl sichtbar.
+     - v1.2: gewählte Stufenleisten bleiben nach dem Neuladen gewählt (sessionStorage 'aszym:<Datei>:nv'),
+       nur auf Seiten ohne Neulade-Schutz Stufe 2 (dort spielt der Klick-Baustein die Wahl nach).
+     - v1.1: klappt nichts mehr eigenmächtig auf (Seiten blenden Stufenleiste oder Karten selbst aus).
+     Lernseiten-Anweisung TEIL 2.3 („erst wählen, dann Aufgaben“) für BESTANDSSEITEN, deren
+     Stufen-Logik nicht einzeln umgebaut wird. Neue Seiten setzen die Regel selbst um.
+     Einfügen: UNVERÄNDERT direkt vor der Navigationsleiste (nach allen Seitenskripten).
 
-     Leistet NUR Stufe 1: Feldwerte (input/textarea/select), Häkchen
-     (checkbox/radio) und die zuletzt offene Karte/Tab überstehen ein
-     Neuladen. Prüfergebnisse, MC-Markierungen und Zuordnungen kommen
-     NICHT zurück – dann erneut „Prüfen". Voller Schutz = Stufe 2 (Baukasten).
-
-     Eigenständig, greift nicht in die Seitenlogik ein:
-     - speichert bei jedem input/change/click (Leeren-Knöpfe inklusive),
-     - stellt beim Laden wieder her und per MutationObserver auch Felder,
-       die die Seite erst per JavaScript nachträglich erzeugt,
-     - Schlüssel pro Feld: id ODER name ODER data-k, sonst Positions-Index;
-       alle Zugriffe in try/catch; ausschließlich sessionStorage (TEIL 6).
+     Was er tut (nach dem load-Ereignis, vor dem Nachspielen des Neulade-Schutzes Stufe 2):
+       - findet die Stufen-Knöpfe (Text beginnt mit Grundlagen/Fortgeschritten/Profi/Experte,
+         auch mit Sternen oder Farbpunkt davor) und fasst sie nach ihrem Elternelement zu Gruppen,
+       - nimmt die Vorauswahl weg (Klassen active/aktiv/on/sel/selected/aG/aF/aP),
+       - setzt darüber „👇 Wähle die Schwierigkeitsstufe.“ (Oberstufe „Wählen Sie …“,
+         Englisch „Choose your level.“),
+       - blendet in der Karte alles aus, was nach der Stufenleiste kommt, bis eine Stufe getippt
+         wird; die Seite selbst zeigt dann wie bisher die gewählte Stufe,
+       - klappt eingeklappte Stufen-Menüs auf (Knöpfe müssen sichtbar sein).
+     Eine Leiste für die ganze Seite (nicht in einer Karte): dann warten alle Karten
+     (.card/.karte/.panel) auf die Wahl, die Reiter bleiben sichtbar.
      ============================================================ -->
+<style>.nv-zu{display:none !important}.nv-hinweis{margin:10px 0 4px;font-weight:700;flex-basis:100%}</style>
 <script>
 (function(){
   "use strict";
-  var SCHLUESSEL = 'aszym:' +
-    ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v1';
-
-  function lies(){
-    try { var r = sessionStorage.getItem(SCHLUESSEL); return r ? JSON.parse(r) : {}; }
-    catch (e) { return {}; }
-  }
-  function schreib(d){
-    try { sessionStorage.setItem(SCHLUESSEL, JSON.stringify(d)); } catch (e) {}
-  }
-
-  // Stabiler Schlüssel je Feld. Bevorzugt id/name/data-k; sonst Tag+Position.
-  function feldKey(el, idx){
-    if (el.id) return '#' + el.id;
-    if (el.name) return 'n:' + el.name + ':' + idx;
-    if (el.getAttribute('data-k')) return 'k:' + el.getAttribute('data-k') + ':' + idx;
-    return 't:' + el.tagName + ':' + idx;
-  }
-
-  function alleFelder(){
-    // Felder der Seite – ohne die der Navigationsleiste/Feedback-Box (dino-*).
-    var out = [];
-    var liste = document.querySelectorAll('input, textarea, select');
-    for (var i = 0; i < liste.length; i++){
-      var el = liste[i];
-      if (el.closest && el.closest('.dino-nav, .dino-fb, .dino-home')) continue;
-      if (el.type === 'button' || el.type === 'submit' || el.type === 'file'
-          || el.type === 'hidden') continue;
-      out.push(el);
+  var RE = /^[\s⭐🌟★☆🟢🟡🟠🔴🟣🔵●○·\-–]*(Grundlagen?|Basis|Fortgeschritten|Profi|Experte|Basics|Advanced|Expert)(?![a-zäöüß])/;
+  var AKTIV = /^(active|aktiv|on|sel|selected|is-active|current|a[GFPgfp])$/;
+  var KARTE = /(^|\s)(card|karte|panel|level-card|aufgabe|tab-content|tabpanel)(\s|$)/i;
+  /* v1.3: nach der Leiste kommt nur noch Beiwerk (z. B. „Aktuell: Grundlagen“) – dann eine Ebene höher suchen */
+  var AUFG = 'input,textarea,select,button,[onclick],[contenteditable],.aufgabe,svg,canvas,iframe';
+  function nichtsDanach(el){
+    for (var n = el.nextElementSibling; n; n = n.nextElementSibling) {
+      if (/^(SCRIPT|STYLE)$/.test(n.tagName)) continue;
+      if (n.matches && n.matches(AUFG)) return false;
+      if (n.querySelector && n.querySelector(AUFG)) return false;
     }
-    return out;
+    return true;
   }
-
-  function sichern(){
-    var d = lies();
-    d.__f = d.__f || {};
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], key = feldKey(el, i);
-      if (el.type === 'checkbox' || el.type === 'radio') d.__f[key] = { c: !!el.checked };
-      else d.__f[key] = { v: el.value };
-    }
-    var aktiv = document.querySelector('.tab.aktiv, [data-ziel].aktiv, .karte.aktiv[id]');
-    if (aktiv) d.__karte = aktiv.id || aktiv.getAttribute('data-ziel') || null;
-    schreib(d);
+  function txt(b){ var t = ''; try { t = b.innerText || b.textContent || ''; } catch (e) {} return t.trim(); }
+  function los(){
+    var alle = [].slice.call(document.querySelectorAll('button,[role="button"],a.pill,span.pill,div.pill'))
+      .filter(function(b){ return !b.closest('[class*="dino"],[id^="dino"]') && RE.test(txt(b) || (b.textContent || '').trim()); });
+    var gruppen = [];
+    alle.forEach(function(b){ var g = b.parentElement; if (gruppen.indexOf(g) < 0) gruppen.push(g); });
+    var en = !!(window.SPRACHE && window.SPRACHE.en), SIE = false;
+    try { var m = document.querySelector('meta[name="klasse"]'); SIE = !!m && /^(EF|Q1|Q2)$/.test(m.content); } catch (e) {}
+    var text = '👇 ' + (en ? 'Choose your level.' : (SIE ? 'Wählen Sie die Schwierigkeitsstufe.' : 'Wähle die Schwierigkeitsstufe.'));
+    /* v1.2: einmal gewählte Leisten merken – Seiten mit eigenem Stand stellen die Stufe selbst wieder her */
+    var NVK = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':nv', gew = [];
+    try { gew = JSON.parse(sessionStorage.getItem(NVK) || '[]') || []; } catch (e) { gew = []; }
+    gruppen.forEach(function(g){
+      var ks = alle.filter(function(b){ return b.parentElement === g; });
+      if (ks.length < 2) return;
+      var hk = g.closest('[id]'), sch = (hk ? hk.id : '') + '|' + ks.map(function(b){ return (b.textContent || '').replace(/\s+/g, ' ').trim(); }).join('/');
+      if (!window.NEULADESCHUTZ2 && gew.indexOf(sch) >= 0) {   /* mit Stufe 2 spielt der Klick-Baustein die Wahl selbst nach */   /* schon gewählt: Hinweis nur verborgen einsetzen, nichts zurücksetzen */
+        var bl = g;
+        while (bl.parentElement && nichtsDanach(bl) && !KARTE.test(bl.parentElement.className || '')) bl = bl.parentElement;
+        var h0 = document.createElement('p'); h0.className = 'nv-hinweis'; h0.textContent = text; h0.style.display = 'none';
+        bl.parentElement.insertBefore(h0, bl);
+        return;
+      }
+      ks.forEach(function(b){
+        [].slice.call(b.classList).forEach(function(c){ if (AKTIV.test(c)) b.classList.remove(c); });
+        if (b.getAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false');
+        if (b.getAttribute('aria-selected')) b.setAttribute('aria-selected', 'false');
+      });
+      /* Block = Stufenleiste samt Titel; was danach in der Karte kommt, wartet auf die Wahl */
+      var block = g;
+      while (block.parentElement && nichtsDanach(block) && !KARTE.test(block.parentElement.className || '')) block = block.parentElement;
+      var hw = document.createElement('p'); hw.className = 'nv-hinweis'; hw.textContent = text;
+      block.parentElement.insertBefore(hw, block);
+      var karte = block.parentElement, zu = [];
+      var global = karte === document.body || /^(MAIN|BODY)$/.test(karte.tagName) || !karte.closest || !(KARTE.test(karte.className || '') || karte.closest('.card,.karte,.panel,section,article'));
+      if (!global) for (var n = block.nextElementSibling; n; n = n.nextElementSibling) {
+        if (/^(SCRIPT|STYLE)$/.test(n.tagName) || n.querySelector && n.querySelector('.nv-hinweis')) continue;
+        n.classList.add('nv-zu'); zu.push(n);
+      }
+      else [].slice.call(document.querySelectorAll('.card,.karte,.panel')).forEach(function(k){   /* eine Leiste für die Seite */
+        if (k.contains(g) || k.parentElement.closest('.card,.karte,.panel') || k.closest('[class*="dino"]')) return;
+        k.classList.add('nv-zu'); zu.push(k);
+      });
+      ks.forEach(function(b){
+        b.addEventListener('click', function(){
+          if (gew.indexOf(sch) < 0) { gew.push(sch); try { sessionStorage.setItem(NVK, JSON.stringify(gew)); } catch (e) {} }
+          hw.style.display = 'none';
+          zu.forEach(function(n){ n.classList.remove('nv-zu'); });
+        });
+      });
+    });
   }
-
-  function herstellen(){
-    var d = lies();
-    if (!d.__f) return;
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], s = d.__f[feldKey(el, i)];
-      if (!s) continue;
-      try {
-        if (el.type === 'checkbox' || el.type === 'radio'){
-          if (typeof s.c === 'boolean' && el.checked !== s.c){
-            el.checked = s.c;
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-        } else if (typeof s.v === 'string' && el.value !== s.v){
-          el.value = s.v;
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      } catch (e) {}
-    }
-  }
-
-  // Laufendes Sichern – auch Klicks (Leeren-Knöpfe setzen nur value, feuern kein input).
-  document.addEventListener('input',  sichern, true);
-  document.addEventListener('change', sichern, true);
-  document.addEventListener('click',  function(){ setTimeout(sichern, 0); }, true);
-
-  function start(){
-    herstellen();
-    // Felder, die die Seite erst per JS nachträglich erzeugt, nachziehen.
-    try {
-      var mo = new MutationObserver(function(){ herstellen(); });
-      mo.observe(document.body, { childList: true, subtree: true });
-      // Beobachtung nach kurzer Einschwingzeit beenden (DOM ist dann aufgebaut).
-      setTimeout(function(){ try { mo.disconnect(); } catch (e) {} }, 4000);
-    } catch (e) {}
-  }
-  if (document.readyState === 'loading')
-    document.addEventListener('DOMContentLoaded', start);
-  else start();
+  window.addEventListener('load', los);
+  window.NIVEAUWAHL = { version: 1.3 };
 })();
 </script>
-<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 1 ============ -->
+<!-- ============ ENDE BAUSTEIN Niveauwahl-Nachrüstung ============ -->
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Navigationsleiste  (v8.2, 12.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
+     - v8.2: Fähnchen hängen am sichtbaren Dino-Bild (.dino-ikon, sonst #trex/.dino-ecke) –
+       auch auf Seiten ohne #trex und wenn der Dino nicht unten rechts steht; Lage und Größe
+       folgen dem Dino bei Scrollen, Größenänderung und Ein-/Ausblenden.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -1203,6 +1622,14 @@
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -1214,58 +1641,185 @@
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function dino(){
+      var l = document.querySelectorAll('.dino-ikon, #trex, .dino-ecke');
+      for (var i = 0; i < l.length; i++) { var r = l[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return l[i]; }
+      return l[0] || null;
+    }
+    function fahnen(){
+      if (!dino() || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+      var warte = false;
+      function lege(){
+        warte = false;
+        var z = dino(), r = z ? z.getBoundingClientRect() : null;
+        if (!r || r.width === 0 || r.height === 0) { d.style.display = 'none'; return; }
+        var g = Math.min(r.width, r.height);
+        d.style.display = ''; d.style.right = 'auto'; d.style.bottom = 'auto';
+        d.style.left = (r.left + (r.width - g) / 2) + 'px'; d.style.top = (r.top + r.height - g) + 'px';
+        d.style.width = d.style.height = g + 'px';
+        d.firstChild.style.width = d.firstChild.style.height = g + 'px';
+      }
+      function bald(){ if (!warte) { warte = true; requestAnimationFrame(lege); } }
+      lege();
+      window.addEventListener('resize', bald); window.addEventListener('scroll', bald, true);
+      try { new MutationObserver(bald).observe(document.body, { attributes: true, childList: true, subtree: true }); } catch (e) {}
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -1289,8 +1843,12 @@
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -1453,7 +2011,7 @@
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -1504,6 +2062,8 @@
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -1522,13 +2082,13 @@
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -1545,7 +2105,7 @@
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -1555,11 +2115,11 @@
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });
@@ -1568,13 +2128,14 @@
 <!-- ============ ENDE BAUSTEIN Navigationsleiste ============ -->
 <div class="trex dino-ecke" id="trex" title="Made by ASzym"><img class="dino-ikon" src="data:image/webp;base64,UklGRg4XAABXRUJQVlA4WAoAAAAQAAAAjwAAjwAAQUxQSEUIAAABoIVt2+I0+mZCQhoI1IvXoKV+udBu3d3d3V2g7u7u7u7u7tBVmkrqF1YWhwjzHWRmMpP/yx7tQURMAPxfYN2y/y00JV8f8eWd0hgD8ulkcMbA4GD/PG7CsOwPe/rDwU4U7r7rQezz0zPqGACAC+i+/q7pw4e/r8yvb3AH2mU2xLS+sriGd6wo+ut4hC5kbowFJVNO1uHpg7CviLe95XAdv6HMuJPRuSj7a1eOvtC396PPGOQ0/4aq/uwMALze19fXwFGlL+9bJIyXUeIlqvx50qAFey49e/rs+ooqHE3OcstQ9dxclDTVcAflzerJXkWEX2QpZXhjibo9ou4ILrWPo2GCsIpzzlhl4OZ75lQbuvgeCrzKdvwDP3Wt4CtLV236rQQ7srgACJwel42I2YlbPKV0dQ/ECcimvS8FrczomDIEJEtuSkBmk6pTAJ3TEdEepRHjW75Ghh/lI6FiPCJa2oN4px/I8jwgsWVW8t2vGClWxYQsZ7WmodTs+sYqCxuIeJ9Epu1PFtbPS4D8XllsIWLqvTGBlHhdRAJtb/rq6aiZRAFixnwdGVFIZGJdKgxXqRAGUVHsAxVJEVQ0SKdiq46KQQIRMeFA5QKkMa4NkLmOhtQxPBna0ySkjtcCHWcpEJZ4wH8LfFyf/4+B34d4kqE5RAOmR3lSAR0SacDM+Xq2GkZ6S2i6xNGAmeOYyns7q4ME5LlGBP5dnKXumXg+nwQspSI1gpn2kXs/Iubc2D6+mEjbLCLeBjNjRknrcBH/GBoSegGznU1i1k0FRGAxBUJMOw070PiHyA5fEK/8jb30PaHAst+fDsJwkNSsZc32okceYLpqEtqsiNuloFQ0YwcDgPHWmbHT+l3O2sNJQYcUtsyLQhgr3D2UA2Pz2iCz5Ae2UHjZVceUksNyGUNMWVWQCD6PSG8bc2jfnY8ETdudgQ6h79lD22AKvFZ9sz1rCgDcfIE9XEeBdhtiXCMAgOKv2bP0oQB6Z6Re83KATonMHfclIahVjVoaEX5AImPPwoFaTZe/mXpWCQgut/dfZoQr5YH1sOqcAqBvvNtkZeNhaL7goKDgQh7s6I+8Cpbj2be1CIBHse4rr/z1PVU823W+XntlMplM0dvKMeLdZ0ua/eaEIlJFVtaWcNT7hUeI1oyyuozMyz5sBL9BRPxaRYrzAHFdSJvJ3YwgXTnJ9eIqsAFNExEtQ3gpSa71mXfZaJmnkSob53q/qjJS3IxCRiNwOsKMjrFFpaonu97XUowEnlgw8nRtpwpcRtH0+lIdLK73ugAjnBcPet6pqTYxe0+pqej6p7SMOO8RVK5E/c8oOVWC38dAFNBYdFVs3OcvKCmMkSgZ43qpDWkodBHlvygqFnEv1/XM40YsW7Nm0cAanmyNsMlL7gCOmrYmZNBuR8fcpMV6pnai/LO+Dnz/eGT6V10mtIV4B26PE8lHmhiB75+IjA9hwafvvUYGAIDJgjzE1Kv9Bicg47ZuDHhuSsfE0Q7BD51BtGQg6wlVGIB+OfitmgOMy3WKwOjCLJR98eZiPofQN0jvLt5VuOpLJ/pJ6EPyB2gcFiG99n7gqk0+of2EhLT2pJQ1l4yPYQCg89KpUHLCzI6hOigfjYg5TsEMiaz5V8nY51Ou5/Izd8909lAq4B6ixXx0xDVExJ/OBezJFDnmXeIGFW+v/rAhIsY3UapjDjrmCg53nAND/78R8V01gJD9NhpkbucUmomyVysAUGZDzIUGAAD5In/QcsnTGQ9vjcNyWVm9FQGPQgYQ5SNOZ1DyuoADb+DFwrY82FZbA7BMVmyoMrKNrXf/k5qd+N5KwttCABC+9tYyPwfDIUT8OTsfjJZ1SKsagEdQneaV6/0ko8lbRGG3NwDU/xcR0Xo8dIQgI3cIuGrhP0h4mR+afUBEzBkDwK1FUeEfE8r8Eu4yBWNIuKBt8gFF/w4Dv2gxJ096KhfS31ue8T4JsaOjUXIVNEhTIqc3KM4ty+ggL89lEtAuSH2tPQeVfOWnlE9QGzPeKeenl9EkkQa5gjlZkUhQ2LDHnIJo/2IaIZXvCrrFD+FKeYxPQsef7aSGWtzDQk4p4CbZETG1KydR+Am6xZjioHxXKyJ+LQ2SXbPdQs5wUHEEfr+XnN1cQncU3eJZHzV+m1PN2GRxmETJT27hWwSozoFkL6s7sEzm1JO5At3hMR9wXf0ld/CqNLiwz1M3YK4Pruz3B31xPcClw76Rl9yXcy3/P6lLmaAF1zY+Ji6urxZcXHuCti89eXD5+aQ9q8eB6zfPoMtyJBRYLPScrE9jfIDNWURlHKnCAaPhHyiy3OxgAHYnWcmxPB5cAFjOe5KYlOuDCgHjpe4TkvPH6oZGYL/CSxqE9N93dA7igMTydwTWrElvjk9u7KcBMoNXJyvz7IYpxaaSLe3Huzu7orpVK6QFWnVtb2crMVMfUrvnmBVbL1y6+dGu0J16pYO8eSA55KUSs0CU1+kMYXPe5SpymAey+2YqYOstJsqV3KPIcqCZ12jqmlDBL+GywEOZmQRpinecvvPo8U+o5D6tHF3+jglK2HuTw5Vb/d6CSme2A0l9zchTb5JQybT61Gi6mFDFpwXFuHLbkwRU+Hs4MdzQRFRzAYi3f4fKxwYQ0+YnqplSX6zdV1TxcV5air1EVR/nEyn/D6p5WU/LTFR3NThqd6L78H+lTnpLkYo/1LnkSUrLLHXu5xMZKaiznSNlHKqa0R8c+d2o7hQgdZEqGTM9RXwfqWMuT0vT7ygonPvrQV89iOZ/oUraWI4WTfUBCg/sWzMvSPKz0mxWpTMedtOBG/aq36Wz0k0Kwv8fAgBWUDggog4AALA7AJ0BKpAAkAA+kTqYSCWjIqEulgugsBIJaA3GL+AQLO0y0PSP9j50lx/027bGz7oM4/pD/SfsC/qp03PMP5vPpV9AD/DdSd6AH6Z9bt/bv+xhLn9w+ivyZ/z/5H+d/kM93e4Hrm5S+sTNd+KP2nmT3l/EnUC9l/67evbQ+gF3n76zU18KazRQA/Tvor/+XmS+sfYJ/nP9561nob/so3GyVeOMjGAy5Vl7QF2zF7oPxne9ABlIp2AJcIYbzJvw2qZquw/tE6fsy9iP2IZiXTKHLK5sdlnTQBhM+jkN2nLN7oaO+/j5nquJFAR/uvxaBSOTs7el5f08HNGIsL9wr64311I950KRnCJd25VrDC5I7XBOXSH4xj9/vzYsRx9LkcwiAPo+Eknvqbf1sc0ApZ4Z440x+UoUj5ogo8rt22cpcy8z3roZXA38vJVv+LjYnnlx3+QE357lEmO67S5Nv51VGU1qU/80rAW6YGGJhTwl4uvdXxaIUTrKxFUBRUeN7/+5oGN6kivZZtEip4BDH9bsOsph79r9yPHAvKt8V8hnBt5EZw3NL1F9SZmwtq0bnirJjVmTUslXOnxhhbzL+8rtHvaLZfmMkrpJ3H8/3UgRY8tBXB1faKJvGjQOUhJCqp8ooO1ZMgD+/bVN/6t6qiv9ZU2rZbynXXgRY9X9SQjYDwn/+e4o3nDdDo6Blo98ezNFpL9pnVv38jLDV1YahJfoHEJB1ax+BgpFis+zllErMsJbyafCvxi0TOyM4qIvtpybnIsn69RLgy7AV+4HwAgdcZ3AFqtz5AaRSEA5fLiYswwotMBqdT7lgqhB4t0DOrbcD61dhkJ9/qn6CvDlzwxo2DxuGtGXQODJoBHUTc1FM77Z3UiYQkLK5w57jvstUrP132/zPJAOYBZvpgYDk7//eGvxWv/94e6fhfR+Ed/e/+/7/ydzQH7/zSKjrmEAHZAAKpWeK3DFHikMU/eqa3zM3xPxCWiPaZpog+Ut4XIlfjaJ1e0iPzMxv/7u+wV2d4waR//AnllHh+m1IpiWqMKbE7PAr3V4QEdmKhs8G/fhpYaDmtxei8rVv9ccgl99c28G65YQ5rC+EYBw+wyQhHKwSo4NbOi6nL8lCRj7UYFJlhgjYa4VXhwT58zDN/s/9mXzMDBVheXcFRxW0ywUzKnlefFDwn+khsPA9EcxeiyZAdPknEn/SNh2t/1MFxmOgnL7N5pbRd0CcE46Wbvo0DOMufoWXxHlGh8Sd0+sdb7jh9kfFAoMHozUMjt39fT5W5mXjZ/CYIp3BwImYGlILGnF6jTueUks8EQDwmXs0I1lGVFty//Doae5h1d8e9jTM+/uLN276Tk5KBbu1+FHs56Q0L4/WmddhNVd35j4COiKm6fdFwiATlwR4Aqg+bOEBJKVb5nj9szrileEuEtt0XZu4pS62vcJ+2YMgAsnEKsxEbBa5jHOtATRaLweFVSAnJxKDI2QVNXbwbH7vof4ZacgQqE87Acg7B6QJWpRwCwSIxsq2kRXHPNKGMWPh0CGXNJI3Ah4OIL4XCpLfUqtaNtmGBUhD51a7DqKUwqRx/aiX8NAfBaDzk45QJSK0m0LkGZX1LgESQL105/tgQZASaMnzLSh32M6Zk/smwRWHBrZ1zl6NS8BF6KLUn867B83vyWPlWFYuVDRD/OYLs/fxto/5d8sEmt39AOc/Jx6r//w12hjz5w7AM3NJFj76n5L2rVKJ6xcVMhom63uIEBlxHwhY0Uq035agH+ifam1VGcsrIVx7ODkDclZ8xAGU9/i57JdWQ2i6yUciME7gqnHf3N85zPhmT3Kwn0LRz9odYyjoRuUvEy24Q6vrsoK8rQTxxxwSTnUaY+Xq8po/0yW/1E7u7TfzUc2A3YMVk9I5yLgHpuojzd26jihTp2OXGb50YsaxNd+RZFGlISE0IAlOw9COgbM2MEtNqLrFOuPotlh8GDpACIfxD9zKx/CZ83WVbYzZZuZnAvi4OI6i65UJZVKBjhLg65MNPhLIsSWwpdl46h2li6GMvAspuqsUc7223G1vtRJmcDrM+FufiN5gq8GC3wHaVpx2LfJ7GB8gDdT3m1Zq1vPNwdvreGsJ3P2Dy4MFw9Zr5WXygi1lto43cIG3I6RuSPq8nMBWW3Q+kelzCSe5RDup9IPii070jRPSeiv9QRynD05X+WCysUPUVM3ohTRpWHMXh9HH/hq+eV3JlSJVFJq869wMd3tZMv5JkvMbY1lGMAxCSvshVcaV/TpYTCBWikocdO5AbpN2+k7Cbch25E1jiiay/JYrXAQWPGkoobeJtGWZNnTrOIVcEHUVSFlY/51tUQaJMlS9C2BhGSbsOCRGqTe7WScgb4s0f/tBWG7ARfVzuw8+tV85h5fHAyvEYX5SwA89M/TztIWno641WZYNXYw20+B9ywI1qywJkPlKPFunQOKzk7GMuUTt0LxgU+frtE7l/HoTQEFjFyBmlMcBYLa4oz1R5ntav7VCmbR0aKTzUIRFfkk7OMFp/aN4Ba22+dGPXOKm0jHFP8Yxm9vhgkqKlKRi50K/QYXYLqX+7q1bB+sG4+O36Av45/g5s0wXfdOKId6q8oUd9cXnlQy5sWt4c8Z8oURzUrD2410ICZBf2qyMyqWb014pPCjWtFWaF66dfYfkByyWK3+AhW1Y2cqoyDPVQ9GIGMO/d1Lih2urWV0h6OuMs16JiD3aEX9/4ncjTc21ZaKqcVGFwM13oh53fsKuaMMFX68cKLHEm7FvPHjF/oGwfSegMX8tIB0SMNPp1+sMnnEbAI42r9frdA1pFBd5S4rqwYtOreADWm0iXWxoUO6vjlaBklHA0QACGlo4JErryna9sghsN7rFK1GFrnEtT4NRkNsasbUW+HuRleMy3n/PAg1YjCNhHVz3nuN4AedBkhbpL1MfSNi78u+rDbYDa0Hn8PNftYmVrbugeBGt1Kb1QXzyDg/QsH7KKknpr0MIfUBz9h5ilyToU6VBMOs2J/ZaZkMGvuz/pWCcA4Q6DTzDkevZbEb72TK9FuY66dbuY0xkMzjhqf+A7//yT/5H7/+RbnueE5MWr5zGWantD117JA77bMkTT3pNfYqJPyg31+Nx3Tkp87lGpP/V6qHa8XkWIZiheWMMNROdOWoSY6Hiev6DpfY3yhYyBcv6yvTno97dGsMo/dZX7h9/MJFxBHCx3V0FACtxcK+vpHT85GURvo6PRCR81MQn197il0JHcXE8l3tnmQz4B+V4mzqfgRL/QAltD2a46ti5/+1v6LJy/lFn5iARwYR+/Q6RzPqixrBVCqrt12Vj6aLYQ9Bv7wVKcGrFw7jLptr/io0EHUDugsQ19mOYPffbDLvNHOiHUhdenDoGIvbk7Nde1yJ1jNPNnEwnY1RI6ZqO5YwaVctQLgQM1kryQqOR41hJ1f1AX4eTGzzh+oX0bTvlKscCl9MYnLtHpUZ2X6wpz9KHFZ5/9nfEVfrRpTUKmslycOaRtY4kNy9mfoL6GWmRqQKavWmdcLVPug+S4j1kfamuf94ehUPSS7qkIzmNTFaKHEOcd57OVEffRW5TcqAsWtAnFWapK4e8odPxKkrndyVrQh9odRcyPT5w9CKMhm12FiZp5er8mmK0J2fyyq9GQq1qqguNaTTmhHFSqO9C90fopwXyU/xaW74dRDznLlGITL027Ehu7r9GqVOLVOa5xJd8ekUFLuW/ZzYFF3jfnAOhx4D9cBYztHvQOzxSm/oL5KfkaLG1hBCummCiQS0sojnD/DjgpLd7uh2/xk1/BjcCGCC/T41/OnSK5LiFknirWjgd7BECmhcncqKKWqvMbBmu4cOUGDnDMLge1/BQCWhg5uBtA6q05iWPGK/7qjs8t9/WBSadA/tWeVFWVY6/KmlrU55u0OAuQqj1EzRJm7CGwf/2Et/8Xj69C8NmqTw8gmPvNMUJ+biPiYcXjQF6H8eEAVme3MSgL6tzXHuBi/zTYKpRaD/FWcK2QC5snu8mk/vud6e+GBhgoncIXQO3K+J7WZ+kmkMVufAadJtwxdfuJP6Pkkw7IAbx0vLMPbv/oz8/KnBE4TPhz74LFsQtOb5SO0lBIB1QIJbNX8A1VdOdhPNfGk0UihJuFpAzUzyJW/qzQ+K5dOSaM1ZgvITZH6xYperoC0PaAcOla0kjSxgu/rXKLvhv7aEBiGMqg0APrSb+uv8xySFqvx+Pje8C/HdjRpYH+7+3Yajk4/+T0ftrBnlRonlEQ3QjCUUxvMgAvk79ylth7MivDu0PM44Fn32cBkbf/5K6zH2DAt9qgttU9e64SvjhEFH3qQyyvLHtIgus6RUjjbWGrV08dAtr94Srb+4EZCM4qQZ+yobVjpqprmw/jWgV23hv9fMHb4iBeUal/NUJ7ILmTXtcPbAriw8CVfpY71He5Wcm7aPClgij23gFMuYMGqL+G+KA4reg8m49qHSWirqjo0q1SHPyiuqwrGMrFco38z6XUM+Lb0sy8AL0bpx1iPF53Gb9km0f/DJNcZfYRjt/LWJ85f42Vu5t8BTuRyMefJ8yCVwOX7azYvH9kQvpttn/l/1rVy+tARPoHToWMLoJQo+9vpxnwsDBmUsOxb0Y7jcfHfqwNGUcg42zl76T8VqaJ8Hx/PjPatBTcHoLKWO5n7LTe9GZ9u+jWfuxsi1fw+t+CH9cpKkwv+0T33sLmyEdCSrt2T/SCem12AxPNSWlhAawHxpKGEmvnOnMYIEuCSc5oX/M21isAmGTdkjFmM+kDpgJx6YfY/aYhBZh8efIdmrhHGUhuKZ5JQ5N4AlSNXQXnl9X2xcuxr9q3Cmv4H/6yv5fyN1Dpe53PdDnV9nWCQHkKlCAX1STDAZNF92YOOj2azwJJ8y1yCqUAcTd1HOmw4nGDcao7NSdu82Y3WMJyhu+YGckT86Gsn5dhRZ2npidfqBg4fWIznxfISmOJCiZyuz9X/jwy7wth+eO1Js60yq/NoMI0cNOgAAAAAA" alt="Dino" width="72" height="72" draggable="false"><span class="tag">Made by ASzym</span></div>
 
+<script>/* SPRACHE: Attribute (TEIL 3.9) */(function(){if(!window.SPRACHE||!SPRACHE.en)return;document.querySelectorAll('[data-sp-attr]').forEach(function(e){var m={};try{m=JSON.parse(e.getAttribute('data-sp-attr'));}catch(x){}Object.keys(m).forEach(function(k){if(k==='#text'){if(e.tagName==='TEXTAREA')e.value=m[k];else e.textContent=m[k];}else e.setAttribute(k,m[k]);});});})();</script>
 <script>
 /* ================= Helfer ================= */
 function num(s){ if(s==null) return NaN; s=(''+s).replace(/\s/g,'').replace(',', '.');
   if(s==='') return NaN; return parseFloat(s); }
 function near(v,t,tol){ return !isNaN(v) && Math.abs(v-t)<=tol; }
 function el(id){ return document.getElementById(id); }
-function typeset(node){ if(window.MathJax && MathJax.typesetPromise) MathJax.typesetPromise([node]); }
+function typeset(node){ if(window.MathJax&&MathJax.typesetPromise) MathJax.typesetPromise([node]); }
 
 function showFb(key, ok, html){
   var f = el('fb-'+key);
@@ -1681,7 +2242,7 @@ document.addEventListener('click', function(e){
       if(lvls[i].style.display!=='block'){
         lvls[i].style.display='block'; typeset(lvls[i]);
         if(i===lvls.length-1) tp.style.display='none';
-        else tp.textContent='Weiterer Tipp';
+        else tp.textContent=SP('Weiterer Tipp', 'Another tip');
         return;
       }
     }
@@ -1702,57 +2263,57 @@ var CHECK = {
     var ok = near(m,-200,0.001) && near(b,3000,0.001) && near(t,15,0.001) && tu==='min';
     RES.a1a=ok;
     if(ok){
-      showFb('a1a',true,'✔ Richtig: \\(h_A(t)=-200\\cdot t+3000\\), Landung bei \\(t=15\\) min.');
+      showFb('a1a',true,SP('✔ Richtig: \\(h_A(t)=-200\\cdot t+3000\\), Landung bei \\(t=15\\) min.', '✔ Correct: \\(h_A(t)=-200\\cdot t+3000\\), landing at \\(t=15\\) min.'));
       lock(['a1a-m','a1a-b','a1a-t','a1a-t-u']); closeHelp('a1a'); hideClear('a1a');
     } else {
-      var hint = '✘ Noch nicht stimmig. ';
-      if(tu && tu!=='min') hint+='Prüfen Sie auch die Einheit der Zeit. ';
-      hint+='Kontrollieren Sie Steigung, Achsenabschnitt und Landezeitpunkt.';
+      var hint = SP('✘ Noch nicht stimmig. ', '✘ Not consistent yet. ');
+      if(tu && tu!=='min') hint+=SP('Prüfen Sie auch die Einheit der Zeit. ', 'Also check the unit of time. ');
+      hint+=SP('Kontrollieren Sie Steigung, Achsenabschnitt und Landezeitpunkt.', 'Check the gradient, intercept and time of landing.');
       showFb('a1a',false,hint); openHelp('a1a'); showClear('a1a');
     }
   },
   a1a2:function(){
     var o=selectedOpt(el('mc-a1a2'));
-    if(!o){ showFb('a1a2',false,'✘ Bitte zuerst eine Antwort auswählen.'); return; }
+    if(!o){ showFb('a1a2',false,SP('✘ Bitte zuerst eine Antwort auswählen.', '✘ Please choose an answer first.')); return; }
     var ok=o.dataset.ok==='1'; RES.a1a2=ok;
-    if(ok){ showFb('a1a2',true,'✔ Genau: pro Minute 200 m weniger Höhe.');
+    if(ok){ showFb('a1a2',true,SP('✔ Genau: pro Minute 200 m weniger Höhe.', '✔ Exactly: 200 m less height per minute.'));
       lockMC('mc-a1a2'); closeHelp('a1a2'); hideClear('a1a2'); }
-    else { showFb('a1a2',false,'✘ Das passt nicht. Achten Sie auf Vorzeichen und „pro Minute".');
+    else { showFb('a1a2',false,SP('✘ Das passt nicht. Achten Sie auf Vorzeichen und „pro Minute".', '✘ That doesn\'t fit. Pay attention to the sign and "per minute".'));
       markMCWrong('mc-a1a2'); openHelp('a1a2'); showClear('a1a2'); }
   },
   a1b1:function(){
     var t=num(el('a1b-t1').value), u=el('a1b-t1-u').value;
     var ok=near(t,4,0.001)&&u==='min'; RES.a1b1=ok;
-    if(ok){ showFb('a1b1',true,'✔ Richtig: \\(t=4\\) min.');
+    if(ok){ showFb('a1b1',true,SP('✔ Richtig: \\(t=4\\) min.', '✔ Correct: \\(t=4\\) min.'));
       lock(['a1b-t1','a1b-t1-u']); closeHelp('a1b1'); hideClear('a1b1'); }
-    else { showFb('a1b1',false,'✘ Noch nicht. Lösen Sie \\(100\\cdot t+600=1000\\) und prüfen Sie die Einheit.');
+    else { showFb('a1b1',false,SP('✘ Noch nicht. Lösen Sie \\(100\\cdot t+600=1000\\) und prüfen Sie die Einheit.', '✘ Not yet. Solve \\(100\\cdot t+600=1000\\) and check the unit.'));
       openHelp('a1b1'); showClear('a1b1'); }
   },
   a1b2:function(){
     var t=num(el('a1b-t2').value), tu=el('a1b-t2-u').value,
         h=num(el('a1b-h2').value), hu=el('a1b-h2-u').value;
     var ok=near(t,8,0.001)&&tu==='min'&&near(h,1400,0.5)&&hu==='m'; RES.a1b2=ok;
-    if(ok){ showFb('a1b2',true,'✔ Richtig: bei \\(t=8\\) min sind beide auf \\(1400\\) m.');
+    if(ok){ showFb('a1b2',true,SP('✔ Richtig: bei \\(t=8\\) min sind beide auf \\(1400\\) m.', '✔ Correct: at \\(t=8\\) min both are at \\(1400\\) m.'));
       lock(['a1b-t2','a1b-t2-u','a1b-h2','a1b-h2-u']); closeHelp('a1b2'); hideClear('a1b2'); }
-    else { showFb('a1b2',false,'✘ Noch nicht stimmig. Setzen Sie \\(h_A(t)=h_B(t)\\) und danach in eine Funktion ein; prüfen Sie die Einheiten.');
+    else { showFb('a1b2',false,SP('✘ Noch nicht stimmig. Setzen Sie \\(h_A(t)=h_B(t)\\) und danach in eine Funktion ein; prüfen Sie die Einheiten.', '✘ Not consistent yet. Set \\(h_A(t)=h_B(t)\\) and then substitute into one function; check the units.'));
       openHelp('a1b2'); showClear('a1b2'); }
   },
   a1b3:function(){
     var t=(el('a1b3-txt').value||'').toLowerCase();
     if(t.replace(/\s/g,'')===''){
-      showFb('a1b3',false,'✘ Schreibe zuerst eine kurze Begründung.'); return;
+      showFb('a1b3',false,SP('✘ Schreibe zuerst eine kurze Begründung.', '✘ First write a short reason.')); return;
     }
-    var neg=/(nein|nicht|kein)/.test(t);
-    var reason=/(ort|stelle|position|waagerecht|horizontal|seitlich|nebeneinander|versetzt|woanders|anderswo|verschieden|luftraum|selben ort|andere stelle)/.test(t);
+    var neg=/(nein|nicht|kein|\bno\b|\bnot\b|n't|never)/.test(t);
+    var reason=/(ort|stelle|position|waagerecht|horizontal|seitlich|nebeneinander|versetzt|woanders|anderswo|verschieden|luftraum|selben ort|andere stelle|place|location|horizontal|elsewhere|different|apart|airspace|side by side|distance)/.test(t);
     var ok=neg&&reason; RES.a1b3=ok;
     if(ok){
-      showFb('a1b3',true,'✔ Genau: gleiche Höhe zur gleichen Zeit heißt noch nicht gleicher Ort.');
+      showFb('a1b3',true,SP('✔ Genau: gleiche Höhe zur gleichen Zeit heißt noch nicht gleicher Ort.', '✔ Exactly: the same height at the same time does not yet mean the same place.'));
       el('a1b3-txt').disabled=true; closeHelp('a1b3'); hideClear('a1b3');
     } else if(neg && !reason){
-      showFb('a1b3',false,'✘ Richtige Richtung! Begründen Sie aber genauer: Warum folgt aus gleicher Höhe hier kein Zusammenstoß?');
+      showFb('a1b3',false,SP('✘ Richtige Richtung! Begründen Sie aber genauer: Warum folgt aus gleicher Höhe hier kein Zusammenstoß?', '✘ Right direction! But explain more precisely: why does the same height not imply a collision here?'));
       openHelp('a1b3'); showClear('a1b3');
     } else {
-      showFb('a1b3',false,'✘ Achte auf die Kernfrage: Bedeutet gleiche Höhe automatisch, dass beide am selben Ort sind?');
+      showFb('a1b3',false,SP('✘ Achte auf die Kernfrage: Bedeutet gleiche Höhe automatisch, dass beide am selben Ort sind?', '✘ Focus on the key question: does the same height automatically mean that both are at the same place?'));
       openHelp('a1b3'); showClear('a1b3');
     }
   },
@@ -1761,19 +2322,19 @@ var CHECK = {
     var okNum=near(h,9.6,0.001)&&u==='m';
     var okMC=o&&o.dataset.ok==='1';
     var ok=okNum&&okMC; RES.a2b=ok;
-    if(ok){ showFb('a2b',true,'✔ Richtig: \\(9{,}6\\) m, abgelesen am Scheitel.');
+    if(ok){ showFb('a2b',true,SP('✔ Richtig: \\(9{,}6\\) m, abgelesen am Scheitel.', '✔ Correct: \\(9.6\\) m, read off at the vertex.'));
       lock(['a2b-h','a2b-h-u']); lockMC('mc-a2b'); closeHelp('a2b'); hideClear('a2b'); }
     else {
-      var hint='✘ Noch nicht vollständig. ';
-      if(!o) hint+='Wählen Sie auch eine Begründung. ';
-      hint+='Lesen Sie den Höhenwert des Scheitels in der Scheitelform ab.';
+      var hint=SP('✘ Noch nicht vollständig. ', '✘ Not complete yet. ');
+      if(!o) hint+=SP('Wählen Sie auch eine Begründung. ', 'Also choose a reason. ');
+      hint+=SP('Lesen Sie den Höhenwert des Scheitels in der Scheitelform ab.', 'Read off the height of the vertex in the vertex form.');
       showFb('a2b',false,hint); markMCWrong('mc-a2b'); openHelp('a2b'); showClear('a2b');
     }
   },
   a2z:function(){
     // alle Chips zugeordnet?
     var allSet = Object.keys(Z_CORRECT).every(function(k){ return zState[k]; });
-    if(!allSet){ showFb('a2z',false,'✘ Ordne zuerst alle Fragen einer Kategorie zu.'); return; }
+    if(!allSet){ showFb('a2z',false,SP('✘ Ordne zuerst alle Fragen einer Kategorie zu.', '✘ First match all questions to a category.')); return; }
     var right=0, total=Object.keys(Z_CORRECT).length;
     Object.keys(Z_CORRECT).forEach(function(k){
       var chip=document.querySelector('.chip[data-z="'+k+'"]');
@@ -1781,32 +2342,32 @@ var CHECK = {
       chip.classList.add(good?'ok':'bad');
       if(good) right++;
       else {
-        var namePool = {P:'Punkt', S:'Stelle', FW:'Funktionswert'};
+        var namePool = {P:SP('Punkt','point'), S:SP('Stelle','x-value'), FW:SP('Funktionswert','function value')};
         var fix=document.createElement('span'); fix.className='fix';
-        fix.textContent='richtig: '+namePool[Z_CORRECT[k]];
+        fix.textContent=SP('richtig: ','correct: ')+namePool[Z_CORRECT[k]];
         chip.appendChild(fix);
       }
     });
     zLocked=true;
     var ok=right===total; RES.a2z=ok;
-    if(ok){ showFb('a2z',true,'✔ Alle Zuordnungen richtig.'); closeHelp('a2z'); hideClear('a2z'); }
-    else { showFb('a2z',false,'✘ '+right+' von '+total+' richtig. Die korrekte Kategorie steht an den roten Feldern.');
+    if(ok){ showFb('a2z',true,SP('✔ Alle Zuordnungen richtig.', '✔ All matches correct.')); closeHelp('a2z'); hideClear('a2z'); }
+    else { showFb('a2z',false,'✘ '+SP(right+SP(' von ', ' of ')+total+' richtig. Die korrekte Kategorie steht an den roten Feldern.', right+' of '+total+' correct. The correct category is shown at the red fields.'));
       openHelp('a2z'); showClear('a2z'); }
   },
   a2c:function(){
     var h=num(el('a2c-h').value), u=el('a2c-h-u').value;
     var ok=near(h,1.6,0.001)&&u==='m'; RES.a2c=ok;
-    if(ok){ showFb('a2c',true,'✔ Richtig: \\(g(0)=1{,}6\\) m.');
+    if(ok){ showFb('a2c',true,SP('✔ Richtig: \\(g(0)=1{,}6\\) m.', '✔ Correct: \\(g(0)=1.6\\) m.'));
       lock(['a2c-h','a2c-h-u']); closeHelp('a2c'); hideClear('a2c'); }
-    else { showFb('a2c',false,'✘ Noch nicht. Setzen Sie \\(x=0\\) in \\(g\\) ein und prüfen Sie die Einheit.');
+    else { showFb('a2c',false,SP('✘ Noch nicht. Setzen Sie \\(x=0\\) in \\(g\\) ein und prüfen Sie die Einheit.', '✘ Not yet. Substitute \\(x=0\\) into \\(g\\) and check the unit.'));
       openHelp('a2c'); showClear('a2c'); }
   },
   a2d:function(){
     var x=num(el('a2d-x').value), y=num(el('a2d-y').value);
     var ok=near(x,20,0.001)&&near(y,17.8,0.05); RES.a2d=ok;
-    if(ok){ showFb('a2d',true,'✔ Richtig: \\(S(20\\mid 17{,}8)\\).');
+    if(ok){ showFb('a2d',true,SP('✔ Richtig: \\(S(20\\mid 17{,}8)\\).', '✔ Correct: \\(S(20\\mid 17.8)\\).'));
       lock(['a2d-x','a2d-y']); closeHelp('a2d'); hideClear('a2d'); }
-    else { showFb('a2d',false,'✘ Noch nicht. Scheitelstelle über \\(x=-\\dfrac{b}{2a}\\), dann Höhe berechnen.');
+    else { showFb('a2d',false,SP('✘ Noch nicht. Scheitelstelle über \\(x=-\\dfrac{b}{2a}\\), dann Höhe berechnen.', '✘ Not yet. x-value of the vertex via \\(x=-\\dfrac{b}{2a}\\), then calculate the height.'));
       openHelp('a2d'); showClear('a2d'); }
   },
   a2e:function(){
@@ -1817,12 +2378,12 @@ var CHECK = {
     var okH=near(h,9.1,0.05)&&hu==='m';
     var okW=(w>=41.8&&w<=42.0)&&wu==='m';
     var ok=okWho&&okH&&okW; RES.a2e=ok;
-    if(ok){ showFb('a2e',true,'✔ Richtig: Karina, \\(g(15)=9{,}1\\) m, Aufprall bei \\(\\approx 41{,}9\\) m.');
+    if(ok){ showFb('a2e',true,SP('✔ Richtig: Karina, \\(g(15)=9{,}1\\) m, Aufprall bei \\(\\approx 41{,}9\\) m.', '✔ Correct: Karina, \\(g(15)=9.1\\) m, landing at \\(\\approx 41.9\\) m.'));
       lock(['a2e-h','a2e-h-u','a2e-w','a2e-w-u']); lockMC('mc-a2e'); closeHelp('a2e'); hideClear('a2e'); }
     else {
-      var hint='✘ Noch nicht vollständig. ';
-      if(!o) hint+='Wählen Sie zuerst den weitesten Werfer. ';
-      hint+='Höhe: \\(x=15\\) einsetzen. Aufprall: Funktion \\(=0\\) setzen.';
+      var hint=SP('✘ Noch nicht vollständig. ', '✘ Not complete yet. ');
+      if(!o) hint+=SP('Wählen Sie zuerst den weitesten Werfer. ', 'First choose the person who throws furthest. ');
+      hint+=SP('Höhe: \\(x=15\\) einsetzen. Aufprall: Funktion \\(=0\\) setzen.', 'Height: substitute \\(x=15\\). Landing: set the function \\(=0\\).');
       showFb('a2e',false,hint); markMCWrong('mc-a2e'); openHelp('a2e'); showClear('a2e');
     }
   },
@@ -1837,9 +2398,9 @@ function checkQuad(key, sols){
   var want=sols.slice().sort(function(p,q){return p-q;});
   var ok=near(got[0],want[0],0.001)&&near(got[1],want[1],0.001);
   RES[key]=ok;
-  if(ok){ showFb(key,true,'✔ Richtig gelöst.');
+  if(ok){ showFb(key,true,SP('✔ Richtig gelöst.', '✔ Solved correctly.'));
     lock([key+'-1',key+'-2']); closeHelp(key); hideClear(key); }
-  else { showFb(key,false,'✘ Noch nicht. Denken Sie an beide Lösungen (\\(+\\) und \\(-\\)).');
+  else { showFb(key,false,SP('✘ Noch nicht. Denken Sie an beide Lösungen (\\(+\\) und \\(-\\)).', '✘ Not yet. Think of both solutions (\\(+\\) and \\(-\\)).'));
     openHelp(key); showClear(key); }
 }
 
@@ -1897,7 +2458,7 @@ function resetTask(key){
     h.style.display='none';
     h.querySelectorAll('.tip-lvl').forEach(function(l){ l.style.display='none'; });
     h.querySelectorAll('.sol-body').forEach(function(s){ s.style.display='none'; });
-    h.querySelectorAll('[data-tip]').forEach(function(b){ b.style.display='inline-block'; b.textContent='Tipp anzeigen'; });
+    h.querySelectorAll('[data-tip]').forEach(function(b){ b.style.display='inline-block'; b.textContent=SP('Tipp anzeigen', 'Show tip'); });
     h.querySelectorAll('[data-sol]').forEach(function(b){ b.style.display='inline-block'; });
   }
   hideClear(key);
@@ -1912,16 +2473,16 @@ document.addEventListener('click', function(e){
 
 /* ================= Auswertung ================= */
 var AUS_ITEMS = [
-  ['a1a','Flugzeug A: Funktion & Landezeitpunkt'],
-  ['a1a2','Flugzeug A: Bedeutung von m'],
-  ['a1b1','Flugzeug B: Höhe 1000 m'],
-  ['a1b2','Flugzeug B: gleiche Höhe'],
-  ['a1b3','Flugzeug B: Zusammenstoß?'],
-  ['a2z','Weitwurf: Punkt/Stelle/Funktionswert'],
-  ['a2b','Weitwurf b): Karinas Höhe'],
-  ['a2c','Weitwurf c): Abwurfhöhe'],
-  ['a2d','Weitwurf d): Annes Scheitel'],
-  ['a2e','Weitwurf e): weitester Wurf']
+  ['a1a',SP('Flugzeug A: Funktion & Landezeitpunkt', 'Aeroplane A: function & time of landing')],
+  ['a1a2',SP('Flugzeug A: Bedeutung von m', 'Aeroplane A: meaning of m')],
+  ['a1b1',SP('Flugzeug B: Höhe 1000 m', 'Aeroplane B: height 1000 m')],
+  ['a1b2',SP('Flugzeug B: gleiche Höhe', 'Aeroplane B: same height')],
+  ['a1b3',SP('Flugzeug B: Zusammenstoß?', 'Aeroplane B: collision?')],
+  ['a2z',SP('Weitwurf: Punkt/Stelle/Funktionswert', 'Long throw: point/x-value/function value')],
+  ['a2b',SP('Weitwurf b): Karinas Höhe', 'Long throw b): Karina\'s height')],
+  ['a2c',SP('Weitwurf c): Abwurfhöhe', 'Long throw c): release height')],
+  ['a2d',SP('Weitwurf d): Annes Scheitel', 'Long throw d): Anne\'s vertex')],
+  ['a2e',SP('Weitwurf e): weitester Wurf', 'Long throw e): longest throw')]
 ];
 el('aus-btn').addEventListener('click', function(){
   var list=el('aus-list'); list.innerHTML='';
@@ -1936,8 +2497,7 @@ el('aus-btn').addEventListener('click', function(){
     var tx=document.createElement('span'); tx.textContent=it[1];
     row.appendChild(bd); row.appendChild(tx); list.appendChild(row);
   });
-  el('aus-score').textContent='Richtig gelöst: '+ok+' von '+AUS_ITEMS.length
-    +'  (bearbeitet: '+done+')';
+  el('aus-score').textContent=SP('Richtig gelöst: '+ok+SP(' von ', ' of ')+AUS_ITEMS.length+'  (bearbeitet: '+done+')', 'Solved correctly: '+ok+' of '+AUS_ITEMS.length+'  (attempted: '+done+')');
   el('aus-out').style.display='block';
 });
 el('aus-sol-btn').addEventListener('click', function(){
@@ -1982,8 +2542,8 @@ el('trex').addEventListener('click', function(){ this.classList.toggle('on'); })
     add('text',{x:X0-10,y:sy(ty)+5,'text-anchor':'end'}, ty);
   });
   // Achsentitel (mit Einheit)
-  add('text',{x:sx(XMAX)+6,y:Y0+30,'text-anchor':'end'}, 'Weite x in m');
-  add('text',{x:X0+8,y:sy(YMAX)-2,'text-anchor':'start'}, 'Höhe in m');
+  add('text',{x:sx(XMAX)+6,y:Y0+30,'text-anchor':'end'}, SP('Weite x in m', 'Distance x in m'));
+  add('text',{x:X0+8,y:sy(YMAX)-2,'text-anchor':'start'}, SP('Höhe in m', 'Height in m'));
   // Klaus: h(x) = -0.05 (x-20)^2 + 22
   var d='', started=false;
   for(var x=0; x<=42; x+=0.5){

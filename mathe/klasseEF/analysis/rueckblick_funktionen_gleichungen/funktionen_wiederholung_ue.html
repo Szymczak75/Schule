@@ -89,9 +89,246 @@
 })();
 </script>
 <!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <title>Übung: Funktionen (EF)</title>
 <meta name="description" content="Übungsseite zur EF: Funktionswerte berechnen, lineare und quadratische Funktionen, Sachaufgaben, mit Niveaustufen und Wiederholungskarte zu Termen/Gleichungen.">
+<meta name="kernkompetenzen" content="K7-7, K7-8, K8-6, K8-8, K10-3, K10-5">
+<meta name="description-en" content="Practice page for the EF: calculating function values, linear and quadratic functions, word problems, with difficulty levels and a revision card on terms/equations.">
 <meta name="keywords" content="Funktionen, lineare Funktionen, quadratische Funktionen, Nullstellen, Scheitelpunkt, Terme umformen, Gleichungen umstellen, Sachaufgaben">
 <meta name="typ" content="Übung">
 <meta name="klasse" content="EF">
@@ -118,13 +355,13 @@
   header{background:linear-gradient(135deg,var(--blue),var(--blue-dark));color:#fff;
          padding:22px 18px 26px;border-radius:0 0 24px 24px;margin-bottom:14px;}
   header h1{margin:0 0 6px;font-size:1.5rem;}
-  header p{margin:0;opacity:.95;font-size:.95rem;}
+  header p{margin:0;opacity:.95;font-size:1rem;}
 
   nav.tabs{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px;margin-bottom:6px;
            -webkit-overflow-scrolling:touch;}
   nav.tabs button{flex:0 0 auto;min-height:44px;padding:8px 16px;border-radius:12px;
                   border:2px solid var(--blue);background:#fff;color:var(--blue-dark);
-                  font-weight:700;font-size:.9rem;cursor:pointer;white-space:nowrap;}
+                  font-weight:700;font-size:1rem;cursor:pointer;white-space:nowrap;}
   nav.tabs button.active{background:var(--blue);color:#fff;}
 
   .card{display:none;background:var(--card);border:2px solid var(--line);border-radius:18px;
@@ -156,7 +393,7 @@
 
   button.pruef, button.next-hint, button.leeren, button.musterlose-toggle{
     min-height:44px;padding:10px 18px;border-radius:12px;border:none;font-weight:700;
-    cursor:pointer;font-size:.95rem;
+    cursor:pointer;font-size:1rem;
   }
   button.pruef{background:var(--blue-dark);color:#fff;}
   button.leeren{background:#eee;color:#555;border:2px solid #ccc;}
@@ -168,12 +405,12 @@
   .feedback.richtig{display:flex;background:var(--green);color:#fff;}
   .feedback.falsch{display:flex;background:var(--red);color:#fff;}
 
-  .hint{background:#eef4fb;border:2px dashed var(--blue);border-radius:12px;padding:10px 12px;
-        margin-top:8px;display:none;font-size:.94rem;}
+  .hint{background:#f6f8fb;border:2px dashed var(--blue);border-radius:12px;padding:10px 12px;
+        margin-top:8px;display:none;font-size:1rem;}
   .hint.show{display:block;}
 
   .musterloesung{display:none;margin-top:10px;background:#f4eefc;border:2px solid #7a4fae;
-                 border-radius:12px;padding:12px 14px;font-size:.94rem;}
+                 border-radius:12px;padding:12px 14px;font-size:1rem;}
   .musterloesung.show{display:block;}
 
   .checklist{list-style:none;padding:0;margin:14px 0;}
@@ -190,7 +427,7 @@
 
   .trex{position:fixed;bottom:10px;right:14px;font-size:1.6rem;cursor:pointer;user-select:none;z-index:50;}
   .trex-tip{position:fixed;bottom:44px;right:14px;background:#22303f;color:#fff;padding:6px 10px;
-            border-radius:10px;font-size:.8rem;display:none;z-index:50;}
+            border-radius:10px;font-size:1rem;display:none;z-index:50;}
   .trex-tip.show{display:block;}
 </style>
 <style id="dino-stil">
@@ -206,79 +443,80 @@
 
 <header>
   <div class="wrap">
-    <h1>💪 Übung: Funktionen</h1>
-    <p>Funktionswerte, lineare und quadratische Funktionen üben – wählen Sie Ihr Niveau</p>
+    <h1><span data-sp="de">💪 Übung: Funktionen</span><span data-sp="en">💪 Practice: functions</span></h1>
+    <p><span data-sp="de">Funktionswerte, lineare und quadratische Funktionen üben – wählen Sie Ihr Niveau</span><span data-sp="en">Practise function values, linear and quadratic functions – choose your level</span></p>
   </div>
 </header>
 
 <div class="wrap">
 
 <nav class="tabs" id="tabs">
-  <button data-card="cW" class="active">0 · Wiederholung</button>
-  <button data-card="c1">1 · Funktionswerte</button>
-  <button data-card="c2">2 · Lineare Funktionen</button>
-  <button data-card="c3">3 · Quadratische Funktionen</button>
-  <button data-card="c6">4 · Formen umwandeln</button>
-  <button data-card="c4">5 · Sachaufgaben</button>
-  <button data-card="c5">6 · Auswertung</button>
+  <button data-card="cW" class="active"><span data-sp="de">0 · Wiederholung</span><span data-sp="en">0 · Revision</span></button>
+  <button data-card="c1"><span data-sp="de">1 · Funktionswerte</span><span data-sp="en">1 · Function values</span></button>
+  <button data-card="c2"><span data-sp="de">2 · Lineare Funktionen</span><span data-sp="en">2 · Linear functions</span></button>
+  <button data-card="c3"><span data-sp="de">3 · Quadratische Funktionen</span><span data-sp="en">3 · Quadratic functions</span></button>
+  <button data-card="c6"><span data-sp="de">4 · Formen umwandeln</span><span data-sp="en">4 · Converting forms</span></button>
+  <button data-card="c4"><span data-sp="de">5 · Sachaufgaben</span><span data-sp="en">5 · Word problems</span></button>
+  <button data-card="c5"><span data-sp="de">6 · Auswertung</span><span data-sp="en">6 · Results</span></button>
 </nav>
 
 <!-- ================= CARD W: WIEDERHOLUNG (Pflicht) ================= -->
 <section class="card active" id="cW">
-  <h2>0 · Wiederholung: Terme &amp; Gleichungen umstellen</h2>
+  <h2><span data-sp="de">0 · Wiederholung: Terme &amp; Gleichungen umstellen</span><span data-sp="en">0 · Revision: rearranging terms &amp; equations</span></h2>
   <div class="niveaubar">
-    <button class="niveau-btn active" data-card="W" data-level="grund" onclick="setNiveau('W','grund')">Grundlagen</button>
-    <button class="niveau-btn" data-card="W" data-level="fort" onclick="setNiveau('W','fort')">Fortgeschritten</button>
-    <button class="niveau-btn" data-card="W" data-level="profi" onclick="setNiveau('W','profi')">Profi</button>
+    <button class="niveau-btn" data-card="W" data-level="grund" onclick="setNiveau('W','grund')"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+    <button class="niveau-btn" data-card="W" data-level="fort" onclick="setNiveau('W','fort')"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+    <button class="niveau-btn" data-card="W" data-level="profi" onclick="setNiveau('W','profi')"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
   </div>
 
   <div class="niveau-block active" data-card="W" data-level="grund">
     <div class="qbox">
-      <p class="frage">Vereinfachen Sie den Term \(3\cdot x + 5\cdot x - 2\) zur Form \(a\cdot x + b\).</p>
+      <p class="frage"><span data-sp="de">Vereinfachen Sie den Term \(3\cdot x + 5\cdot x - 2\) zur Form \(a\cdot x + b\).</span><span data-sp="en">Simplify the term \(3\cdot x + 5\cdot x - 2\) to the form \(a\cdot x + b\).</span></p>
       <div class="row">
         <span>a = </span><input type="text" inputmode="numeric" id="in_W_grund_a" style="width:70px;">
         <span>b = </span><input type="text" inputmode="numeric" id="in_W_grund_b" style="width:70px;">
-        <button class="pruef" onclick="checkWGrund()">Prüfen</button>
-        <button class="leeren" id="leer_W_grund" style="display:none" onclick="clearWGrund()">Leeren</button>
+        <button class="pruef" onclick="checkWGrund()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="leeren" id="leer_W_grund" style="display:none" onclick="clearWGrund()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="feedback" id="fb_W_grund"></div>
-      <div class="hint" id="hint_W_grund_0" data-i="0">Tipp: Fassen Sie zuerst die beiden x-Terme zusammen (\(3x+5x\)), die Zahl \(-2\) bleibt stehen.</div>
-      <button class="next-hint" id="nexthint_W_grund" onclick="showNextHint('W_grund')" style="display:none">Tipp anzeigen</button>
+      <div class="hint" id="hint_W_grund_0" data-i="0"><span data-sp="de">Tipp: Fassen Sie zuerst die beiden x-Terme zusammen (\(3x+5x\)), die Zahl \(-2\) bleibt stehen.</span><span data-sp="en">Tip: First combine the two x terms (\(3x+5x\)); the number \(-2\) stays as it is.</span></div>
+      <button class="next-hint" id="nexthint_W_grund" onclick="showNextHint('W_grund')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
     </div>
   </div>
 
   <div class="niveau-block" data-card="W" data-level="fort">
     <div class="qbox">
-      <p class="frage">Lösen Sie die Gleichung \(2\cdot x + 5 = 17\) nach x um.</p>
+      <p class="frage"><span data-sp="de">Lösen Sie die Gleichung \(2\cdot x + 5 = 17\) nach x um.</span><span data-sp="en">Solve the equation \(2\cdot x + 5 = 17\) for x.</span></p>
       <div class="row">
         <span>x = </span><input type="text" inputmode="numeric" id="in_W_fort" style="width:80px;">
-        <button class="pruef" onclick="checkWFort()">Prüfen</button>
-        <button class="leeren" id="leer_W_fort" style="display:none" onclick="clearWFort()">Leeren</button>
+        <button class="pruef" onclick="checkWFort()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="leeren" id="leer_W_fort" style="display:none" onclick="clearWFort()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="feedback" id="fb_W_fort"></div>
-      <div class="hint" data-i="0" id="hint_W_fort_0">Tipp 1: Subtrahieren Sie auf beiden Seiten 5.</div>
-      <div class="hint" data-i="1" id="hint_W_fort_1">Lösung: \(2\cdot x = 12 \Rightarrow x = 6\).</div>
-      <button class="next-hint" id="nexthint_W_fort" onclick="showNextHint('W_fort')" style="display:none">Tipp anzeigen</button>
+      <div class="hint" data-i="0" id="hint_W_fort_0"><span data-sp="de">Tipp 1: Subtrahieren Sie auf beiden Seiten 5.</span><span data-sp="en">Tip 1: Subtract 5 on both sides.</span></div>
+      <div class="hint" data-i="1" id="hint_W_fort_1"><span data-sp="de">Lösung: \(2\cdot x = 12 \Rightarrow x = 6\).</span><span data-sp="en">Solution: \(2\cdot x = 12 \Rightarrow x = 6\).</span></div>
+      <button class="next-hint" id="nexthint_W_fort" onclick="showNextHint('W_fort')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
     </div>
   </div>
 
   <div class="niveau-block" data-card="W" data-level="profi">
     <div class="qbox">
-      <p class="frage">Formen Sie \(3\cdot x + 2\cdot y = 12\) nach y um: \(y = m\cdot x + b\).</p>
+      <p class="frage"><span data-sp="de">Formen Sie \(3\cdot x + 2\cdot y = 12\) nach y um: \(y = m\cdot x + b\).</span><span data-sp="en">Rearrange \(3\cdot x + 2\cdot y = 12\) for y: \(y = m\cdot x + b\).</span></p>
       <div class="row">
         <span>m = </span><input type="text" inputmode="decimal" id="in_W_profi_m" style="width:80px;">
         <span>b = </span><input type="text" inputmode="numeric" id="in_W_profi_b" style="width:80px;">
-        <button class="pruef" onclick="checkWProfi()">Prüfen</button>
-        <button class="leeren" id="leer_W_profi" style="display:none" onclick="clearWProfi()">Leeren</button>
+        <button class="pruef" onclick="checkWProfi()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="leeren" id="leer_W_profi" style="display:none" onclick="clearWProfi()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="feedback" id="fb_W_profi"></div>
-      <div class="hint" data-i="0" id="hint_W_profi_0">Tipp 1: Bringen Sie zuerst \(3x\) auf die andere Seite: \(2y = -3x+12\).</div>
-      <div class="hint" data-i="1" id="hint_W_profi_1">Lösung: Teilen Sie durch 2: \(y = -1{,}5\cdot x + 6\).</div>
-      <button class="next-hint" id="nexthint_W_profi" onclick="showNextHint('W_profi')" style="display:none">Tipp anzeigen</button>
-      <button class="musterlose-toggle" id="mustoggle_W_profi" style="display:none" onclick="toggleMus('W_profi')">Musterlösung anzeigen</button>
+      <div class="hint" data-i="0" id="hint_W_profi_0"><span data-sp="de">Tipp 1: Bringen Sie zuerst \(3x\) auf die andere Seite: \(2y = -3x+12\).</span><span data-sp="en">Tip 1: First bring \(3x\) to the other side: \(2y = -3x+12\).</span></div>
+      <div class="hint" data-i="1" id="hint_W_profi_1"><span data-sp="de">Lösung: Teilen Sie durch 2: \(y = -1{,}5\cdot x + 6\).</span><span data-sp="en">Solution: Divide by 2: \(y = -1.5\cdot x + 6\).</span></div>
+      <button class="next-hint" id="nexthint_W_profi" onclick="showNextHint('W_profi')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+      <button class="musterlose-toggle" id="mustoggle_W_profi" style="display:none" onclick="toggleMus('W_profi')"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button>
       <div class="musterloesung" id="mus_W_profi">
-        <b>Musterlösung:</b> \(3x+2y=12\). Subtrahieren Sie \(3x\): \(2y=-3x+12\). Teilen Sie durch 2:
-        \(y = -1{,}5\cdot x + 6\). Also \(m=-1{,}5\), \(b=6\).
+        <span data-sp="de"><b>Musterlösung:</b> \(3x+2y=12\). Subtrahieren Sie \(3x\): \(2y=-3x+12\). Teilen Sie durch 2:
+        \(y = -1{,}5\cdot x + 6\). Also \(m=-1{,}5\), \(b=6\).</span><span data-sp="en"><b>Model solution:</b> \(3x+2y=12\). Subtract \(3x\): \(2y=-3x+12\). Divide by 2:
+        \(y = -1.5\cdot x + 6\). So \(m=-1.5\), \(b=6\).</span>
       </div>
     </div>
   </div>
@@ -286,59 +524,60 @@
 
 <!-- ================= CARD 1: FUNKTIONSWERTE ================= -->
 <section class="card" id="c1">
-  <h2>1 · Funktionswerte berechnen</h2>
+  <h2><span data-sp="de">1 · Funktionswerte berechnen</span><span data-sp="en">1 · Calculating function values</span></h2>
   <div class="niveaubar">
-    <button class="niveau-btn active" data-card="F1" data-level="grund" onclick="setNiveau('F1','grund')">Grundlagen</button>
-    <button class="niveau-btn" data-card="F1" data-level="fort" onclick="setNiveau('F1','fort')">Fortgeschritten</button>
-    <button class="niveau-btn" data-card="F1" data-level="profi" onclick="setNiveau('F1','profi')">Profi</button>
+    <button class="niveau-btn" data-card="F1" data-level="grund" onclick="setNiveau('F1','grund')"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+    <button class="niveau-btn" data-card="F1" data-level="fort" onclick="setNiveau('F1','fort')"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+    <button class="niveau-btn" data-card="F1" data-level="profi" onclick="setNiveau('F1','profi')"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
   </div>
 
   <div class="niveau-block active" data-card="F1" data-level="grund">
     <div class="qbox">
-      <p class="frage">Gegeben ist \(f(x) = 2\cdot x + 3\). Berechnen Sie \(f(4)\).</p>
+      <p class="frage"><span data-sp="de">Gegeben ist \(f(x) = 2\cdot x + 3\). Berechnen Sie \(f(4)\).</span><span data-sp="en">\(f(x) = 2\cdot x + 3\) is given. Calculate \(f(4)\).</span></p>
       <div class="row">
         <span>f(4) = </span><input type="text" inputmode="numeric" id="in_F1_grund" style="width:80px;">
-        <button class="pruef" onclick="checkF1Grund()">Prüfen</button>
-        <button class="leeren" id="leer_F1_grund" style="display:none" onclick="clearF1Grund()">Leeren</button>
+        <button class="pruef" onclick="checkF1Grund()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="leeren" id="leer_F1_grund" style="display:none" onclick="clearF1Grund()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="feedback" id="fb_F1_grund"></div>
-      <div class="hint" data-i="0" id="hint_F1_grund_0">Tipp: Setzen Sie x=4 in die Funktionsgleichung ein: \(2\cdot 4+3\).</div>
-      <button class="next-hint" id="nexthint_F1_grund" onclick="showNextHint('F1_grund')" style="display:none">Tipp anzeigen</button>
+      <div class="hint" data-i="0" id="hint_F1_grund_0"><span data-sp="de">Tipp: Setzen Sie x=4 in die Funktionsgleichung ein: \(2\cdot 4+3\).</span><span data-sp="en">Tip: Substitute x=4 into the equation of the function: \(2\cdot 4+3\).</span></div>
+      <button class="next-hint" id="nexthint_F1_grund" onclick="showNextHint('F1_grund')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
     </div>
   </div>
 
   <div class="niveau-block" data-card="F1" data-level="fort">
     <div class="qbox">
-      <p class="frage">Gegeben ist \(f(x) = x^2 - 3\cdot x + 2\). Berechnen Sie \(f(-2)\).</p>
+      <p class="frage"><span data-sp="de">Gegeben ist \(f(x) = x^2 - 3\cdot x + 2\). Berechnen Sie \(f(-2)\).</span><span data-sp="en">\(f(x) = x^2 - 3\cdot x + 2\) is given. Calculate \(f(-2)\).</span></p>
       <div class="row">
         <span>f(-2) = </span><input type="text" inputmode="numeric" id="in_F1_fort" style="width:80px;">
-        <button class="pruef" onclick="checkF1Fort()">Prüfen</button>
-        <button class="leeren" id="leer_F1_fort" style="display:none" onclick="clearF1Fort()">Leeren</button>
+        <button class="pruef" onclick="checkF1Fort()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="leeren" id="leer_F1_fort" style="display:none" onclick="clearF1Fort()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="feedback" id="fb_F1_fort"></div>
-      <div class="hint" data-i="0" id="hint_F1_fort_0">Tipp 1: Achten Sie auf die Vorzeichen: \((-2)^2 = 4\).</div>
-      <div class="hint" data-i="1" id="hint_F1_fort_1">Lösung: \(4-3\cdot(-2)+2 = 4+6+2 = 12\).</div>
-      <button class="next-hint" id="nexthint_F1_fort" onclick="showNextHint('F1_fort')" style="display:none">Tipp anzeigen</button>
+      <div class="hint" data-i="0" id="hint_F1_fort_0"><span data-sp="de">Tipp 1: Achten Sie auf die Vorzeichen: \((-2)^2 = 4\).</span><span data-sp="en">Tip 1: Watch the signs: \((-2)^2 = 4\).</span></div>
+      <div class="hint" data-i="1" id="hint_F1_fort_1"><span data-sp="de">Lösung: \(4-3\cdot(-2)+2 = 4+6+2 = 12\).</span><span data-sp="en">Solution: \(4-3\cdot(-2)+2 = 4+6+2 = 12\).</span></div>
+      <button class="next-hint" id="nexthint_F1_fort" onclick="showNextHint('F1_fort')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
     </div>
   </div>
 
   <div class="niveau-block" data-card="F1" data-level="profi">
     <div class="qbox">
-      <p class="frage">Gegeben ist \(f(x) = 2\cdot x^2 - 5\). Für welches positive x gilt \(f(x) = 13\)?</p>
+      <p class="frage"><span data-sp="de">Gegeben ist \(f(x) = 2\cdot x^2 - 5\). Für welches positive x gilt \(f(x) = 13\)?</span><span data-sp="en">\(f(x) = 2\cdot x^2 - 5\) is given. For which positive x is \(f(x) = 13\)?</span></p>
       <div class="row">
         <span>x = </span><input type="text" inputmode="numeric" id="in_F1_profi" style="width:80px;">
-        <button class="pruef" onclick="checkF1Profi()">Prüfen</button>
-        <button class="leeren" id="leer_F1_profi" style="display:none" onclick="clearF1Profi()">Leeren</button>
+        <button class="pruef" onclick="checkF1Profi()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="leeren" id="leer_F1_profi" style="display:none" onclick="clearF1Profi()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="feedback" id="fb_F1_profi"></div>
-      <div class="hint" data-i="0" id="hint_F1_profi_0">Tipp 1: Stellen Sie die Gleichung \(2x^2-5=13\) auf.</div>
-      <div class="hint" data-i="1" id="hint_F1_profi_1">Tipp 2: Addieren Sie 5 und teilen Sie durch 2: \(x^2 = 9\).</div>
-      <div class="hint" data-i="2" id="hint_F1_profi_2">Lösung: \(x = 3\) (die positive Lösung von \(x^2=9\)).</div>
-      <button class="next-hint" id="nexthint_F1_profi" onclick="showNextHint('F1_profi')" style="display:none">Tipp anzeigen</button>
-      <button class="musterlose-toggle" id="mustoggle_F1_profi" style="display:none" onclick="toggleMus('F1_profi')">Musterlösung anzeigen</button>
+      <div class="hint" data-i="0" id="hint_F1_profi_0"><span data-sp="de">Tipp 1: Stellen Sie die Gleichung \(2x^2-5=13\) auf.</span><span data-sp="en">Tip 1: Set up the equation \(2x^2-5=13\).</span></div>
+      <div class="hint" data-i="1" id="hint_F1_profi_1"><span data-sp="de">Tipp 2: Addieren Sie 5 und teilen Sie durch 2: \(x^2 = 9\).</span><span data-sp="en">Tip 2: Add 5 and divide by 2: \(x^2 = 9\).</span></div>
+      <div class="hint" data-i="2" id="hint_F1_profi_2"><span data-sp="de">Lösung: \(x = 3\) (die positive Lösung von \(x^2=9\)).</span><span data-sp="en">Solution: \(x = 3\) (the positive solution of \(x^2=9\)).</span></div>
+      <button class="next-hint" id="nexthint_F1_profi" onclick="showNextHint('F1_profi')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+      <button class="musterlose-toggle" id="mustoggle_F1_profi" style="display:none" onclick="toggleMus('F1_profi')"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button>
       <div class="musterloesung" id="mus_F1_profi">
-        <b>Musterlösung:</b> \(2x^2-5=13 \Rightarrow 2x^2=18 \Rightarrow x^2=9 \Rightarrow x=3\) oder \(x=-3\).
-        Gesucht war die positive Lösung: \(x=3\).
+        <span data-sp="de"><b>Musterlösung:</b> \(2x^2-5=13 \Rightarrow 2x^2=18 \Rightarrow x^2=9 \Rightarrow x=3\) oder \(x=-3\).
+        Gesucht war die positive Lösung: \(x=3\).</span><span data-sp="en"><b>Model solution:</b> \(2x^2-5=13 \Rightarrow 2x^2=18 \Rightarrow x^2=9 \Rightarrow x=3\) or \(x=-3\).
+        The positive solution was asked for: \(x=3\).</span>
       </div>
     </div>
   </div>
@@ -346,72 +585,74 @@
 
 <!-- ================= CARD 2: LINEARE FUNKTIONEN ================= -->
 <section class="card" id="c2">
-  <h2>2 · Lineare Funktionen</h2>
+  <h2><span data-sp="de">2 · Lineare Funktionen</span><span data-sp="en">2 · Linear functions</span></h2>
   <div class="niveaubar">
-    <button class="niveau-btn active" data-card="F2" data-level="grund" onclick="setNiveau('F2','grund')">Grundlagen</button>
-    <button class="niveau-btn" data-card="F2" data-level="fort" onclick="setNiveau('F2','fort')">Fortgeschritten</button>
-    <button class="niveau-btn" data-card="F2" data-level="profi" onclick="setNiveau('F2','profi')">Profi</button>
+    <button class="niveau-btn" data-card="F2" data-level="grund" onclick="setNiveau('F2','grund')"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+    <button class="niveau-btn" data-card="F2" data-level="fort" onclick="setNiveau('F2','fort')"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+    <button class="niveau-btn" data-card="F2" data-level="profi" onclick="setNiveau('F2','profi')"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
   </div>
 
   <div class="niveau-block active" data-card="F2" data-level="grund">
     <div class="qbox">
-      <p class="frage">Lesen Sie bei \(f(x) = -3\cdot x + 7\) die Steigung m und den y-Achsenabschnitt b ab.</p>
+      <p class="frage"><span data-sp="de">Lesen Sie bei \(f(x) = -3\cdot x + 7\) die Steigung m und den y-Achsenabschnitt b ab.</span><span data-sp="en">Read off the gradient m and the y-intercept b of \(f(x) = -3\cdot x + 7\).</span></p>
       <div class="row">
         <span>m = </span><input type="text" inputmode="numeric" id="in_F2_grund_m" style="width:70px;">
         <span>b = </span><input type="text" inputmode="numeric" id="in_F2_grund_b" style="width:70px;">
-        <button class="pruef" onclick="checkF2Grund()">Prüfen</button>
-        <button class="leeren" id="leer_F2_grund" style="display:none" onclick="clearF2Grund()">Leeren</button>
+        <button class="pruef" onclick="checkF2Grund()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="leeren" id="leer_F2_grund" style="display:none" onclick="clearF2Grund()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="feedback" id="fb_F2_grund"></div>
-      <div class="hint" data-i="0" id="hint_F2_grund_0">Tipp: In \(f(x)=m\cdot x+b\) steht m direkt vor x, b ist die Zahl ohne x.</div>
-      <button class="next-hint" id="nexthint_F2_grund" onclick="showNextHint('F2_grund')" style="display:none">Tipp anzeigen</button>
+      <div class="hint" data-i="0" id="hint_F2_grund_0"><span data-sp="de">Tipp: In \(f(x)=m\cdot x+b\) steht m direkt vor x, b ist die Zahl ohne x.</span><span data-sp="en">Tip: In \(f(x)=m\cdot x+b\), m is directly in front of x, b is the number without x.</span></div>
+      <button class="next-hint" id="nexthint_F2_grund" onclick="showNextHint('F2_grund')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
     </div>
   </div>
 
   <div class="niveau-block" data-card="F2" data-level="fort">
     <div class="qbox">
-      <p class="frage">Berechnen Sie die Steigung m der Geraden durch \(P(2|1)\) und \(Q(5|13)\).</p>
+      <p class="frage"><span data-sp="de">Berechnen Sie die Steigung m der Geraden durch \(P(2|1)\) und \(Q(5|13)\).</span><span data-sp="en">Calculate the gradient m of the line through \(P(2|1)\) and \(Q(5|13)\).</span></p>
       <div class="row">
         <span>m = </span><input type="text" inputmode="numeric" id="in_F2_fort" style="width:80px;">
-        <button class="pruef" onclick="checkF2Fort()">Prüfen</button>
-        <button class="leeren" id="leer_F2_fort" style="display:none" onclick="clearF2Fort()">Leeren</button>
+        <button class="pruef" onclick="checkF2Fort()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="leeren" id="leer_F2_fort" style="display:none" onclick="clearF2Fort()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="feedback" id="fb_F2_fort"></div>
-      <div class="hint" data-i="0" id="hint_F2_fort_0">Tipp 1: Nutzen Sie \(m=\dfrac{y_2-y_1}{x_2-x_1}\).</div>
-      <div class="hint" data-i="1" id="hint_F2_fort_1">Lösung: \(m = \dfrac{13-1}{5-2} = \dfrac{12}{3} = 4\).</div>
-      <button class="next-hint" id="nexthint_F2_fort" onclick="showNextHint('F2_fort')" style="display:none">Tipp anzeigen</button>
-      <button class="musterlose-toggle" id="mustoggle_F2_fort" style="display:none" onclick="toggleMus('F2_fort')">Musterlösung anzeigen</button>
+      <div class="hint" data-i="0" id="hint_F2_fort_0"><span data-sp="de">Tipp 1: Nutzen Sie \(m=\dfrac{y_2-y_1}{x_2-x_1}\).</span><span data-sp="en">Tip 1: Use \(m=\dfrac{y_2-y_1}{x_2-x_1}\).</span></div>
+      <div class="hint" data-i="1" id="hint_F2_fort_1"><span data-sp="de">Lösung: \(m = \dfrac{13-1}{5-2} = \dfrac{12}{3} = 4\).</span><span data-sp="en">Solution: \(m = \dfrac{13-1}{5-2} = \dfrac{12}{3} = 4\).</span></div>
+      <button class="next-hint" id="nexthint_F2_fort" onclick="showNextHint('F2_fort')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+      <button class="musterlose-toggle" id="mustoggle_F2_fort" style="display:none" onclick="toggleMus('F2_fort')"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button>
       <div class="musterloesung" id="mus_F2_fort">
-        <b>Musterlösung:</b> \(m=\dfrac{y_2-y_1}{x_2-x_1} = \dfrac{13-1}{5-2} = \dfrac{12}{3} = 4\).
+        <span data-sp="de"><b>Musterlösung:</b> \(m=\dfrac{y_2-y_1}{x_2-x_1} = \dfrac{13-1}{5-2} = \dfrac{12}{3} = 4\).</span><span data-sp="en"><b>Model solution:</b> \(m=\dfrac{y_2-y_1}{x_2-x_1} = \dfrac{13-1}{5-2} = \dfrac{12}{3} = 4\).</span>
       </div>
     </div>
   </div>
 
   <div class="niveau-block" data-card="F2" data-level="profi">
     <div class="qbox">
-      <p class="frage">Ein Wasserbecken enthält anfangs 30&nbsp;cm Wasserstand und steigt um 4&nbsp;cm pro Minute.
-        Nach wie vielen Minuten sind es 78&nbsp;cm? Stellen Sie zuerst die Funktionsgleichung auf, dann lösen Sie.</p>
+      <p class="frage"><span data-sp="de">Ein Wasserbecken enthält anfangs 30&nbsp;cm Wasserstand und steigt um 4&nbsp;cm pro Minute.
+        Nach wie vielen Minuten sind es 78&nbsp;cm? Stellen Sie zuerst die Funktionsgleichung auf, dann lösen Sie.</span><span data-sp="en">A water tank starts with a water level of 30&nbsp;cm, which rises by 4&nbsp;cm per minute.
+        After how many minutes is it 78&nbsp;cm? First set up the equation of the function, then solve.</span></p>
       <div class="row">
         <span>x = </span><input type="text" inputmode="numeric" id="in_F2_profi" style="width:80px;">
         <select id="unit_F2_profi">
-          <option value="">Einheit wählen</option>
+          <option data-sp-attr='{"#text": "Choosing the unit"}' value="">Einheit wählen</option>
           <option value="min">min</option>
           <option value="cm">cm</option>
           <option value="m">m</option>
           <option value="cm/min">cm/min</option>
         </select>
-        <button class="pruef" onclick="checkF2Profi()">Prüfen</button>
-        <button class="leeren" id="leer_F2_profi" style="display:none" onclick="clearF2Profi()">Leeren</button>
+        <button class="pruef" onclick="checkF2Profi()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="leeren" id="leer_F2_profi" style="display:none" onclick="clearF2Profi()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="feedback" id="fb_F2_profi"></div>
-      <div class="hint" data-i="0" id="hint_F2_profi_0">Tipp 1: Funktionsgleichung: \(f(x) = 4\cdot x + 30\).</div>
-      <div class="hint" data-i="1" id="hint_F2_profi_1">Tipp 2: Lösen Sie \(4x+30=78\) nach x.</div>
-      <div class="hint" data-i="2" id="hint_F2_profi_2">Lösung: \(4x=48 \Rightarrow x=12\) Minuten.</div>
-      <button class="next-hint" id="nexthint_F2_profi" onclick="showNextHint('F2_profi')" style="display:none">Tipp anzeigen</button>
-      <button class="musterlose-toggle" id="mustoggle_F2_profi" style="display:none" onclick="toggleMus('F2_profi')">Musterlösung anzeigen</button>
+      <div class="hint" data-i="0" id="hint_F2_profi_0"><span data-sp="de">Tipp 1: Funktionsgleichung: \(f(x) = 4\cdot x + 30\).</span><span data-sp="en">Tip 1: Equation of the function: \(f(x) = 4\cdot x + 30\).</span></div>
+      <div class="hint" data-i="1" id="hint_F2_profi_1"><span data-sp="de">Tipp 2: Lösen Sie \(4x+30=78\) nach x.</span><span data-sp="en">Tip 2: Solve \(4x+30=78\) for x.</span></div>
+      <div class="hint" data-i="2" id="hint_F2_profi_2"><span data-sp="de">Lösung: \(4x=48 \Rightarrow x=12\) Minuten.</span><span data-sp="en">Solution: \(4x=48 \Rightarrow x=12\) minutes.</span></div>
+      <button class="next-hint" id="nexthint_F2_profi" onclick="showNextHint('F2_profi')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+      <button class="musterlose-toggle" id="mustoggle_F2_profi" style="display:none" onclick="toggleMus('F2_profi')"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button>
       <div class="musterloesung" id="mus_F2_profi">
-        <b>Musterlösung:</b> \(f(x) = 4\cdot x + 30\). Setzen Sie \(f(x)=78\): \(4x+30=78 \Rightarrow 4x=48 \Rightarrow x=12\).
-        Nach <b>12 Minuten</b> sind es 78&nbsp;cm.
+        <span data-sp="de"><b>Musterlösung:</b> \(f(x) = 4\cdot x + 30\). Setzen Sie \(f(x)=78\): \(4x+30=78 \Rightarrow 4x=48 \Rightarrow x=12\).
+        Nach <b>12 Minuten</b> sind es 78&nbsp;cm.</span><span data-sp="en"><b>Model solution:</b> \(f(x) = 4\cdot x + 30\). Set \(f(x)=78\): \(4x+30=78 \Rightarrow 4x=48 \Rightarrow x=12\).
+        After <b>12 minutes</b> it is 78&nbsp;cm.</span>
       </div>
     </div>
   </div>
@@ -419,68 +660,70 @@
 
 <!-- ================= CARD 3: QUADRATISCHE FUNKTIONEN ================= -->
 <section class="card" id="c3">
-  <h2>3 · Quadratische Funktionen</h2>
+  <h2><span data-sp="de">3 · Quadratische Funktionen</span><span data-sp="en">3 · Quadratic functions</span></h2>
   <div class="niveaubar">
-    <button class="niveau-btn active" data-card="F3" data-level="grund" onclick="setNiveau('F3','grund')">Grundlagen</button>
-    <button class="niveau-btn" data-card="F3" data-level="fort" onclick="setNiveau('F3','fort')">Fortgeschritten</button>
-    <button class="niveau-btn" data-card="F3" data-level="profi" onclick="setNiveau('F3','profi')">Profi</button>
+    <button class="niveau-btn" data-card="F3" data-level="grund" onclick="setNiveau('F3','grund')"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+    <button class="niveau-btn" data-card="F3" data-level="fort" onclick="setNiveau('F3','fort')"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+    <button class="niveau-btn" data-card="F3" data-level="profi" onclick="setNiveau('F3','profi')"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
   </div>
 
   <div class="niveau-block active" data-card="F3" data-level="grund">
     <div class="qbox">
-      <p class="frage">Lesen Sie bei \(f(x) = (x-2)^2+5\) den Scheitelpunkt \(S(d|e)\) ab.</p>
+      <p class="frage"><span data-sp="de">Lesen Sie bei \(f(x) = (x-2)^2+5\) den Scheitelpunkt \(S(d|e)\) ab.</span><span data-sp="en">Read off the vertex \(S(d|e)\) of \(f(x) = (x-2)^2+5\).</span></p>
       <div class="row">
         <span>d = </span><input type="text" inputmode="numeric" id="in_F3_grund_d" style="width:70px;">
         <span>e = </span><input type="text" inputmode="numeric" id="in_F3_grund_e" style="width:70px;">
-        <button class="pruef" onclick="checkF3Grund()">Prüfen</button>
-        <button class="leeren" id="leer_F3_grund" style="display:none" onclick="clearF3Grund()">Leeren</button>
+        <button class="pruef" onclick="checkF3Grund()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="leeren" id="leer_F3_grund" style="display:none" onclick="clearF3Grund()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="feedback" id="fb_F3_grund"></div>
-      <div class="hint" data-i="0" id="hint_F3_grund_0">Tipp: In \(a\cdot(x-d)^2+e\) stehen d und e direkt im Term (Vorzeichen von d beachten!).</div>
-      <button class="next-hint" id="nexthint_F3_grund" onclick="showNextHint('F3_grund')" style="display:none">Tipp anzeigen</button>
+      <div class="hint" data-i="0" id="hint_F3_grund_0"><span data-sp="de">Tipp: In \(a\cdot(x-d)^2+e\) stehen d und e direkt im Term (Vorzeichen von d beachten!).</span><span data-sp="en">Tip: In \(a\cdot(x-d)^2+e\), d and e appear directly in the term (watch the sign of d!).</span></div>
+      <button class="next-hint" id="nexthint_F3_grund" onclick="showNextHint('F3_grund')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
     </div>
   </div>
 
   <div class="niveau-block" data-card="F3" data-level="fort">
     <div class="qbox">
-      <p class="frage">Bestimmen Sie die Nullstellen von \(f(x) = x^2 - 2\cdot x - 8\) mithilfe der pq-Formel.</p>
+      <p class="frage"><span data-sp="de">Bestimmen Sie die Nullstellen von \(f(x) = x^2 - 2\cdot x - 8\) mithilfe der pq-Formel.</span><span data-sp="en">Find the zeros of \(f(x) = x^2 - 2\cdot x - 8\) using the pq formula.</span></p>
       <div class="row">
         <span>x<sub>1</sub> = </span><input type="text" inputmode="numeric" id="in_F3_fort_x1" style="width:70px;">
         <span>x<sub>2</sub> = </span><input type="text" inputmode="numeric" id="in_F3_fort_x2" style="width:70px;">
-        <button class="pruef" onclick="checkF3Fort()">Prüfen</button>
-        <button class="leeren" id="leer_F3_fort" style="display:none" onclick="clearF3Fort()">Leeren</button>
+        <button class="pruef" onclick="checkF3Fort()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="leeren" id="leer_F3_fort" style="display:none" onclick="clearF3Fort()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="feedback" id="fb_F3_fort"></div>
-      <div class="hint" data-i="0" id="hint_F3_fort_0">Tipp 1: Hier ist \(p=-2\), \(q=-8\).</div>
-      <div class="hint" data-i="1" id="hint_F3_fort_1">Tipp 2: \(x_{1,2} = 1 \pm \sqrt{1+8}\).</div>
-      <div class="hint" data-i="2" id="hint_F3_fort_2">Lösung: \(x_{1,2}=1\pm 3\), also \(x_1=4\), \(x_2=-2\).</div>
-      <button class="next-hint" id="nexthint_F3_fort" onclick="showNextHint('F3_fort')" style="display:none">Tipp anzeigen</button>
-      <button class="musterlose-toggle" id="mustoggle_F3_fort" style="display:none" onclick="toggleMus('F3_fort')">Musterlösung anzeigen</button>
+      <div class="hint" data-i="0" id="hint_F3_fort_0"><span data-sp="de">Tipp 1: Hier ist \(p=-2\), \(q=-8\).</span><span data-sp="en">Tip 1: Here \(p=-2\), \(q=-8\).</span></div>
+      <div class="hint" data-i="1" id="hint_F3_fort_1"><span data-sp="de">Tipp 2: \(x_{1,2} = 1 \pm \sqrt{1+8}\).</span><span data-sp="en">Tip 2: \(x_{1,2} = 1 \pm \sqrt{1+8}\).</span></div>
+      <div class="hint" data-i="2" id="hint_F3_fort_2"><span data-sp="de">Lösung: \(x_{1,2}=1\pm 3\), also \(x_1=4\), \(x_2=-2\).</span><span data-sp="en">Solution: \(x_{1,2}=1\pm 3\), so \(x_1=4\), \(x_2=-2\).</span></div>
+      <button class="next-hint" id="nexthint_F3_fort" onclick="showNextHint('F3_fort')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+      <button class="musterlose-toggle" id="mustoggle_F3_fort" style="display:none" onclick="toggleMus('F3_fort')"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button>
       <div class="musterloesung" id="mus_F3_fort">
-        <b>Musterlösung:</b> \(p=-2\), \(q=-8\). \(x_{1,2}=-\dfrac{-2}{2}\pm\sqrt{\left(\dfrac{-2}{2}\right)^2-(-8)}=1\pm\sqrt{1+8}=1\pm 3\).
-        Also \(x_1=4\), \(x_2=-2\).
+        <span data-sp="de"><b>Musterlösung:</b> \(p=-2\), \(q=-8\). \(x_{1,2}=-\dfrac{-2}{2}\pm\sqrt{\left(\dfrac{-2}{2}\right)^2-(-8)}=1\pm\sqrt{1+8}=1\pm 3\).
+        Also \(x_1=4\), \(x_2=-2\).</span><span data-sp="en"><b>Model solution:</b> \(p=-2\), \(q=-8\). \(x_{1,2}=-\dfrac{-2}{2}\pm\sqrt{\left(\dfrac{-2}{2}\right)^2-(-8)}=1\pm\sqrt{1+8}=1\pm 3\).
+        So \(x_1=4\), \(x_2=-2\).</span>
       </div>
     </div>
   </div>
 
   <div class="niveau-block" data-card="F3" data-level="profi">
     <div class="qbox">
-      <p class="frage">Wandeln Sie \(f(x) = x^2+10\cdot x+21\) in die Scheitelpunktform \(f(x)=(x-d)^2+e\) um.</p>
+      <p class="frage"><span data-sp="de">Wandeln Sie \(f(x) = x^2+10\cdot x+21\) in die Scheitelpunktform \(f(x)=(x-d)^2+e\) um.</span><span data-sp="en">Convert \(f(x) = x^2+10\cdot x+21\) into the vertex form \(f(x)=(x-d)^2+e\).</span></p>
       <div class="row">
         <span>d = </span><input type="text" inputmode="numeric" id="in_F3_profi_d" style="width:70px;">
         <span>e = </span><input type="text" inputmode="numeric" id="in_F3_profi_e" style="width:70px;">
-        <button class="pruef" onclick="checkF3Profi()">Prüfen</button>
-        <button class="leeren" id="leer_F3_profi" style="display:none" onclick="clearF3Profi()">Leeren</button>
+        <button class="pruef" onclick="checkF3Profi()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="leeren" id="leer_F3_profi" style="display:none" onclick="clearF3Profi()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="feedback" id="fb_F3_profi"></div>
-      <div class="hint" data-i="0" id="hint_F3_profi_0">Tipp 1: Die Hälfte von 10 ist 5 – das ist der Wert für d (mit Vorzeichen beachten: \((x-d)^2\)).</div>
-      <div class="hint" data-i="1" id="hint_F3_profi_1">Tipp 2: Berechnen Sie e über \(e = 21 - 5^2\).</div>
-      <div class="hint" data-i="2" id="hint_F3_profi_2">Lösung: \(d=-5\), \(e=21-25=-4\). Also \(f(x)=(x+5)^2-4\).</div>
-      <button class="next-hint" id="nexthint_F3_profi" onclick="showNextHint('F3_profi')" style="display:none">Tipp anzeigen</button>
-      <button class="musterlose-toggle" id="mustoggle_F3_profi" style="display:none" onclick="toggleMus('F3_profi')">Musterlösung anzeigen</button>
+      <div class="hint" data-i="0" id="hint_F3_profi_0"><span data-sp="de">Tipp 1: Die Hälfte von 10 ist 5 – das ist der Wert für d (mit Vorzeichen beachten: \((x-d)^2\)).</span><span data-sp="en">Tip 1: Half of 10 is 5 – this gives the value of d (watch the sign: \((x-d)^2\)).</span></div>
+      <div class="hint" data-i="1" id="hint_F3_profi_1"><span data-sp="de">Tipp 2: Berechnen Sie e über \(e = 21 - 5^2\).</span><span data-sp="en">Tip 2: Calculate e using \(e = 21 - 5^2\).</span></div>
+      <div class="hint" data-i="2" id="hint_F3_profi_2"><span data-sp="de">Lösung: \(d=-5\), \(e=21-25=-4\). Also \(f(x)=(x+5)^2-4\).</span><span data-sp="en">Solution: \(d=-5\), \(e=21-25=-4\). So \(f(x)=(x+5)^2-4\).</span></div>
+      <button class="next-hint" id="nexthint_F3_profi" onclick="showNextHint('F3_profi')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+      <button class="musterlose-toggle" id="mustoggle_F3_profi" style="display:none" onclick="toggleMus('F3_profi')"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button>
       <div class="musterloesung" id="mus_F3_profi">
-        <b>Musterlösung:</b> Hälfte von 10 ist 5, also \(5^2=25\) ergänzen und wieder abziehen:
-        \(x^2+10x+25-25+21 = (x+5)^2-4\). Also \(d=-5\), \(e=-4\).
+        <span data-sp="de"><b>Musterlösung:</b> Hälfte von 10 ist 5, also \(5^2=25\) ergänzen und wieder abziehen:
+        \(x^2+10x+25-25+21 = (x+5)^2-4\). Also \(d=-5\), \(e=-4\).</span><span data-sp="en"><b>Model solution:</b> half of 10 is 5, so add \(5^2=25\) and subtract it again:
+        \(x^2+10x+25-25+21 = (x+5)^2-4\). So \(d=-5\), \(e=-4\).</span>
       </div>
     </div>
   </div>
@@ -488,134 +731,146 @@
 
 <!-- ================= CARD 6: FORMEN UMWANDELN ================= -->
 <section class="card" id="c6">
-  <h2>4 · Quadratische Funktionen umformen</h2>
+  <h2><span data-sp="de">4 · Quadratische Funktionen umformen</span><span data-sp="en">4 · Rearranging quadratic functions</span></h2>
   <div class="niveaubar">
-    <button class="niveau-btn active" data-card="F5" data-level="grund" onclick="setNiveau('F5','grund')">Grundlagen</button>
-    <button class="niveau-btn" data-card="F5" data-level="fort" onclick="setNiveau('F5','fort')">Fortgeschritten</button>
-    <button class="niveau-btn" data-card="F5" data-level="profi" onclick="setNiveau('F5','profi')">Profi</button>
+    <button class="niveau-btn" data-card="F5" data-level="grund" onclick="setNiveau('F5','grund')"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+    <button class="niveau-btn" data-card="F5" data-level="fort" onclick="setNiveau('F5','fort')"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+    <button class="niveau-btn" data-card="F5" data-level="profi" onclick="setNiveau('F5','profi')"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
   </div>
 
   <div class="niveau-block active" data-card="F5" data-level="grund">
     <div class="qbox">
-      <p class="frage">Multiplizieren Sie aus und bringen Sie in die Form \(x^2+b\cdot x+c\): \(f(x) = (x+3)^2+1\)</p>
+      <p class="frage"><span data-sp="de">Multiplizieren Sie aus und bringen Sie in die Form \(x^2+b\cdot x+c\): \(f(x) = (x+3)^2+1\)</span><span data-sp="en">Multiply out and bring into the form \(x^2+b\cdot x+c\): \(f(x) = (x+3)^2+1\)</span></p>
       <div class="row">
         <span>b = </span><input type="text" inputmode="numeric" id="in_U1a_b" style="width:70px;">
         <span>c = </span><input type="text" inputmode="numeric" id="in_U1a_c" style="width:70px;">
-        <button class="pruef" onclick="checkU1a()">Prüfen</button>
-        <button class="leeren" id="leer_U1a" style="display:none" onclick="clearU1a()">Leeren</button>
+        <button class="pruef" onclick="checkU1a()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="leeren" id="leer_U1a" style="display:none" onclick="clearU1a()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="feedback" id="fb_U1a"></div>
-      <div class="hint" data-i="0" id="hint_U1a_0">Tipp 1: \((x+3)^2 = x^2+6x+9\).</div>
-      <div class="hint" data-i="1" id="hint_U1a_1">Lösung: \(x^2+6x+9+1 = x^2+6x+10\). Also b=6, c=10.</div>
-      <button class="next-hint" id="nexthint_U1a" onclick="showNextHint('U1a')" style="display:none">Tipp anzeigen</button>
-      <button class="musterlose-toggle" id="mustoggle_U1a" style="display:none" onclick="toggleMus('U1a')">Musterlösung anzeigen</button>
+      <div class="hint" data-i="0" id="hint_U1a_0"><span data-sp="de">Tipp 1: \((x+3)^2 = x^2+6x+9\).</span><span data-sp="en">Tip 1: \((x+3)^2 = x^2+6x+9\).</span></div>
+      <div class="hint" data-i="1" id="hint_U1a_1"><span data-sp="de">Lösung: \(x^2+6x+9+1 = x^2+6x+10\). Also b=6, c=10.</span><span data-sp="en">Solution: \(x^2+6x+9+1 = x^2+6x+10\). So b=6, c=10.</span></div>
+      <button class="next-hint" id="nexthint_U1a" onclick="showNextHint('U1a')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+      <button class="musterlose-toggle" id="mustoggle_U1a" style="display:none" onclick="toggleMus('U1a')"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button>
       <div class="musterloesung" id="mus_U1a">
-        <b>Musterlösung:</b> \((x+3)^2 = x^2+6x+9\). Dazu die 1 addieren: \(x^2+6x+9+1 = x^2+6x+10\).
-        Also \(b=6\), \(c=10\).
+        <span data-sp="de"><b>Musterlösung:</b> \((x+3)^2 = x^2+6x+9\). Dazu die 1 addieren: \(x^2+6x+9+1 = x^2+6x+10\).
+        Also \(b=6\), \(c=10\).</span><span data-sp="en"><b>Model solution:</b> \((x+3)^2 = x^2+6x+9\). Add the 1: \(x^2+6x+9+1 = x^2+6x+10\).
+        So \(b=6\), \(c=10\).</span>
       </div>
     </div>
     <div class="qbox">
-      <p class="frage">Multiplizieren Sie aus und bringen Sie in die Form \(x^2+b\cdot x+c\): \(f(x) = (x-5)^2-4\)</p>
+      <p class="frage"><span data-sp="de">Multiplizieren Sie aus und bringen Sie in die Form \(x^2+b\cdot x+c\): \(f(x) = (x-5)^2-4\)</span><span data-sp="en">Multiply out and bring into the form \(x^2+b\cdot x+c\): \(f(x) = (x-5)^2-4\)</span></p>
       <div class="row">
         <span>b = </span><input type="text" inputmode="numeric" id="in_U1b_b" style="width:70px;">
         <span>c = </span><input type="text" inputmode="numeric" id="in_U1b_c" style="width:70px;">
-        <button class="pruef" onclick="checkU1b()">Prüfen</button>
-        <button class="leeren" id="leer_U1b" style="display:none" onclick="clearU1b()">Leeren</button>
+        <button class="pruef" onclick="checkU1b()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="leeren" id="leer_U1b" style="display:none" onclick="clearU1b()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="feedback" id="fb_U1b"></div>
-      <div class="hint" data-i="0" id="hint_U1b_0">Tipp 1: \((x-5)^2 = x^2-10x+25\).</div>
-      <div class="hint" data-i="1" id="hint_U1b_1">Lösung: \(x^2-10x+25-4 = x^2-10x+21\). Also b=-10, c=21.</div>
-      <button class="next-hint" id="nexthint_U1b" onclick="showNextHint('U1b')" style="display:none">Tipp anzeigen</button>
-      <button class="musterlose-toggle" id="mustoggle_U1b" style="display:none" onclick="toggleMus('U1b')">Musterlösung anzeigen</button>
+      <div class="hint" data-i="0" id="hint_U1b_0"><span data-sp="de">Tipp 1: \((x-5)^2 = x^2-10x+25\).</span><span data-sp="en">Tip 1: \((x-5)^2 = x^2-10x+25\).</span></div>
+      <div class="hint" data-i="1" id="hint_U1b_1"><span data-sp="de">Lösung: \(x^2-10x+25-4 = x^2-10x+21\). Also b=-10, c=21.</span><span data-sp="en">Solution: \(x^2-10x+25-4 = x^2-10x+21\). So b=-10, c=21.</span></div>
+      <button class="next-hint" id="nexthint_U1b" onclick="showNextHint('U1b')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+      <button class="musterlose-toggle" id="mustoggle_U1b" style="display:none" onclick="toggleMus('U1b')"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button>
       <div class="musterloesung" id="mus_U1b">
-        <b>Musterlösung:</b> \((x-5)^2 = x^2-10x+25\). Die 4 subtrahieren: \(x^2-10x+25-4 = x^2-10x+21\).
-        Also \(b=-10\), \(c=21\).
+        <span data-sp="de"><b>Musterlösung:</b> \((x-5)^2 = x^2-10x+25\). Die 4 subtrahieren: \(x^2-10x+25-4 = x^2-10x+21\).
+        Also \(b=-10\), \(c=21\).</span><span data-sp="en"><b>Model solution:</b> \((x-5)^2 = x^2-10x+25\). Subtract the 4: \(x^2-10x+25-4 = x^2-10x+21\).
+        So \(b=-10\), \(c=21\).</span>
       </div>
     </div>
   </div>
 
   <div class="niveau-block" data-card="F5" data-level="fort">
     <div class="qbox">
-      <p class="frage">Wandeln Sie mittels quadratischer Ergänzung in die Scheitelpunktform \((x-d)^2+e\) um:
-        \(f(x) = x^2+8\cdot x+10\)</p>
+      <p class="frage"><span data-sp="de">Wandeln Sie mittels quadratischer Ergänzung in die Scheitelpunktform \((x-d)^2+e\) um:
+        \(f(x) = x^2+8\cdot x+10\)</span><span data-sp="en">Convert into the vertex form \((x-d)^2+e\) by completing the square:
+        \(f(x) = x^2+8\cdot x+10\)</span></p>
       <div class="row">
         <span>d = </span><input type="text" inputmode="numeric" id="in_U2a_d" style="width:70px;">
         <span>e = </span><input type="text" inputmode="numeric" id="in_U2a_e" style="width:70px;">
-        <button class="pruef" onclick="checkU2a()">Prüfen</button>
-        <button class="leeren" id="leer_U2a" style="display:none" onclick="clearU2a()">Leeren</button>
+        <button class="pruef" onclick="checkU2a()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="leeren" id="leer_U2a" style="display:none" onclick="clearU2a()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="feedback" id="fb_U2a"></div>
-      <div class="hint" data-i="0" id="hint_U2a_0">Tipp 1: Die Hälfte von 8 ist 4 – ergänzen Sie \(4^2\) und ziehen Sie es gleich wieder ab.</div>
-      <div class="hint" data-i="1" id="hint_U2a_1">Lösung: \(x^2+8x+16-16+10 = (x+4)^2-6\). Also d=-4, e=-6.</div>
-      <button class="next-hint" id="nexthint_U2a" onclick="showNextHint('U2a')" style="display:none">Tipp anzeigen</button>
-      <button class="musterlose-toggle" id="mustoggle_U2a" style="display:none" onclick="toggleMus('U2a')">Musterlösung anzeigen</button>
+      <div class="hint" data-i="0" id="hint_U2a_0"><span data-sp="de">Tipp 1: Die Hälfte von 8 ist 4 – ergänzen Sie \(4^2\) und ziehen Sie es gleich wieder ab.</span><span data-sp="en">Tip 1: Half of 8 is 4 – add \(4^2\) and subtract it again straight away.</span></div>
+      <div class="hint" data-i="1" id="hint_U2a_1"><span data-sp="de">Lösung: \(x^2+8x+16-16+10 = (x+4)^2-6\). Also d=-4, e=-6.</span><span data-sp="en">Solution: \(x^2+8x+16-16+10 = (x+4)^2-6\). So d=-4, e=-6.</span></div>
+      <button class="next-hint" id="nexthint_U2a" onclick="showNextHint('U2a')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+      <button class="musterlose-toggle" id="mustoggle_U2a" style="display:none" onclick="toggleMus('U2a')"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button>
       <div class="musterloesung" id="mus_U2a">
-        <b>Musterlösung:</b> Hälfte von 8 ist 4, also \(4^2=16\) ergänzen und wieder abziehen:
-        \(x^2+8x+16-16+10 = (x+4)^2-6\). Also \(d=-4\), \(e=-6\).
+        <span data-sp="de"><b>Musterlösung:</b> Hälfte von 8 ist 4, also \(4^2=16\) ergänzen und wieder abziehen:
+        \(x^2+8x+16-16+10 = (x+4)^2-6\). Also \(d=-4\), \(e=-6\).</span><span data-sp="en"><b>Model solution:</b> half of 8 is 4, so add \(4^2=16\) and subtract it again:
+        \(x^2+8x+16-16+10 = (x+4)^2-6\). So \(d=-4\), \(e=-6\).</span>
       </div>
     </div>
     <div class="qbox">
-      <p class="frage">Wandeln Sie mittels quadratischer Ergänzung in die Scheitelpunktform \((x-d)^2+e\) um:
-        \(f(x) = x^2-6\cdot x+2\)</p>
+      <p class="frage"><span data-sp="de">Wandeln Sie mittels quadratischer Ergänzung in die Scheitelpunktform \((x-d)^2+e\) um:
+        \(f(x) = x^2-6\cdot x+2\)</span><span data-sp="en">Convert into the vertex form \((x-d)^2+e\) by completing the square:
+        \(f(x) = x^2-6\cdot x+2\)</span></p>
       <div class="row">
         <span>d = </span><input type="text" inputmode="numeric" id="in_U2b_d" style="width:70px;">
         <span>e = </span><input type="text" inputmode="numeric" id="in_U2b_e" style="width:70px;">
-        <button class="pruef" onclick="checkU2b()">Prüfen</button>
-        <button class="leeren" id="leer_U2b" style="display:none" onclick="clearU2b()">Leeren</button>
+        <button class="pruef" onclick="checkU2b()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="leeren" id="leer_U2b" style="display:none" onclick="clearU2b()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="feedback" id="fb_U2b"></div>
-      <div class="hint" data-i="0" id="hint_U2b_0">Tipp 1: Die Hälfte von -6 ist -3 – ergänzen Sie \((-3)^2\) und ziehen Sie es gleich wieder ab.</div>
-      <div class="hint" data-i="1" id="hint_U2b_1">Lösung: \(x^2-6x+9-9+2 = (x-3)^2-7\). Also d=3, e=-7.</div>
-      <button class="next-hint" id="nexthint_U2b" onclick="showNextHint('U2b')" style="display:none">Tipp anzeigen</button>
-      <button class="musterlose-toggle" id="mustoggle_U2b" style="display:none" onclick="toggleMus('U2b')">Musterlösung anzeigen</button>
+      <div class="hint" data-i="0" id="hint_U2b_0"><span data-sp="de">Tipp 1: Die Hälfte von -6 ist -3 – ergänzen Sie \((-3)^2\) und ziehen Sie es gleich wieder ab.</span><span data-sp="en">Tip 1: Half of -6 is -3 – add \((-3)^2\) and subtract it again straight away.</span></div>
+      <div class="hint" data-i="1" id="hint_U2b_1"><span data-sp="de">Lösung: \(x^2-6x+9-9+2 = (x-3)^2-7\). Also d=3, e=-7.</span><span data-sp="en">Solution: \(x^2-6x+9-9+2 = (x-3)^2-7\). So d=3, e=-7.</span></div>
+      <button class="next-hint" id="nexthint_U2b" onclick="showNextHint('U2b')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+      <button class="musterlose-toggle" id="mustoggle_U2b" style="display:none" onclick="toggleMus('U2b')"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button>
       <div class="musterloesung" id="mus_U2b">
-        <b>Musterlösung:</b> Hälfte von -6 ist -3, also \((-3)^2=9\) ergänzen und wieder abziehen:
-        \(x^2-6x+9-9+2 = (x-3)^2-7\). Also \(d=3\), \(e=-7\).
+        <span data-sp="de"><b>Musterlösung:</b> Hälfte von -6 ist -3, also \((-3)^2=9\) ergänzen und wieder abziehen:
+        \(x^2-6x+9-9+2 = (x-3)^2-7\). Also \(d=3\), \(e=-7\).</span><span data-sp="en"><b>Model solution:</b> half of -6 is -3, so add \((-3)^2=9\) and subtract it again:
+        \(x^2-6x+9-9+2 = (x-3)^2-7\). So \(d=3\), \(e=-7\).</span>
       </div>
     </div>
   </div>
 
   <div class="niveau-block" data-card="F5" data-level="profi">
     <div class="qbox">
-      <p class="frage">Wandeln Sie mittels quadratischer Ergänzung in die Scheitelpunktform \(a\cdot(x-d)^2+e\) um
-        (Streckfaktor a=2 bleibt erhalten): \(f(x) = 2\cdot x^2+8\cdot x+3\)</p>
+      <p class="frage"><span data-sp="de">Wandeln Sie mittels quadratischer Ergänzung in die Scheitelpunktform \(a\cdot(x-d)^2+e\) um
+        (Streckfaktor a=2 bleibt erhalten): \(f(x) = 2\cdot x^2+8\cdot x+3\)</span><span data-sp="en">Convert into the vertex form \(a\cdot(x-d)^2+e\) by completing the square
+        (the stretch factor a=2 is kept): \(f(x) = 2\cdot x^2+8\cdot x+3\)</span></p>
       <div class="row">
         <span>d = </span><input type="text" inputmode="numeric" id="in_U3a_d" style="width:70px;">
         <span>e = </span><input type="text" inputmode="numeric" id="in_U3a_e" style="width:70px;">
-        <button class="pruef" onclick="checkU3a()">Prüfen</button>
-        <button class="leeren" id="leer_U3a" style="display:none" onclick="clearU3a()">Leeren</button>
+        <button class="pruef" onclick="checkU3a()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="leeren" id="leer_U3a" style="display:none" onclick="clearU3a()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="feedback" id="fb_U3a"></div>
-      <div class="hint" data-i="0" id="hint_U3a_0">Tipp 1: Klammern Sie zuerst die 2 aus den ersten beiden Summanden aus: \(2\cdot(x^2+4x)+3\).</div>
-      <div class="hint" data-i="1" id="hint_U3a_1">Tipp 2: Ergänzen Sie innerhalb der Klammer zum Quadrat: \(2\cdot[(x+2)^2-4]+3\).</div>
-      <div class="hint" data-i="2" id="hint_U3a_2">Lösung: \(2\cdot(x+2)^2-8+3 = 2\cdot(x+2)^2-5\). Also d=-2, e=-5.</div>
-      <button class="next-hint" id="nexthint_U3a" onclick="showNextHint('U3a')" style="display:none">Tipp anzeigen</button>
-      <button class="musterlose-toggle" id="mustoggle_U3a" style="display:none" onclick="toggleMus('U3a')">Musterlösung anzeigen</button>
+      <div class="hint" data-i="0" id="hint_U3a_0"><span data-sp="de">Tipp 1: Klammern Sie zuerst die 2 aus den ersten beiden Summanden aus: \(2\cdot(x^2+4x)+3\).</span><span data-sp="en">Tip 1: First factor the 2 out of the first two terms: \(2\cdot(x^2+4x)+3\).</span></div>
+      <div class="hint" data-i="1" id="hint_U3a_1"><span data-sp="de">Tipp 2: Ergänzen Sie innerhalb der Klammer zum Quadrat: \(2\cdot[(x+2)^2-4]+3\).</span><span data-sp="en">Tip 2: Complete the square inside the bracket: \(2\cdot[(x+2)^2-4]+3\).</span></div>
+      <div class="hint" data-i="2" id="hint_U3a_2"><span data-sp="de">Lösung: \(2\cdot(x+2)^2-8+3 = 2\cdot(x+2)^2-5\). Also d=-2, e=-5.</span><span data-sp="en">Solution: \(2\cdot(x+2)^2-8+3 = 2\cdot(x+2)^2-5\). So d=-2, e=-5.</span></div>
+      <button class="next-hint" id="nexthint_U3a" onclick="showNextHint('U3a')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+      <button class="musterlose-toggle" id="mustoggle_U3a" style="display:none" onclick="toggleMus('U3a')"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button>
       <div class="musterloesung" id="mus_U3a">
-        <b>Musterlösung:</b> \(2x^2+8x+3 = 2\cdot(x^2+4x)+3\). Quadratische Ergänzung innerhalb der Klammer
+        <span data-sp="de"><b>Musterlösung:</b> \(2x^2+8x+3 = 2\cdot(x^2+4x)+3\). Quadratische Ergänzung innerhalb der Klammer
         (Hälfte von 4 ist 2): \(2\cdot[(x+2)^2-4]+3 = 2\cdot(x+2)^2-8+3 = 2\cdot(x+2)^2-5\).
-        Also \(d=-2\), \(e=-5\).
+        Also \(d=-2\), \(e=-5\).</span><span data-sp="en"><b>Model solution:</b> \(2x^2+8x+3 = 2\cdot(x^2+4x)+3\). Complete the square inside the bracket
+        (half of 4 is 2): \(2\cdot[(x+2)^2-4]+3 = 2\cdot(x+2)^2-8+3 = 2\cdot(x+2)^2-5\).
+        So \(d=-2\), \(e=-5\).</span>
       </div>
     </div>
     <div class="qbox">
-      <p class="frage">Wandeln Sie mittels quadratischer Ergänzung in die Scheitelpunktform \(a\cdot(x-d)^2+e\) um
-        (Streckfaktor a=-3 bleibt erhalten): \(f(x) = -3\cdot x^2+12\cdot x-5\)</p>
+      <p class="frage"><span data-sp="de">Wandeln Sie mittels quadratischer Ergänzung in die Scheitelpunktform \(a\cdot(x-d)^2+e\) um
+        (Streckfaktor a=-3 bleibt erhalten): \(f(x) = -3\cdot x^2+12\cdot x-5\)</span><span data-sp="en">Convert into the vertex form \(a\cdot(x-d)^2+e\) by completing the square
+        (the stretch factor a=-3 is kept): \(f(x) = -3\cdot x^2+12\cdot x-5\)</span></p>
       <div class="row">
         <span>d = </span><input type="text" inputmode="numeric" id="in_U3b_d" style="width:70px;">
         <span>e = </span><input type="text" inputmode="numeric" id="in_U3b_e" style="width:70px;">
-        <button class="pruef" onclick="checkU3b()">Prüfen</button>
-        <button class="leeren" id="leer_U3b" style="display:none" onclick="clearU3b()">Leeren</button>
+        <button class="pruef" onclick="checkU3b()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="leeren" id="leer_U3b" style="display:none" onclick="clearU3b()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="feedback" id="fb_U3b"></div>
-      <div class="hint" data-i="0" id="hint_U3b_0">Tipp 1: Klammern Sie zuerst die -3 aus den ersten beiden Summanden aus: \(-3\cdot(x^2-4x)-5\).</div>
-      <div class="hint" data-i="1" id="hint_U3b_1">Tipp 2: Ergänzen Sie innerhalb der Klammer zum Quadrat: \(-3\cdot[(x-2)^2-4]-5\).</div>
-      <div class="hint" data-i="2" id="hint_U3b_2">Lösung: \(-3\cdot(x-2)^2+12-5 = -3\cdot(x-2)^2+7\). Also d=2, e=7.</div>
-      <button class="next-hint" id="nexthint_U3b" onclick="showNextHint('U3b')" style="display:none">Tipp anzeigen</button>
-      <button class="musterlose-toggle" id="mustoggle_U3b" style="display:none" onclick="toggleMus('U3b')">Musterlösung anzeigen</button>
+      <div class="hint" data-i="0" id="hint_U3b_0"><span data-sp="de">Tipp 1: Klammern Sie zuerst die -3 aus den ersten beiden Summanden aus: \(-3\cdot(x^2-4x)-5\).</span><span data-sp="en">Tip 1: First factor the -3 out of the first two terms: \(-3\cdot(x^2-4x)-5\).</span></div>
+      <div class="hint" data-i="1" id="hint_U3b_1"><span data-sp="de">Tipp 2: Ergänzen Sie innerhalb der Klammer zum Quadrat: \(-3\cdot[(x-2)^2-4]-5\).</span><span data-sp="en">Tip 2: Complete the square inside the bracket: \(-3\cdot[(x-2)^2-4]-5\).</span></div>
+      <div class="hint" data-i="2" id="hint_U3b_2"><span data-sp="de">Lösung: \(-3\cdot(x-2)^2+12-5 = -3\cdot(x-2)^2+7\). Also d=2, e=7.</span><span data-sp="en">Solution: \(-3\cdot(x-2)^2+12-5 = -3\cdot(x-2)^2+7\). So d=2, e=7.</span></div>
+      <button class="next-hint" id="nexthint_U3b" onclick="showNextHint('U3b')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+      <button class="musterlose-toggle" id="mustoggle_U3b" style="display:none" onclick="toggleMus('U3b')"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button>
       <div class="musterloesung" id="mus_U3b">
-        <b>Musterlösung:</b> \(-3x^2+12x-5 = -3\cdot(x^2-4x)-5\). Quadratische Ergänzung innerhalb der Klammer
+        <span data-sp="de"><b>Musterlösung:</b> \(-3x^2+12x-5 = -3\cdot(x^2-4x)-5\). Quadratische Ergänzung innerhalb der Klammer
         (Hälfte von -4 ist -2): \(-3\cdot[(x-2)^2-4]-5 = -3\cdot(x-2)^2+12-5 = -3\cdot(x-2)^2+7\).
-        Also \(d=2\), \(e=7\).
+        Also \(d=2\), \(e=7\).</span><span data-sp="en"><b>Model solution:</b> \(-3x^2+12x-5 = -3\cdot(x^2-4x)-5\). Complete the square inside the bracket
+        (half of -4 is -2): \(-3\cdot[(x-2)^2-4]-5 = -3\cdot(x-2)^2+12-5 = -3\cdot(x-2)^2+7\).
+        So \(d=2\), \(e=7\).</span>
       </div>
     </div>
   </div>
@@ -623,76 +878,84 @@
 
 <!-- ================= CARD 4: SACHAUFGABEN ================= -->
 <section class="card" id="c4">
-  <h2>4 · Sachaufgaben</h2>
+  <h2><span data-sp="de">4 · Sachaufgaben</span><span data-sp="en">4 · Word problems</span></h2>
   <div class="niveaubar">
-    <button class="niveau-btn active" data-card="F4" data-level="grund" onclick="setNiveau('F4','grund')">Grundlagen</button>
-    <button class="niveau-btn" data-card="F4" data-level="fort" onclick="setNiveau('F4','fort')">Fortgeschritten</button>
-    <button class="niveau-btn" data-card="F4" data-level="profi" onclick="setNiveau('F4','profi')">Profi</button>
+    <button class="niveau-btn" data-card="F4" data-level="grund" onclick="setNiveau('F4','grund')"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+    <button class="niveau-btn" data-card="F4" data-level="fort" onclick="setNiveau('F4','fort')"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+    <button class="niveau-btn" data-card="F4" data-level="profi" onclick="setNiveau('F4','profi')"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
   </div>
 
   <div class="niveau-block active" data-card="F4" data-level="grund">
     <div class="qbox">
-      <p class="frage">Ein Fahrradverleih kostet 5&nbsp;€ Grundgebühr plus 2&nbsp;€ pro Stunde.
-        Wie viel kostet eine 3-stündige Fahrt?</p>
+      <p class="frage"><span data-sp="de">Ein Fahrradverleih kostet 5&nbsp;€ Grundgebühr plus 2&nbsp;€ pro Stunde.
+        Wie viel kostet eine 3-stündige Fahrt?</span><span data-sp="en">A bike rental costs a €5 basic fee plus €2 per hour.
+        How much does a 3-hour ride cost?</span></p>
       <div class="row">
-        <span>Kosten = </span><input type="text" inputmode="decimal" id="in_F4_grund" style="width:90px;">
+        <span><span data-sp="de">Kosten =</span><span data-sp="en">Cost =</span> </span><input type="text" inputmode="decimal" id="in_F4_grund" style="width:90px;">
         <select id="unit_F4_grund">
-          <option value="">Einheit wählen</option>
+          <option data-sp-attr='{"#text": "Choosing the unit"}' value="">Einheit wählen</option>
           <option value="€">€</option>
-          <option value="Stunden">Stunden</option>
+          <option data-sp-attr='{"#text": "hours"}' value="Stunden">Stunden</option>
           <option value="€/h">€/h</option>
         </select>
-        <button class="pruef" onclick="checkF4Grund()">Prüfen</button>
-        <button class="leeren" id="leer_F4_grund" style="display:none" onclick="clearF4Grund()">Leeren</button>
+        <button class="pruef" onclick="checkF4Grund()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="leeren" id="leer_F4_grund" style="display:none" onclick="clearF4Grund()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="feedback" id="fb_F4_grund"></div>
-      <div class="hint" data-i="0" id="hint_F4_grund_0">Tipp 1: Funktionsgleichung: \(f(x)=2\cdot x+5\).</div>
-      <div class="hint" data-i="1" id="hint_F4_grund_1">Lösung: \(f(3) = 2\cdot 3+5 = 11\) €.</div>
-      <button class="next-hint" id="nexthint_F4_grund" onclick="showNextHint('F4_grund')" style="display:none">Tipp anzeigen</button>
+      <div class="hint" data-i="0" id="hint_F4_grund_0"><span data-sp="de">Tipp 1: Funktionsgleichung: \(f(x)=2\cdot x+5\).</span><span data-sp="en">Tip 1: Equation of the function: \(f(x)=2\cdot x+5\).</span></div>
+      <div class="hint" data-i="1" id="hint_F4_grund_1"><span data-sp="de">Lösung: \(f(3) = 2\cdot 3+5 = 11\) €.</span><span data-sp="en">Solution: \(f(3) = 2\cdot 3+5 = 11\) €.</span></div>
+      <button class="next-hint" id="nexthint_F4_grund" onclick="showNextHint('F4_grund')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
     </div>
   </div>
 
   <div class="niveau-block" data-card="F4" data-level="fort">
     <div class="qbox">
-      <p class="frage">Eine Brücke hat die Form einer Parabel mit \(f(x) = -0{,}05\cdot x^2 + 20\)
+      <p class="frage"><span data-sp="de">Eine Brücke hat die Form einer Parabel mit \(f(x) = -0{,}05\cdot x^2 + 20\)
         (\(x\) = Abstand von der Mitte in Metern, \(f(x)\) = Höhe über dem Boden in Metern).
         Am Boden, also bei Höhe \(f(x)=0\), stehen die beiden Fundamente der Brücke.
-        Wie breit ist die Brücke insgesamt (Abstand der beiden Fundamente)?</p>
+        Wie breit ist die Brücke insgesamt (Abstand der beiden Fundamente)?</span><span data-sp="en">A bridge has the shape of a parabola with \(f(x) = -0.05\cdot x^2 + 20\)
+        (\(x\) = distance from the middle in metres, \(f(x)\) = height above the ground in metres).
+        On the ground, i.e. at height \(f(x)=0\), are the two foundations of the bridge.
+        How wide is the bridge in total (distance between the two foundations)?</span></p>
       <div class="row">
-        <span>Breite = </span><input type="text" inputmode="decimal" id="in_F4_fort" style="width:90px;">
+        <span><span data-sp="de">Breite =</span><span data-sp="en">Width =</span> </span><input type="text" inputmode="decimal" id="in_F4_fort" style="width:90px;">
         <select id="unit_F4_fort">
-          <option value="">Einheit wählen</option>
+          <option data-sp-attr='{"#text": "Choosing the unit"}' value="">Einheit wählen</option>
           <option value="m">m</option>
           <option value="m²">m²</option>
           <option value="cm">cm</option>
           <option value="km">km</option>
         </select>
-        <button class="pruef" onclick="checkF4Fort()">Prüfen</button>
-        <button class="leeren" id="leer_F4_fort" style="display:none" onclick="clearF4Fort()">Leeren</button>
+        <button class="pruef" onclick="checkF4Fort()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="leeren" id="leer_F4_fort" style="display:none" onclick="clearF4Fort()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="feedback" id="fb_F4_fort"></div>
-      <div class="hint" data-i="0" id="hint_F4_fort_0">Tipp 1: Setzen Sie \(f(x)=0\): \(-0{,}05x^2+20=0\).</div>
-      <div class="hint" data-i="1" id="hint_F4_fort_1">Tipp 2: \(x^2 = 400 \Rightarrow x=\pm 20\). Das ist der Abstand von der Mitte zu je einer Seite.</div>
-      <div class="hint" data-i="2" id="hint_F4_fort_2">Lösung: Die Gesamtbreite ist doppelt so groß: \(2\cdot 20 = 40\) m.</div>
-      <button class="next-hint" id="nexthint_F4_fort" onclick="showNextHint('F4_fort')" style="display:none">Tipp anzeigen</button>
-      <button class="musterlose-toggle" id="mustoggle_F4_fort" style="display:none" onclick="toggleMus('F4_fort')">Musterlösung anzeigen</button>
+      <div class="hint" data-i="0" id="hint_F4_fort_0"><span data-sp="de">Tipp 1: Setzen Sie \(f(x)=0\): \(-0{,}05x^2+20=0\).</span><span data-sp="en">Tip 1: Set \(f(x)=0\): \(-0.05x^2+20=0\).</span></div>
+      <div class="hint" data-i="1" id="hint_F4_fort_1"><span data-sp="de">Tipp 2: \(x^2 = 400 \Rightarrow x=\pm 20\). Das ist der Abstand von der Mitte zu je einer Seite.</span><span data-sp="en">Tip 2: \(x^2 = 400 \Rightarrow x=\pm 20\). This is the distance from the middle to each side.</span></div>
+      <div class="hint" data-i="2" id="hint_F4_fort_2"><span data-sp="de">Lösung: Die Gesamtbreite ist doppelt so groß: \(2\cdot 20 = 40\) m.</span><span data-sp="en">Solution: The total width is twice as big: \(2\cdot 20 = 40\) m.</span></div>
+      <button class="next-hint" id="nexthint_F4_fort" onclick="showNextHint('F4_fort')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+      <button class="musterlose-toggle" id="mustoggle_F4_fort" style="display:none" onclick="toggleMus('F4_fort')"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button>
       <div class="musterloesung" id="mus_F4_fort">
-        <b>Musterlösung:</b> Nullstellen: \(-0{,}05x^2+20=0 \Rightarrow x^2=400 \Rightarrow x=\pm 20\).
-        Das sind die Abstände von der Mitte nach links und rechts. Gesamtbreite: \(2\cdot 20=\)<b>40&nbsp;m</b>.
+        <span data-sp="de"><b>Musterlösung:</b> Nullstellen: \(-0{,}05x^2+20=0 \Rightarrow x^2=400 \Rightarrow x=\pm 20\).
+        Das sind die Abstände von der Mitte nach links und rechts. Gesamtbreite: \(2\cdot 20=\)<b>40&nbsp;m</b>.</span><span data-sp="en"><b>Model solution:</b> zeros: \(-0.05x^2+20=0 \Rightarrow x^2=400 \Rightarrow x=\pm 20\).
+        These are the distances from the middle to the left and right. Total width: \(2\cdot 20=\)<b>40&nbsp;m</b>.</span>
       </div>
     </div>
   </div>
 
   <div class="niveau-block" data-card="F4" data-level="profi">
     <div class="qbox">
-      <p class="frage">Ein rechteckiges Feld hat einen Umfang von 60&nbsp;m. Die Fläche in Abhängigkeit von der
+      <p class="frage"><span data-sp="de">Ein rechteckiges Feld hat einen Umfang von 60&nbsp;m. Die Fläche in Abhängigkeit von der
         Breite x beschreibt \(A(x) = x\cdot(30-x)\).<br>
         a) Bei welcher Breite x ist die Fläche maximal?<br>
-        b) Wie groß ist die maximale Fläche?</p>
+        b) Wie groß ist die maximale Fläche?</span><span data-sp="en">A rectangular field has a perimeter of 60&nbsp;m. The area as a function of the
+        width x is described by \(A(x) = x\cdot(30-x)\).<br>
+        a) For which width x is the area greatest?<br>
+        b) How large is the maximum area?</span></p>
       <div class="row">
         <span>a) x = </span><input type="text" inputmode="decimal" id="in_F4_profi_x" style="width:80px;">
         <select id="unit_F4_profi_x">
-          <option value="">Einheit</option>
+          <option data-sp-attr='{"#text": "Unit"}' value="">Einheit</option>
           <option value="m">m</option>
           <option value="m²">m²</option>
           <option value="cm">cm</option>
@@ -701,24 +964,26 @@
       <div class="row">
         <span>b) A<sub>max</sub> = </span><input type="text" inputmode="decimal" id="in_F4_profi_a" style="width:90px;">
         <select id="unit_F4_profi_a">
-          <option value="">Einheit</option>
+          <option data-sp-attr='{"#text": "Unit"}' value="">Einheit</option>
           <option value="m²">m²</option>
           <option value="m">m</option>
           <option value="cm²">cm²</option>
         </select>
       </div>
-      <button class="pruef" onclick="checkF4Profi()">Prüfen</button>
-      <button class="leeren" id="leer_F4_profi" style="display:none" onclick="clearF4Profi()">Leeren</button>
+      <button class="pruef" onclick="checkF4Profi()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+      <button class="leeren" id="leer_F4_profi" style="display:none" onclick="clearF4Profi()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       <div class="feedback" id="fb_F4_profi"></div>
-      <div class="hint" data-i="0" id="hint_F4_profi_0">Tipp 1: \(A(x)=x(30-x) = -x^2+30x\) ist Normalform mit \(a=-1\), \(b=30\).</div>
-      <div class="hint" data-i="1" id="hint_F4_profi_1">Tipp 2: Der Scheitelpunkt liegt bei \(x_S=-\dfrac{b}{2a}\).</div>
-      <div class="hint" data-i="2" id="hint_F4_profi_2">Lösung: \(x=15\). Damit \(A(15)=15\cdot(30-15)=15\cdot 15=225\).</div>
-      <button class="next-hint" id="nexthint_F4_profi" onclick="showNextHint('F4_profi')" style="display:none">Tipp anzeigen</button>
-      <button class="musterlose-toggle" id="mustoggle_F4_profi" style="display:none" onclick="toggleMus('F4_profi')">Musterlösung anzeigen</button>
+      <div class="hint" data-i="0" id="hint_F4_profi_0"><span data-sp="de">Tipp 1: \(A(x)=x(30-x) = -x^2+30x\) ist Normalform mit \(a=-1\), \(b=30\).</span><span data-sp="en">Tip 1: \(A(x)=x(30-x) = -x^2+30x\) is in standard form with \(a=-1\), \(b=30\).</span></div>
+      <div class="hint" data-i="1" id="hint_F4_profi_1"><span data-sp="de">Tipp 2: Der Scheitelpunkt liegt bei \(x_S=-\dfrac{b}{2a}\).</span><span data-sp="en">Tip 2: The vertex is at \(x_S=-\dfrac{b}{2a}\).</span></div>
+      <div class="hint" data-i="2" id="hint_F4_profi_2"><span data-sp="de">Lösung: \(x=15\). Damit \(A(15)=15\cdot(30-15)=15\cdot 15=225\).</span><span data-sp="en">Solution: \(x=15\). So \(A(15)=15\cdot(30-15)=15\cdot 15=225\).</span></div>
+      <button class="next-hint" id="nexthint_F4_profi" onclick="showNextHint('F4_profi')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+      <button class="musterlose-toggle" id="mustoggle_F4_profi" style="display:none" onclick="toggleMus('F4_profi')"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button>
       <div class="musterloesung" id="mus_F4_profi">
-        <b>Musterlösung:</b> \(A(x)=-x^2+30x\). Scheitelpunkt-x: \(x_S=-\dfrac{30}{-2}=15\).<br>
+        <span data-sp="de"><b>Musterlösung:</b> \(A(x)=-x^2+30x\). Scheitelpunkt-x: \(x_S=-\dfrac{30}{-2}=15\).<br>
         a) Bei einer Breite von <b>15&nbsp;m</b> ist die Fläche maximal.<br>
-        b) \(A(15)=15\cdot(30-15)=15\cdot 15=\)<b>225&nbsp;m²</b>.
+        b) \(A(15)=15\cdot(30-15)=15\cdot 15=\)<b>225&nbsp;m²</b>.</span><span data-sp="en"><b>Model solution:</b> \(A(x)=-x^2+30x\). x of the vertex: \(x_S=-\dfrac{30}{-2}=15\).<br>
+        a) The area is greatest for a width of <b>15&nbsp;m</b>.<br>
+        b) \(A(15)=15\cdot(30-15)=15\cdot 15=\)<b>225&nbsp;m²</b>.</span>
       </div>
     </div>
   </div>
@@ -726,28 +991,29 @@
 
 <!-- ================= CARD 5: AUSWERTUNG ================= -->
 <section class="card" id="c5">
-  <h2>5 · Auswertung</h2>
-  <p>Hier sehen Sie, welche Karten Sie schon vollständig richtig bearbeitet haben:</p>
+  <h2><span data-sp="de">5 · Auswertung</span><span data-sp="en">5 · Results</span></h2>
+  <p><span data-sp="de">Hier sehen Sie, welche Karten Sie schon vollständig richtig bearbeitet haben:</span><span data-sp="en">Here you can see which cards you have already completed fully correctly:</span></p>
   <ul class="checklist" id="checklist">
-    <li id="check_W"><span class="checkicon">○</span> Wiederholung: Terme &amp; Gleichungen</li>
-    <li id="check_F1"><span class="checkicon">○</span> Funktionswerte berechnen</li>
-    <li id="check_F2"><span class="checkicon">○</span> Lineare Funktionen</li>
-    <li id="check_F3"><span class="checkicon">○</span> Quadratische Funktionen</li>
-    <li id="check_F5"><span class="checkicon">○</span> Quadratische Funktionen umformen</li>
-    <li id="check_F4"><span class="checkicon">○</span> Sachaufgaben</li>
+    <li id="check_W"><span data-sp="de"><span class="checkicon">○</span> Wiederholung: Terme &amp; Gleichungen</span><span data-sp="en"><span class="checkicon">○</span> Revision: terms &amp; equations</span></li>
+    <li id="check_F1"><span data-sp="de"><span class="checkicon">○</span> Funktionswerte berechnen</span><span data-sp="en"><span class="checkicon">○</span> Calculating function values</span></li>
+    <li id="check_F2"><span data-sp="de"><span class="checkicon">○</span> Lineare Funktionen</span><span data-sp="en"><span class="checkicon">○</span> Linear functions</span></li>
+    <li id="check_F3"><span data-sp="de"><span class="checkicon">○</span> Quadratische Funktionen</span><span data-sp="en"><span class="checkicon">○</span> Quadratic functions</span></li>
+    <li id="check_F5"><span data-sp="de"><span class="checkicon">○</span> Quadratische Funktionen umformen</span><span data-sp="en"><span class="checkicon">○</span> Rearranging quadratic functions</span></li>
+    <li id="check_F4"><span data-sp="de"><span class="checkicon">○</span> Sachaufgaben</span><span data-sp="en"><span class="checkicon">○</span> Word problems</span></li>
   </ul>
-  <p id="auswertungText">Bearbeiten Sie noch offene Karten, um alle Häkchen zu sammeln.</p>
+  <p id="auswertungText"><span data-sp="de">Bearbeiten Sie noch offene Karten, um alle Häkchen zu sammeln.</span><span data-sp="en">Work through the cards still open to collect all the ticks.</span></p>
 </section>
 
 </div>
 
 <div class="weiter-wrap">
-  <a href="#" class="weiter-btn" id="weiterBtn">Weiter →</a>
+  <a href="https://szymczak75.github.io/Schule/dino_hub.html?klasse=EF" class="weiter-btn" id="weiterBtn"><span data-sp="de">Weiter →</span><span data-sp="en">Next →</span></a>
 </div>
 
 <span class="trex dino-ecke" id="trex" onclick="toggleTrexTip()"><img class="dino-ikon" src="data:image/webp;base64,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" alt="Dino" width="72" height="72" draggable="false"></span>
 <span class="trex-tip dino-tipp-fest" id="trexTip">Made by ASzym</span>
 
+<script>/* SPRACHE: Attribute (TEIL 3.9) */(function(){if(!window.SPRACHE||!SPRACHE.en)return;document.querySelectorAll('[data-sp-attr]').forEach(function(e){var m={};try{m=JSON.parse(e.getAttribute('data-sp-attr'));}catch(x){}Object.keys(m).forEach(function(k){if(k==='#text'){if(e.tagName==='TEXTAREA')e.value=m[k];else e.textContent=m[k];}else e.setAttribute(k,m[k]);});});})();</script>
 <script>
 /* ---------- Tabs ---------- */
 document.querySelectorAll('#tabs button').forEach(btn=>{
@@ -787,7 +1053,7 @@ function showFeedback(elId, ok, textOk, textWrong){
   const el = document.getElementById(elId);
   el.className = 'feedback ' + (ok?'richtig':'falsch');
   el.innerHTML = ok ? ('✅ ' + textOk) : ('❌ ' + textWrong);
-  if(window.MathJax && MathJax.typesetPromise){ MathJax.typesetPromise([el]); }
+  if(window.MathJax&&MathJax.typesetPromise){ MathJax.typesetPromise([el]); }
 }
 function showNextHint(key){
   const hints = Array.from(document.querySelectorAll('[id^="hint_'+key+'_"]'));
@@ -796,7 +1062,7 @@ function showNextHint(key){
     hints[shownCount].classList.add('show');
     const shownEl = hints[shownCount];
     shownCount++;
-    if(window.MathJax && MathJax.typesetPromise){ MathJax.typesetPromise([shownEl]); }
+    if(window.MathJax&&MathJax.typesetPromise){ MathJax.typesetPromise([shownEl]); }
   }
   if(shownCount >= hints.length){
     document.getElementById('nexthint_'+key).style.display='none';
@@ -814,7 +1080,7 @@ function markCardDone(card){
   li.querySelector('.checkicon').textContent = '✅';
   const allDone = Object.values(cardDone).every(v=>v);
   if(allDone){
-    document.getElementById('auswertungText').textContent = 'Super, alle Karten vollständig bearbeitet!';
+    document.getElementById('auswertungText').textContent = SP('Super, alle Karten vollständig bearbeitet!', 'Great, all cards completed!');
     document.getElementById('weiterBtn').classList.add('show');
   }
 }
@@ -824,7 +1090,7 @@ function checkWGrund(){
   const a = parseNum(document.getElementById('in_W_grund_a').value);
   const b = parseNum(document.getElementById('in_W_grund_b').value);
   const ok = near(a,8,0.001) && near(b,-2,0.001);
-  showFeedback('fb_W_grund', ok, '3x+5x-2 = 8x-2 ist richtig.', 'Richtig wäre: a=8, b=-2 (also 8x-2).');
+  showFeedback('fb_W_grund', ok, SP('3x+5x-2 = 8x-2 ist richtig.', '3x+5x-2 = 8x-2 is correct.'), SP('Richtig wäre: a=8, b=-2 (also 8x-2).', 'Correct would be: a=8, b=-2 (i.e. 8x-2).'));
   document.getElementById('leer_W_grund').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_W_grund').style.display = ok?'none':'inline-block';
   if(ok) markCardDone('W');
@@ -839,7 +1105,7 @@ function clearWGrund(){
 function checkWFort(){
   const v = parseNum(document.getElementById('in_W_fort').value);
   const ok = near(v,6,0.001);
-  showFeedback('fb_W_fort', ok, 'x = 6 ist richtig.', 'Richtig wäre x = 6.');
+  showFeedback('fb_W_fort', ok, SP('x = 6 ist richtig.', 'x = 6 is correct.'), SP('Richtig wäre x = 6.', 'Correct would be x = 6.'));
   document.getElementById('leer_W_fort').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_W_fort').style.display = ok?'none':'inline-block';
   if(ok) markCardDone('W');
@@ -854,7 +1120,7 @@ function checkWProfi(){
   const m = parseNum(document.getElementById('in_W_profi_m').value);
   const b = parseNum(document.getElementById('in_W_profi_b').value);
   const ok = near(m,-1.5,0.01) && near(b,6,0.001);
-  showFeedback('fb_W_profi', ok, 'y = -1,5x+6 ist richtig.', 'Richtig wäre: m=-1,5, b=6.');
+  showFeedback('fb_W_profi', ok, SP('y = -1,5x+6 ist richtig.', 'y = -1.5x+6 is correct.'), SP('Richtig wäre: m=-1,5, b=6.', 'Correct would be: m=-1.5, b=6.'));
   document.getElementById('leer_W_profi').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_W_profi').style.display = ok?'none':'inline-block';
   document.getElementById('mustoggle_W_profi').style.display = ok?'none':'inline-block';
@@ -871,7 +1137,7 @@ function clearWProfi(){
 function checkF1Grund(){
   const v = parseNum(document.getElementById('in_F1_grund').value);
   const ok = near(v,11,0.001);
-  showFeedback('fb_F1_grund', ok, 'f(4) = 11 ist richtig.', 'Richtig wäre f(4) = 11.');
+  showFeedback('fb_F1_grund', ok, SP('f(4) = 11 ist richtig.', 'f(4) = 11 is correct.'), SP('Richtig wäre f(4) = 11.', 'Correct would be f(4) = 11.'));
   document.getElementById('leer_F1_grund').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_F1_grund').style.display = ok?'none':'inline-block';
   if(ok) markCardDone('F1');
@@ -884,7 +1150,7 @@ function clearF1Grund(){
 function checkF1Fort(){
   const v = parseNum(document.getElementById('in_F1_fort').value);
   const ok = near(v,12,0.001);
-  showFeedback('fb_F1_fort', ok, 'f(-2) = 12 ist richtig.', 'Richtig wäre f(-2) = 12.');
+  showFeedback('fb_F1_fort', ok, SP('f(-2) = 12 ist richtig.', 'f(-2) = 12 is correct.'), SP('Richtig wäre f(-2) = 12.', 'Correct would be f(-2) = 12.'));
   document.getElementById('leer_F1_fort').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_F1_fort').style.display = ok?'none':'inline-block';
   if(ok) markCardDone('F1');
@@ -897,7 +1163,7 @@ function clearF1Fort(){
 function checkF1Profi(){
   const v = parseNum(document.getElementById('in_F1_profi').value);
   const ok = near(v,3,0.001);
-  showFeedback('fb_F1_profi', ok, 'x = 3 ist richtig.', 'Richtig wäre x = 3.');
+  showFeedback('fb_F1_profi', ok, SP('x = 3 ist richtig.', 'x = 3 is correct.'), SP('Richtig wäre x = 3.', 'Correct would be x = 3.'));
   document.getElementById('leer_F1_profi').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_F1_profi').style.display = ok?'none':'inline-block';
   document.getElementById('mustoggle_F1_profi').style.display = ok?'none':'inline-block';
@@ -914,7 +1180,7 @@ function checkF2Grund(){
   const m = parseNum(document.getElementById('in_F2_grund_m').value);
   const b = parseNum(document.getElementById('in_F2_grund_b').value);
   const ok = near(m,-3,0.001) && near(b,7,0.001);
-  showFeedback('fb_F2_grund', ok, 'm=-3, b=7 ist richtig.', 'Richtig wäre: m=-3, b=7.');
+  showFeedback('fb_F2_grund', ok, SP('m=-3, b=7 ist richtig.', 'm=-3, b=7 is correct.'), SP('Richtig wäre: m=-3, b=7.', 'Correct would be: m=-3, b=7.'));
   document.getElementById('leer_F2_grund').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_F2_grund').style.display = ok?'none':'inline-block';
   if(ok) markCardDone('F2');
@@ -928,7 +1194,7 @@ function clearF2Grund(){
 function checkF2Fort(){
   const v = parseNum(document.getElementById('in_F2_fort').value);
   const ok = near(v,4,0.001);
-  showFeedback('fb_F2_fort', ok, 'm = 4 ist richtig.', 'Richtig wäre m = 4.');
+  showFeedback('fb_F2_fort', ok, SP('m = 4 ist richtig.', 'm = 4 is correct.'), SP('Richtig wäre m = 4.', 'Correct would be m = 4.'));
   document.getElementById('leer_F2_fort').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_F2_fort').style.display = ok?'none':'inline-block';
   document.getElementById('mustoggle_F2_fort').style.display = ok?'none':'inline-block';
@@ -944,11 +1210,11 @@ function checkF2Profi(){
   const u = document.getElementById('unit_F2_profi').value;
   const ok = near(v,12,0.001) && u==='min';
   let msg;
-  if(ok) msg = 'Richtig: 12 Minuten.';
-  else if(!near(v,12,0.001) && u!=='min') msg = 'Zahl und Einheit stimmen noch nicht.';
-  else if(u!=='min') msg = 'Die Zahl passt, aber die Einheit nicht.';
-  else msg = 'Die Einheit passt, aber die Zahl noch nicht.';
-  showFeedback('fb_F2_profi', ok, msg, msg + ' Richtig: 12 min.');
+  if(ok) msg = SP('Richtig: 12 Minuten.', 'Correct: 12 minutes.');
+  else if(!near(v,12,0.001) && u!=='min') msg = SP('Zahl und Einheit stimmen noch nicht.', 'Number and unit are not right yet.');
+  else if(u!=='min') msg = SP('Die Zahl passt, aber die Einheit nicht.', 'The number fits, but the unit doesn\'t.');
+  else msg = SP('Die Einheit passt, aber die Zahl noch nicht.', 'The unit fits, but the number doesn\'t yet.');
+  showFeedback('fb_F2_profi', ok, msg, msg + SP(' Richtig: 12 min.', ' Correct: 12 min.'));
   document.getElementById('leer_F2_profi').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_F2_profi').style.display = ok?'none':'inline-block';
   document.getElementById('mustoggle_F2_profi').style.display = ok?'none':'inline-block';
@@ -966,7 +1232,7 @@ function checkF3Grund(){
   const d = parseNum(document.getElementById('in_F3_grund_d').value);
   const e = parseNum(document.getElementById('in_F3_grund_e').value);
   const ok = near(d,2,0.001) && near(e,5,0.001);
-  showFeedback('fb_F3_grund', ok, 'S(2|5) ist richtig.', 'Richtig wäre: d=2, e=5.');
+  showFeedback('fb_F3_grund', ok, SP('S(2|5) ist richtig.', 'S(2|5) is correct.'), SP('Richtig wäre: d=2, e=5.', 'Correct would be: d=2, e=5.'));
   document.getElementById('leer_F3_grund').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_F3_grund').style.display = ok?'none':'inline-block';
   if(ok) markCardDone('F3');
@@ -981,7 +1247,7 @@ function checkF3Fort(){
   const x1 = parseNum(document.getElementById('in_F3_fort_x1').value);
   const x2 = parseNum(document.getElementById('in_F3_fort_x2').value);
   const ok = (near(x1,4,0.001)&&near(x2,-2,0.001)) || (near(x1,-2,0.001)&&near(x2,4,0.001));
-  showFeedback('fb_F3_fort', ok, 'x1=4, x2=-2 ist richtig.', 'Richtig wären x1=4 und x2=-2.');
+  showFeedback('fb_F3_fort', ok, SP('x1=4, x2=-2 ist richtig.', 'x1=4, x2=-2 is correct.'), SP('Richtig wären x1=4 und x2=-2.', 'Correct would be x1=4 and x2=-2.'));
   document.getElementById('leer_F3_fort').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_F3_fort').style.display = ok?'none':'inline-block';
   document.getElementById('mustoggle_F3_fort').style.display = ok?'none':'inline-block';
@@ -997,7 +1263,7 @@ function checkF3Profi(){
   const d = parseNum(document.getElementById('in_F3_profi_d').value);
   const e = parseNum(document.getElementById('in_F3_profi_e').value);
   const ok = near(d,-5,0.001) && near(e,-4,0.001);
-  showFeedback('fb_F3_profi', ok, 'd=-5, e=-4 ist richtig.', 'Richtig wäre: d=-5, e=-4.');
+  showFeedback('fb_F3_profi', ok, SP('d=-5, e=-4 ist richtig.', 'd=-5, e=-4 is correct.'), SP('Richtig wäre: d=-5, e=-4.', 'Correct would be: d=-5, e=-4.'));
   document.getElementById('leer_F3_profi').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_F3_profi').style.display = ok?'none':'inline-block';
   document.getElementById('mustoggle_F3_profi').style.display = ok?'none':'inline-block';
@@ -1020,7 +1286,7 @@ function checkU1a(){
   const b = parseNum(document.getElementById('in_U1a_b').value);
   const c = parseNum(document.getElementById('in_U1a_c').value);
   const ok = near(b,6,0.001) && near(c,10,0.001);
-  showFeedback('fb_U1a', ok, 'b=6, c=10 ist richtig.', 'Richtig wäre: b=6, c=10.');
+  showFeedback('fb_U1a', ok, SP('b=6, c=10 ist richtig.', 'b=6, c=10 is correct.'), SP('Richtig wäre: b=6, c=10.', 'Correct would be: b=6, c=10.'));
   document.getElementById('leer_U1a').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_U1a').style.display = ok?'none':'inline-block';
   document.getElementById('mustoggle_U1a').style.display = ok?'none':'inline-block';
@@ -1036,7 +1302,7 @@ function checkU1b(){
   const b = parseNum(document.getElementById('in_U1b_b').value);
   const c = parseNum(document.getElementById('in_U1b_c').value);
   const ok = near(b,-10,0.001) && near(c,21,0.001);
-  showFeedback('fb_U1b', ok, 'b=-10, c=21 ist richtig.', 'Richtig wäre: b=-10, c=21.');
+  showFeedback('fb_U1b', ok, SP('b=-10, c=21 ist richtig.', 'b=-10, c=21 is correct.'), SP('Richtig wäre: b=-10, c=21.', 'Correct would be: b=-10, c=21.'));
   document.getElementById('leer_U1b').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_U1b').style.display = ok?'none':'inline-block';
   document.getElementById('mustoggle_U1b').style.display = ok?'none':'inline-block';
@@ -1053,7 +1319,7 @@ function checkU2a(){
   const d = parseNum(document.getElementById('in_U2a_d').value);
   const e = parseNum(document.getElementById('in_U2a_e').value);
   const ok = near(d,-4,0.001) && near(e,-6,0.001);
-  showFeedback('fb_U2a', ok, 'd=-4, e=-6 ist richtig.', 'Richtig wäre: d=-4, e=-6.');
+  showFeedback('fb_U2a', ok, SP('d=-4, e=-6 ist richtig.', 'd=-4, e=-6 is correct.'), SP('Richtig wäre: d=-4, e=-6.', 'Correct would be: d=-4, e=-6.'));
   document.getElementById('leer_U2a').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_U2a').style.display = ok?'none':'inline-block';
   document.getElementById('mustoggle_U2a').style.display = ok?'none':'inline-block';
@@ -1069,7 +1335,7 @@ function checkU2b(){
   const d = parseNum(document.getElementById('in_U2b_d').value);
   const e = parseNum(document.getElementById('in_U2b_e').value);
   const ok = near(d,3,0.001) && near(e,-7,0.001);
-  showFeedback('fb_U2b', ok, 'd=3, e=-7 ist richtig.', 'Richtig wäre: d=3, e=-7.');
+  showFeedback('fb_U2b', ok, SP('d=3, e=-7 ist richtig.', 'd=3, e=-7 is correct.'), SP('Richtig wäre: d=3, e=-7.', 'Correct would be: d=3, e=-7.'));
   document.getElementById('leer_U2b').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_U2b').style.display = ok?'none':'inline-block';
   document.getElementById('mustoggle_U2b').style.display = ok?'none':'inline-block';
@@ -1086,7 +1352,7 @@ function checkU3a(){
   const d = parseNum(document.getElementById('in_U3a_d').value);
   const e = parseNum(document.getElementById('in_U3a_e').value);
   const ok = near(d,-2,0.001) && near(e,-5,0.001);
-  showFeedback('fb_U3a', ok, 'd=-2, e=-5 ist richtig.', 'Richtig wäre: d=-2, e=-5.');
+  showFeedback('fb_U3a', ok, SP('d=-2, e=-5 ist richtig.', 'd=-2, e=-5 is correct.'), SP('Richtig wäre: d=-2, e=-5.', 'Correct would be: d=-2, e=-5.'));
   document.getElementById('leer_U3a').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_U3a').style.display = ok?'none':'inline-block';
   document.getElementById('mustoggle_U3a').style.display = ok?'none':'inline-block';
@@ -1102,7 +1368,7 @@ function checkU3b(){
   const d = parseNum(document.getElementById('in_U3b_d').value);
   const e = parseNum(document.getElementById('in_U3b_e').value);
   const ok = near(d,2,0.001) && near(e,7,0.001);
-  showFeedback('fb_U3b', ok, 'd=2, e=7 ist richtig.', 'Richtig wäre: d=2, e=7.');
+  showFeedback('fb_U3b', ok, SP('d=2, e=7 ist richtig.', 'd=2, e=7 is correct.'), SP('Richtig wäre: d=2, e=7.', 'Correct would be: d=2, e=7.'));
   document.getElementById('leer_U3b').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_U3b').style.display = ok?'none':'inline-block';
   document.getElementById('mustoggle_U3b').style.display = ok?'none':'inline-block';
@@ -1121,11 +1387,11 @@ function checkF4Grund(){
   const u = document.getElementById('unit_F4_grund').value;
   const ok = near(v,11,0.001) && u==='€';
   let msg;
-  if(ok) msg = 'Richtig: 11 €.';
-  else if(!near(v,11,0.001) && u!=='€') msg = 'Zahl und Einheit stimmen noch nicht.';
-  else if(u!=='€') msg = 'Die Zahl passt, aber die Einheit nicht.';
-  else msg = 'Die Einheit passt, aber die Zahl noch nicht.';
-  showFeedback('fb_F4_grund', ok, msg, msg + ' Richtig: 11 €.');
+  if(ok) msg = SP('Richtig: 11 €.', 'Correct: €11.');
+  else if(!near(v,11,0.001) && u!=='€') msg = SP('Zahl und Einheit stimmen noch nicht.', 'Number and unit are not right yet.');
+  else if(u!=='€') msg = SP('Die Zahl passt, aber die Einheit nicht.', 'The number fits, but the unit doesn\'t.');
+  else msg = SP('Die Einheit passt, aber die Zahl noch nicht.', 'The unit fits, but the number doesn\'t yet.');
+  showFeedback('fb_F4_grund', ok, msg, msg + SP(' Richtig: 11 €.', ' Correct: €11.'));
   document.getElementById('leer_F4_grund').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_F4_grund').style.display = ok?'none':'inline-block';
   if(ok) markCardDone('F4');
@@ -1141,11 +1407,11 @@ function checkF4Fort(){
   const u = document.getElementById('unit_F4_fort').value;
   const ok = near(v,40,0.001) && u==='m';
   let msg;
-  if(ok) msg = 'Richtig: 40 m.';
-  else if(!near(v,40,0.001) && u!=='m') msg = 'Zahl und Einheit stimmen noch nicht.';
-  else if(u!=='m') msg = 'Die Zahl passt, aber die Einheit nicht.';
-  else msg = 'Die Einheit passt, aber die Zahl noch nicht.';
-  showFeedback('fb_F4_fort', ok, msg, msg + ' Richtig: 40 m.');
+  if(ok) msg = SP('Richtig: 40 m.', 'Correct: 40 m.');
+  else if(!near(v,40,0.001) && u!=='m') msg = SP('Zahl und Einheit stimmen noch nicht.', 'Number and unit are not right yet.');
+  else if(u!=='m') msg = SP('Die Zahl passt, aber die Einheit nicht.', 'The number fits, but the unit doesn\'t.');
+  else msg = SP('Die Einheit passt, aber die Zahl noch nicht.', 'The unit fits, but the number doesn\'t yet.');
+  showFeedback('fb_F4_fort', ok, msg, msg + SP(' Richtig: 40 m.', ' Correct: 40 m.'));
   document.getElementById('leer_F4_fort').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_F4_fort').style.display = ok?'none':'inline-block';
   document.getElementById('mustoggle_F4_fort').style.display = ok?'none':'inline-block';
@@ -1166,11 +1432,11 @@ function checkF4Profi(){
   const okA = near(a,225,0.5) && ua==='m²';
   const ok = okX && okA;
   let msg;
-  if(ok) msg = 'Beide Teilaufgaben richtig!';
-  else if(!okX && !okA) msg = 'a) und b) stimmen noch nicht.';
-  else if(!okX) msg = 'b) stimmt, aber a) noch nicht.';
-  else msg = 'a) stimmt, aber b) noch nicht.';
-  showFeedback('fb_F4_profi', ok, msg, msg + ' Richtig: x=15 m, A=225 m².');
+  if(ok) msg = SP('Beide Teilaufgaben richtig!', 'Both parts correct!');
+  else if(!okX && !okA) msg = SP('a) und b) stimmen noch nicht.', 'a) and b) are not right yet.');
+  else if(!okX) msg = SP('b) stimmt, aber a) noch nicht.', 'b) is right, but a) isn\'t yet.');
+  else msg = SP('a) stimmt, aber b) noch nicht.', 'a) is right, but b) isn\'t yet.');
+  showFeedback('fb_F4_profi', ok, msg, msg + SP(' Richtig: x=15 m, A=225 m².', ' Correct: x=15 m, A=225 m².'));
   document.getElementById('leer_F4_profi').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_F4_profi').style.display = ok?'none':'inline-block';
   document.getElementById('mustoggle_F4_profi').style.display = ok?'none':'inline-block';
@@ -1184,123 +1450,238 @@ function clearF4Profi(){
   document.getElementById('fb_F4_profi').className='feedback';
   document.getElementById('leer_F4_profi').style.display='none';
 }
+
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
+(function(){
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
+
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
+    }
+    return null;
+  }
+
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
+          }
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
+        }
+      }
+      aus += t.charAt(i); i++;
+    }
+    return aus;
+  }
+
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
+  }
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
+})();
 </script>
 
 <!-- ============================================================
-     BAUSTEIN: Neulade-Schutz Stufe 1  (v1, 16.10.2026)
-     Lernseiten-Anweisung TEIL 6 (sessionStorage).
-     Für bestehende Seiten, die NICHT mit dem Baukasten (helfer.js)
-     gebaut wurden und noch keinen eigenen sessionStorage-Schutz haben.
-     Einfügen: UNVERÄNDERT vor dem Navigations-Baustein bzw. vor dem T-Rex.
-     Wird vom Nachrüst-Skript am Marker BAUSTEIN/ENDE BAUSTEIN erkannt.
+     BAUSTEIN: Niveauwahl-Nachrüstung  (v1.3, 12.12.2026)
+     - v1.3: folgt nach der Stufenleiste nur Beiwerk ohne Aufgaben (z. B. „Aktuell: …“), zählt die
+       nächsthöhere Ebene als Leiste – sonst blieben die Aufgaben vor der Wahl sichtbar.
+     - v1.2: gewählte Stufenleisten bleiben nach dem Neuladen gewählt (sessionStorage 'aszym:<Datei>:nv'),
+       nur auf Seiten ohne Neulade-Schutz Stufe 2 (dort spielt der Klick-Baustein die Wahl nach).
+     - v1.1: klappt nichts mehr eigenmächtig auf (Seiten blenden Stufenleiste oder Karten selbst aus).
+     Lernseiten-Anweisung TEIL 2.3 („erst wählen, dann Aufgaben“) für BESTANDSSEITEN, deren
+     Stufen-Logik nicht einzeln umgebaut wird. Neue Seiten setzen die Regel selbst um.
+     Einfügen: UNVERÄNDERT direkt vor der Navigationsleiste (nach allen Seitenskripten).
 
-     Leistet NUR Stufe 1: Feldwerte (input/textarea/select), Häkchen
-     (checkbox/radio) und die zuletzt offene Karte/Tab überstehen ein
-     Neuladen. Prüfergebnisse, MC-Markierungen und Zuordnungen kommen
-     NICHT zurück – dann erneut „Prüfen". Voller Schutz = Stufe 2 (Baukasten).
-
-     Eigenständig, greift nicht in die Seitenlogik ein:
-     - speichert bei jedem input/change/click (Leeren-Knöpfe inklusive),
-     - stellt beim Laden wieder her und per MutationObserver auch Felder,
-       die die Seite erst per JavaScript nachträglich erzeugt,
-     - Schlüssel pro Feld: id ODER name ODER data-k, sonst Positions-Index;
-       alle Zugriffe in try/catch; ausschließlich sessionStorage (TEIL 6).
+     Was er tut (nach dem load-Ereignis, vor dem Nachspielen des Neulade-Schutzes Stufe 2):
+       - findet die Stufen-Knöpfe (Text beginnt mit Grundlagen/Fortgeschritten/Profi/Experte,
+         auch mit Sternen oder Farbpunkt davor) und fasst sie nach ihrem Elternelement zu Gruppen,
+       - nimmt die Vorauswahl weg (Klassen active/aktiv/on/sel/selected/aG/aF/aP),
+       - setzt darüber „👇 Wähle die Schwierigkeitsstufe.“ (Oberstufe „Wählen Sie …“,
+         Englisch „Choose your level.“),
+       - blendet in der Karte alles aus, was nach der Stufenleiste kommt, bis eine Stufe getippt
+         wird; die Seite selbst zeigt dann wie bisher die gewählte Stufe,
+       - klappt eingeklappte Stufen-Menüs auf (Knöpfe müssen sichtbar sein).
+     Eine Leiste für die ganze Seite (nicht in einer Karte): dann warten alle Karten
+     (.card/.karte/.panel) auf die Wahl, die Reiter bleiben sichtbar.
      ============================================================ -->
+<style>.nv-zu{display:none !important}.nv-hinweis{margin:10px 0 4px;font-weight:700;flex-basis:100%}</style>
 <script>
 (function(){
   "use strict";
-  var SCHLUESSEL = 'aszym:' +
-    ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v1';
-
-  function lies(){
-    try { var r = sessionStorage.getItem(SCHLUESSEL); return r ? JSON.parse(r) : {}; }
-    catch (e) { return {}; }
-  }
-  function schreib(d){
-    try { sessionStorage.setItem(SCHLUESSEL, JSON.stringify(d)); } catch (e) {}
-  }
-
-  // Stabiler Schlüssel je Feld. Bevorzugt id/name/data-k; sonst Tag+Position.
-  function feldKey(el, idx){
-    if (el.id) return '#' + el.id;
-    if (el.name) return 'n:' + el.name + ':' + idx;
-    if (el.getAttribute('data-k')) return 'k:' + el.getAttribute('data-k') + ':' + idx;
-    return 't:' + el.tagName + ':' + idx;
-  }
-
-  function alleFelder(){
-    // Felder der Seite – ohne die der Navigationsleiste/Feedback-Box (dino-*).
-    var out = [];
-    var liste = document.querySelectorAll('input, textarea, select');
-    for (var i = 0; i < liste.length; i++){
-      var el = liste[i];
-      if (el.closest && el.closest('.dino-nav, .dino-fb, .dino-home')) continue;
-      if (el.type === 'button' || el.type === 'submit' || el.type === 'file'
-          || el.type === 'hidden') continue;
-      out.push(el);
+  var RE = /^[\s⭐🌟★☆🟢🟡🟠🔴🟣🔵●○·\-–]*(Grundlagen?|Basis|Fortgeschritten|Profi|Experte|Basics|Advanced|Expert)(?![a-zäöüß])/;
+  var AKTIV = /^(active|aktiv|on|sel|selected|is-active|current|a[GFPgfp])$/;
+  var KARTE = /(^|\s)(card|karte|panel|level-card|aufgabe|tab-content|tabpanel)(\s|$)/i;
+  /* v1.3: nach der Leiste kommt nur noch Beiwerk (z. B. „Aktuell: Grundlagen“) – dann eine Ebene höher suchen */
+  var AUFG = 'input,textarea,select,button,[onclick],[contenteditable],.aufgabe,svg,canvas,iframe';
+  function nichtsDanach(el){
+    for (var n = el.nextElementSibling; n; n = n.nextElementSibling) {
+      if (/^(SCRIPT|STYLE)$/.test(n.tagName)) continue;
+      if (n.matches && n.matches(AUFG)) return false;
+      if (n.querySelector && n.querySelector(AUFG)) return false;
     }
-    return out;
+    return true;
   }
-
-  function sichern(){
-    var d = lies();
-    d.__f = d.__f || {};
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], key = feldKey(el, i);
-      if (el.type === 'checkbox' || el.type === 'radio') d.__f[key] = { c: !!el.checked };
-      else d.__f[key] = { v: el.value };
-    }
-    var aktiv = document.querySelector('.tab.aktiv, [data-ziel].aktiv, .karte.aktiv[id]');
-    if (aktiv) d.__karte = aktiv.id || aktiv.getAttribute('data-ziel') || null;
-    schreib(d);
+  function txt(b){ var t = ''; try { t = b.innerText || b.textContent || ''; } catch (e) {} return t.trim(); }
+  function los(){
+    var alle = [].slice.call(document.querySelectorAll('button,[role="button"],a.pill,span.pill,div.pill'))
+      .filter(function(b){ return !b.closest('[class*="dino"],[id^="dino"]') && RE.test(txt(b) || (b.textContent || '').trim()); });
+    var gruppen = [];
+    alle.forEach(function(b){ var g = b.parentElement; if (gruppen.indexOf(g) < 0) gruppen.push(g); });
+    var en = !!(window.SPRACHE && window.SPRACHE.en), SIE = false;
+    try { var m = document.querySelector('meta[name="klasse"]'); SIE = !!m && /^(EF|Q1|Q2)$/.test(m.content); } catch (e) {}
+    var text = '👇 ' + (en ? 'Choose your level.' : (SIE ? 'Wählen Sie die Schwierigkeitsstufe.' : 'Wähle die Schwierigkeitsstufe.'));
+    /* v1.2: einmal gewählte Leisten merken – Seiten mit eigenem Stand stellen die Stufe selbst wieder her */
+    var NVK = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':nv', gew = [];
+    try { gew = JSON.parse(sessionStorage.getItem(NVK) || '[]') || []; } catch (e) { gew = []; }
+    gruppen.forEach(function(g){
+      var ks = alle.filter(function(b){ return b.parentElement === g; });
+      if (ks.length < 2) return;
+      var hk = g.closest('[id]'), sch = (hk ? hk.id : '') + '|' + ks.map(function(b){ return (b.textContent || '').replace(/\s+/g, ' ').trim(); }).join('/');
+      if (!window.NEULADESCHUTZ2 && gew.indexOf(sch) >= 0) {   /* mit Stufe 2 spielt der Klick-Baustein die Wahl selbst nach */   /* schon gewählt: Hinweis nur verborgen einsetzen, nichts zurücksetzen */
+        var bl = g;
+        while (bl.parentElement && nichtsDanach(bl) && !KARTE.test(bl.parentElement.className || '')) bl = bl.parentElement;
+        var h0 = document.createElement('p'); h0.className = 'nv-hinweis'; h0.textContent = text; h0.style.display = 'none';
+        bl.parentElement.insertBefore(h0, bl);
+        return;
+      }
+      ks.forEach(function(b){
+        [].slice.call(b.classList).forEach(function(c){ if (AKTIV.test(c)) b.classList.remove(c); });
+        if (b.getAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false');
+        if (b.getAttribute('aria-selected')) b.setAttribute('aria-selected', 'false');
+      });
+      /* Block = Stufenleiste samt Titel; was danach in der Karte kommt, wartet auf die Wahl */
+      var block = g;
+      while (block.parentElement && nichtsDanach(block) && !KARTE.test(block.parentElement.className || '')) block = block.parentElement;
+      var hw = document.createElement('p'); hw.className = 'nv-hinweis'; hw.textContent = text;
+      block.parentElement.insertBefore(hw, block);
+      var karte = block.parentElement, zu = [];
+      var global = karte === document.body || /^(MAIN|BODY)$/.test(karte.tagName) || !karte.closest || !(KARTE.test(karte.className || '') || karte.closest('.card,.karte,.panel,section,article'));
+      if (!global) for (var n = block.nextElementSibling; n; n = n.nextElementSibling) {
+        if (/^(SCRIPT|STYLE)$/.test(n.tagName) || n.querySelector && n.querySelector('.nv-hinweis')) continue;
+        n.classList.add('nv-zu'); zu.push(n);
+      }
+      else [].slice.call(document.querySelectorAll('.card,.karte,.panel')).forEach(function(k){   /* eine Leiste für die Seite */
+        if (k.contains(g) || k.parentElement.closest('.card,.karte,.panel') || k.closest('[class*="dino"]')) return;
+        k.classList.add('nv-zu'); zu.push(k);
+      });
+      ks.forEach(function(b){
+        b.addEventListener('click', function(){
+          if (gew.indexOf(sch) < 0) { gew.push(sch); try { sessionStorage.setItem(NVK, JSON.stringify(gew)); } catch (e) {} }
+          hw.style.display = 'none';
+          zu.forEach(function(n){ n.classList.remove('nv-zu'); });
+        });
+      });
+    });
   }
-
-  function herstellen(){
-    var d = lies();
-    if (!d.__f) return;
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], s = d.__f[feldKey(el, i)];
-      if (!s) continue;
-      try {
-        if (el.type === 'checkbox' || el.type === 'radio'){
-          if (typeof s.c === 'boolean' && el.checked !== s.c){
-            el.checked = s.c;
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-        } else if (typeof s.v === 'string' && el.value !== s.v){
-          el.value = s.v;
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      } catch (e) {}
-    }
-  }
-
-  // Laufendes Sichern – auch Klicks (Leeren-Knöpfe setzen nur value, feuern kein input).
-  document.addEventListener('input',  sichern, true);
-  document.addEventListener('change', sichern, true);
-  document.addEventListener('click',  function(){ setTimeout(sichern, 0); }, true);
-
-  function start(){
-    herstellen();
-    // Felder, die die Seite erst per JS nachträglich erzeugt, nachziehen.
-    try {
-      var mo = new MutationObserver(function(){ herstellen(); });
-      mo.observe(document.body, { childList: true, subtree: true });
-      // Beobachtung nach kurzer Einschwingzeit beenden (DOM ist dann aufgebaut).
-      setTimeout(function(){ try { mo.disconnect(); } catch (e) {} }, 4000);
-    } catch (e) {}
-  }
-  if (document.readyState === 'loading')
-    document.addEventListener('DOMContentLoaded', start);
-  else start();
+  window.addEventListener('load', los);
+  window.NIVEAUWAHL = { version: 1.3 };
 })();
 </script>
-<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 1 ============ -->
+<!-- ============ ENDE BAUSTEIN Niveauwahl-Nachrüstung ============ -->
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Navigationsleiste  (v8.2, 12.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
+     - v8.2: Fähnchen hängen am sichtbaren Dino-Bild (.dino-ikon, sonst #trex/.dino-ecke) –
+       auch auf Seiten ohne #trex und wenn der Dino nicht unten rechts steht; Lage und Größe
+       folgen dem Dino bei Scrollen, Größenänderung und Ein-/Ausblenden.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -1388,6 +1769,14 @@ function clearF4Profi(){
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -1399,58 +1788,185 @@ function clearF4Profi(){
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function dino(){
+      var l = document.querySelectorAll('.dino-ikon, #trex, .dino-ecke');
+      for (var i = 0; i < l.length; i++) { var r = l[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return l[i]; }
+      return l[0] || null;
+    }
+    function fahnen(){
+      if (!dino() || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+      var warte = false;
+      function lege(){
+        warte = false;
+        var z = dino(), r = z ? z.getBoundingClientRect() : null;
+        if (!r || r.width === 0 || r.height === 0) { d.style.display = 'none'; return; }
+        var g = Math.min(r.width, r.height);
+        d.style.display = ''; d.style.right = 'auto'; d.style.bottom = 'auto';
+        d.style.left = (r.left + (r.width - g) / 2) + 'px'; d.style.top = (r.top + r.height - g) + 'px';
+        d.style.width = d.style.height = g + 'px';
+        d.firstChild.style.width = d.firstChild.style.height = g + 'px';
+      }
+      function bald(){ if (!warte) { warte = true; requestAnimationFrame(lege); } }
+      lege();
+      window.addEventListener('resize', bald); window.addEventListener('scroll', bald, true);
+      try { new MutationObserver(bald).observe(document.body, { attributes: true, childList: true, subtree: true }); } catch (e) {}
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -1474,8 +1990,12 @@ function clearF4Profi(){
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -1638,7 +2158,7 @@ function clearF4Profi(){
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -1689,6 +2209,8 @@ function clearF4Profi(){
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -1707,13 +2229,13 @@ function clearF4Profi(){
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -1730,7 +2252,7 @@ function clearF4Profi(){
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -1740,11 +2262,11 @@ function clearF4Profi(){
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });
