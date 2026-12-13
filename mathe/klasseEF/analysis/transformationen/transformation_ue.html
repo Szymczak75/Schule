@@ -89,9 +89,246 @@
 })();
 </script>
 <!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Übung: Transformationen von Funktionen | ASzym</title>
 <meta name="description" content="Übungsseite zu den Zahlen a, c und d bei Transformationen einer Funktion 3. Grades, mit Niveaustufen, kombinierten Aufgaben und Wiederholung der Scheitelpunktform.">
+<meta name="kernkompetenzen" content="K10-3">
+<meta name="description-en" content="Practice page on the numbers a, c and d in transformations of a function of degree 3, with difficulty levels, combined tasks and revision of the vertex form.">
 <meta name="keywords" content="Transformationen, Funktion 3. Grades, Streckfaktor, Verschiebung, Spiegelung, Scheitelpunktform, Hochpunkt, Tiefpunkt, EF">
 <meta name="typ" content="Übung">
 <meta name="klasse" content="EF">
@@ -104,7 +341,126 @@
     svg: { fontCache: 'global' }
   };
 </script>
-<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js">
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
+(function(){
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
+
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
+    }
+    return null;
+  }
+
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
+          }
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
+        }
+      }
+      aus += t.charAt(i); i++;
+    }
+    return aus;
+  }
+
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
+  }
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
+})();
+</script>
 <style>
 :root{
   --ink:#22303f; --card:#ffffff; --green:#1e7d32; --red:#c1272d;
@@ -120,11 +476,11 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
 .head{background:var(--blue-light); border:1px solid var(--line); border-radius:1rem;
   padding:1rem 1.25rem; margin-bottom:1rem;}
 .head h1{margin:0 0 .3rem; font-size:1.4rem; color:var(--blue-dark);}
-.head p{margin:0; color:var(--ink); font-size:.95rem;}
+.head p{margin:0; color:var(--ink); font-size:1rem;}
 .tabs{display:flex; flex-wrap:wrap; gap:.5rem; margin-bottom:1rem;}
 .tab{flex:1 1 auto; min-height:44px; min-width:44px; border:2px solid var(--blue);
   background:#fff; color:var(--blue-dark); font-weight:600; border-radius:.7rem;
-  padding:.6rem .5rem; font-size:.85rem; cursor:pointer; transition:background .15s,color .15s;}
+  padding:.6rem .5rem; font-size:1rem; cursor:pointer; transition:background .15s,color .15s;}
 .tab.active{background:var(--blue); color:#fff;}
 .tab:active{filter:brightness(0.92);}
 .card{background:var(--card); border:1px solid var(--line); border-radius:1rem;
@@ -134,7 +490,7 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
 .levelRow{display:flex; gap:.5rem; flex-wrap:wrap; margin:.8rem 0 1.1rem;}
 .levelBtn{flex:1 1 auto; min-height:44px; min-width:44px; border:2px solid var(--blue);
   background:#fff; color:var(--blue-dark); font-weight:700; border-radius:.6rem;
-  padding:.5rem .6rem; font-size:.92rem; cursor:pointer;}
+  padding:.5rem .6rem; font-size:1rem; cursor:pointer;}
 .levelBtn.active{background:var(--blue); color:#fff;}
 .levelBtn:active{filter:brightness(0.92);}
 .panel{display:none;}
@@ -146,8 +502,8 @@ svg.plot{width:100%; height:auto; display:block;}
 .f-curve{stroke:#8a94a3; stroke-width:2.5; fill:none; stroke-dasharray:6 5;}
 .g-curve{stroke:var(--blue); stroke-width:3.2; fill:none;}
 .point{stroke:#fff; stroke-width:1.5;}
-.axislabel{font-size:15px; fill:var(--ink); font-family:inherit;}
-.ticklabel{font-size:12px; fill:#5b6672; font-family:inherit;}
+.axislabel{font-size:16px; fill:var(--ink); font-family:inherit;}
+.ticklabel{font-size:16px; fill:#5b6672; font-family:inherit;}
 .question{background:#fff; border:1px dashed var(--line); border-radius:.7rem; padding:1rem; margin-top:1rem;}
 .inputRow{display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; margin:.5rem 0;}
 input[type=text]{min-height:44px; border:2px solid var(--line); border-radius:.5rem;
@@ -155,14 +511,14 @@ input[type=text]{min-height:44px; border:2px solid var(--line); border-radius:.5
 input[type=text]:focus{outline:2px solid var(--blue); border-color:var(--blue);}
 .mcOptions{display:flex; flex-direction:column; gap:.5rem; margin:.6rem 0;}
 .mcOption{min-height:44px; border:2px solid var(--line); background:#fff; border-radius:.6rem;
-  padding:.6rem .8rem; text-align:left; font-size:.95rem; cursor:pointer; color:var(--ink);}
+  padding:.6rem .8rem; text-align:left; font-size:1rem; cursor:pointer; color:var(--ink);}
 .mcOption.selected{border-color:var(--blue); background:var(--blue-light); font-weight:600;}
 .mcOption:active{filter:brightness(0.95);}
 button.check{min-height:44px; background:var(--blue); color:#fff; border:none; border-radius:.6rem;
-  font-weight:700; padding:.6rem 1.1rem; font-size:.97rem; cursor:pointer; margin-top:.6rem;}
+  font-weight:700; padding:.6rem 1.1rem; font-size:1rem; cursor:pointer; margin-top:.6rem;}
 button.check:active{filter:brightness(0.92);}
 button.clear{min-height:44px; background:#fff; color:var(--red); border:2px solid var(--red);
-  border-radius:.6rem; font-weight:700; padding:.55rem 1rem; font-size:.95rem; cursor:pointer; margin-left:.5rem;}
+  border-radius:.6rem; font-weight:700; padding:.55rem 1rem; font-size:1rem; cursor:pointer; margin-left:.5rem;}
 .feedback{margin-top:.7rem; border-radius:.6rem; padding:.7rem 1rem; font-weight:600; display:none;}
 .feedback.show{display:block;}
 .feedback.right{background:var(--green); color:#fff;}
@@ -176,7 +532,7 @@ details.hint .hbody{padding:0 .9rem .8rem; color:var(--ink);}
 .weiter.show{display:block;}
 .trex{position:fixed; bottom:.6rem; right:.6rem; font-size:1.6rem; cursor:pointer; z-index:50; user-select:none;}
 .trex .lbl{display:none; position:absolute; bottom:2.2rem; right:0; background:var(--ink); color:#fff;
-  font-size:.75rem; padding:.3rem .5rem; border-radius:.4rem; white-space:nowrap;}
+  font-size:1rem; padding:.3rem .5rem; border-radius:.4rem; white-space:nowrap;}
 .trex.show .lbl{display:block;}
 .evalRow{display:flex; justify-content:space-between; align-items:center; padding:.6rem 0; border-bottom:1px solid var(--line);}
 .evalRow:last-child{border-bottom:none;}
@@ -197,12 +553,12 @@ details.hint .hbody{padding:0 .9rem .8rem; color:var(--ink);}
 </head>
 <body>
 <div class="page">
-<div class="head"><h1>Übung: Transformationen von Funktionen</h1><p>Wenden Sie an, was Sie über die Zahlen a, c und d bei Funktionen 3. Grades gelernt haben – in drei Niveaustufen, mit einer kombinierten Aufgabe und einer Wiederholung zur Scheitelpunktform.</p></div>
-<div class="tabs"><button class="tab active" data-card="0" onclick="showCard(0)">1. Faktor a</button><button class="tab" data-card="1" onclick="showCard(1)">2. Parameter c</button><button class="tab" data-card="2" onclick="showCard(2)">3. Parameter d</button><button class="tab" data-card="3" onclick="showCard(3)">4. Kombination</button><button class="tab" data-card="4" onclick="showCard(4)">5. Wiederholung</button><button class="tab" data-card="5" onclick="showCard(5)">6. Auswertung</button></div>
+<div class="head"><h1><span data-sp="de">Übung: Transformationen von Funktionen</span><span data-sp="en">Practice: transformations of functions</span></h1><p><span data-sp="de">Wenden Sie an, was Sie über die Zahlen a, c und d bei Funktionen 3. Grades gelernt haben – in drei Niveaustufen, mit einer kombinierten Aufgabe und einer Wiederholung zur Scheitelpunktform.</span><span data-sp="en">Apply what you have learnt about the numbers a, c and d for functions of degree 3 – at three difficulty levels, with a combined task and revision of the vertex form.</span></p></div>
+<div class="tabs"><button class="tab active" data-card="0" onclick="showCard(0)"><span data-sp="de">1. Faktor a</span><span data-sp="en">1. Factor a</span></button><button class="tab" data-card="1" onclick="showCard(1)">2. Parameter c</button><button class="tab" data-card="2" onclick="showCard(2)">3. Parameter d</button><button class="tab" data-card="3" onclick="showCard(3)"><span data-sp="de">4. Kombination</span><span data-sp="en">4. Combination</span></button><button class="tab" data-card="4" onclick="showCard(4)"><span data-sp="de">5. Wiederholung</span><span data-sp="en">5. Revision</span></button><button class="tab" data-card="5" onclick="showCard(5)"><span data-sp="de">6. Auswertung</span><span data-sp="en">6. Results</span></button></div>
 <div class="card" id="card0">
-  <h2>1. Faktor a</h2>
-  <p>\( g(x) = a\cdot f(x) \), mit \( f(x) = x^3-3x \), HP(-1|2), TP(1|-2).</p>
-  <div class="svgwrap"><svg class="plot" viewBox="0 0 600 420" xmlns="http://www.w3.org/2000/svg">
+  <h2><span data-sp="de">1. Faktor a</span><span data-sp="en">1. Factor a</span></h2>
+  <p><span data-sp="de">\( g(x) = a\cdot f(x) \), mit \( f(x) = x^3-3x \), HP(-1|2), TP(1|-2).</span><span data-sp="en">\( g(x) = a\cdot f(x) \), with \( f(x) = x^3-3x \), HP(-1|2), TP(1|-2).</span></p>
+  <div class="svgwrap"><svg data-sp-attr='{"aria-label": "Figure"}' role="img" aria-label="Abbildung" class="plot" viewBox="0 0 600 420" xmlns="http://www.w3.org/2000/svg">
     <line class="grid" x1="75.0" y1="10" x2="75.0" y2="410"/>
 <line class="grid" x1="120.0" y1="10" x2="120.0" y2="410"/>
 <line class="grid" x1="165.0" y1="10" x2="165.0" y2="410"/>
@@ -255,330 +611,326 @@ details.hint .hbody{padding:0 .9rem .8rem; color:var(--ink);}
     <circle class="point" cx="345.0" cy="270.0" r="6" fill="var(--green)"/>
   </svg></div>
   <div class="levelRow">
-    <button class="levelBtn active" data-key="a" data-level="grund" onclick="setLevel('a','grund')">Grundlagen</button>
-    <button class="levelBtn" data-key="a" data-level="fort" onclick="setLevel('a','fort')">Fortgeschritten</button>
-    <button class="levelBtn" data-key="a" data-level="profi" onclick="setLevel('a','profi')">Profi</button>
+    <button class="levelBtn" data-key="a" data-level="grund" onclick="setLevel('a','grund')"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+    <button class="levelBtn" data-key="a" data-level="fort" onclick="setLevel('a','fort')"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+    <button class="levelBtn" data-key="a" data-level="profi" onclick="setLevel('a','profi')"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
   </div>
   <div class="panel active" id="panel-a-grund">
   <div class="question">
-    <p>Der Graph der Funktion g entsteht aus dem Graphen von f, indem man ihn mit dem Faktor 4 in y-Richtung streckt. Was passiert dabei mit den Koordinaten von Hoch- und Tiefpunkt?</p>
-    <div class="mcOptions"><button type="button" class="mcOption" data-key="a" data-level="grund" data-i="0" onclick="selectMC('a','grund',0)">Nur die y-Koordinaten ändern sich: Sie werden mit 4 multipliziert.</button>
-<button type="button" class="mcOption" data-key="a" data-level="grund" data-i="1" onclick="selectMC('a','grund',1)">Nur die x-Koordinaten ändern sich: Sie werden mit 4 multipliziert.</button>
-<button type="button" class="mcOption" data-key="a" data-level="grund" data-i="2" onclick="selectMC('a','grund',2)">Sowohl x- als auch y-Koordinaten werden mit 4 multipliziert.</button>
-<button type="button" class="mcOption" data-key="a" data-level="grund" data-i="3" onclick="selectMC('a','grund',3)">Der Graph wird um 4 Einheiten nach oben verschoben, die Koordinaten bleiben sonst unverändert.</button>
+    <p><span data-sp="de">Der Graph der Funktion g entsteht aus dem Graphen von f, indem man ihn mit dem Faktor 4 in y-Richtung streckt. Was passiert dabei mit den Koordinaten von Hoch- und Tiefpunkt?</span><span data-sp="en">The graph of the function g is obtained from the graph of f by stretching it by the factor 4 in the y-direction. What happens to the coordinates of the maximum and minimum points?</span></p>
+    <div class="mcOptions"><button type="button" class="mcOption" data-key="a" data-level="grund" data-i="0" onclick="selectMC('a','grund',0)"><span data-sp="de">Nur die y-Koordinaten ändern sich: Sie werden mit 4 multipliziert.</span><span data-sp="en">Only the y-coordinates change: they are multiplied by 4.</span></button>
+<button type="button" class="mcOption" data-key="a" data-level="grund" data-i="1" onclick="selectMC('a','grund',1)"><span data-sp="de">Nur die x-Koordinaten ändern sich: Sie werden mit 4 multipliziert.</span><span data-sp="en">Only the x-coordinates change: they are multiplied by 4.</span></button>
+<button type="button" class="mcOption" data-key="a" data-level="grund" data-i="2" onclick="selectMC('a','grund',2)"><span data-sp="de">Sowohl x- als auch y-Koordinaten werden mit 4 multipliziert.</span><span data-sp="en">Both the x- and the y-coordinates are multiplied by 4.</span></button>
+<button type="button" class="mcOption" data-key="a" data-level="grund" data-i="3" onclick="selectMC('a','grund',3)"><span data-sp="de">Der Graph wird um 4 Einheiten nach oben verschoben, die Koordinaten bleiben sonst unverändert.</span><span data-sp="en">The graph is shifted 4 units up; otherwise the coordinates stay unchanged.</span></button>
 </div>
-    <button class="check" onclick="checkMC('a','grund')">Prüfen</button>
+    <button class="check" onclick="checkMC('a','grund')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
     <div class="feedback" id="fb-a-grund"></div>
   </div>
 </div><div class="panel" id="panel-a-fort">
   <div class="question">
-    <p>Gegeben ist g(x) = -3·f(x). Bestimmen Sie die y-Koordinate von TP'.</p>
+    <p><span data-sp="de">Gegeben ist g(x) = -3·f(x). Bestimmen Sie die y-Koordinate von TP'.</span><span data-sp="en">g(x) = -3·f(x) is given. Find the y-coordinate of TP'.</span></p>
     <div class="inputRow">TP'(1| <input type="text" id="in-a-fort-y" inputmode="decimal" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="y">) </div>
-    <button class="check" onclick="checkText('a','fort')">Prüfen</button>
-    <button class="clear" id="clear-a-fort" style="display:none" onclick="clearText('a','fort')">Leeren</button>
+    <button class="check" onclick="checkText('a','fort')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+    <button class="clear" id="clear-a-fort" style="display:none" onclick="clearText('a','fort')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
     <div class="feedback" id="fb-a-fort"></div>
-    <details class="hint"><summary>Tipp 1</summary><div class="hbody">Setzen Sie x=1 in g(x) = -3·f(x) ein und nutzen Sie, dass f(1) = -2 ist.</div></details><details class="hint"><summary>Tipp 2</summary><div class="hbody">Allgemein gilt TP'(1 | -3·(-2)) – rechnen Sie die Multiplikation aus.</div></details>
+    <details class="hint"><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="hbody"><span data-sp="de">Setzen Sie x=1 in g(x) = -3·f(x) ein und nutzen Sie, dass f(1) = -2 ist.</span><span data-sp="en">Substitute x=1 into g(x) = -3·f(x) and use the fact that f(1) = -2.</span></div></details><details class="hint"><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="hbody"><span data-sp="de">Allgemein gilt TP'(1 | -3·(-2)) – rechnen Sie die Multiplikation aus.</span><span data-sp="en">In general TP'(1 | -3·(-2)) – work out the multiplication.</span></div></details>
     
   </div>
 </div><div class="panel" id="panel-a-profi">
   <div class="question">
-    <p>Der Hochpunkt von g liegt bei HP'(-1|8). Es gilt g(x) = a·f(x). Bestimmen Sie a.</p>
+    <p><span data-sp="de">Der Hochpunkt von g liegt bei HP'(-1|8). Es gilt g(x) = a·f(x). Bestimmen Sie a.</span><span data-sp="en">The maximum point of g is at HP'(-1|8). g(x) = a·f(x) holds. Find a.</span></p>
     <div class="inputRow">a = <input type="text" id="in-a-profi-a" inputmode="decimal" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="a"> </div>
-    <button class="check" onclick="checkText('a','profi')">Prüfen</button>
-    <button class="clear" id="clear-a-profi" style="display:none" onclick="clearText('a','profi')">Leeren</button>
+    <button class="check" onclick="checkText('a','profi')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+    <button class="clear" id="clear-a-profi" style="display:none" onclick="clearText('a','profi')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
     <div class="feedback" id="fb-a-profi"></div>
-    <details class="hint"><summary>Tipp 1</summary><div class="hbody">Der Hochpunkt von f liegt bei HP(-1|2). Setzen Sie das in g(x) = a·f(x) ein: a·2 = 8.</div></details><details class="hint"><summary>Tipp 2</summary><div class="hbody">Lösen Sie die Gleichung a·2 = 8 nach a auf.</div></details>
-    <div class="hint" id="sol-a-profi" style="display:none; border-color:var(--amber);"><div style="padding:.6rem .8rem; font-weight:700; color:var(--amber-dark);">Musterlösung</div><div class="hbody">HP'(-1|8) bedeutet a·f(-1) = 8. Da f(-1) = 2 ist, gilt a·2 = 8. Division durch 2 auf beiden Seiten ergibt a = 4.</div></div>
+    <details class="hint"><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="hbody"><span data-sp="de">Der Hochpunkt von f liegt bei HP(-1|2). Setzen Sie das in g(x) = a·f(x) ein: a·2 = 8.</span><span data-sp="en">The maximum point of f is at HP(-1|2). Substitute this into g(x) = a·f(x): a·2 = 8.</span></div></details><details class="hint"><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="hbody"><span data-sp="de">Lösen Sie die Gleichung a·2 = 8 nach a auf.</span><span data-sp="en">Solve the equation a·2 = 8 for a.</span></div></details>
+    <div class="hint" id="sol-a-profi" style="display:none; border-color:var(--amber);"><div style="padding:.6rem .8rem; font-weight:700; color:var(--amber-dark);"><span data-sp="de">Musterlösung</span><span data-sp="en">Model solution</span></div><div class="hbody"><span data-sp="de">HP'(-1|8) bedeutet a·f(-1) = 8. Da f(-1) = 2 ist, gilt a·2 = 8. Division durch 2 auf beiden Seiten ergibt a = 4.</span><span data-sp="en">HP'(-1|8) means a·f(-1) = 8. Since f(-1) = 2, a·2 = 8. Dividing both sides by 2 gives a = 4.</span></div></div>
   </div>
 </div>
 </div>
 <div class="card" id="card1" hidden>
   <h2>2. Parameter c</h2>
-  <p>\( h(x) = f(x-c) \), mit \( f(x) = x^3-3x \), HP(-1|2), TP(1|-2).</p>
+  <p><span data-sp="de">\( h(x) = f(x-c) \), mit \( f(x) = x^3-3x \), HP(-1|2), TP(1|-2).</span><span data-sp="en">\( h(x) = f(x-c) \), with \( f(x) = x^3-3x \), HP(-1|2), TP(1|-2).</span></p>
   <div class="levelRow">
-    <button class="levelBtn active" data-key="c" data-level="grund" onclick="setLevel('c','grund')">Grundlagen</button>
-    <button class="levelBtn" data-key="c" data-level="fort" onclick="setLevel('c','fort')">Fortgeschritten</button>
-    <button class="levelBtn" data-key="c" data-level="profi" onclick="setLevel('c','profi')">Profi</button>
+    <button class="levelBtn" data-key="c" data-level="grund" onclick="setLevel('c','grund')"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+    <button class="levelBtn" data-key="c" data-level="fort" onclick="setLevel('c','fort')"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+    <button class="levelBtn" data-key="c" data-level="profi" onclick="setLevel('c','profi')"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
   </div>
   <div class="panel active" id="panel-c-grund">
   <div class="question">
-    <p>Der Graph von h entsteht aus f, indem man ihn um 3 Einheiten nach rechts verschiebt. Was passiert dabei mit dem Tiefpunkt?</p>
-    <div class="mcOptions"><button type="button" class="mcOption" data-key="c" data-level="grund" data-i="0" onclick="selectMC('c','grund',0)">Er wandert 3 Einheiten nach rechts, die y-Koordinate bleibt -2.</button>
-<button type="button" class="mcOption" data-key="c" data-level="grund" data-i="1" onclick="selectMC('c','grund',1)">Er wandert 3 Einheiten nach oben, die x-Koordinate bleibt 1.</button>
-<button type="button" class="mcOption" data-key="c" data-level="grund" data-i="2" onclick="selectMC('c','grund',2)">Er wandert 3 Einheiten nach links, die y-Koordinate bleibt -2.</button>
-<button type="button" class="mcOption" data-key="c" data-level="grund" data-i="3" onclick="selectMC('c','grund',3)">Sowohl x- als auch y-Koordinate ändern sich um 3.</button>
+    <p><span data-sp="de">Der Graph von h entsteht aus f, indem man ihn um 3 Einheiten nach rechts verschiebt. Was passiert dabei mit dem Tiefpunkt?</span><span data-sp="en">The graph of h is obtained from f by shifting it 3 units to the right. What happens to the minimum point?</span></p>
+    <div class="mcOptions"><button type="button" class="mcOption" data-key="c" data-level="grund" data-i="0" onclick="selectMC('c','grund',0)"><span data-sp="de">Er wandert 3 Einheiten nach rechts, die y-Koordinate bleibt -2.</span><span data-sp="en">It moves 3 units to the right; the y-coordinate stays -2.</span></button>
+<button type="button" class="mcOption" data-key="c" data-level="grund" data-i="1" onclick="selectMC('c','grund',1)"><span data-sp="de">Er wandert 3 Einheiten nach oben, die x-Koordinate bleibt 1.</span><span data-sp="en">It moves 3 units up; the x-coordinate stays 1.</span></button>
+<button type="button" class="mcOption" data-key="c" data-level="grund" data-i="2" onclick="selectMC('c','grund',2)"><span data-sp="de">Er wandert 3 Einheiten nach links, die y-Koordinate bleibt -2.</span><span data-sp="en">It moves 3 units to the left; the y-coordinate stays -2.</span></button>
+<button type="button" class="mcOption" data-key="c" data-level="grund" data-i="3" onclick="selectMC('c','grund',3)"><span data-sp="de">Sowohl x- als auch y-Koordinate ändern sich um 3.</span><span data-sp="en">Both the x- and the y-coordinate change by 3.</span></button>
 </div>
-    <button class="check" onclick="checkMC('c','grund')">Prüfen</button>
+    <button class="check" onclick="checkMC('c','grund')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
     <div class="feedback" id="fb-c-grund"></div>
   </div>
 </div><div class="panel" id="panel-c-fort">
   <div class="question">
-    <p>h(x) = f(x-4). Bestimmen Sie die x-Koordinate von HP'.</p>
+    <p><span data-sp="de">h(x) = f(x-4). Bestimmen Sie die x-Koordinate von HP'.</span><span data-sp="en">h(x) = f(x-4). Find the x-coordinate of HP'.</span></p>
     <div class="inputRow">HP'(<input type="text" id="in-c-fort-x" inputmode="decimal" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="x">|2) </div>
-    <button class="check" onclick="checkText('c','fort')">Prüfen</button>
-    <button class="clear" id="clear-c-fort" style="display:none" onclick="clearText('c','fort')">Leeren</button>
+    <button class="check" onclick="checkText('c','fort')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+    <button class="clear" id="clear-c-fort" style="display:none" onclick="clearText('c','fort')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
     <div class="feedback" id="fb-c-fort"></div>
-    <details class="hint"><summary>Tipp 1</summary><div class="hbody">Der Hochpunkt von f liegt bei x = -1. Bei h(x) = f(x-4) wird jeder x-Wert um 4 weiterverschoben.</div></details><details class="hint"><summary>Tipp 2</summary><div class="hbody">x-Koordinate: -1+4 – rechnen Sie aus.</div></details>
+    <details class="hint"><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="hbody"><span data-sp="de">Der Hochpunkt von f liegt bei x = -1. Bei h(x) = f(x-4) wird jeder x-Wert um 4 weiterverschoben.</span><span data-sp="en">The maximum point of f is at x = -1. With h(x) = f(x-4) every x-value is shifted on by 4.</span></div></details><details class="hint"><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="hbody"><span data-sp="de">x-Koordinate: -1+4 – rechnen Sie aus.</span><span data-sp="en">x-coordinate: -1+4 – work it out.</span></div></details>
     
   </div>
 </div><div class="panel" id="panel-c-profi">
   <div class="question">
-    <p>Der Tiefpunkt von h liegt bei TP'(6|-2). Es gilt h(x) = f(x-c). Bestimmen Sie c.</p>
+    <p><span data-sp="de">Der Tiefpunkt von h liegt bei TP'(6|-2). Es gilt h(x) = f(x-c). Bestimmen Sie c.</span><span data-sp="en">The minimum point of h is at TP'(6|-2). h(x) = f(x-c) holds. Find c.</span></p>
     <div class="inputRow">c = <input type="text" id="in-c-profi-c" inputmode="decimal" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="c"> </div>
-    <button class="check" onclick="checkText('c','profi')">Prüfen</button>
-    <button class="clear" id="clear-c-profi" style="display:none" onclick="clearText('c','profi')">Leeren</button>
+    <button class="check" onclick="checkText('c','profi')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+    <button class="clear" id="clear-c-profi" style="display:none" onclick="clearText('c','profi')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
     <div class="feedback" id="fb-c-profi"></div>
-    <details class="hint"><summary>Tipp 1</summary><div class="hbody">Der Tiefpunkt von f liegt bei x = 1. Setzen Sie das in TP'(1+c|-2) = TP'(6|-2) ein: 1+c = 6.</div></details><details class="hint"><summary>Tipp 2</summary><div class="hbody">Lösen Sie die Gleichung 1+c = 6 nach c auf.</div></details>
-    <div class="hint" id="sol-c-profi" style="display:none; border-color:var(--amber);"><div style="padding:.6rem .8rem; font-weight:700; color:var(--amber-dark);">Musterlösung</div><div class="hbody">TP'(6|-2) bedeutet 1+c = 6. Subtrahiert man auf beiden Seiten 1, erhält man c = 5.</div></div>
+    <details class="hint"><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="hbody"><span data-sp="de">Der Tiefpunkt von f liegt bei x = 1. Setzen Sie das in TP'(1+c|-2) = TP'(6|-2) ein: 1+c = 6.</span><span data-sp="en">The minimum point of f is at x = 1. Substitute this into TP'(1+c|-2) = TP'(6|-2): 1+c = 6.</span></div></details><details class="hint"><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="hbody"><span data-sp="de">Lösen Sie die Gleichung 1+c = 6 nach c auf.</span><span data-sp="en">Solve the equation 1+c = 6 for c.</span></div></details>
+    <div class="hint" id="sol-c-profi" style="display:none; border-color:var(--amber);"><div style="padding:.6rem .8rem; font-weight:700; color:var(--amber-dark);"><span data-sp="de">Musterlösung</span><span data-sp="en">Model solution</span></div><div class="hbody"><span data-sp="de">TP'(6|-2) bedeutet 1+c = 6. Subtrahiert man auf beiden Seiten 1, erhält man c = 5.</span><span data-sp="en">TP'(6|-2) means 1+c = 6. Subtracting 1 on both sides gives c = 5.</span></div></div>
   </div>
 </div>
 </div>
 <div class="card" id="card2" hidden>
   <h2>3. Parameter d</h2>
-  <p>\( j(x) = f(x)+d \), mit \( f(x) = x^3-3x \), HP(-1|2), TP(1|-2).</p>
+  <p><span data-sp="de">\( j(x) = f(x)+d \), mit \( f(x) = x^3-3x \), HP(-1|2), TP(1|-2).</span><span data-sp="en">\( j(x) = f(x)+d \), with \( f(x) = x^3-3x \), HP(-1|2), TP(1|-2).</span></p>
   <div class="levelRow">
-    <button class="levelBtn active" data-key="d" data-level="grund" onclick="setLevel('d','grund')">Grundlagen</button>
-    <button class="levelBtn" data-key="d" data-level="fort" onclick="setLevel('d','fort')">Fortgeschritten</button>
-    <button class="levelBtn" data-key="d" data-level="profi" onclick="setLevel('d','profi')">Profi</button>
+    <button class="levelBtn" data-key="d" data-level="grund" onclick="setLevel('d','grund')"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+    <button class="levelBtn" data-key="d" data-level="fort" onclick="setLevel('d','fort')"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+    <button class="levelBtn" data-key="d" data-level="profi" onclick="setLevel('d','profi')"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
   </div>
   <div class="panel active" id="panel-d-grund">
   <div class="question">
-    <p>Der Graph von j entsteht aus f, indem man ihn um 5 Einheiten nach unten verschiebt. Was passiert dabei mit dem Hochpunkt?</p>
-    <div class="mcOptions"><button type="button" class="mcOption" data-key="d" data-level="grund" data-i="0" onclick="selectMC('d','grund',0)">Er wandert 5 Einheiten nach unten, die x-Koordinate bleibt -1.</button>
-<button type="button" class="mcOption" data-key="d" data-level="grund" data-i="1" onclick="selectMC('d','grund',1)">Er wandert 5 Einheiten nach rechts, die y-Koordinate bleibt 2.</button>
-<button type="button" class="mcOption" data-key="d" data-level="grund" data-i="2" onclick="selectMC('d','grund',2)">Er wandert 5 Einheiten nach oben, die x-Koordinate bleibt -1.</button>
-<button type="button" class="mcOption" data-key="d" data-level="grund" data-i="3" onclick="selectMC('d','grund',3)">Sowohl x- als auch y-Koordinate ändern sich um 5.</button>
+    <p><span data-sp="de">Der Graph von j entsteht aus f, indem man ihn um 5 Einheiten nach unten verschiebt. Was passiert dabei mit dem Hochpunkt?</span><span data-sp="en">The graph of j is obtained from f by shifting it 5 units down. What happens to the maximum point?</span></p>
+    <div class="mcOptions"><button type="button" class="mcOption" data-key="d" data-level="grund" data-i="0" onclick="selectMC('d','grund',0)"><span data-sp="de">Er wandert 5 Einheiten nach unten, die x-Koordinate bleibt -1.</span><span data-sp="en">It moves 5 units down; the x-coordinate stays -1.</span></button>
+<button type="button" class="mcOption" data-key="d" data-level="grund" data-i="1" onclick="selectMC('d','grund',1)"><span data-sp="de">Er wandert 5 Einheiten nach rechts, die y-Koordinate bleibt 2.</span><span data-sp="en">It moves 5 units to the right; the y-coordinate stays 2.</span></button>
+<button type="button" class="mcOption" data-key="d" data-level="grund" data-i="2" onclick="selectMC('d','grund',2)"><span data-sp="de">Er wandert 5 Einheiten nach oben, die x-Koordinate bleibt -1.</span><span data-sp="en">It moves 5 units up; the x-coordinate stays -1.</span></button>
+<button type="button" class="mcOption" data-key="d" data-level="grund" data-i="3" onclick="selectMC('d','grund',3)"><span data-sp="de">Sowohl x- als auch y-Koordinate ändern sich um 5.</span><span data-sp="en">Both the x- and the y-coordinate change by 5.</span></button>
 </div>
-    <button class="check" onclick="checkMC('d','grund')">Prüfen</button>
+    <button class="check" onclick="checkMC('d','grund')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
     <div class="feedback" id="fb-d-grund"></div>
   </div>
 </div><div class="panel" id="panel-d-fort">
   <div class="question">
-    <p>j(x) = f(x) - 5. Bestimmen Sie die y-Koordinate von HP'.</p>
+    <p><span data-sp="de">j(x) = f(x) - 5. Bestimmen Sie die y-Koordinate von HP'.</span><span data-sp="en">j(x) = f(x) - 5. Find the y-coordinate of HP'.</span></p>
     <div class="inputRow">HP'(-1| <input type="text" id="in-d-fort-y" inputmode="decimal" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="y">) </div>
-    <button class="check" onclick="checkText('d','fort')">Prüfen</button>
-    <button class="clear" id="clear-d-fort" style="display:none" onclick="clearText('d','fort')">Leeren</button>
+    <button class="check" onclick="checkText('d','fort')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+    <button class="clear" id="clear-d-fort" style="display:none" onclick="clearText('d','fort')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
     <div class="feedback" id="fb-d-fort"></div>
-    <details class="hint"><summary>Tipp 1</summary><div class="hbody">Der Hochpunkt von f liegt bei y = 2. Bei j(x) = f(x)-5 wird von jedem Funktionswert 5 abgezogen.</div></details><details class="hint"><summary>Tipp 2</summary><div class="hbody">y-Koordinate: 2-5 – rechnen Sie aus.</div></details>
+    <details class="hint"><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="hbody"><span data-sp="de">Der Hochpunkt von f liegt bei y = 2. Bei j(x) = f(x)-5 wird von jedem Funktionswert 5 abgezogen.</span><span data-sp="en">The maximum point of f is at y = 2. With j(x) = f(x)-5, 5 is subtracted from every function value.</span></div></details><details class="hint"><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="hbody"><span data-sp="de">y-Koordinate: 2-5 – rechnen Sie aus.</span><span data-sp="en">y-coordinate: 2-5 – work it out.</span></div></details>
     
   </div>
 </div><div class="panel" id="panel-d-profi">
   <div class="question">
-    <p>Der Tiefpunkt von j liegt bei TP'(1|3). Es gilt j(x) = f(x)+d. Bestimmen Sie d.</p>
+    <p><span data-sp="de">Der Tiefpunkt von j liegt bei TP'(1|3). Es gilt j(x) = f(x)+d. Bestimmen Sie d.</span><span data-sp="en">The minimum point of j is at TP'(1|3). j(x) = f(x)+d holds. Find d.</span></p>
     <div class="inputRow">d = <input type="text" id="in-d-profi-d" inputmode="decimal" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="d"> </div>
-    <button class="check" onclick="checkText('d','profi')">Prüfen</button>
-    <button class="clear" id="clear-d-profi" style="display:none" onclick="clearText('d','profi')">Leeren</button>
+    <button class="check" onclick="checkText('d','profi')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+    <button class="clear" id="clear-d-profi" style="display:none" onclick="clearText('d','profi')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
     <div class="feedback" id="fb-d-profi"></div>
-    <details class="hint"><summary>Tipp 1</summary><div class="hbody">Der Tiefpunkt von f liegt bei y = -2. Setzen Sie das in TP'(1|-2+d) = TP'(1|3) ein: -2+d = 3.</div></details><details class="hint"><summary>Tipp 2</summary><div class="hbody">Lösen Sie die Gleichung -2+d = 3 nach d auf.</div></details>
-    <div class="hint" id="sol-d-profi" style="display:none; border-color:var(--amber);"><div style="padding:.6rem .8rem; font-weight:700; color:var(--amber-dark);">Musterlösung</div><div class="hbody">TP'(1|3) bedeutet -2+d = 3. Addiert man auf beiden Seiten 2, erhält man d = 5.</div></div>
+    <details class="hint"><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="hbody"><span data-sp="de">Der Tiefpunkt von f liegt bei y = -2. Setzen Sie das in TP'(1|-2+d) = TP'(1|3) ein: -2+d = 3.</span><span data-sp="en">The minimum point of f is at y = -2. Substitute this into TP'(1|-2+d) = TP'(1|3): -2+d = 3.</span></div></details><details class="hint"><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="hbody"><span data-sp="de">Lösen Sie die Gleichung -2+d = 3 nach d auf.</span><span data-sp="en">Solve the equation -2+d = 3 for d.</span></div></details>
+    <div class="hint" id="sol-d-profi" style="display:none; border-color:var(--amber);"><div style="padding:.6rem .8rem; font-weight:700; color:var(--amber-dark);"><span data-sp="de">Musterlösung</span><span data-sp="en">Model solution</span></div><div class="hbody"><span data-sp="de">TP'(1|3) bedeutet -2+d = 3. Addiert man auf beiden Seiten 2, erhält man d = 5.</span><span data-sp="en">TP'(1|3) means -2+d = 3. Adding 2 on both sides gives d = 5.</span></div></div>
   </div>
 </div>
 </div>
 <div class="card" id="card3" hidden>
-  <h2>4. Kombination: a, c und d</h2>
-  <p>\( g(x) = a\cdot f(x-c)+d \), mit \( f(x) = x^3-3x \), HP(-1|2), TP(1|-2).</p>
+  <h2><span data-sp="de">4. Kombination: a, c und d</span><span data-sp="en">4. Combination: a, c and d</span></h2>
+  <p><span data-sp="de">\( g(x) = a\cdot f(x-c)+d \), mit \( f(x) = x^3-3x \), HP(-1|2), TP(1|-2).</span><span data-sp="en">\( g(x) = a\cdot f(x-c)+d \), with \( f(x) = x^3-3x \), HP(-1|2), TP(1|-2).</span></p>
   <div class="levelRow">
-    <button class="levelBtn active" data-key="combo" data-level="grund" onclick="setLevel('combo','grund')">Grundlagen</button>
-    <button class="levelBtn" data-key="combo" data-level="fort" onclick="setLevel('combo','fort')">Fortgeschritten</button>
-    <button class="levelBtn" data-key="combo" data-level="profi" onclick="setLevel('combo','profi')">Profi</button>
+    <button class="levelBtn" data-key="combo" data-level="grund" onclick="setLevel('combo','grund')"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+    <button class="levelBtn" data-key="combo" data-level="fort" onclick="setLevel('combo','fort')"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+    <button class="levelBtn" data-key="combo" data-level="profi" onclick="setLevel('combo','profi')"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
   </div>
   <div class="panel active" id="panel-combo-grund">
   <div class="question">
-    <p>Welche der folgenden Zahlen verändern bei g(x) = a·f(x-c)+d die y-Koordinaten (aber nicht die x-Koordinaten) von HP' und TP'?</p>
-    <p style="font-size:.85rem;color:#5b6672;">(Mehrere Antworten können richtig sein.)</p>
+    <p><span data-sp="de">Welche der folgenden Zahlen verändern bei g(x) = a·f(x-c)+d die y-Koordinaten (aber nicht die x-Koordinaten) von HP' und TP'?</span><span data-sp="en">Which of the following numbers in g(x) = a·f(x-c)+d change the y-coordinates (but not the x-coordinates) of HP' and TP'?</span></p>
+    <p style="font-size:1rem;color:#5b6672;"><span data-sp="de">(Mehrere Antworten können richtig sein.)</span><span data-sp="en">(Several answers can be correct.)</span></p>
     <div class="mcOptions"><button type="button" class="mcOption" data-key="combo" data-level="grund" data-i="0" onclick="toggleMulti('combo','grund',0)">a</button>
 <button type="button" class="mcOption" data-key="combo" data-level="grund" data-i="1" onclick="toggleMulti('combo','grund',1)">c</button>
 <button type="button" class="mcOption" data-key="combo" data-level="grund" data-i="2" onclick="toggleMulti('combo','grund',2)">d</button>
 </div>
-    <button class="check" onclick="checkMulti('combo','grund')">Prüfen</button>
+    <button class="check" onclick="checkMulti('combo','grund')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
     <div class="feedback" id="fb-combo-grund"></div>
   </div>
 </div><div class="panel" id="panel-combo-fort">
   <div class="question">
-    <p>g(x) = 2·f(x-3)+1. Bestimmen Sie HP'(x|y).</p>
+    <p><span data-sp="de">g(x) = 2·f(x-3)+1. Bestimmen Sie HP'(x|y).</span><span data-sp="en">g(x) = 2·f(x-3)+1. Find HP'(x|y).</span></p>
     <div class="inputRow">HP'( <input type="text" id="in-combo-fort-x" inputmode="decimal" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="x"> | <input type="text" id="in-combo-fort-y" inputmode="decimal" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="y"> ) </div>
-    <button class="check" onclick="checkText('combo','fort')">Prüfen</button>
-    <button class="clear" id="clear-combo-fort" style="display:none" onclick="clearText('combo','fort')">Leeren</button>
+    <button class="check" onclick="checkText('combo','fort')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+    <button class="clear" id="clear-combo-fort" style="display:none" onclick="clearText('combo','fort')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
     <div class="feedback" id="fb-combo-fort"></div>
-    <details class="hint"><summary>Tipp 1</summary><div class="hbody">Bestimmen Sie zuerst die x-Koordinate: Nur c verschiebt horizontal. x = -1+3.</div></details><details class="hint"><summary>Tipp 2</summary><div class="hbody">Bestimmen Sie dann die y-Koordinate: Erst mit a multiplizieren, dann d addieren: y = 2·2+1.</div></details>
-    <div class="hint" id="sol-combo-fort" style="display:none; border-color:var(--amber);"><div style="padding:.6rem .8rem; font-weight:700; color:var(--amber-dark);">Musterlösung</div><div class="hbody">x-Koordinate: Nur c verschiebt horizontal, also x = -1+3 = 2. y-Koordinate: Zuerst mit a multiplizieren, dann d addieren: y = 2·2+1 = 5. Also HP'(2|5).</div></div>
+    <details class="hint"><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="hbody"><span data-sp="de">Bestimmen Sie zuerst die x-Koordinate: Nur c verschiebt horizontal. x = -1+3.</span><span data-sp="en">First find the x-coordinate: only c shifts horizontally. x = -1+3.</span></div></details><details class="hint"><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="hbody"><span data-sp="de">Bestimmen Sie dann die y-Koordinate: Erst mit a multiplizieren, dann d addieren: y = 2·2+1.</span><span data-sp="en">Then find the y-coordinate: first multiply by a, then add d: y = 2·2+1.</span></div></details>
+    <div class="hint" id="sol-combo-fort" style="display:none; border-color:var(--amber);"><div style="padding:.6rem .8rem; font-weight:700; color:var(--amber-dark);"><span data-sp="de">Musterlösung</span><span data-sp="en">Model solution</span></div><div class="hbody"><span data-sp="de">x-Koordinate: Nur c verschiebt horizontal, also x = -1+3 = 2. y-Koordinate: Zuerst mit a multiplizieren, dann d addieren: y = 2·2+1 = 5. Also HP'(2|5).</span><span data-sp="en">x-coordinate: only c shifts horizontally, so x = -1+3 = 2. y-coordinate: first multiply by a, then add d: y = 2·2+1 = 5. So HP'(2|5).</span></div></div>
   </div>
 </div><div class="panel" id="panel-combo-profi">
   <div class="question">
-    <p>Der Graph von g entsteht aus f durch g(x) = a·f(x-c)+d. Es gilt HP'(4|9) und TP'(6|-3). Bestimmen Sie a, c und d.</p>
+    <p><span data-sp="de">Der Graph von g entsteht aus f durch g(x) = a·f(x-c)+d. Es gilt HP'(4|9) und TP'(6|-3). Bestimmen Sie a, c und d.</span><span data-sp="en">The graph of g is obtained from f by g(x) = a·f(x-c)+d. HP'(4|9) and TP'(6|-3) hold. Find a, c and d.</span></p>
     <div class="inputRow">a = <input type="text" id="in-combo-profi-a" inputmode="decimal" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="a"> c = <input type="text" id="in-combo-profi-c" inputmode="decimal" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="c"> d = <input type="text" id="in-combo-profi-d" inputmode="decimal" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="d"> </div>
-    <button class="check" onclick="checkText('combo','profi')">Prüfen</button>
-    <button class="clear" id="clear-combo-profi" style="display:none" onclick="clearText('combo','profi')">Leeren</button>
+    <button class="check" onclick="checkText('combo','profi')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+    <button class="clear" id="clear-combo-profi" style="display:none" onclick="clearText('combo','profi')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
     <div class="feedback" id="fb-combo-profi"></div>
-    <details class="hint"><summary>Tipp 1</summary><div class="hbody">Bestimmen Sie zunächst c über die x-Koordinaten: -1+c=4 oder 1+c=6.</div></details><details class="hint"><summary>Tipp 2</summary><div class="hbody">Nutzen Sie die beiden y-Gleichungen a·2+d=9 und a·(-2)+d=-3, um a und d zu berechnen.</div></details>
-    <div class="hint" id="sol-combo-profi" style="display:none; border-color:var(--amber);"><div style="padding:.6rem .8rem; font-weight:700; color:var(--amber-dark);">Musterlösung</div><div class="hbody">Aus den x-Koordinaten folgt c=5 (denn -1+c=4 bzw. 1+c=6). Für die y-Koordinaten gilt a·2+d=9 und a·(-2)+d=-3. Zieht man die zweite Gleichung von der ersten ab, erhält man 4a=12, also a=3. Setzt man a=3 in a·2+d=9 ein, ergibt sich 6+d=9, also d=3.</div></div>
+    <details class="hint"><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="hbody"><span data-sp="de">Bestimmen Sie zunächst c über die x-Koordinaten: -1+c=4 oder 1+c=6.</span><span data-sp="en">First find c using the x-coordinates: -1+c=4 or 1+c=6.</span></div></details><details class="hint"><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="hbody"><span data-sp="de">Nutzen Sie die beiden y-Gleichungen a·2+d=9 und a·(-2)+d=-3, um a und d zu berechnen.</span><span data-sp="en">Use the two y-equations a·2+d=9 and a·(-2)+d=-3 to calculate a and d.</span></div></details>
+    <div class="hint" id="sol-combo-profi" style="display:none; border-color:var(--amber);"><div style="padding:.6rem .8rem; font-weight:700; color:var(--amber-dark);"><span data-sp="de">Musterlösung</span><span data-sp="en">Model solution</span></div><div class="hbody"><span data-sp="de">Aus den x-Koordinaten folgt c=5 (denn -1+c=4 bzw. 1+c=6). Für die y-Koordinaten gilt a·2+d=9 und a·(-2)+d=-3. Zieht man die zweite Gleichung von der ersten ab, erhält man 4a=12, also a=3. Setzt man a=3 in a·2+d=9 ein, ergibt sich 6+d=9, also d=3.</span><span data-sp="en">From the x-coordinates it follows that c=5 (because -1+c=4 and 1+c=6). For the y-coordinates, a·2+d=9 and a·(-2)+d=-3. Subtracting the second equation from the first gives 4a=12, so a=3. Substituting a=3 into a·2+d=9 gives 6+d=9, so d=3.</span></div></div>
   </div>
 </div>
 </div>
 <div class="card" id="card4" hidden>
-  <h2>5. Wiederholung: Scheitelpunktform der Parabel</h2>
-  <p>Frischen Sie Ihr Wissen zur Scheitelpunktform y = a(x-d)²+e quadratischer Funktionen auf.</p>
+  <h2><span data-sp="de">5. Wiederholung: Scheitelpunktform der Parabel</span><span data-sp="en">5. Revision: vertex form of the parabola</span></h2>
+  <p><span data-sp="de">Frischen Sie Ihr Wissen zur Scheitelpunktform y = a(x-d)²+e quadratischer Funktionen auf.</span><span data-sp="en">Refresh your knowledge of the vertex form y = a(x-d)²+e of quadratic functions.</span></p>
   <div class="levelRow">
-    <button class="levelBtn active" data-key="wdh" data-level="grund" onclick="setLevel('wdh','grund')">Grundlagen</button>
-    <button class="levelBtn" data-key="wdh" data-level="fort" onclick="setLevel('wdh','fort')">Fortgeschritten</button>
-    <button class="levelBtn" data-key="wdh" data-level="profi" onclick="setLevel('wdh','profi')">Profi</button>
+    <button class="levelBtn" data-key="wdh" data-level="grund" onclick="setLevel('wdh','grund')"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+    <button class="levelBtn" data-key="wdh" data-level="fort" onclick="setLevel('wdh','fort')"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+    <button class="levelBtn" data-key="wdh" data-level="profi" onclick="setLevel('wdh','profi')"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
   </div>
   <div class="panel active" id="panel-wdh-grund">
   <div class="question">
-    <p>Eine Parabel hat den Scheitelpunkt S(2|-3) und die Öffnungsrichtung nach oben mit normaler Weite (a=1). Wie lautet die Scheitelpunktform?</p>
+    <p><span data-sp="de">Eine Parabel hat den Scheitelpunkt S(2|-3) und die Öffnungsrichtung nach oben mit normaler Weite (a=1). Wie lautet die Scheitelpunktform?</span><span data-sp="en">A parabola has the vertex S(2|-3) and opens upwards with normal width (a=1). What is the vertex form?</span></p>
     <div class="mcOptions"><button type="button" class="mcOption" data-key="wdh" data-level="grund" data-i="0" onclick="selectMC('wdh','grund',0)">y = (x-2)²-3</button>
 <button type="button" class="mcOption" data-key="wdh" data-level="grund" data-i="1" onclick="selectMC('wdh','grund',1)">y = (x+2)²-3</button>
 <button type="button" class="mcOption" data-key="wdh" data-level="grund" data-i="2" onclick="selectMC('wdh','grund',2)">y = (x-2)²+3</button>
 <button type="button" class="mcOption" data-key="wdh" data-level="grund" data-i="3" onclick="selectMC('wdh','grund',3)">y = (x+2)²+3</button>
 </div>
-    <button class="check" onclick="checkMC('wdh','grund')">Prüfen</button>
+    <button class="check" onclick="checkMC('wdh','grund')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
     <div class="feedback" id="fb-wdh-grund"></div>
   </div>
 </div><div class="panel" id="panel-wdh-fort">
   <div class="question">
-    <p>Eine Parabel hat den Scheitelpunkt S(-1|4) und ist gegenüber der Normalparabel um den Faktor 2 gestreckt. Geben Sie a, d und e in der Scheitelpunktform y = a(x-d)²+e an.</p>
+    <p><span data-sp="de">Eine Parabel hat den Scheitelpunkt S(-1|4) und ist gegenüber der Normalparabel um den Faktor 2 gestreckt. Geben Sie a, d und e in der Scheitelpunktform y = a(x-d)²+e an.</span><span data-sp="en">A parabola has the vertex S(-1|4) and is stretched by the factor 2 compared with the standard parabola. Give a, d and e in the vertex form y = a(x-d)²+e.</span></p>
     <div class="inputRow">a = <input type="text" id="in-wdh-fort-a" inputmode="decimal" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="a"> d = <input type="text" id="in-wdh-fort-d" inputmode="decimal" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="d"> e = <input type="text" id="in-wdh-fort-e" inputmode="decimal" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="e"> </div>
-    <button class="check" onclick="checkText('wdh','fort')">Prüfen</button>
-    <button class="clear" id="clear-wdh-fort" style="display:none" onclick="clearText('wdh','fort')">Leeren</button>
+    <button class="check" onclick="checkText('wdh','fort')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+    <button class="clear" id="clear-wdh-fort" style="display:none" onclick="clearText('wdh','fort')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
     <div class="feedback" id="fb-wdh-fort"></div>
-    <details class="hint"><summary>Tipp 1</summary><div class="hbody">Der Scheitelpunkt S(d|e) liefert d und e direkt ab.</div></details><details class="hint"><summary>Tipp 2</summary><div class="hbody">Achten Sie auf das Vorzeichen: Bei S(-1|4) steht im Klammerterm (x-(-1)) = (x+1), also ist d = -1.</div></details>
+    <details class="hint"><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="hbody"><span data-sp="de">Der Scheitelpunkt S(d|e) liefert d und e direkt ab.</span><span data-sp="en">The vertex S(d|e) gives d and e directly.</span></div></details><details class="hint"><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="hbody"><span data-sp="de">Achten Sie auf das Vorzeichen: Bei S(-1|4) steht im Klammerterm (x-(-1)) = (x+1), also ist d = -1.</span><span data-sp="en">Watch the sign: for S(-1|4) the bracket is (x-(-1)) = (x+1), so d = -1.</span></div></details>
     
   </div>
 </div><div class="panel" id="panel-wdh-profi">
   <div class="question">
-    <p>Eine Parabel hat den Scheitelpunkt S(1|1) und verläuft durch den Punkt P(0|3). Bestimmen Sie den Streckfaktor a der Scheitelpunktform.</p>
+    <p><span data-sp="de">Eine Parabel hat den Scheitelpunkt S(1|1) und verläuft durch den Punkt P(0|3). Bestimmen Sie den Streckfaktor a der Scheitelpunktform.</span><span data-sp="en">A parabola has the vertex S(1|1) and passes through the point P(0|3). Find the stretch factor a of the vertex form.</span></p>
     <div class="inputRow">a = <input type="text" id="in-wdh-profi-a" inputmode="decimal" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="a"> </div>
-    <button class="check" onclick="checkText('wdh','profi')">Prüfen</button>
-    <button class="clear" id="clear-wdh-profi" style="display:none" onclick="clearText('wdh','profi')">Leeren</button>
+    <button class="check" onclick="checkText('wdh','profi')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+    <button class="clear" id="clear-wdh-profi" style="display:none" onclick="clearText('wdh','profi')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
     <div class="feedback" id="fb-wdh-profi"></div>
-    <details class="hint"><summary>Tipp 1</summary><div class="hbody">Setzen Sie die Scheitelpunktform y = a(x-1)²+1 an und setzen Sie den Punkt P(0|3) ein.</div></details><details class="hint"><summary>Tipp 2</summary><div class="hbody">Lösen Sie die Gleichung 3 = a·(0-1)²+1 nach a auf.</div></details>
-    <div class="hint" id="sol-wdh-profi" style="display:none; border-color:var(--amber);"><div style="padding:.6rem .8rem; font-weight:700; color:var(--amber-dark);">Musterlösung</div><div class="hbody">Aus S(1|1) folgt die Form y = a(x-1)²+1. Einsetzen von P(0|3): 3 = a·(0-1)²+1 = a·1+1 = a+1. Subtrahiert man auf beiden Seiten 1, ergibt sich a = 2.</div></div>
+    <details class="hint"><summary><span data-sp="de">Tipp 1</span><span data-sp="en">Hint 1</span></summary><div class="hbody"><span data-sp="de">Setzen Sie die Scheitelpunktform y = a(x-1)²+1 an und setzen Sie den Punkt P(0|3) ein.</span><span data-sp="en">Start with the vertex form y = a(x-1)²+1 and substitute the point P(0|3).</span></div></details><details class="hint"><summary><span data-sp="de">Tipp 2</span><span data-sp="en">Hint 2</span></summary><div class="hbody"><span data-sp="de">Lösen Sie die Gleichung 3 = a·(0-1)²+1 nach a auf.</span><span data-sp="en">Solve the equation 3 = a·(0-1)²+1 for a.</span></div></details>
+    <div class="hint" id="sol-wdh-profi" style="display:none; border-color:var(--amber);"><div style="padding:.6rem .8rem; font-weight:700; color:var(--amber-dark);"><span data-sp="de">Musterlösung</span><span data-sp="en">Model solution</span></div><div class="hbody"><span data-sp="de">Aus S(1|1) folgt die Form y = a(x-1)²+1. Einsetzen von P(0|3): 3 = a·(0-1)²+1 = a·1+1 = a+1. Subtrahiert man auf beiden Seiten 1, ergibt sich a = 2.</span><span data-sp="en">From S(1|1) the form is y = a(x-1)²+1. Substituting P(0|3): 3 = a·(0-1)²+1 = a·1+1 = a+1. Subtracting 1 on both sides gives a = 2.</span></div></div>
   </div>
 </div>
 </div>
 <div class="card" id="card5" hidden>
-  <h2>6. Auswertung</h2>
-  <p>Hier sehen Sie, wie Sie bei den bearbeiteten Aufgaben abgeschnitten haben.</p>
-  <div class="evalSummary" id="evalSummary">Noch keine Aufgaben ausgewertet.</div>
+  <h2><span data-sp="de">6. Auswertung</span><span data-sp="en">6. Results</span></h2>
+  <p><span data-sp="de">Hier sehen Sie, wie Sie bei den bearbeiteten Aufgaben abgeschnitten haben.</span><span data-sp="en">Here you can see how you did on the tasks you attempted.</span></p>
+  <div class="evalSummary" id="evalSummary"><span data-sp="de">Noch keine Aufgaben ausgewertet.</span><span data-sp="en">No tasks evaluated yet.</span></div>
   <div id="evalList"></div>
 </div>
-<a class="weiter" id="weiterBtn" href="#">Weiter →</a>
+<a class="weiter" id="weiterBtn" href="https://szymczak75.github.io/Schule/dino_hub.html?klasse=EF"><span data-sp="de">Weiter →</span><span data-sp="en">Next →</span></a>
 </div>
 <!-- ============================================================
-     BAUSTEIN: Neulade-Schutz Stufe 1  (v1, 16.10.2026)
-     Lernseiten-Anweisung TEIL 6 (sessionStorage).
-     Für bestehende Seiten, die NICHT mit dem Baukasten (helfer.js)
-     gebaut wurden und noch keinen eigenen sessionStorage-Schutz haben.
-     Einfügen: UNVERÄNDERT vor dem Navigations-Baustein bzw. vor dem T-Rex.
-     Wird vom Nachrüst-Skript am Marker BAUSTEIN/ENDE BAUSTEIN erkannt.
+     BAUSTEIN: Niveauwahl-Nachrüstung  (v1.3, 12.12.2026)
+     - v1.3: folgt nach der Stufenleiste nur Beiwerk ohne Aufgaben (z. B. „Aktuell: …“), zählt die
+       nächsthöhere Ebene als Leiste – sonst blieben die Aufgaben vor der Wahl sichtbar.
+     - v1.2: gewählte Stufenleisten bleiben nach dem Neuladen gewählt (sessionStorage 'aszym:<Datei>:nv'),
+       nur auf Seiten ohne Neulade-Schutz Stufe 2 (dort spielt der Klick-Baustein die Wahl nach).
+     - v1.1: klappt nichts mehr eigenmächtig auf (Seiten blenden Stufenleiste oder Karten selbst aus).
+     Lernseiten-Anweisung TEIL 2.3 („erst wählen, dann Aufgaben“) für BESTANDSSEITEN, deren
+     Stufen-Logik nicht einzeln umgebaut wird. Neue Seiten setzen die Regel selbst um.
+     Einfügen: UNVERÄNDERT direkt vor der Navigationsleiste (nach allen Seitenskripten).
 
-     Leistet NUR Stufe 1: Feldwerte (input/textarea/select), Häkchen
-     (checkbox/radio) und die zuletzt offene Karte/Tab überstehen ein
-     Neuladen. Prüfergebnisse, MC-Markierungen und Zuordnungen kommen
-     NICHT zurück – dann erneut „Prüfen". Voller Schutz = Stufe 2 (Baukasten).
-
-     Eigenständig, greift nicht in die Seitenlogik ein:
-     - speichert bei jedem input/change/click (Leeren-Knöpfe inklusive),
-     - stellt beim Laden wieder her und per MutationObserver auch Felder,
-       die die Seite erst per JavaScript nachträglich erzeugt,
-     - Schlüssel pro Feld: id ODER name ODER data-k, sonst Positions-Index;
-       alle Zugriffe in try/catch; ausschließlich sessionStorage (TEIL 6).
+     Was er tut (nach dem load-Ereignis, vor dem Nachspielen des Neulade-Schutzes Stufe 2):
+       - findet die Stufen-Knöpfe (Text beginnt mit Grundlagen/Fortgeschritten/Profi/Experte,
+         auch mit Sternen oder Farbpunkt davor) und fasst sie nach ihrem Elternelement zu Gruppen,
+       - nimmt die Vorauswahl weg (Klassen active/aktiv/on/sel/selected/aG/aF/aP),
+       - setzt darüber „👇 Wähle die Schwierigkeitsstufe.“ (Oberstufe „Wählen Sie …“,
+         Englisch „Choose your level.“),
+       - blendet in der Karte alles aus, was nach der Stufenleiste kommt, bis eine Stufe getippt
+         wird; die Seite selbst zeigt dann wie bisher die gewählte Stufe,
+       - klappt eingeklappte Stufen-Menüs auf (Knöpfe müssen sichtbar sein).
+     Eine Leiste für die ganze Seite (nicht in einer Karte): dann warten alle Karten
+     (.card/.karte/.panel) auf die Wahl, die Reiter bleiben sichtbar.
      ============================================================ -->
+<style>.nv-zu{display:none !important}.nv-hinweis{margin:10px 0 4px;font-weight:700;flex-basis:100%}</style>
 <script>
 (function(){
   "use strict";
-  var SCHLUESSEL = 'aszym:' +
-    ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v1';
-
-  function lies(){
-    try { var r = sessionStorage.getItem(SCHLUESSEL); return r ? JSON.parse(r) : {}; }
-    catch (e) { return {}; }
-  }
-  function schreib(d){
-    try { sessionStorage.setItem(SCHLUESSEL, JSON.stringify(d)); } catch (e) {}
-  }
-
-  // Stabiler Schlüssel je Feld. Bevorzugt id/name/data-k; sonst Tag+Position.
-  function feldKey(el, idx){
-    if (el.id) return '#' + el.id;
-    if (el.name) return 'n:' + el.name + ':' + idx;
-    if (el.getAttribute('data-k')) return 'k:' + el.getAttribute('data-k') + ':' + idx;
-    return 't:' + el.tagName + ':' + idx;
-  }
-
-  function alleFelder(){
-    // Felder der Seite – ohne die der Navigationsleiste/Feedback-Box (dino-*).
-    var out = [];
-    var liste = document.querySelectorAll('input, textarea, select');
-    for (var i = 0; i < liste.length; i++){
-      var el = liste[i];
-      if (el.closest && el.closest('.dino-nav, .dino-fb, .dino-home')) continue;
-      if (el.type === 'button' || el.type === 'submit' || el.type === 'file'
-          || el.type === 'hidden') continue;
-      out.push(el);
+  var RE = /^[\s⭐🌟★☆🟢🟡🟠🔴🟣🔵●○·\-–]*(Grundlagen?|Basis|Fortgeschritten|Profi|Experte|Basics|Advanced|Expert)(?![a-zäöüß])/;
+  var AKTIV = /^(active|aktiv|on|sel|selected|is-active|current|a[GFPgfp])$/;
+  var KARTE = /(^|\s)(card|karte|panel|level-card|aufgabe|tab-content|tabpanel)(\s|$)/i;
+  /* v1.3: nach der Leiste kommt nur noch Beiwerk (z. B. „Aktuell: Grundlagen“) – dann eine Ebene höher suchen */
+  var AUFG = 'input,textarea,select,button,[onclick],[contenteditable],.aufgabe,svg,canvas,iframe';
+  function nichtsDanach(el){
+    for (var n = el.nextElementSibling; n; n = n.nextElementSibling) {
+      if (/^(SCRIPT|STYLE)$/.test(n.tagName)) continue;
+      if (n.matches && n.matches(AUFG)) return false;
+      if (n.querySelector && n.querySelector(AUFG)) return false;
     }
-    return out;
+    return true;
   }
-
-  function sichern(){
-    var d = lies();
-    d.__f = d.__f || {};
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], key = feldKey(el, i);
-      if (el.type === 'checkbox' || el.type === 'radio') d.__f[key] = { c: !!el.checked };
-      else d.__f[key] = { v: el.value };
-    }
-    var aktiv = document.querySelector('.tab.aktiv, [data-ziel].aktiv, .karte.aktiv[id]');
-    if (aktiv) d.__karte = aktiv.id || aktiv.getAttribute('data-ziel') || null;
-    schreib(d);
+  function txt(b){ var t = ''; try { t = b.innerText || b.textContent || ''; } catch (e) {} return t.trim(); }
+  function los(){
+    var alle = [].slice.call(document.querySelectorAll('button,[role="button"],a.pill,span.pill,div.pill'))
+      .filter(function(b){ return !b.closest('[class*="dino"],[id^="dino"]') && RE.test(txt(b) || (b.textContent || '').trim()); });
+    var gruppen = [];
+    alle.forEach(function(b){ var g = b.parentElement; if (gruppen.indexOf(g) < 0) gruppen.push(g); });
+    var en = !!(window.SPRACHE && window.SPRACHE.en), SIE = false;
+    try { var m = document.querySelector('meta[name="klasse"]'); SIE = !!m && /^(EF|Q1|Q2)$/.test(m.content); } catch (e) {}
+    var text = '👇 ' + (en ? 'Choose your level.' : (SIE ? 'Wählen Sie die Schwierigkeitsstufe.' : 'Wähle die Schwierigkeitsstufe.'));
+    /* v1.2: einmal gewählte Leisten merken – Seiten mit eigenem Stand stellen die Stufe selbst wieder her */
+    var NVK = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':nv', gew = [];
+    try { gew = JSON.parse(sessionStorage.getItem(NVK) || '[]') || []; } catch (e) { gew = []; }
+    gruppen.forEach(function(g){
+      var ks = alle.filter(function(b){ return b.parentElement === g; });
+      if (ks.length < 2) return;
+      var hk = g.closest('[id]'), sch = (hk ? hk.id : '') + '|' + ks.map(function(b){ return (b.textContent || '').replace(/\s+/g, ' ').trim(); }).join('/');
+      if (!window.NEULADESCHUTZ2 && gew.indexOf(sch) >= 0) {   /* mit Stufe 2 spielt der Klick-Baustein die Wahl selbst nach */   /* schon gewählt: Hinweis nur verborgen einsetzen, nichts zurücksetzen */
+        var bl = g;
+        while (bl.parentElement && nichtsDanach(bl) && !KARTE.test(bl.parentElement.className || '')) bl = bl.parentElement;
+        var h0 = document.createElement('p'); h0.className = 'nv-hinweis'; h0.textContent = text; h0.style.display = 'none';
+        bl.parentElement.insertBefore(h0, bl);
+        return;
+      }
+      ks.forEach(function(b){
+        [].slice.call(b.classList).forEach(function(c){ if (AKTIV.test(c)) b.classList.remove(c); });
+        if (b.getAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false');
+        if (b.getAttribute('aria-selected')) b.setAttribute('aria-selected', 'false');
+      });
+      /* Block = Stufenleiste samt Titel; was danach in der Karte kommt, wartet auf die Wahl */
+      var block = g;
+      while (block.parentElement && nichtsDanach(block) && !KARTE.test(block.parentElement.className || '')) block = block.parentElement;
+      var hw = document.createElement('p'); hw.className = 'nv-hinweis'; hw.textContent = text;
+      block.parentElement.insertBefore(hw, block);
+      var karte = block.parentElement, zu = [];
+      var global = karte === document.body || /^(MAIN|BODY)$/.test(karte.tagName) || !karte.closest || !(KARTE.test(karte.className || '') || karte.closest('.card,.karte,.panel,section,article'));
+      if (!global) for (var n = block.nextElementSibling; n; n = n.nextElementSibling) {
+        if (/^(SCRIPT|STYLE)$/.test(n.tagName) || n.querySelector && n.querySelector('.nv-hinweis')) continue;
+        n.classList.add('nv-zu'); zu.push(n);
+      }
+      else [].slice.call(document.querySelectorAll('.card,.karte,.panel')).forEach(function(k){   /* eine Leiste für die Seite */
+        if (k.contains(g) || k.parentElement.closest('.card,.karte,.panel') || k.closest('[class*="dino"]')) return;
+        k.classList.add('nv-zu'); zu.push(k);
+      });
+      ks.forEach(function(b){
+        b.addEventListener('click', function(){
+          if (gew.indexOf(sch) < 0) { gew.push(sch); try { sessionStorage.setItem(NVK, JSON.stringify(gew)); } catch (e) {} }
+          hw.style.display = 'none';
+          zu.forEach(function(n){ n.classList.remove('nv-zu'); });
+        });
+      });
+    });
   }
-
-  function herstellen(){
-    var d = lies();
-    if (!d.__f) return;
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], s = d.__f[feldKey(el, i)];
-      if (!s) continue;
-      try {
-        if (el.type === 'checkbox' || el.type === 'radio'){
-          if (typeof s.c === 'boolean' && el.checked !== s.c){
-            el.checked = s.c;
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-        } else if (typeof s.v === 'string' && el.value !== s.v){
-          el.value = s.v;
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      } catch (e) {}
-    }
-  }
-
-  // Laufendes Sichern – auch Klicks (Leeren-Knöpfe setzen nur value, feuern kein input).
-  document.addEventListener('input',  sichern, true);
-  document.addEventListener('change', sichern, true);
-  document.addEventListener('click',  function(){ setTimeout(sichern, 0); }, true);
-
-  function start(){
-    herstellen();
-    // Felder, die die Seite erst per JS nachträglich erzeugt, nachziehen.
-    try {
-      var mo = new MutationObserver(function(){ herstellen(); });
-      mo.observe(document.body, { childList: true, subtree: true });
-      // Beobachtung nach kurzer Einschwingzeit beenden (DOM ist dann aufgebaut).
-      setTimeout(function(){ try { mo.disconnect(); } catch (e) {} }, 4000);
-    } catch (e) {}
-  }
-  if (document.readyState === 'loading')
-    document.addEventListener('DOMContentLoaded', start);
-  else start();
+  window.addEventListener('load', los);
+  window.NIVEAUWAHL = { version: 1.3 };
 })();
 </script>
-<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 1 ============ -->
+<!-- ============ ENDE BAUSTEIN Niveauwahl-Nachrüstung ============ -->
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Navigationsleiste  (v8.2, 12.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
+     - v8.2: Fähnchen hängen am sichtbaren Dino-Bild (.dino-ikon, sonst #trex/.dino-ecke) –
+       auch auf Seiten ohne #trex und wenn der Dino nicht unten rechts steht; Lage und Größe
+       folgen dem Dino bei Scrollen, Größenänderung und Ein-/Ausblenden.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -666,6 +1018,14 @@ details.hint .hbody{padding:0 .9rem .8rem; color:var(--ink);}
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -677,58 +1037,185 @@ details.hint .hbody{padding:0 .9rem .8rem; color:var(--ink);}
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function dino(){
+      var l = document.querySelectorAll('.dino-ikon, #trex, .dino-ecke');
+      for (var i = 0; i < l.length; i++) { var r = l[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return l[i]; }
+      return l[0] || null;
+    }
+    function fahnen(){
+      if (!dino() || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+      var warte = false;
+      function lege(){
+        warte = false;
+        var z = dino(), r = z ? z.getBoundingClientRect() : null;
+        if (!r || r.width === 0 || r.height === 0) { d.style.display = 'none'; return; }
+        var g = Math.min(r.width, r.height);
+        d.style.display = ''; d.style.right = 'auto'; d.style.bottom = 'auto';
+        d.style.left = (r.left + (r.width - g) / 2) + 'px'; d.style.top = (r.top + r.height - g) + 'px';
+        d.style.width = d.style.height = g + 'px';
+        d.firstChild.style.width = d.firstChild.style.height = g + 'px';
+      }
+      function bald(){ if (!warte) { warte = true; requestAnimationFrame(lege); } }
+      lege();
+      window.addEventListener('resize', bald); window.addEventListener('scroll', bald, true);
+      try { new MutationObserver(bald).observe(document.body, { attributes: true, childList: true, subtree: true }); } catch (e) {}
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -752,8 +1239,12 @@ details.hint .hbody{padding:0 .9rem .8rem; color:var(--ink);}
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -916,7 +1407,7 @@ details.hint .hbody{padding:0 .9rem .8rem; color:var(--ink);}
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -967,6 +1458,8 @@ details.hint .hbody{padding:0 .9rem .8rem; color:var(--ink);}
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -985,13 +1478,13 @@ details.hint .hbody{padding:0 .9rem .8rem; color:var(--ink);}
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -1008,7 +1501,7 @@ details.hint .hbody{padding:0 .9rem .8rem; color:var(--ink);}
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -1018,11 +1511,11 @@ details.hint .hbody{padding:0 .9rem .8rem; color:var(--ink);}
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });
@@ -1030,12 +1523,13 @@ details.hint .hbody{padding:0 .9rem .8rem; color:var(--ink);}
 </script>
 <!-- ============ ENDE BAUSTEIN Navigationsleiste ============ -->
 <div class="trex dino-ecke" id="trex" title="ASzym"><img class="dino-ikon" src="data:image/webp;base64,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" alt="Dino" width="72" height="72" draggable="false"><span class="lbl">Made by ASzym</span></div>
+<script>/* SPRACHE: Attribute (TEIL 3.9) */(function(){if(!window.SPRACHE||!SPRACHE.en)return;document.querySelectorAll('[data-sp-attr]').forEach(function(e){var m={};try{m=JSON.parse(e.getAttribute('data-sp-attr'));}catch(x){}Object.keys(m).forEach(function(k){if(k==='#text'){if(e.tagName==='TEXTAREA')e.value=m[k];else e.textContent=m[k];}else e.setAttribute(k,m[k]);});});})();</script>
 <script>
 
 const mcCorrect = {"a-grund": 0, "c-grund": 0, "d-grund": 0, "wdh-grund": 0};
-const mcExplain = {"a-grund": "Der Faktor a verändert bei jeder Funktion nur die y-Koordinaten der markanten Punkte – die x-Koordinaten bleiben unverändert.", "c-grund": "Der Term (x-c) verschiebt bei jeder Funktion ausschließlich in x-Richtung – die y-Koordinaten bleiben unverändert.", "d-grund": "Ein Summand d am Ende der Funktionsgleichung verschiebt bei jeder Funktion ausschließlich in y-Richtung.", "wdh-grund": "In der Scheitelpunktform y=a(x-d)²+e entspricht der Scheitelpunkt S(d|e). Für S(2|-3) steht im Klammerterm also (x-2)."};
+const mcExplain = {"a-grund": SP("Der Faktor a verändert bei jeder Funktion nur die y-Koordinaten der markanten Punkte – die x-Koordinaten bleiben unverändert.", "For every function the factor a only changes the y-coordinates of the key points – the x-coordinates stay unchanged."), "c-grund": SP("Der Term (x-c) verschiebt bei jeder Funktion ausschließlich in x-Richtung – die y-Koordinaten bleiben unverändert.", "For every function the term (x-c) only shifts in the x-direction – the y-coordinates stay unchanged."), "d-grund": SP("Ein Summand d am Ende der Funktionsgleichung verschiebt bei jeder Funktion ausschließlich in y-Richtung.", "For every function a term d added at the end of the equation only shifts in the y-direction."), "wdh-grund": SP("In der Scheitelpunktform y=a(x-d)²+e entspricht der Scheitelpunkt S(d|e). Für S(2|-3) steht im Klammerterm also (x-2).", "In the vertex form y=a(x-d)²+e the vertex is S(d|e). So for S(2|-3) the bracket is (x-2).")};
 const multiCorrect = {"combo-grund": [0, 2]};
-const multiExplain = {"combo-grund": "a und d wirken auf die y-Koordinaten, c wirkt ausschließlich auf die x-Koordinaten."};
+const multiExplain = {"combo-grund": SP("a und d wirken auf die y-Koordinaten, c wirkt ausschließlich auf die x-Koordinaten.", "a and d affect the y-coordinates; c affects only the x-coordinates.")};
 const textCorrect = {"a-fort": {"y": 6}, "a-profi": {"a": 4}, "c-fort": {"x": 3}, "c-profi": {"c": 5}, "d-fort": {"y": -3}, "d-profi": {"d": 5}, "combo-fort": {"x": 2, "y": 5}, "combo-profi": {"a": 3, "c": 5, "d": 3}, "wdh-fort": {"a": 2, "d": -1, "e": 4}, "wdh-profi": {"a": 2}};
 const CARD_KEYS = ["a", "c", "d", "combo", "wdh"];
 
@@ -1078,12 +1572,12 @@ function checkMC(key, level){
   const isRight = mcSelected[id] === correct;
   if(isRight){
     fb.className = 'feedback show right';
-    fb.textContent = 'Richtig! ' + mcExplain[id];
+    fb.textContent = SP('Richtig! ', 'Correct! ') + mcExplain[id];
   } else {
     const correctBtn = document.querySelector('#panel-'+key+'-'+level+' .mcOption[data-i="'+correct+'"]');
-    const correctText = correctBtn ? correctBtn.textContent : '';
+    const correctText = correctBtn ? correctBtn.innerText.trim() : '';
     fb.className = 'feedback show wrong';
-    fb.textContent = 'Leider falsch. Richtige Antwort: ' + correctText + ' ' + mcExplain[id];
+    fb.textContent = SP('Leider falsch. Richtige Antwort: ', 'Unfortunately wrong. Correct answer: ') + correctText + ' ' + mcExplain[id];
   }
   cardDone[key] = true;
   lastCorrect[key] = isRight;
@@ -1110,14 +1604,14 @@ function checkMulti(key, level){
   fb.classList.add('show');
   if(isRight){
     fb.className = 'feedback show right';
-    fb.textContent = 'Richtig! ' + multiExplain[id];
+    fb.textContent = SP('Richtig! ', 'Correct! ') + multiExplain[id];
   } else {
     const correctTexts = correct.map(function(ci){
       const btn = document.querySelector('#panel-'+key+'-'+level+' .mcOption[data-i="'+ci+'"]');
-      return btn ? btn.textContent : '';
+      return btn ? btn.innerText.trim() : '';
     }).join(', ');
     fb.className = 'feedback show wrong';
-    fb.textContent = 'Leider nicht ganz richtig. Richtig wären: ' + correctTexts + '. ' + multiExplain[id];
+    fb.textContent = SP('Leider nicht ganz richtig. Richtig wären: ', 'Not quite right. Correct would be: ') + correctTexts + '. ' + multiExplain[id];
   }
   cardDone[key] = true;
   lastCorrect[key] = isRight;
@@ -1139,11 +1633,11 @@ function checkText(key, level){
   });
   if(allOk){
     fb.className = 'feedback show right';
-    fb.textContent = 'Richtig! Alle Werte stimmen.';
+    fb.textContent = SP('Richtig! Alle Werte stimmen.', 'Correct! All values are right.');
     if(clearBtn) clearBtn.style.display = 'none';
   } else {
     fb.className = 'feedback show wrong';
-    fb.textContent = 'Noch nicht ganz richtig. Nutzen Sie die Tipps unten und versuchen Sie es erneut.';
+    fb.textContent = SP('Noch nicht ganz richtig. Nutzen Sie die Tipps unten und versuchen Sie es erneut.', 'Not quite right yet. Use the tips below and try again.');
     if(clearBtn) clearBtn.style.display = 'inline-block';
     const sol = document.getElementById('sol-'+id);
     if(sol) sol.style.display = 'block';
@@ -1177,14 +1671,14 @@ function renderEval(){
   let correctCount = 0;
   let html = '';
   CARD_KEYS.forEach(function(k){
-    const label = {a:'Faktor a', c:'Parameter c', d:'Parameter d', combo:'Kombination', wdh:'Wiederholung'}[k];
+    const label = {a:SP('Faktor a', 'Factor a'), c:'Parameter c', d:'Parameter d', combo:SP('Kombination', 'Combination'), wdh:SP('Wiederholung', 'Revision')}[k];
     let badgeClass = 'open', badgeText = 'offen';
     if(lastCorrect[k] === true){ badgeClass = 'ok'; badgeText = 'richtig'; correctCount++; }
     else if(lastCorrect[k] === false){ badgeClass = 'bad'; badgeText = 'falsch'; }
     html += '<div class="evalRow"><span>'+label+'</span><span class="evalBadge '+badgeClass+'">'+badgeText+'</span></div>';
   });
   list.innerHTML = html;
-  summary.textContent = correctCount + ' von ' + total + ' bearbeiteten Themen richtig gelöst';
+  summary.textContent = SP(correctCount + SP(' von ', ' of ') + total + ' bearbeiteten Themen richtig gelöst', correctCount + ' of ' + total + ' attempted topics solved correctly');
 }
 
 const trexEl = document.getElementById('trex');
