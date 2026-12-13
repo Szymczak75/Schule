@@ -89,15 +89,252 @@
 })();
 </script>
 <!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Übung: Beweis des Satzes von Thales</title>
 <meta name="description" content="Übungsseite zum Beweis des Satzes von Thales: Beweislücken füllen, Begründungen zuordnen, Winkel im gleichschenkligen Teildreieck berechnen und die Beweisidee selbst übertragen. Mit Heft-Aufgaben.">
+<meta name="description-en" content="Practice page on the proof of Thales' theorem: filling gaps in the proof, matching reasons, calculating angles in the isosceles sub-triangles and transferring the idea of the proof yourself. With tasks for your exercise book.">
 <meta name="keywords" content="Satz des Thales, Beweis, Argumentation, gleichschenklig, Basiswinkelsatz, Winkelsumme, begründen, Geometrie">
 <meta name="typ" content="Übung">
 <meta name="klasse" content="8">
 <meta name="fach" content="mathe">
 <meta name="oberthema" content="Geometrie">
 <meta name="thema" content="Satz des Thales – Beweis">
+<meta name="kernkompetenzen" content="K8-17">
 <script>
   MathJax = {
     tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] },
@@ -107,10 +344,10 @@
 <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
 <style>
   :root{
-    --kopf:#2E7BC4;--kopf-dunkel:#1F5C97;--kopf-hell:#E4F0FB;
-    --papier:#F7FAFD;--tinte:#23303B;--linie:#CFDCE8;
+    --kopf:#2f5fa6;--kopf-dunkel:#1f4680;--kopf-hell:#e6eefb;
+    --papier:#f6f8fb;--tinte:#23303B;--linie:#e6eefb;
     --erfolg:#1E7A3E;--fehler:#C0271E;--akzent:#7A4E8C;--karte:#FFFFFF;
-    --gitter:#D8E2EC;--achse:#5A6B7A;--rechtwinkel:#C0271E;--alpha:#1C6FB8;--beta:#C0271E;
+    --gitter:#D8E2EC;--achse:#5A6B7A;--rechtwinkel:#C0271E;--alpha:#2f5fa6;--beta:#C0271E;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
   html,body{margin:0;padding:0;}
@@ -121,14 +358,14 @@
   header{background:linear-gradient(180deg,var(--kopf),var(--kopf-dunkel));color:#fff;
     padding:1.4rem 1rem 1.6rem;box-shadow:0 2px 8px rgba(0,0,0,.12);}
   header .wrap{display:flex;flex-direction:column;gap:.25rem;}
-  .eyebrow{font-size:.85rem;letter-spacing:.14em;text-transform:uppercase;font-weight:700;opacity:.92;}
+  .eyebrow{font-size:1rem;letter-spacing:.14em;text-transform:uppercase;font-weight:700;opacity:.92;}
   header h1{margin:.1rem 0 0;font-size:1.6rem;line-height:1.15;}
   header p{margin:.3rem 0 0;font-size:1rem;opacity:.95;max-width:46rem;}
 
   nav.tabs{position:sticky;top:0;z-index:50;background:var(--papier);border-bottom:1px solid var(--linie);padding:.5rem 0;box-shadow:0 2px 6px rgba(0,0,0,.05);}
   .tabrow{display:flex;flex-wrap:wrap;gap:.4rem;}
-  .tab{border:1px solid var(--linie);background:#fff;color:var(--tinte);border-radius:.6rem;padding:.55rem .8rem;min-height:44px;font-size:.95rem;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:.45rem;transition:transform .08s ease,background .15s ease;}
-  .tab .num{background:var(--kopf-hell);color:var(--kopf-dunkel);border-radius:50%;width:1.6rem;height:1.6rem;display:flex;align-items:center;justify-content:center;font-size:.85rem;font-weight:800;flex:none;}
+  .tab{border:1px solid var(--linie);background:#fff;color:var(--tinte);border-radius:.6rem;padding:.55rem .8rem;min-height:44px;font-size:1rem;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:.45rem;transition:transform .08s ease,background .15s ease;}
+  .tab .num{background:var(--kopf-hell);color:var(--kopf-dunkel);border-radius:50%;width:1.6rem;height:1.6rem;display:flex;align-items:center;justify-content:center;font-size:1rem;font-weight:800;flex:none;}
   .tab.done .num{background:var(--erfolg);color:#fff;}
   .tab.active{background:var(--kopf);color:#fff;border-color:var(--kopf-dunkel);}
   .tab.active .num{background:#fff;color:var(--kopf-dunkel);}
@@ -142,10 +379,10 @@
   .panel h3{margin:1.2rem 0 .4rem;font-size:1.08rem;}
 
   .stufen{display:flex;flex-wrap:wrap;gap:.5rem;margin:.2rem 0 1rem;}
-  .stufe-btn{border:1.5px solid var(--linie);background:#fff;border-radius:2rem;padding:.5rem 1rem;min-height:44px;font-size:.95rem;font-weight:700;cursor:pointer;color:var(--tinte);transition:transform .08s ease;}
+  .stufe-btn{border:1.5px solid var(--linie);background:#fff;border-radius:2rem;padding:.5rem 1rem;min-height:44px;font-size:1rem;font-weight:700;cursor:pointer;color:var(--tinte);transition:transform .08s ease;}
   .stufe-btn:active{transform:scale(.97);}
   .stufe-btn.aktiv{background:var(--kopf);color:#fff;border-color:var(--kopf-dunkel);}
-  .stufe-hint{font-size:.85rem;color:var(--tinte);opacity:.65;margin-bottom:.6rem;}
+  .stufe-hint{font-size:1rem;color:var(--tinte);opacity:.65;margin-bottom:.6rem;}
 
   .figur-box{background:#fff;border:1px solid var(--linie);border-radius:.8rem;padding:.8rem;margin:1rem 0;}
   .figur{width:100%;height:auto;display:block;}
@@ -178,14 +415,14 @@
   .luecke{display:inline-block;border:1.5px solid var(--kopf);border-radius:.4rem;background:#fff;min-width:7rem;min-height:40px;padding:.2rem .5rem;font-size:1rem;color:var(--tinte);text-align:center;vertical-align:middle;}
   .luecke:focus{outline:2px solid var(--kopf);}
   .wortbank{display:flex;flex-wrap:wrap;gap:.5rem;margin:.6rem 0;}
-  .wortbank .wort{background:var(--kopf-hell);border:1.5px solid var(--kopf);border-radius:.5rem;padding:.4rem .8rem;font-weight:600;color:var(--kopf-dunkel);font-size:.95rem;}
-  details.wortbank-klapp{margin:.6rem 0;border:1px solid var(--linie);border-radius:.6rem;background:#FBFDFF;overflow:hidden;}
+  .wortbank .wort{background:var(--kopf-hell);border:1.5px solid var(--kopf);border-radius:.5rem;padding:.4rem .8rem;font-weight:600;color:var(--kopf-dunkel);font-size:1rem;}
+  details.wortbank-klapp{margin:.6rem 0;border:1px solid var(--linie);border-radius:.6rem;background:#f6f8fb;overflow:hidden;}
   details.wortbank-klapp>summary{list-style:none;cursor:pointer;padding:.7rem .9rem;min-height:44px;display:flex;align-items:center;gap:.5rem;font-weight:700;color:var(--kopf-dunkel);}
   details.wortbank-klapp>summary::-webkit-details-marker{display:none;}
   details.wortbank-klapp>summary::before{content:'🗂️';}
   details.wortbank-klapp[open]>summary::before{content:'📂';}
   details.wortbank-klapp .wb-inhalt{padding:.2rem .9rem .9rem;}
-  details.wortbank-klapp .wb-hint{font-size:.85rem;color:var(--tinte);opacity:.65;margin:0 0 .5rem;}
+  details.wortbank-klapp .wb-hint{font-size:1rem;color:var(--tinte);opacity:.65;margin:0 0 .5rem;}
 
   .frage-zeile{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:.8rem 0;}
   .frage-zeile label{font-weight:600;}
@@ -196,20 +433,20 @@
   /* Paare verbinden */
   .paare{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem;margin:1rem 0;}
   .paar-spalte{display:flex;flex-direction:column;gap:.5rem;}
-  .paar-titel{font-weight:700;color:var(--kopf-dunkel);font-size:.9rem;text-transform:uppercase;letter-spacing:.05em;}
-  .paar-item{border:1.5px solid var(--linie);background:#fff;border-radius:.6rem;padding:.7rem .8rem;min-height:48px;cursor:pointer;font-size:.98rem;display:flex;align-items:center;gap:.55rem;transition:transform .08s ease,border-color .15s;}
+  .paar-titel{font-weight:700;color:var(--kopf-dunkel);font-size:1rem;text-transform:uppercase;letter-spacing:.05em;}
+  .paar-item{border:1.5px solid var(--linie);background:#fff;border-radius:.6rem;padding:.7rem .8rem;min-height:48px;cursor:pointer;font-size:1rem;display:flex;align-items:center;gap:.55rem;transition:transform .08s ease,border-color .15s;}
   .paar-item:active{transform:scale(.98);}
   .paar-item.markiert{border-color:var(--akzent);background:#F3ECF6;box-shadow:0 0 0 2px rgba(122,78,140,.2);}
   .paar-item.verbunden{border-color:var(--erfolg);}
-  .paar-item .badge{flex:none;width:1.7rem;height:1.7rem;border-radius:50%;color:#fff;font-weight:800;font-size:.95rem;display:none;align-items:center;justify-content:center;}
+  .paar-item .badge{flex:none;width:1.7rem;height:1.7rem;border-radius:50%;color:#fff;font-weight:800;font-size:1rem;display:none;align-items:center;justify-content:center;}
   .paar-item.verbunden .badge{display:flex;}
   /* Paar-Farben: jedes Paar bekommt links und rechts dieselbe Farbe + Nummer */
-  .paar-item.paar-1{border-color:#1C6FB8;background:#EAF3FB;}
-  .paar-item.paar-1 .badge{background:#1C6FB8;}
+  .paar-item.paar-1{border-color:#2f5fa6;background:#e6eefb;}
+  .paar-item.paar-1 .badge{background:#2f5fa6;}
   .paar-item.paar-2{border-color:#1E7A3E;background:#EAF6EE;}
   .paar-item.paar-2 .badge{background:#1E7A3E;}
-  .paar-item.paar-3{border-color:#C8762A;background:#FBF0E4;}
-  .paar-item.paar-3 .badge{background:#C8762A;}
+  .paar-item.paar-3{border-color:#b8860b;background:#fdf3d9;}
+  .paar-item.paar-3 .badge{background:#b8860b;}
   .paar-item.paar-4{border-color:#7A4E8C;background:#F3ECF6;}
   .paar-item.paar-4 .badge{background:#7A4E8C;}
 
@@ -230,7 +467,7 @@
   .feedback.gut{display:block;background:var(--erfolg);color:#fff;}
   .feedback.schlecht{display:block;background:var(--fehler);color:#fff;}
 
-  details.tipp{margin:.7rem 0 0;border:1px solid var(--linie);border-radius:.6rem;background:#FBFDFF;overflow:hidden;}
+  details.tipp{margin:.7rem 0 0;border:1px solid var(--linie);border-radius:.6rem;background:#f6f8fb;overflow:hidden;}
   details.tipp>summary{list-style:none;cursor:pointer;padding:.7rem .9rem;min-height:44px;display:flex;align-items:center;gap:.5rem;font-weight:700;color:var(--kopf-dunkel);}
   details.tipp>summary::-webkit-details-marker{display:none;}
   details.tipp>summary::before{content:'💡';}
@@ -240,14 +477,14 @@
   .tippstufe.show{display:block;}
   .tipp-mehr{margin-top:.5rem;}
 
-  .heft{background:#FEF6E9;border:2px solid #E8923C;border-radius:.9rem;padding:1rem 1.1rem;margin:1.4rem 0;}
-  .heft .htitel{display:flex;align-items:center;gap:.55rem;font-weight:800;color:#C8762A;font-size:1.12rem;margin-bottom:.3rem;}
+  .heft{background:#fdf3d9;border:2px solid #b8860b;border-radius:.9rem;padding:1rem 1.1rem;margin:1.4rem 0;}
+  .heft .htitel{display:flex;align-items:center;gap:.55rem;font-weight:800;color:#b8860b;font-size:1.12rem;margin-bottom:.3rem;}
   .heft .htitel .ic{font-size:1.4rem;}
   .heft ol{margin:.4rem 0 .2rem 1.2rem;padding:0;}
   .heft ol li{margin:.35rem 0;}
-  .heft .vorlegen{margin-top:.8rem;background:#fff;border:1px dashed #C8762A;border-radius:.6rem;padding:.6rem .8rem;font-size:.95rem;font-weight:600;color:#C8762A;display:flex;align-items:center;gap:.5rem;}
-  details.anleitung{margin:.7rem 0 .2rem;border:1px solid #E8923C;border-radius:.6rem;background:#fff;overflow:hidden;}
-  details.anleitung>summary{list-style:none;cursor:pointer;padding:.7rem .9rem;min-height:44px;display:flex;align-items:center;gap:.5rem;font-weight:700;color:#C8762A;}
+  .heft .vorlegen{margin-top:.8rem;background:#fff;border:1px dashed #b8860b;border-radius:.6rem;padding:.6rem .8rem;font-size:1rem;font-weight:600;color:#b8860b;display:flex;align-items:center;gap:.5rem;}
+  details.anleitung{margin:.7rem 0 .2rem;border:1px solid #b8860b;border-radius:.6rem;background:#fff;overflow:hidden;}
+  details.anleitung>summary{list-style:none;cursor:pointer;padding:.7rem .9rem;min-height:44px;display:flex;align-items:center;gap:.5rem;font-weight:700;color:#b8860b;}
   details.anleitung>summary::-webkit-details-marker{display:none;}
   details.anleitung>summary::before{content:'📋';}
   details.anleitung[open]>summary::before{content:'📖';}
@@ -267,10 +504,10 @@
   .weiter-wrap.show{display:block;animation:fade .4s ease;}
   a.weiter{display:inline-flex;align-items:center;gap:.6rem;justify-content:center;background:var(--erfolg);color:#fff;text-decoration:none;font-size:1.15rem;font-weight:800;padding:.9rem 2rem;min-height:44px;border-radius:.8rem;width:100%;max-width:30rem;box-shadow:0 3px 10px rgba(30,122,62,.3);}
   a.weiter:active{transform:scale(.98);}
-  .weiter-hint{font-size:.85rem;color:var(--tinte);opacity:.6;margin-top:.5rem;}
+  .weiter-hint{font-size:1rem;color:var(--tinte);opacity:.6;margin-top:.5rem;}
 
   #trex{position:fixed;bottom:.7rem;right:.7rem;font-size:1.7rem;cursor:pointer;z-index:60;user-select:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.25));}
-  #trex .bubble{position:absolute;bottom:2.1rem;right:0;white-space:nowrap;background:var(--tinte);color:#fff;font-size:.78rem;font-weight:600;padding:.35rem .6rem;border-radius:.5rem;opacity:0;pointer-events:none;transition:opacity .2s ease;}
+  #trex .bubble{position:absolute;bottom:2.1rem;right:0;white-space:nowrap;background:var(--tinte);color:#fff;font-size:1rem;font-weight:600;padding:.35rem .6rem;border-radius:.5rem;opacity:0;pointer-events:none;transition:opacity .2s ease;}
   #trex.show .bubble{opacity:1;}
 
   @media (max-width:560px){header h1{font-size:1.35rem;}.panel{padding:1.1rem .9rem 1.3rem;}.paare{grid-template-columns:1fr;gap:.5rem;}}
@@ -289,21 +526,21 @@
 
 <header>
   <div class="wrap">
-    <span class="eyebrow">Geometrie · Klasse 8 · Übung</span>
-    <h1>Den Beweis üben &amp; selbst führen</h1>
-    <p>Fülle Beweislücken, ordne Begründungen zu, rechne Winkel im gleichschenkligen Teildreieck und überträge die Beweisidee. Zu jeder Aufgabe gehört auch eine Aufgabe für dein Heft.</p>
+    <span class="eyebrow"><span data-sp="de">Geometrie · Klasse 8 · Übung</span><span data-sp="en">Geometry · Year 8 · Practice</span></span>
+    <h1><span data-sp="de">Den Beweis üben &amp; selbst führen</span><span data-sp="en">Practising &amp; writing the proof yourself</span></h1>
+    <p><span data-sp="de">Fülle Beweislücken, ordne Begründungen zu, rechne Winkel im gleichschenkligen Teildreieck und überträge die Beweisidee. Zu jeder Aufgabe gehört auch eine Aufgabe für dein Heft.</span><span data-sp="en">Fill gaps in the proof, match reasons, calculate angles in the isosceles sub-triangles and transfer the idea of the proof. Each task also comes with a task for your exercise book.</span></p>
   </div>
 </header>
 
 <nav class="tabs">
   <div class="wrap">
     <div class="tabrow" id="tabrow">
-      <button class="tab active" data-i="0"><span class="num">1</span>Beweis vervollständigen</button>
-      <button class="tab" data-i="1"><span class="num">2</span>Begründungen zuordnen</button>
-      <button class="tab" data-i="2"><span class="num">3</span>Winkel berechnen</button>
-      <button class="tab" data-i="3"><span class="num">4</span>Beweisidee übertragen</button>
-      <button class="tab" data-i="4"><span class="num">5</span>Wiederholung</button>
-      <button class="tab" data-i="5"><span class="num">6</span>Auswertung</button>
+      <button class="tab active" data-i="0"><span data-sp="de"><span class="num">1</span>Beweis vervollständigen</span><span data-sp="en"><span class="num">1</span>Completing the proof</span></button>
+      <button class="tab" data-i="1"><span data-sp="de"><span class="num">2</span>Begründungen zuordnen</span><span data-sp="en"><span class="num">2</span>Matching reasons</span></button>
+      <button class="tab" data-i="2"><span data-sp="de"><span class="num">3</span>Winkel berechnen</span><span data-sp="en"><span class="num">3</span>Calculating angles</span></button>
+      <button class="tab" data-i="3"><span data-sp="de"><span class="num">4</span>Beweisidee übertragen</span><span data-sp="en"><span class="num">4</span>Transferring the idea</span></button>
+      <button class="tab" data-i="4"><span data-sp="de"><span class="num">5</span>Wiederholung</span><span data-sp="en"><span class="num">5</span>Revision</span></button>
+      <button class="tab" data-i="5"><span data-sp="de"><span class="num">6</span>Auswertung</span><span data-sp="en"><span class="num">6</span>Evaluation</span></button>
     </div>
   </div>
 </nav>
@@ -313,15 +550,16 @@
   <!-- KARTE 1: Beweis vervollständigen -->
   <section class="card active" data-card="0">
     <div class="panel">
-      <h2>Aufgabe 1: Den Beweis vervollständigen</h2>
+      <h2><span data-sp="de">Aufgabe 1: Den Beweis vervollständigen</span><span data-sp="en">Task 1: Completing the proof</span></h2>
       <div class="stufen" data-stufen="a1">
-        <button class="stufe-btn aktiv" data-stufe="fortg">Fortgeschritten</button>
-        <button class="stufe-btn" data-stufe="profi">Profi</button>
+        <button class="stufe-btn" data-stufe="grund"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+        <button class="stufe-btn" data-stufe="fortg"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+        <button class="stufe-btn" data-stufe="profi"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
       </div>
-      <div class="stufe-hint">Tippe auf eine Stufe zum Wechseln. Dein Stand pro Stufe bleibt erhalten.</div>
+      <div class="stufe-hint"><span data-sp="de">Tippe auf eine Stufe zum Wechseln. Dein Stand pro Stufe bleibt erhalten.</span><span data-sp="en">Tap a level to switch. Your progress at each level is kept.</span></div>
 
       <div class="figur-box">
-        <svg class="figur" viewBox="0 0 460 250" role="img" aria-label="Beweisfigur Thaleskreis">
+        <svg data-sp-attr='{"aria-label": "Proof figure Thales circle"}' class="figur" viewBox="0 0 460 250" role="img" aria-label="Beweisfigur Thaleskreis">
           <polygon points="70,190 230,190 310,51.4" fill="rgba(28,111,184,.12)"/>
           <polygon points="390,190 230,190 310,51.4" fill="rgba(192,39,30,.10)"/>
           <path class="kreis" d="M 70 190 A 160 160 0 0 1 390 190"/>
@@ -346,61 +584,81 @@
         </svg>
       </div>
 
-      <div class="stufe-inhalt" data-stufe-inhalt="a1-fortg">
-        <div class="arbeitsauftrag"><p>Ziehe die passenden Begriffe aus der Wortbank in die Lücken (eintippen). Jeder Begriff wird genau einmal gebraucht.</p></div>
-        <div class="wortbank"><span class="wort">Radien</span><span class="wort">gleichschenklig</span><span class="wort">Basiswinkelsatz</span><span class="wort">180</span></div>
-        <div class="luecken-beweis">
-          Wir zeichnen den Radius $\overline{MC}$ ein. Dann sind $\overline{MA}$, $\overline{MB}$ und $\overline{MC}$ alle gleich lang, denn sie sind
-          <input class="luecke" data-k="a1f-1" aria-label="Lücke 1"> des Kreises.<br>
-          Deshalb sind die Dreiecke $AMC$ und $BMC$
-          <input class="luecke" data-k="a1f-2" aria-label="Lücke 2">.<br>
-          Nach dem <input class="luecke" data-k="a1f-3" aria-label="Lücke 3"> sind die Basiswinkel jeweils gleich groß ($\alpha$ bzw. $\beta$).<br>
-          Die Winkelsumme im Dreieck $ABC$ beträgt <input class="luecke" data-k="a1f-4" aria-label="Lücke 4">$^\circ$, also $2(\alpha+\beta)=180^\circ$ und damit $\alpha+\beta=90^\circ$.
+      <div class="stufe-inhalt" data-stufe-inhalt="a1-grund" style="display:none;">
+        <div class="arbeitsauftrag"><p><span data-sp="de">Schau dir die Beweisfigur an. $M$ ist der Mittelpunkt des Kreises, $A$, $B$ und $C$ liegen auf dem Kreis.</span><span data-sp="en">Look at the proof figure. $M$ is the centre of the circle, $A$, $B$ and $C$ lie on the circle.</span></p></div>
+        <p class="frage-zeile" style="font-weight:600;"><span data-sp="de">Warum sind $\overline{MA}$, $\overline{MB}$ und $\overline{MC}$ gleich lang?</span><span data-sp="en">Why are $\overline{MA}$, $\overline{MB}$ and $\overline{MC}$ the same length?</span></p>
+        <div class="mc" data-mc="a1-grund" data-correct="0">
+          <button data-opt="0"><span data-sp="de">Weil alle drei Radien desselben Kreises sind.</span><span data-sp="en">Because all three are radii of the same circle.</span></button>
+          <button data-opt="1"><span data-sp="de">Weil das Dreieck $ABC$ gleichseitig ist.</span><span data-sp="en">Because the triangle $ABC$ is equilateral.</span></button>
+          <button data-opt="2"><span data-sp="de">Weil $C$ genau über $M$ liegt.</span><span data-sp="en">Because $C$ lies exactly above $M$.</span></button>
         </div>
-        <div class="btnrow"><button class="action" data-pruef="a1-fortg">Prüfen</button><button class="action leeren" data-leeren="a1-fortg" style="display:none;">Leeren</button></div>
-        <div class="feedback" data-fb="a1-fortg"></div>
-        <details class="tipp" data-tipp="a1-fortg"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Strecken vom Mittelpunkt zum Kreis heißen alle gleich – schau in die Wortbank.</div>
-          <div class="tippstufe" data-ts="1">Ein Dreieck mit zwei gleich langen Seiten ist „gleichschenklig“. Der Satz über seine Basiswinkel heißt „Basiswinkelsatz“.</div>
-          <div class="tippstufe" data-ts="2">Lösung: Radien · gleichschenklig · Basiswinkelsatz · 180.</div>
-          <button class="action tipp-mehr" data-mehr="a1-fortg">Nächster Tipp ▸</button>
+        <div class="feedback" data-fb="a1-grund"></div>
+        <details class="tipp" data-tipp="a1-grund"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Jede der drei Strecken beginnt im Mittelpunkt und endet auf dem Kreis.</span><span data-sp="en">Each of the three line segments starts at the centre and ends on the circle.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Lösung: Es sind Radien – und alle Radien eines Kreises sind gleich lang. Das ist der erste Schritt im Thales-Beweis.</span><span data-sp="en">Solution: they are radii – and all radii of a circle are the same length. This is the first step in the proof of Thales' theorem.</span></div>
+          <button class="action tipp-mehr" data-mehr="a1-grund"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Schreibe den vervollständigten Beweis in eigenen Worten in dein Heft und zeichne die Beweisfigur dazu.</p>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deinen Beweis deiner Lehrkraft.</div>
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Zeichne einen Halbkreis über $\overline{AB}$, einen Punkt $C$ darauf und die drei Radien $\overline{MA}$, $\overline{MB}$, $\overline{MC}$. Markiere sie als gleich lang.</span><span data-sp="en">Draw a semicircle over $\overline{AB}$, a point $C$ on it and the three radii $\overline{MA}$, $\overline{MB}$, $\overline{MC}$. Mark them as equal in length.</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deine Zeichnung deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your drawing to your teacher.</span></div>
+        </div>
+      </div>
+      <div class="stufe-inhalt" data-stufe-inhalt="a1-fortg" style="display:none;">
+        <div class="arbeitsauftrag"><p><span data-sp="de">Ziehe die passenden Begriffe aus der Wortbank in die Lücken (eintippen). Jeder Begriff wird genau einmal gebraucht.</span><span data-sp="en">Put the matching terms from the word bank into the gaps (type them in). Each term is needed exactly once.</span></p></div>
+        <div class="wortbank"><span data-sp="de"><span class="wort">Radien</span><span class="wort">gleichschenklig</span><span class="wort">Basiswinkelsatz</span><span class="wort">180</span></span><span data-sp="en"><span class="wort">radii</span><span class="wort">isosceles</span><span class="wort">base angle theorem</span><span class="wort">180</span></span></div>
+        <div class="luecken-beweis">
+          <span data-sp="de">Wir zeichnen den Radius $\overline{MC}$ ein. Dann sind $\overline{MA}$, $\overline{MB}$ und $\overline{MC}$ alle gleich lang, denn sie sind</span><span data-sp="en">We draw in the radius $\overline{MC}$. Then $\overline{MA}$, $\overline{MB}$ and $\overline{MC}$ are all the same length, because they are</span>
+          <input data-sp-attr='{"aria-label": "Gap 1"}' class="luecke" data-k="a1f-1" aria-label="Lücke 1"> <span data-sp="de">des Kreises.</span><span data-sp="en">of the circle.</span><br>
+          <span data-sp="de">Deshalb sind die Dreiecke $AMC$ und $BMC$</span><span data-sp="en">So the triangles $AMC$ and $BMC$ are</span>
+          <input data-sp-attr='{"aria-label": "Gap 2"}' class="luecke" data-k="a1f-2" aria-label="Lücke 2">.<br>
+          <span data-sp="de">Nach dem</span><span data-sp="en">By the</span> <input data-sp-attr='{"aria-label": "Gap 3"}' class="luecke" data-k="a1f-3" aria-label="Lücke 3"> <span data-sp="de">sind die Basiswinkel jeweils gleich groß ($\alpha$ bzw. $\beta$).</span><span data-sp="en">the base angles are equal in each case ($\alpha$ and $\beta$ respectively).</span><br>
+          <span data-sp="de">Die Winkelsumme im Dreieck $ABC$ beträgt</span><span data-sp="en">The angle sum in the triangle $ABC$ is</span> <input data-sp-attr='{"aria-label": "Gap 4"}' class="luecke" data-k="a1f-4" aria-label="Lücke 4"><span data-sp="de">$^\circ$, also $2(\alpha+\beta)=180^\circ$ und damit $\alpha+\beta=90^\circ$.</span><span data-sp="en">$^\circ$, so $2(\alpha+\beta)=180^\circ$ and therefore $\alpha+\beta=90^\circ$.</span>
+        </div>
+        <div class="btnrow"><button class="action" data-pruef="a1-fortg"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" data-leeren="a1-fortg" style="display:none;"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
+        <div class="feedback" data-fb="a1-fortg"></div>
+        <details class="tipp" data-tipp="a1-fortg"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Strecken vom Mittelpunkt zum Kreis heißen alle gleich – schau in die Wortbank.</span><span data-sp="en">Line segments from the centre to the circle are all called the same – look in the word bank.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Ein Dreieck mit zwei gleich langen Seiten ist „gleichschenklig“. Der Satz über seine Basiswinkel heißt „Basiswinkelsatz“.</span><span data-sp="en">A triangle with two sides of equal length is "isosceles". The theorem about its base angles is called the "base angle theorem".</span></div>
+          <div class="tippstufe" data-ts="2"><span data-sp="de">Lösung: Radien · gleichschenklig · Basiswinkelsatz · 180.</span><span data-sp="en">Solution: radii · isosceles · base angle theorem · 180.</span></div>
+          <button class="action tipp-mehr" data-mehr="a1-fortg"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
+        </div></details>
+        <div class="heft">
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Schreibe den vervollständigten Beweis in eigenen Worten in dein Heft und zeichne die Beweisfigur dazu.</span><span data-sp="en">Write the completed proof in your own words in your exercise book and draw the proof figure with it.</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deinen Beweis deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your proof to your teacher.</span></div>
         </div>
       </div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="a1-profi" style="display:none;">
-        <div class="arbeitsauftrag"><p>Hier fehlen auch die <b>Begründungen</b>. Trage die fehlenden Begriffe und Zahlen ein.</p></div>
+        <div class="arbeitsauftrag"><p><span data-sp="de">Hier fehlen auch die <b>Begründungen</b>. Trage die fehlenden Begriffe und Zahlen ein.</span><span data-sp="en">Here the <b>reasons</b> are missing too. Fill in the missing terms and numbers.</span></p></div>
         <details class="wortbank-klapp">
-          <summary>Wortliste anzeigen</summary>
+          <summary><span data-sp="de">Wortliste anzeigen</span><span data-sp="en">Show word list</span></summary>
           <div class="wb-inhalt">
-            <p class="wb-hint">Vorsicht: Hier sind auch Wörter dabei, die <b>nicht</b> in den Beweis gehören. Wähle nur die passenden.</p>
-            <div class="wortbank"><span class="wort">Winkelsumme</span><span class="wort">gleichseitig</span><span class="wort">90</span><span class="wort">Radien</span><span class="wort">Durchmesser</span><span class="wort">Basiswinkelsatz</span><span class="wort">gleichschenklig</span><span class="wort">60</span></div>
+            <p class="wb-hint"><span data-sp="de">Vorsicht: Hier sind auch Wörter dabei, die <b>nicht</b> in den Beweis gehören. Wähle nur die passenden.</span><span data-sp="en">Careful: there are also words here that do <b>not</b> belong in the proof. Choose only the matching ones.</span></p>
+            <div class="wortbank"><span data-sp="de"><span class="wort">Winkelsumme</span><span class="wort">gleichseitig</span><span class="wort">90</span><span class="wort">Radien</span><span class="wort">Durchmesser</span><span class="wort">Basiswinkelsatz</span><span class="wort">gleichschenklig</span><span class="wort">60</span></span><span data-sp="en"><span class="wort">angle sum</span><span class="wort">equilateral</span><span class="wort">90</span><span class="wort">radii</span><span class="wort">diameter</span><span class="wort">base angle theorem</span><span class="wort">isosceles</span><span class="wort">60</span></span></div>
           </div>
         </details>
         <div class="luecken-beweis">
-          Der Radius $\overline{MC}$ wird eingezeichnet. Es gilt $\overline{MA}=\overline{MB}=\overline{MC}$, weil alle
-          <input class="luecke" data-k="a1p-1" aria-label="Lücke 1"> sind.<br>
-          Daraus folgt: $AMC$ und $BMC$ sind <input class="luecke" data-k="a1p-2" aria-label="Lücke 2">.<br>
-          Der <input class="luecke" data-k="a1p-3" aria-label="Lücke 3"> liefert: Winkel bei $A$ = Winkel bei $C$ (links) $=\alpha$, Winkel bei $B$ = Winkel bei $C$ (rechts) $=\beta$.<br>
-          Mit der <input class="luecke" data-k="a1p-4" aria-label="Lücke 4"> gilt $\alpha+\beta+(\alpha+\beta)=180^\circ$.<br>
-          Also $2(\alpha+\beta)=180^\circ$, somit ist der Winkel bei $C$ gleich <input class="luecke" data-k="a1p-5" aria-label="Lücke 5">$^\circ$.
+          <span data-sp="de">Der Radius $\overline{MC}$ wird eingezeichnet. Es gilt $\overline{MA}=\overline{MB}=\overline{MC}$, weil alle</span><span data-sp="en">The radius $\overline{MC}$ is drawn in. We have $\overline{MA}=\overline{MB}=\overline{MC}$, because all of them are</span>
+          <input data-sp-attr='{"aria-label": "Gap 1"}' class="luecke" data-k="a1p-1" aria-label="Lücke 1"> <span data-sp="de">sind.</span><span data-sp="en">.</span><br>
+          <span data-sp="de">Daraus folgt: $AMC$ und $BMC$ sind</span><span data-sp="en">From this it follows: $AMC$ and $BMC$ are</span> <input data-sp-attr='{"aria-label": "Gap 2"}' class="luecke" data-k="a1p-2" aria-label="Lücke 2">.<br>
+          <span data-sp="de">Der</span><span data-sp="en">The</span> <input data-sp-attr='{"aria-label": "Gap 3"}' class="luecke" data-k="a1p-3" aria-label="Lücke 3"> <span data-sp="de">liefert: Winkel bei $A$ = Winkel bei $C$ (links) $=\alpha$, Winkel bei $B$ = Winkel bei $C$ (rechts) $=\beta$.</span><span data-sp="en">gives: angle at $A$ = angle at $C$ (left) $=\alpha$, angle at $B$ = angle at $C$ (right) $=\beta$.</span><br>
+          <span data-sp="de">Mit der</span><span data-sp="en">With the</span> <input data-sp-attr='{"aria-label": "Gap 4"}' class="luecke" data-k="a1p-4" aria-label="Lücke 4"> <span data-sp="de">gilt $\alpha+\beta+(\alpha+\beta)=180^\circ$.</span><span data-sp="en">we get $\alpha+\beta+(\alpha+\beta)=180^\circ$.</span><br>
+          <span data-sp="de">Also $2(\alpha+\beta)=180^\circ$, somit ist der Winkel bei $C$ gleich</span><span data-sp="en">So $2(\alpha+\beta)=180^\circ$, therefore the angle at $C$ equals</span> <input data-sp-attr='{"aria-label": "Gap 5"}' class="luecke" data-k="a1p-5" aria-label="Lücke 5">$^\circ$.
         </div>
-        <div class="btnrow"><button class="action" data-pruef="a1-profi">Prüfen</button><button class="action leeren" data-leeren="a1-profi" style="display:none;">Leeren</button></div>
+        <div class="btnrow"><button class="action" data-pruef="a1-profi"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" data-leeren="a1-profi" style="display:none;"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="feedback" data-fb="a1-profi"></div>
-        <details class="tipp" data-tipp="a1-profi"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Gehe die Beweiskette von oben durch: Welcher Grund passt zu welcher Aussage?</div>
-          <div class="tippstufe" data-ts="1">Der vorletzte Schritt nutzt die Winkelsumme im Dreieck ($180^\circ$). Der letzte Schritt halbiert das.</div>
-          <div class="tippstufe" data-ts="2">Lösung: Radien · gleichschenklig · Basiswinkelsatz · Winkelsumme · 90.</div>
-          <button class="action tipp-mehr" data-mehr="a1-profi">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="a1-profi"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Gehe die Beweiskette von oben durch: Welcher Grund passt zu welcher Aussage?</span><span data-sp="en">Go through the chain of the proof from the top: which reason fits which statement?</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Der vorletzte Schritt nutzt die Winkelsumme im Dreieck ($180^\circ$). Der letzte Schritt halbiert das.</span><span data-sp="en">The second-last step uses the angle sum in a triangle ($180^\circ$). The last step halves it.</span></div>
+          <div class="tippstufe" data-ts="2"><span data-sp="de">Lösung: Radien · gleichschenklig · Basiswinkelsatz · Winkelsumme · 90.</span><span data-sp="en">Solution: radii · isosceles · base angle theorem · angle sum · 90.</span></div>
+          <button class="action tipp-mehr" data-mehr="a1-profi"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Schreibe den vollständigen Beweis mit allen Begründungen sauber ins Heft – jede Aussage mit ihrem Grund (z. B. „… weil … “).</p>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deinen begründeten Beweis deiner Lehrkraft.</div>
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Schreibe den vollständigen Beweis mit allen Begründungen sauber ins Heft – jede Aussage mit ihrem Grund (z. B. „… weil … “).</span><span data-sp="en">Write the complete proof with all reasons neatly in your exercise book – each statement with its reason (e.g. "… because …").</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deinen begründeten Beweis deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your proof with reasons to your teacher.</span></div>
         </div>
       </div>
     </div>
@@ -409,25 +667,25 @@
   <!-- KARTE 2: Begründungen zuordnen (Paare) -->
   <section class="card" data-card="1">
     <div class="panel">
-      <h2>Aufgabe 2: Aussage und Begründung verbinden</h2>
-      <div class="stufe-hint">Tippe links eine Aussage an, dann rechts die passende Begründung – so entsteht ein Paar. Erneutes Antippen löst eine Markierung wieder.</div>
+      <h2><span data-sp="de">Aufgabe 2: Aussage und Begründung verbinden</span><span data-sp="en">Task 2: Matching statement and reason</span></h2>
+      <div class="stufe-hint"><span data-sp="de">Tippe links eine Aussage an, dann rechts die passende Begründung – so entsteht ein Paar. Erneutes Antippen löst eine Markierung wieder.</span><span data-sp="en">Tap a statement on the left, then the matching reason on the right – this makes a pair. Tapping again removes a mark.</span></div>
 
       <div class="paare" id="paare-box">
         <div class="paar-spalte" id="paare-links">
-          <div class="paar-titel">Aussage</div>
+          <div class="paar-titel"><span data-sp="de">Aussage</span><span data-sp="en">Statement</span></div>
         </div>
         <div class="paar-spalte" id="paare-rechts">
-          <div class="paar-titel">Begründung</div>
+          <div class="paar-titel"><span data-sp="de">Begründung</span><span data-sp="en">Reason</span></div>
         </div>
       </div>
-      <div class="btnrow"><button class="action" id="paare-pruef">Prüfen</button><button class="action leeren" id="paare-leeren" style="display:none;">Neu beginnen</button></div>
+      <div class="btnrow"><button class="action" id="paare-pruef"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" id="paare-leeren" style="display:none;"><span data-sp="de">Neu beginnen</span><span data-sp="en">Start again</span></button></div>
       <div class="feedback" data-fb="paare"></div>
-      <details class="tipp"><summary>Tipp anzeigen</summary><div class="tippinhalt"><p>Frag dich bei jeder Aussage: <i>Warum</i> gilt sie? Die Gleichheit der Strecken kommt von den Radien; die gleichen Winkel vom Basiswinkelsatz; die $90^\circ$ von der Winkelsumme.</p></div></details>
+      <details class="tipp"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt"><p><span data-sp="de">Frag dich bei jeder Aussage: <i>Warum</i> gilt sie? Die Gleichheit der Strecken kommt von den Radien; die gleichen Winkel vom Basiswinkelsatz; die $90^\circ$ von der Winkelsumme.</span><span data-sp="en">For each statement ask yourself: <i>why</i> is it true? The equal line segments come from the radii; the equal angles from the base angle theorem; the $90^\circ$ from the angle sum.</span></p></div></details>
 
       <div class="heft">
-        <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-        <p>Schreibe die vier Paare als vollständige Sätze ins Heft, z. B.: „$\overline{MA}=\overline{MB}=\overline{MC}$, <b>weil</b> alle drei Radien des Kreises sind.“</p>
-        <div class="vorlegen"><span>👩‍🏫</span> Zeige deine vier Begründungssätze deiner Lehrkraft.</div>
+        <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+        <p><span data-sp="de">Schreibe die vier Paare als vollständige Sätze ins Heft, z. B.: „$\overline{MA}=\overline{MB}=\overline{MC}$, <b>weil</b> alle drei Radien des Kreises sind.“</span><span data-sp="en">Write the four pairs as complete sentences in your exercise book, e.g.: "$\overline{MA}=\overline{MB}=\overline{MC}$, <b>because</b> all three are radii of the circle."</span></p>
+        <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deine vier Begründungssätze deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your four reasoning sentences to your teacher.</span></div>
       </div>
     </div>
   </section>
@@ -435,64 +693,84 @@
   <!-- KARTE 3: Winkel berechnen -->
   <section class="card" data-card="2">
     <div class="panel">
-      <h2>Aufgabe 3: Winkel im Teildreieck berechnen</h2>
+      <h2><span data-sp="de">Aufgabe 3: Winkel im Teildreieck berechnen</span><span data-sp="en">Task 3: Calculating angles in the sub-triangle</span></h2>
       <div class="stufen" data-stufen="a3">
-        <button class="stufe-btn aktiv" data-stufe="fortg">Fortgeschritten</button>
-        <button class="stufe-btn" data-stufe="profi">Profi</button>
+        <button class="stufe-btn" data-stufe="grund"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+        <button class="stufe-btn" data-stufe="fortg"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+        <button class="stufe-btn" data-stufe="profi"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
       </div>
-      <div class="stufe-hint">Nutze, dass die Teildreiecke gleichschenklig sind und der Winkel bei $C$ insgesamt $90^\circ$ ergibt.</div>
+      <div class="stufe-hint"><span data-sp="de">Nutze, dass die Teildreiecke gleichschenklig sind und der Winkel bei $C$ insgesamt $90^\circ$ ergibt.</span><span data-sp="en">Use the fact that the sub-triangles are isosceles and that the angle at $C$ is $90^\circ$ in total.</span></div>
 
-      <div class="stufe-inhalt" data-stufe-inhalt="a3-fortg">
-        <div class="arbeitsauftrag">
-          <p>$\overline{AB}$ ist Durchmesser, $C$ liegt auf dem Kreis. Der Radius $\overline{MC}$ ist eingezeichnet. Im gleichschenkligen Dreieck $AMC$ beträgt der Basiswinkel bei $A$ genau $34^\circ$.</p>
+      <div class="stufe-inhalt" data-stufe-inhalt="a3-grund" style="display:none;">
+        <div class="arbeitsauftrag"><p><span data-sp="de">$\overline{AB}$ ist Durchmesser, $C$ liegt auf dem Kreis. Im Dreieck $ABC$ ist der Winkel bei $A$ genau $30^\circ$.</span><span data-sp="en">$\overline{AB}$ is a diameter, $C$ lies on the circle. In the triangle $ABC$ the angle at $A$ is exactly $30^\circ$.</span></p></div>
+        <div class="frage-zeile">
+          <label><span data-sp="de">Wie groß ist der Winkel bei $C$ (Satz des Thales)? &nbsp;$\gamma =$</span><span data-sp="en">How big is the angle at $C$ (Thales' theorem)? &nbsp;$\gamma =$</span></label>
+          <input class="einzel" data-k="a3-grund-gamma" inputmode="numeric"><span class="einheit">°</span>
         </div>
         <div class="frage-zeile">
-          <label>Wie groß ist der Basiswinkel bei $C$ im Dreieck $AMC$? &nbsp;$\alpha =$</label>
+          <label><span data-sp="de">Wie groß ist dann der Winkel bei $B$? &nbsp;$\beta =$</span><span data-sp="en">How big is the angle at $B$ then? &nbsp;$\beta =$</span></label>
+          <input class="einzel" data-k="a3-grund-beta" inputmode="numeric"><span class="einheit">°</span>
+        </div>
+        <div class="btnrow"><button class="action" data-pruef="a3-grund"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" data-leeren="a3-grund" style="display:none;"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
+        <div class="feedback" data-fb="a3-grund"></div>
+        <details class="tipp" data-tipp="a3-grund"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Nach dem Satz des Thales ist der Winkel bei $C$ ein rechter Winkel.</span><span data-sp="en">By Thales' theorem the angle at $C$ is a right angle.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Die drei Winkel im Dreieck ergeben $180^\circ$: $\beta=180^\circ-30^\circ-90^\circ$.</span><span data-sp="en">The three angles in the triangle add up to $180^\circ$: $\beta=180^\circ-30^\circ-90^\circ$.</span></div>
+          <div class="tippstufe" data-ts="2"><span data-sp="de">Lösung: $\gamma=90^\circ$, $\beta=60^\circ$.</span><span data-sp="en">Solution: $\gamma=90^\circ$, $\beta=60^\circ$.</span></div>
+          <button class="action tipp-mehr" data-mehr="a3-grund"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
+        </div></details>
+      </div>
+      <div class="stufe-inhalt" data-stufe-inhalt="a3-fortg" style="display:none;">
+        <div class="arbeitsauftrag">
+          <p><span data-sp="de">$\overline{AB}$ ist Durchmesser, $C$ liegt auf dem Kreis. Der Radius $\overline{MC}$ ist eingezeichnet. Im gleichschenkligen Dreieck $AMC$ beträgt der Basiswinkel bei $A$ genau $34^\circ$.</span><span data-sp="en">$\overline{AB}$ is a diameter, $C$ lies on the circle. The radius $\overline{MC}$ is drawn in. In the isosceles triangle $AMC$ the base angle at $A$ is exactly $34^\circ$.</span></p>
+        </div>
+        <div class="frage-zeile">
+          <label><span data-sp="de">Wie groß ist der Basiswinkel bei $C$ im Dreieck $AMC$? &nbsp;$\alpha =$</span><span data-sp="en">How big is the base angle at $C$ in the triangle $AMC$? &nbsp;$\alpha =$</span></label>
           <input class="einzel" data-k="a3-fortg-alpha" inputmode="numeric"><span class="einheit">°</span>
         </div>
         <div class="frage-zeile">
-          <label>Wie groß ist dann der Basiswinkel $\beta$ im Dreieck $BMC$? &nbsp;$\beta =$</label>
+          <label><span data-sp="de">Wie groß ist dann der Basiswinkel $\beta$ im Dreieck $BMC$? &nbsp;$\beta =$</span><span data-sp="en">How big is the base angle $\beta$ in the triangle $BMC$ then? &nbsp;$\beta =$</span></label>
           <input class="einzel" data-k="a3-fortg-beta" inputmode="numeric"><span class="einheit">°</span>
         </div>
-        <div class="btnrow"><button class="action" data-pruef="a3-fortg">Prüfen</button><button class="action leeren" data-leeren="a3-fortg" style="display:none;">Leeren</button></div>
+        <div class="btnrow"><button class="action" data-pruef="a3-fortg"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" data-leeren="a3-fortg" style="display:none;"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="feedback" data-fb="a3-fortg"></div>
-        <details class="tipp" data-tipp="a3-fortg"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Im gleichschenkligen Dreieck $AMC$ sind beide Basiswinkel gleich – also ist der bei $C$ genauso groß wie der bei $A$.</div>
-          <div class="tippstufe" data-ts="1">Der gesamte Winkel bei $C$ ist $\alpha+\beta=90^\circ$. Stelle nach $\beta$ um.</div>
-          <div class="tippstufe" data-ts="2">Lösung: $\alpha=34^\circ$, also $\beta=90^\circ-34^\circ=56^\circ$.</div>
-          <button class="action tipp-mehr" data-mehr="a3-fortg">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="a3-fortg"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Im gleichschenkligen Dreieck $AMC$ sind beide Basiswinkel gleich – also ist der bei $C$ genauso groß wie der bei $A$.</span><span data-sp="en">In the isosceles triangle $AMC$ both base angles are equal – so the one at $C$ is as big as the one at $A$.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Der gesamte Winkel bei $C$ ist $\alpha+\beta=90^\circ$. Stelle nach $\beta$ um.</span><span data-sp="en">The whole angle at $C$ is $\alpha+\beta=90^\circ$. Rearrange for $\beta$.</span></div>
+          <div class="tippstufe" data-ts="2"><span data-sp="de">Lösung: $\alpha=34^\circ$, also $\beta=90^\circ-34^\circ=56^\circ$.</span><span data-sp="en">Solution: $\alpha=34^\circ$, so $\beta=90^\circ-34^\circ=56^\circ$.</span></div>
+          <button class="action tipp-mehr" data-mehr="a3-fortg"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Zeichne die Figur und trage alle vier Basiswinkel ($\alpha$ bei $A$ und $C$, $\beta$ bei $B$ und $C$) farbig ein. Prüfe, dass bei $C$ insgesamt $90^\circ$ stehen.</p>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deine beschriftete Zeichnung deiner Lehrkraft.</div>
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Zeichne die Figur und trage alle vier Basiswinkel ($\alpha$ bei $A$ und $C$, $\beta$ bei $B$ und $C$) farbig ein. Prüfe, dass bei $C$ insgesamt $90^\circ$ stehen.</span><span data-sp="en">Draw the figure and mark all four base angles ($\alpha$ at $A$ and $C$, $\beta$ at $B$ and $C$) in colour. Check that there are $90^\circ$ in total at $C$.</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deine beschriftete Zeichnung deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your labelled drawing to your teacher.</span></div>
         </div>
       </div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="a3-profi" style="display:none;">
         <div class="arbeitsauftrag">
-          <p>$\overline{AB}$ ist Durchmesser, $\overline{MC}$ ist eingezeichnet. Der <b>Mittelpunktswinkel</b> $\angle AMC$ (im Dreieck $AMC$ bei $M$) beträgt $126^\circ$.</p>
+          <p><span data-sp="de">$\overline{AB}$ ist Durchmesser, $\overline{MC}$ ist eingezeichnet. Der <b>Mittelpunktswinkel</b> $\angle AMC$ (im Dreieck $AMC$ bei $M$) beträgt $126^\circ$.</span><span data-sp="en">$\overline{AB}$ is a diameter, $\overline{MC}$ is drawn in. The <b>angle at the centre</b> $\angle AMC$ (in the triangle $AMC$ at $M$) is $126^\circ$.</span></p>
         </div>
         <div class="frage-zeile">
-          <label>Basiswinkel $\alpha$ im Dreieck $AMC$: &nbsp;$\alpha =$</label>
+          <label><span data-sp="de">Basiswinkel $\alpha$ im Dreieck $AMC$: &nbsp;$\alpha =$</span><span data-sp="en">Base angle $\alpha$ in the triangle $AMC$: &nbsp;$\alpha =$</span></label>
           <input class="einzel" data-k="a3-profi-alpha" inputmode="numeric"><span class="einheit">°</span>
         </div>
         <div class="frage-zeile">
-          <label>Basiswinkel $\beta$ im Dreieck $BMC$: &nbsp;$\beta =$</label>
+          <label><span data-sp="de">Basiswinkel $\beta$ im Dreieck $BMC$: &nbsp;$\beta =$</span><span data-sp="en">Base angle $\beta$ in the triangle $BMC$: &nbsp;$\beta =$</span></label>
           <input class="einzel" data-k="a3-profi-beta" inputmode="numeric"><span class="einheit">°</span>
         </div>
-        <div class="btnrow"><button class="action" data-pruef="a3-profi">Prüfen</button><button class="action leeren" data-leeren="a3-profi" style="display:none;">Leeren</button></div>
+        <div class="btnrow"><button class="action" data-pruef="a3-profi"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" data-leeren="a3-profi" style="display:none;"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="feedback" data-fb="a3-profi"></div>
-        <details class="tipp" data-tipp="a3-profi"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Im Dreieck $AMC$ ist die Winkelsumme $180^\circ$. Die beiden Basiswinkel sind gleich groß.</div>
-          <div class="tippstufe" data-ts="1">$\alpha=\frac{180^\circ-126^\circ}{2}$. Den Winkel $\beta$ findest du über $\alpha+\beta=90^\circ$.</div>
-          <div class="tippstufe" data-ts="2">Lösung: $\alpha=27^\circ$, $\beta=90^\circ-27^\circ=63^\circ$.</div>
-          <button class="action tipp-mehr" data-mehr="a3-profi">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="a3-profi"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Im Dreieck $AMC$ ist die Winkelsumme $180^\circ$. Die beiden Basiswinkel sind gleich groß.</span><span data-sp="en">In the triangle $AMC$ the angle sum is $180^\circ$. The two base angles are equal.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">$\alpha=\frac{180^\circ-126^\circ}{2}$. Den Winkel $\beta$ findest du über $\alpha+\beta=90^\circ$.</span><span data-sp="en">$\alpha=\frac{180^\circ-126^\circ}{2}$. You find the angle $\beta$ from $\alpha+\beta=90^\circ$.</span></div>
+          <div class="tippstufe" data-ts="2"><span data-sp="de">Lösung: $\alpha=27^\circ$, $\beta=90^\circ-27^\circ=63^\circ$.</span><span data-sp="en">Solution: $\alpha=27^\circ$, $\beta=90^\circ-27^\circ=63^\circ$.</span></div>
+          <button class="action tipp-mehr" data-mehr="a3-profi"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Notiere den vollständigen Rechenweg: vom Mittelpunktswinkel über den Basiswinkel $\alpha$ bis zu $\beta$. Begründe jeden Schritt.</p>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deinen Rechenweg deiner Lehrkraft.</div>
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Notiere den vollständigen Rechenweg: vom Mittelpunktswinkel über den Basiswinkel $\alpha$ bis zu $\beta$. Begründe jeden Schritt.</span><span data-sp="en">Write down the complete working: from the angle at the centre via the base angle $\alpha$ to $\beta$. Give a reason for each step.</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deinen Rechenweg deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your working to your teacher.</span></div>
         </div>
       </div>
     </div>
@@ -501,59 +779,76 @@
   <!-- KARTE 4: Beweisidee übertragen -->
   <section class="card" data-card="3">
     <div class="panel">
-      <h2>Aufgabe 4: Die Beweisidee übertragen</h2>
+      <h2><span data-sp="de">Aufgabe 4: Die Beweisidee übertragen</span><span data-sp="en">Task 4: Transferring the idea of the proof</span></h2>
       <div class="stufen" data-stufen="a4">
-        <button class="stufe-btn aktiv" data-stufe="fortg">Fortgeschritten</button>
-        <button class="stufe-btn" data-stufe="profi">Profi</button>
+        <button class="stufe-btn" data-stufe="grund"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+        <button class="stufe-btn" data-stufe="fortg"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+        <button class="stufe-btn" data-stufe="profi"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
       </div>
-      <div class="stufe-hint">Hier wendest du die Idee „Radien sind gleich lang → gleichschenklig“ auf eine neue Situation an.</div>
+      <div class="stufe-hint"><span data-sp="de">Hier wendest du die Idee „Radien sind gleich lang → gleichschenklig“ auf eine neue Situation an.</span><span data-sp="en">Here you apply the idea "radii are the same length → isosceles" to a new situation.</span></div>
 
-      <div class="stufe-inhalt" data-stufe-inhalt="a4-fortg">
-        <div class="arbeitsauftrag">
-          <p>In einem Kreis mit Mittelpunkt $M$ liegen zwei Punkte $P$ und $Q$ auf dem Kreis. Man verbindet $M$ mit $P$ und mit $Q$.</p>
+      <div class="stufe-inhalt" data-stufe-inhalt="a4-grund" style="display:none;">
+        <div class="arbeitsauftrag"><p><span data-sp="de">In einem Kreis mit Mittelpunkt $M$ werden mehrere Radien eingezeichnet.</span><span data-sp="en">In a circle with centre $M$ several radii are drawn in.</span></p></div>
+        <p class="frage-zeile" style="font-weight:600;"><span data-sp="de">Welche Aussage über die Radien stimmt?</span><span data-sp="en">Which statement about the radii is true?</span></p>
+        <div class="mc" data-mc="a4-grund" data-correct="2">
+          <button data-opt="0"><span data-sp="de">Sie sind unterschiedlich lang, je nachdem, wohin sie zeigen.</span><span data-sp="en">They have different lengths depending on where they point.</span></button>
+          <button data-opt="1"><span data-sp="de">Sie sind doppelt so lang wie der Durchmesser.</span><span data-sp="en">They are twice as long as the diameter.</span></button>
+          <button data-opt="2"><span data-sp="de">Sie sind alle gleich lang.</span><span data-sp="en">They are all the same length.</span></button>
         </div>
-        <p class="frage-zeile" style="font-weight:600;">Warum ist das Dreieck $MPQ$ immer gleichschenklig?</p>
+        <div class="feedback" data-fb="a4-grund"></div>
+        <details class="tipp" data-tipp="a4-grund"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Ein Kreis besteht aus allen Punkten, die denselben Abstand von $M$ haben.</span><span data-sp="en">A circle consists of all points that are the same distance from $M$.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Lösung: Alle Radien eines Kreises sind gleich lang. Der Durchmesser ist doppelt so lang wie ein Radius.</span><span data-sp="en">Solution: all radii of a circle are the same length. The diameter is twice as long as a radius.</span></div>
+          <button class="action tipp-mehr" data-mehr="a4-grund"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
+        </div></details>
+      </div>
+      <div class="stufe-inhalt" data-stufe-inhalt="a4-fortg" style="display:none;">
+        <div class="arbeitsauftrag">
+          <p><span data-sp="de">In einem Kreis mit Mittelpunkt $M$ liegen zwei Punkte $P$ und $Q$ auf dem Kreis. Man verbindet $M$ mit $P$ und mit $Q$.</span><span data-sp="en">In a circle with centre $M$ two points $P$ and $Q$ lie on the circle. $M$ is joined to $P$ and to $Q$.</span></p>
+        </div>
+        <p class="frage-zeile" style="font-weight:600;"><span data-sp="de">Warum ist das Dreieck $MPQ$ immer gleichschenklig?</span><span data-sp="en">Why is the triangle $MPQ$ always isosceles?</span></p>
         <div class="mc" data-mc="a4-fortg" data-correct="1">
-          <button data-opt="0">Weil $P$ und $Q$ immer gleich weit voneinander entfernt sind.</button>
-          <button data-opt="1">Weil $\overline{MP}$ und $\overline{MQ}$ beide Radien sind und daher gleich lang.</button>
-          <button data-opt="2">Weil jeder Punkt im Kreis denselben Abstand zum Rand hat.</button>
+          <button data-opt="0"><span data-sp="de">Weil $P$ und $Q$ immer gleich weit voneinander entfernt sind.</span><span data-sp="en">Because $P$ and $Q$ are always the same distance apart.</span></button>
+          <button data-opt="1"><span data-sp="de">Weil $\overline{MP}$ und $\overline{MQ}$ beide Radien sind und daher gleich lang.</span><span data-sp="en">Because $\overline{MP}$ and $\overline{MQ}$ are both radii and therefore the same length.</span></button>
+          <button data-opt="2"><span data-sp="de">Weil jeder Punkt im Kreis denselben Abstand zum Rand hat.</span><span data-sp="en">Because every point in the circle is the same distance from the edge.</span></button>
         </div>
         <div class="feedback" data-fb="a4-fortg"></div>
-        <details class="tipp" data-tipp="a4-fortg"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Das war auch die Schlüsselidee im Thales-Beweis: Welche Strecken sind dort gleich lang?</div>
-          <div class="tippstufe" data-ts="1">Strecken vom Mittelpunkt zu einem Kreispunkt sind Radien – und alle Radien eines Kreises sind gleich lang.</div>
-          <div class="tippstufe" data-ts="2">Lösung: Antwort 2 – $\overline{MP}$ und $\overline{MQ}$ sind beide Radien, also gleich lang. Damit ist $MPQ$ gleichschenklig.</div>
-          <button class="action tipp-mehr" data-mehr="a4-fortg">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="a4-fortg"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Das war auch die Schlüsselidee im Thales-Beweis: Welche Strecken sind dort gleich lang?</span><span data-sp="en">That was also the key idea in the proof of Thales' theorem: which line segments are the same length there?</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Strecken vom Mittelpunkt zu einem Kreispunkt sind Radien – und alle Radien eines Kreises sind gleich lang.</span><span data-sp="en">Line segments from the centre to a point on the circle are radii – and all radii of a circle are the same length.</span></div>
+          <div class="tippstufe" data-ts="2"><span data-sp="de">Lösung: Antwort 2 – $\overline{MP}$ und $\overline{MQ}$ sind beide Radien, also gleich lang. Damit ist $MPQ$ gleichschenklig.</span><span data-sp="en">Solution: answer 2 – $\overline{MP}$ and $\overline{MQ}$ are both radii, so they are the same length. So $MPQ$ is isosceles.</span></div>
+          <button class="action tipp-mehr" data-mehr="a4-fortg"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Zeichne einen Kreis mit zwei Radien $\overline{MP}$ und $\overline{MQ}$ und begründe in einem Satz, warum das Dreieck gleichschenklig ist.</p>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige Zeichnung und Begründung deiner Lehrkraft.</div>
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Zeichne einen Kreis mit zwei Radien $\overline{MP}$ und $\overline{MQ}$ und begründe in einem Satz, warum das Dreieck gleichschenklig ist.</span><span data-sp="en">Draw a circle with two radii $\overline{MP}$ and $\overline{MQ}$ and explain in one sentence why the triangle is isosceles.</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige Zeichnung und Begründung deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your drawing and explanation to your teacher.</span></div>
         </div>
       </div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="a4-profi" style="display:none;">
         <div class="arbeitsauftrag">
-          <p>Lukas behauptet, er habe den Satz des Thales bewiesen:<br>
-          <i>„Ich zeichne den Radius $\overline{MC}$. Weil $\overline{MA}=\overline{MB}=\overline{MC}$ ist, ist das Dreieck $ABC$ gleichseitig. In einem gleichseitigen Dreieck sind alle Winkel $60^\circ$ – also auch bei $C$.“</i></p>
+          <p><span data-sp="de">Lukas behauptet, er habe den Satz des Thales bewiesen:<br>
+          <i>„Ich zeichne den Radius $\overline{MC}$. Weil $\overline{MA}=\overline{MB}=\overline{MC}$ ist, ist das Dreieck $ABC$ gleichseitig. In einem gleichseitigen Dreieck sind alle Winkel $60^\circ$ – also auch bei $C$.“</i></span><span data-sp="en">Lukas claims he has proved Thales' theorem:<br>
+          <i>"I draw in the radius $\overline{MC}$. Because $\overline{MA}=\overline{MB}=\overline{MC}$, the triangle $ABC$ is equilateral. In an equilateral triangle all angles are $60^\circ$ – so the one at $C$ is too."</i></span></p>
         </div>
-        <p class="frage-zeile" style="font-weight:600;">Wo steckt der Fehler in Lukas’ Beweis?</p>
+        <p class="frage-zeile" style="font-weight:600;"><span data-sp="de">Wo steckt der Fehler in Lukas’ Beweis?</span><span data-sp="en">Where is the mistake in Lukas's proof?</span></p>
         <div class="mc" data-mc="a4-profi" data-correct="0">
-          <button data-opt="0">Das Dreieck $ABC$ ist <b>nicht</b> gleichseitig. Gleich lang sind nur die Radien $\overline{MA}=\overline{MB}=\overline{MC}$ – das macht die Teildreiecke $AMC$ und $BMC$ gleichschenklig, nicht $ABC$ gleichseitig.</button>
-          <button data-opt="1">Der Fehler ist, dass $\overline{MC}$ gar kein Radius ist.</button>
-          <button data-opt="2">Es gibt keinen Fehler, der Beweis ist richtig.</button>
+          <button data-opt="0"><span data-sp="de">Das Dreieck $ABC$ ist <b>nicht</b> gleichseitig. Gleich lang sind nur die Radien $\overline{MA}=\overline{MB}=\overline{MC}$ – das macht die Teildreiecke $AMC$ und $BMC$ gleichschenklig, nicht $ABC$ gleichseitig.</span><span data-sp="en">The triangle $ABC$ is <b>not</b> equilateral. Only the radii $\overline{MA}=\overline{MB}=\overline{MC}$ are the same length – that makes the sub-triangles $AMC$ and $BMC$ isosceles, not $ABC$ equilateral.</span></button>
+          <button data-opt="1"><span data-sp="de">Der Fehler ist, dass $\overline{MC}$ gar kein Radius ist.</span><span data-sp="en">The mistake is that $\overline{MC}$ isn't a radius at all.</span></button>
+          <button data-opt="2"><span data-sp="de">Es gibt keinen Fehler, der Beweis ist richtig.</span><span data-sp="en">There is no mistake; the proof is correct.</span></button>
         </div>
         <div class="feedback" data-fb="a4-profi"></div>
-        <details class="tipp" data-tipp="a4-profi"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Prüfe Lukas’ Schluss genau: Folgt aus „drei gleiche Radien“ wirklich, dass die Dreiecksseiten $\overline{AB}$, $\overline{BC}$, $\overline{CA}$ gleich lang sind?</div>
-          <div class="tippstufe" data-ts="1">$\overline{MA}$, $\overline{MB}$, $\overline{MC}$ sind Radien – aber das sind <i>nicht</i> die Seiten des Dreiecks $ABC$. Die Seiten $\overline{AC}$ und $\overline{BC}$ sind unterschiedlich lang.</div>
-          <div class="tippstufe" data-ts="2">Lösung: Antwort 1 – richtig ist „gleichschenklige Teildreiecke“, nicht „gleichseitiges Dreieck $ABC$“.</div>
-          <button class="action tipp-mehr" data-mehr="a4-profi">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="a4-profi"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Prüfe Lukas’ Schluss genau: Folgt aus „drei gleiche Radien“ wirklich, dass die Dreiecksseiten $\overline{AB}$, $\overline{BC}$, $\overline{CA}$ gleich lang sind?</span><span data-sp="en">Check Lukas's conclusion carefully: does "three equal radii" really mean that the sides of the triangle $\overline{AB}$, $\overline{BC}$, $\overline{CA}$ are the same length?</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">$\overline{MA}$, $\overline{MB}$, $\overline{MC}$ sind Radien – aber das sind <i>nicht</i> die Seiten des Dreiecks $ABC$. Die Seiten $\overline{AC}$ und $\overline{BC}$ sind unterschiedlich lang.</span><span data-sp="en">$\overline{MA}$, $\overline{MB}$, $\overline{MC}$ are radii – but they are <i>not</i> the sides of the triangle $ABC$. The sides $\overline{AC}$ and $\overline{BC}$ have different lengths.</span></div>
+          <div class="tippstufe" data-ts="2"><span data-sp="de">Lösung: Antwort 1 – richtig ist „gleichschenklige Teildreiecke“, nicht „gleichseitiges Dreieck $ABC$“.</span><span data-sp="en">Solution: answer 1 – what is correct is "isosceles sub-triangles", not "equilateral triangle $ABC$".</span></div>
+          <button class="action tipp-mehr" data-mehr="a4-profi"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Schreibe Lukas eine kurze Rückmeldung: Erkläre den Fehler und gib den korrekten Beweisschritt an dieser Stelle an.</p>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deine Rückmeldung deiner Lehrkraft.</div>
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Schreibe Lukas eine kurze Rückmeldung: Erkläre den Fehler und gib den korrekten Beweisschritt an dieser Stelle an.</span><span data-sp="en">Write Lukas a short piece of feedback: explain the mistake and give the correct step of the proof at this point.</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deine Rückmeldung deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your feedback to your teacher.</span></div>
         </div>
       </div>
     </div>
@@ -562,53 +857,68 @@
   <!-- KARTE 5: Wiederholung -->
   <section class="card" data-card="4">
     <div class="panel">
-      <h2>Wiederholung: Winkel im gleichschenkligen Dreieck</h2>
-      <p>Der Beweis stützt sich auf gleichschenklige Dreiecke. Das wiederholst du hier.</p>
+      <h2><span data-sp="de">Wiederholung: Winkel im gleichschenkligen Dreieck</span><span data-sp="en">Revision: angles in an isosceles triangle</span></h2>
+      <p><span data-sp="de">Der Beweis stützt sich auf gleichschenklige Dreiecke. Das wiederholst du hier.</span><span data-sp="en">The proof is based on isosceles triangles. You revise that here.</span></p>
       <div class="stufen" data-stufen="w">
-        <button class="stufe-btn aktiv" data-stufe="fortg">Fortgeschritten</button>
-        <button class="stufe-btn" data-stufe="profi">Profi</button>
+        <button class="stufe-btn" data-stufe="grund"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+        <button class="stufe-btn" data-stufe="fortg"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+        <button class="stufe-btn" data-stufe="profi"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
       </div>
-      <div class="stufe-hint">Tippe auf eine Stufe zum Wechseln. Dein Stand pro Stufe bleibt erhalten.</div>
+      <div class="stufe-hint"><span data-sp="de">Tippe auf eine Stufe zum Wechseln. Dein Stand pro Stufe bleibt erhalten.</span><span data-sp="en">Tap a level to switch. Your progress at each level is kept.</span></div>
 
-      <div class="stufe-inhalt" data-stufe-inhalt="w-fortg">
-        <div class="arbeitsauftrag"><p>Ein gleichschenkliges Dreieck hat zwei Basiswinkel von je $50^\circ$.</p></div>
+      <div class="stufe-inhalt" data-stufe-inhalt="w-grund" style="display:none;">
+        <div class="arbeitsauftrag"><p><span data-sp="de">Ein gleichschenkliges Dreieck hat einen Basiswinkel von $70^\circ$.</span><span data-sp="en">An isosceles triangle has a base angle of $70^\circ$.</span></p></div>
         <div class="frage-zeile">
-          <label>Wie groß ist der Spitzenwinkel (an der Spitze gegenüber der Basis)? &nbsp;$\gamma =$</label>
+          <label><span data-sp="de">Wie groß ist der andere Basiswinkel? &nbsp;$\alpha =$</span><span data-sp="en">How big is the other base angle? &nbsp;$\alpha =$</span></label>
+          <input class="einzel" data-k="w-grund-a" inputmode="numeric"><span class="einheit">°</span>
+        </div>
+        <div class="btnrow"><button class="action" data-pruef="w-grund"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" data-leeren="w-grund" style="display:none;"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
+        <div class="feedback" data-fb="w-grund"></div>
+        <details class="tipp" data-tipp="w-grund"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Im gleichschenkligen Dreieck sind die beiden Basiswinkel gleich groß (Basiswinkelsatz).</span><span data-sp="en">In an isosceles triangle the two base angles are equal (base angle theorem).</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Lösung: $70^\circ$.</span><span data-sp="en">Solution: $70^\circ$.</span></div>
+          <button class="action tipp-mehr" data-mehr="w-grund"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
+        </div></details>
+      </div>
+      <div class="stufe-inhalt" data-stufe-inhalt="w-fortg" style="display:none;">
+        <div class="arbeitsauftrag"><p><span data-sp="de">Ein gleichschenkliges Dreieck hat zwei Basiswinkel von je $50^\circ$.</span><span data-sp="en">An isosceles triangle has two base angles of $50^\circ$ each.</span></p></div>
+        <div class="frage-zeile">
+          <label><span data-sp="de">Wie groß ist der Spitzenwinkel (an der Spitze gegenüber der Basis)? &nbsp;$\gamma =$</span><span data-sp="en">How big is the apex angle (at the apex opposite the base)? &nbsp;$\gamma =$</span></label>
           <input class="einzel" data-k="w-fortg-g" inputmode="numeric"><span class="einheit">°</span>
         </div>
-        <div class="btnrow"><button class="action" data-pruef="w-fortg">Prüfen</button><button class="action leeren" data-leeren="w-fortg" style="display:none;">Leeren</button></div>
+        <div class="btnrow"><button class="action" data-pruef="w-fortg"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" data-leeren="w-fortg" style="display:none;"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="feedback" data-fb="w-fortg"></div>
-        <details class="tipp" data-tipp="w-fortg"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Die drei Winkel ergeben zusammen $180^\circ$. Zwei davon kennst du.</div>
+        <details class="tipp" data-tipp="w-fortg"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Die drei Winkel ergeben zusammen $180^\circ$. Zwei davon kennst du.</span><span data-sp="en">The three angles add up to $180^\circ$. You know two of them.</span></div>
           <div class="tippstufe" data-ts="1">$\gamma=180^\circ-50^\circ-50^\circ$.</div>
-          <div class="tippstufe" data-ts="2">Lösung: $\gamma=80^\circ$.</div>
-          <button class="action tipp-mehr" data-mehr="w-fortg">Nächster Tipp ▸</button>
+          <div class="tippstufe" data-ts="2"><span data-sp="de">Lösung: $\gamma=80^\circ$.</span><span data-sp="en">Solution: $\gamma=80^\circ$.</span></div>
+          <button class="action tipp-mehr" data-mehr="w-fortg"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Zeichne das gleichschenklige Dreieck und markiere die beiden gleichen Basiswinkel und den Spitzenwinkel.</p>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deine Zeichnung deiner Lehrkraft.</div>
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Zeichne das gleichschenklige Dreieck und markiere die beiden gleichen Basiswinkel und den Spitzenwinkel.</span><span data-sp="en">Draw the isosceles triangle and mark the two equal base angles and the apex angle.</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deine Zeichnung deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your drawing to your teacher.</span></div>
         </div>
       </div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="w-profi" style="display:none;">
-        <div class="arbeitsauftrag"><p>Ein gleichschenkliges Dreieck hat den Spitzenwinkel $\gamma=36^\circ$.</p></div>
+        <div class="arbeitsauftrag"><p><span data-sp="de">Ein gleichschenkliges Dreieck hat den Spitzenwinkel $\gamma=36^\circ$.</span><span data-sp="en">An isosceles triangle has the apex angle $\gamma=36^\circ$.</span></p></div>
         <div class="frage-zeile">
-          <label>Wie groß ist jeder der beiden Basiswinkel? &nbsp;$\alpha =$</label>
+          <label><span data-sp="de">Wie groß ist jeder der beiden Basiswinkel? &nbsp;$\alpha =$</span><span data-sp="en">How big is each of the two base angles? &nbsp;$\alpha =$</span></label>
           <input class="einzel" data-k="w-profi-a" inputmode="numeric"><span class="einheit">°</span>
         </div>
-        <div class="btnrow"><button class="action" data-pruef="w-profi">Prüfen</button><button class="action leeren" data-leeren="w-profi" style="display:none;">Leeren</button></div>
+        <div class="btnrow"><button class="action" data-pruef="w-profi"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" data-leeren="w-profi" style="display:none;"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="feedback" data-fb="w-profi"></div>
-        <details class="tipp" data-tipp="w-profi"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Die beiden Basiswinkel sind gleich groß. Zusammen mit $\gamma$ ergeben sie $180^\circ$.</div>
-          <div class="tippstufe" data-ts="1">$2\alpha=180^\circ-36^\circ=144^\circ$. Teile durch $2$.</div>
-          <div class="tippstufe" data-ts="2">Lösung: $\alpha=72^\circ$.</div>
-          <button class="action tipp-mehr" data-mehr="w-profi">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="w-profi"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Die beiden Basiswinkel sind gleich groß. Zusammen mit $\gamma$ ergeben sie $180^\circ$.</span><span data-sp="en">The two base angles are equal. Together with $\gamma$ they make $180^\circ$.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">$2\alpha=180^\circ-36^\circ=144^\circ$. Teile durch $2$.</span><span data-sp="en">$2\alpha=180^\circ-36^\circ=144^\circ$. Divide by $2$.</span></div>
+          <div class="tippstufe" data-ts="2"><span data-sp="de">Lösung: $\alpha=72^\circ$.</span><span data-sp="en">Solution: $\alpha=72^\circ$.</span></div>
+          <button class="action tipp-mehr" data-mehr="w-profi"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Notiere den Rechenweg: von der Winkelsumme über $2\alpha=144^\circ$ bis zum Basiswinkel. Zeichne das Dreieck dazu.</p>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige Rechnung und Zeichnung deiner Lehrkraft.</div>
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Notiere den Rechenweg: von der Winkelsumme über $2\alpha=144^\circ$ bis zum Basiswinkel. Zeichne das Dreieck dazu.</span><span data-sp="en">Write down the working: from the angle sum via $2\alpha=144^\circ$ to the base angle. Draw the triangle too.</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige Rechnung und Zeichnung deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your calculation and drawing to your teacher.</span></div>
         </div>
       </div>
     </div>
@@ -617,27 +927,28 @@
   <!-- KARTE 6: Auswertung -->
   <section class="card" data-card="5">
     <div class="panel">
-      <h2>Deine Auswertung</h2>
-      <p>Hier siehst du, wie viele Aufgaben du in der aktuell gewählten Stufe richtig gelöst hast.</p>
-      <div class="score" id="score-text">– von – Aufgaben gelöst</div>
+      <h2><span data-sp="de">Deine Auswertung</span><span data-sp="en">Your results</span></h2>
+      <p><span data-sp="de">Hier siehst du, wie viele Aufgaben du in der aktuell gewählten Stufe richtig gelöst hast.</span><span data-sp="en">Here you can see how many tasks you have solved correctly at the level currently selected.</span></p>
+      <div class="score" id="score-text"><span data-sp="de">– von – Aufgaben gelöst</span><span data-sp="en">– of – tasks solved</span></div>
       <div class="balken"><div id="score-bar"></div></div>
       <div id="ausw-liste"></div>
       <div class="merk">
-        <h3>Das kannst du jetzt</h3>
-        <p>Du kannst den Beweis des Satzes von Thales vervollständigen, jede Aussage <b>begründen</b>, Winkel in den gleichschenkligen Teildreiecken berechnen und die Beweisidee auf neue Situationen übertragen. Damit hast du nicht nur einen Satz gelernt, sondern <b>mathematisches Argumentieren</b> geübt.</p>
+        <h3><span data-sp="de">Das kannst du jetzt</span><span data-sp="en">What you can do now</span></h3>
+        <p><span data-sp="de">Du kannst den Beweis des Satzes von Thales vervollständigen, jede Aussage <b>begründen</b>, Winkel in den gleichschenkligen Teildreiecken berechnen und die Beweisidee auf neue Situationen übertragen. Damit hast du nicht nur einen Satz gelernt, sondern <b>mathematisches Argumentieren</b> geübt.</span><span data-sp="en">You can complete the proof of Thales' theorem, give a <b>reason</b> for each statement, calculate angles in the isosceles sub-triangles and transfer the idea of the proof to new situations. So you haven't just learned a theorem, you have also practised <b>mathematical reasoning</b>.</span></p>
       </div>
     </div>
   </section>
 
   <div class="weiter-wrap" id="weiterwrap">
-    <a class="weiter" href="#">Übung abgeschlossen ✓</a>
-    <div class="weiter-hint">Du hast alle Aufgaben dieser Übung bearbeitet.</div>
+    <a class="weiter" href="https://szymczak75.github.io/Schule/dino_hub.html?klasse=8"><span data-sp="de">Übung abgeschlossen ✓</span><span data-sp="en">Practice finished ✓</span></a>
+    <div class="weiter-hint"><span data-sp="de">Du hast alle Aufgaben dieser Übung bearbeitet.</span><span data-sp="en">You have worked through all the tasks in this practice.</span></div>
   </div>
 
 </main>
 
 <div class="dino-ecke" id="trex" title="Made by ASzym"><img class="dino-ikon" src="data:image/webp;base64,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" alt="Dino" width="72" height="72" draggable="false"><span class="bubble">Made by ASzym</span></div>
 
+<script>/* SPRACHE: Attribute (TEIL 3.9) */(function(){if(!window.SPRACHE||!SPRACHE.en)return;document.querySelectorAll('[data-sp-attr]').forEach(function(e){var m={};try{m=JSON.parse(e.getAttribute('data-sp-attr'));}catch(x){}Object.keys(m).forEach(function(k){if(k==='#text'){if(e.tagName==='TEXTAREA')e.value=m[k];else e.textContent=m[k];}else e.setAttribute(k,m[k]);});});})();</script>
 <script>
 (function(){
   "use strict";
@@ -651,32 +962,34 @@
 
   /* Lückentext-Lösungen (Normalisierung: lowercase, ohne Leerzeichen) */
   const LUECKEN={
-    'a1-fortg':{'a1f-1':['radien'],'a1f-2':['gleichschenklig'],'a1f-3':['basiswinkelsatz'],'a1f-4':['180']},
-    'a1-profi':{'a1p-1':['radien'],'a1p-2':['gleichschenklig'],'a1p-3':['basiswinkelsatz'],'a1p-4':['winkelsumme'],'a1p-5':['90']}
+    'a1-fortg':{'a1f-1':['radien','radii'],'a1f-2':['gleichschenklig','isosceles'],'a1f-3':['basiswinkelsatz','baseangletheorem','baseanglestheorem'],'a1f-4':['180']},
+    'a1-profi':{'a1p-1':['radien','radii'],'a1p-2':['gleichschenklig','isosceles'],'a1p-3':['basiswinkelsatz','baseangletheorem','baseanglestheorem'],'a1p-4':['winkelsumme','anglesum','anglesumtheorem'],'a1p-5':['90']}
   };
   /* Zahl-/Feld-Lösungen */
   const FELDER={
+    'a3-grund':{'a3-grund-gamma':90,'a3-grund-beta':60},
+    'w-grund':{'w-grund-a':70},
     'a3-fortg':{'a3-fortg-alpha':34,'a3-fortg-beta':56},
     'a3-profi':{'a3-profi-alpha':27,'a3-profi-beta':63},
     'w-fortg':{'w-fortg-g':80},
     'w-profi':{'w-profi-a':72}
   };
   /* MC-Single Lösungen */
-  const MC={'a4-fortg':1,'a4-profi':0};
+  const MC={'a1-grund':0,'a4-grund':2,'a4-fortg':1,'a4-profi':0};
 
   /* Paare: links-id -> rechts-id */
   const PAARE_DATEN={
     links:[
       {id:'L1',txt:'$\\overline{MA}=\\overline{MB}=\\overline{MC}$'},
-      {id:'L2',txt:'Dreieck $AMC$ ist gleichschenklig'},
-      {id:'L3',txt:'Winkel bei $A$ = Winkel bei $C$ (im Dreieck $AMC$)'},
+      {id:'L2',txt:SP('Dreieck $AMC$ ist gleichschenklig', 'Triangle $AMC$ is isosceles')},
+      {id:'L3',txt:SP('Winkel bei $A$ = Winkel bei $C$ (im Dreieck $AMC$)', 'Angle at $A$ = angle at $C$ (in triangle $AMC$)')},
       {id:'L4',txt:'$\\alpha+\\beta=90^\\circ$'}
     ],
     rechts:[
-      {id:'R3',txt:'nach dem Basiswinkelsatz'},
-      {id:'R1',txt:'weil alle drei Radien des Kreises sind'},
-      {id:'R4',txt:'weil $2(\\alpha+\\beta)=180^\\circ$ (Winkelsumme)'},
-      {id:'R2',txt:'weil $\\overline{MA}=\\overline{MC}$ (zwei gleiche Schenkel)'}
+      {id:'R3',txt:SP('nach dem Basiswinkelsatz', 'by the base angle theorem')},
+      {id:'R1',txt:SP('weil alle drei Radien des Kreises sind', 'because all three are radii of the circle')},
+      {id:'R4',txt:SP('weil $2(\\alpha+\\beta)=180^\\circ$ (Winkelsumme)', 'because $2(\\alpha+\\beta)=180^\\circ$ (angle sum)')},
+      {id:'R2',txt:SP('weil $\\overline{MA}=\\overline{MC}$ (zwei gleiche Schenkel)', 'because $\\overline{MA}=\\overline{MC}$ (two equal legs)')}
     ],
     loesung:{'L1':'R1','L2':'R2','L3':'R3','L4':'R4'}
   };
@@ -739,9 +1052,9 @@
           if(Math.abs(v-felder[f])>1e-9) alleRichtig=false;
         }
       }
-      if(!alleGefuellt){fb.className='feedback schlecht';fb.textContent='Bitte fülle alle Felder aus.';return;}
-      if(alleRichtig){State.status[key]='gut';fb.className='feedback gut';fb.textContent='✅ Richtig! Saubere Argumentation.';leerBtn.style.display='none';}
-      else{State.status[key]='schlecht';fb.className='feedback schlecht';fb.innerHTML='❌ Da stimmt noch etwas nicht. Nutze den Tipp und korrigiere mit „Leeren“.';leerBtn.style.display='inline-block';}
+      if(!alleGefuellt){fb.className='feedback schlecht';fb.textContent=SP('Bitte fülle alle Felder aus.', 'Please fill in all the fields.');return;}
+      if(alleRichtig){State.status[key]='gut';fb.className='feedback gut';fb.textContent=SP('✅ Richtig! Saubere Argumentation.', '✅ Correct! Good reasoning.');leerBtn.style.display='none';}
+      else{State.status[key]='schlecht';fb.className='feedback schlecht';fb.innerHTML=SP('❌ Da stimmt noch etwas nicht. Nutze den Tipp und korrigiere mit „Leeren“.', '❌ Something isn\'t right yet. Use the tip and correct it with "Clear".');leerBtn.style.display='inline-block';}
       checkComplete();
     });
   });
@@ -765,8 +1078,8 @@
         if(State.status[key]==='gut')return;
         const opt=+btn.dataset.opt;
         group.querySelectorAll('button').forEach(b=>b.classList.add('disabled'));
-        if(opt===correct){btn.classList.add('richtig');State.status[key]='gut';fb.className='feedback gut';fb.textContent='✅ Richtig!';}
-        else{btn.classList.add('falsch');group.querySelector('[data-opt="'+correct+'"]').classList.add('richtig');State.status[key]='schlecht';fb.className='feedback schlecht';fb.innerHTML='❌ Nicht ganz – die richtige Antwort ist grün markiert.';}
+        if(opt===correct){btn.classList.add('richtig');State.status[key]='gut';fb.className='feedback gut';fb.textContent=SP('✅ Richtig!', '✅ Correct!');}
+        else{btn.classList.add('falsch');group.querySelector('[data-opt="'+correct+'"]').classList.add('richtig');State.status[key]='schlecht';fb.className='feedback schlecht';fb.innerHTML=SP('❌ Nicht ganz – die richtige Antwort ist grün markiert.', '❌ Not quite – the correct answer is marked green.');}
         checkComplete();
       });
     });
@@ -820,7 +1133,7 @@
   document.getElementById('paare-pruef').addEventListener('click',()=>{
     const fb=document.querySelector('[data-fb="paare"]');
     const anzahl=Object.keys(State.paare.verbunden).length;
-    if(anzahl<PAARE_DATEN.links.length){fb.className='feedback schlecht';fb.textContent='Verbinde zuerst alle vier Aussagen mit einer Begründung.';return;}
+    if(anzahl<PAARE_DATEN.links.length){fb.className='feedback schlecht';fb.textContent=SP('Verbinde zuerst alle vier Aussagen mit einer Begründung.', 'First connect all four statements with a reason.');return;}
     let allesRichtig=true;
     for(const lk in PAARE_DATEN.loesung){if(State.paare.verbunden[lk]!==PAARE_DATEN.loesung[lk])allesRichtig=false;}
     State.paare.geprueft=true;
@@ -831,8 +1144,8 @@
       const ri=document.querySelector('#paare-rechts .paar-item[data-id="'+rid+'"]');
       [li,ri].forEach(el=>{ if(!el)return; el.classList.remove('paar-1','paar-2','paar-3','paar-4'); el.style.borderColor=richtig?'#1E7A3E':'#C0271E'; el.style.background=richtig?'#EAF6EE':'#FBE9E8'; const bd=el.querySelector('.badge'); if(bd){bd.style.background=richtig?'#1E7A3E':'#C0271E';bd.textContent=richtig?'✓':'✗';} });
     });
-    if(allesRichtig){State.status['paare']='gut';fb.className='feedback gut';fb.textContent='✅ Alle Begründungen richtig zugeordnet!';}
-    else{State.status['paare']='schlecht';fb.className='feedback schlecht';fb.innerHTML='❌ Die rot markierten Paare stimmen noch nicht. Tippe „Neu beginnen“ und versuch es noch einmal.';document.getElementById('paare-leeren').style.display='inline-block';}
+    if(allesRichtig){State.status['paare']='gut';fb.className='feedback gut';fb.textContent=SP('✅ Alle Begründungen richtig zugeordnet!', '✅ All reasons matched correctly!');}
+    else{State.status['paare']='schlecht';fb.className='feedback schlecht';fb.innerHTML=SP('❌ Die rot markierten Paare stimmen noch nicht. Tippe „Neu beginnen“ und versuch es noch einmal.', '❌ The pairs marked red are not right yet. Tap "Start again" and try once more.');document.getElementById('paare-leeren').style.display='inline-block';}
     checkComplete();
   });
   document.getElementById('paare-leeren').addEventListener('click',()=>{
@@ -862,19 +1175,19 @@
     return grp+'-'+State.stufe[grp];
   }
   function renderAuswertung(){
-    const namen={a1:'Aufgabe 1 – Beweis vervollständigen',a2:'Aufgabe 2 – Begründungen zuordnen',a3:'Aufgabe 3 – Winkel berechnen',a4:'Aufgabe 4 – Beweisidee übertragen',w:'Wiederholung – gleichschenkliges Dreieck'};
+    const namen={a1:SP('Aufgabe 1 – Beweis vervollständigen', 'Task 1 – Completing the proof'),a2:SP('Aufgabe 2 – Begründungen zuordnen', 'Task 2 – Matching reasons'),a3:SP('Aufgabe 3 – Winkel berechnen', 'Task 3 – Calculating angles'),a4:SP('Aufgabe 4 – Beweisidee übertragen', 'Task 4 – Transferring the idea'),w:SP('Wiederholung – gleichschenkliges Dreieck', 'Revision – isosceles triangle')};
     let html='',geloest=0,gesamt=0;
     ['a1','a2','a3','a4','w'].forEach(grp=>{
       const key=aufgKey(grp); const st=State.status[key]; gesamt++;
-      let ic='⬜',txt='noch nicht bearbeitet';
-      if(st==='gut'){ic='✅';txt='richtig gelöst';geloest++;}
+      let ic='⬜',txt=SP('noch nicht bearbeitet', 'not done yet');
+      if(st==='gut'){ic='✅';txt=SP('richtig gelöst', 'solved correctly');geloest++;}
       else if(st==='schlecht'){ic='❌';txt='noch nicht richtig';}
       let sName='';
-      if(grp!=='a2'){const s=State.stufe[grp];sName=' · Stufe: '+(s==='fortg'?'Fortgeschritten':'Profi');}
-      html+=`<div class="ausw-zeile"><span class="ausw-ic">${ic}</span><div><b>${namen[grp]}</b><br><span style="opacity:.7;font-size:.92rem;">${txt}${sName}</span></div></div>`;
+      if(grp!=='a2'){const s=State.stufe[grp];sName=SP(' · Stufe: ', ' · Level: ')+(s==='grund'?SP('Grundlagen', 'Basics'):s==='fortg'?SP('Fortgeschritten', 'Advanced'):SP('Profi', 'Expert'));}
+      html+=`<div class="ausw-zeile"><span class="ausw-ic">${ic}</span><div><b>${namen[grp]}</b><br><span style="opacity:.7;font-size:1rem;">${txt}${sName}</span></div></div>`;
     });
     document.getElementById('ausw-liste').innerHTML=html;
-    document.getElementById('score-text').textContent=geloest+' von '+gesamt+' Aufgaben gelöst';
+    document.getElementById('score-text').textContent=geloest+SP(' von ', ' of ')+gesamt+SP(' Aufgaben gelöst', ' tasks solved');
     document.getElementById('score-bar').style.width=Math.round(geloest/gesamt*100)+'%';
   }
 
@@ -893,122 +1206,237 @@
 
   if(window.MathJax&&MathJax.startup&&MathJax.startup.promise){MathJax.startup.promise.then(()=>MathJax.typesetPromise());}
 })();
+
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
+(function(){
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
+
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
+    }
+    return null;
+  }
+
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
+          }
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
+        }
+      }
+      aus += t.charAt(i); i++;
+    }
+    return aus;
+  }
+
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
+  }
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
+})();
 </script>
 <!-- ============================================================
-     BAUSTEIN: Neulade-Schutz Stufe 1  (v1, 16.10.2026)
-     Lernseiten-Anweisung TEIL 6 (sessionStorage).
-     Für bestehende Seiten, die NICHT mit dem Baukasten (helfer.js)
-     gebaut wurden und noch keinen eigenen sessionStorage-Schutz haben.
-     Einfügen: UNVERÄNDERT vor dem Navigations-Baustein bzw. vor dem T-Rex.
-     Wird vom Nachrüst-Skript am Marker BAUSTEIN/ENDE BAUSTEIN erkannt.
+     BAUSTEIN: Niveauwahl-Nachrüstung  (v1.3, 12.12.2026)
+     - v1.3: folgt nach der Stufenleiste nur Beiwerk ohne Aufgaben (z. B. „Aktuell: …“), zählt die
+       nächsthöhere Ebene als Leiste – sonst blieben die Aufgaben vor der Wahl sichtbar.
+     - v1.2: gewählte Stufenleisten bleiben nach dem Neuladen gewählt (sessionStorage 'aszym:<Datei>:nv'),
+       nur auf Seiten ohne Neulade-Schutz Stufe 2 (dort spielt der Klick-Baustein die Wahl nach).
+     - v1.1: klappt nichts mehr eigenmächtig auf (Seiten blenden Stufenleiste oder Karten selbst aus).
+     Lernseiten-Anweisung TEIL 2.3 („erst wählen, dann Aufgaben“) für BESTANDSSEITEN, deren
+     Stufen-Logik nicht einzeln umgebaut wird. Neue Seiten setzen die Regel selbst um.
+     Einfügen: UNVERÄNDERT direkt vor der Navigationsleiste (nach allen Seitenskripten).
 
-     Leistet NUR Stufe 1: Feldwerte (input/textarea/select), Häkchen
-     (checkbox/radio) und die zuletzt offene Karte/Tab überstehen ein
-     Neuladen. Prüfergebnisse, MC-Markierungen und Zuordnungen kommen
-     NICHT zurück – dann erneut „Prüfen". Voller Schutz = Stufe 2 (Baukasten).
-
-     Eigenständig, greift nicht in die Seitenlogik ein:
-     - speichert bei jedem input/change/click (Leeren-Knöpfe inklusive),
-     - stellt beim Laden wieder her und per MutationObserver auch Felder,
-       die die Seite erst per JavaScript nachträglich erzeugt,
-     - Schlüssel pro Feld: id ODER name ODER data-k, sonst Positions-Index;
-       alle Zugriffe in try/catch; ausschließlich sessionStorage (TEIL 6).
+     Was er tut (nach dem load-Ereignis, vor dem Nachspielen des Neulade-Schutzes Stufe 2):
+       - findet die Stufen-Knöpfe (Text beginnt mit Grundlagen/Fortgeschritten/Profi/Experte,
+         auch mit Sternen oder Farbpunkt davor) und fasst sie nach ihrem Elternelement zu Gruppen,
+       - nimmt die Vorauswahl weg (Klassen active/aktiv/on/sel/selected/aG/aF/aP),
+       - setzt darüber „👇 Wähle die Schwierigkeitsstufe.“ (Oberstufe „Wählen Sie …“,
+         Englisch „Choose your level.“),
+       - blendet in der Karte alles aus, was nach der Stufenleiste kommt, bis eine Stufe getippt
+         wird; die Seite selbst zeigt dann wie bisher die gewählte Stufe,
+       - klappt eingeklappte Stufen-Menüs auf (Knöpfe müssen sichtbar sein).
+     Eine Leiste für die ganze Seite (nicht in einer Karte): dann warten alle Karten
+     (.card/.karte/.panel) auf die Wahl, die Reiter bleiben sichtbar.
      ============================================================ -->
+<style>.nv-zu{display:none !important}.nv-hinweis{margin:10px 0 4px;font-weight:700;flex-basis:100%}</style>
 <script>
 (function(){
   "use strict";
-  var SCHLUESSEL = 'aszym:' +
-    ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v1';
-
-  function lies(){
-    try { var r = sessionStorage.getItem(SCHLUESSEL); return r ? JSON.parse(r) : {}; }
-    catch (e) { return {}; }
-  }
-  function schreib(d){
-    try { sessionStorage.setItem(SCHLUESSEL, JSON.stringify(d)); } catch (e) {}
-  }
-
-  // Stabiler Schlüssel je Feld. Bevorzugt id/name/data-k; sonst Tag+Position.
-  function feldKey(el, idx){
-    if (el.id) return '#' + el.id;
-    if (el.name) return 'n:' + el.name + ':' + idx;
-    if (el.getAttribute('data-k')) return 'k:' + el.getAttribute('data-k') + ':' + idx;
-    return 't:' + el.tagName + ':' + idx;
-  }
-
-  function alleFelder(){
-    // Felder der Seite – ohne die der Navigationsleiste/Feedback-Box (dino-*).
-    var out = [];
-    var liste = document.querySelectorAll('input, textarea, select');
-    for (var i = 0; i < liste.length; i++){
-      var el = liste[i];
-      if (el.closest && el.closest('.dino-nav, .dino-fb, .dino-home')) continue;
-      if (el.type === 'button' || el.type === 'submit' || el.type === 'file'
-          || el.type === 'hidden') continue;
-      out.push(el);
+  var RE = /^[\s⭐🌟★☆🟢🟡🟠🔴🟣🔵●○·\-–]*(Grundlagen?|Basis|Fortgeschritten|Profi|Experte|Basics|Advanced|Expert)(?![a-zäöüß])/;
+  var AKTIV = /^(active|aktiv|on|sel|selected|is-active|current|a[GFPgfp])$/;
+  var KARTE = /(^|\s)(card|karte|panel|level-card|aufgabe|tab-content|tabpanel)(\s|$)/i;
+  /* v1.3: nach der Leiste kommt nur noch Beiwerk (z. B. „Aktuell: Grundlagen“) – dann eine Ebene höher suchen */
+  var AUFG = 'input,textarea,select,button,[onclick],[contenteditable],.aufgabe,svg,canvas,iframe';
+  function nichtsDanach(el){
+    for (var n = el.nextElementSibling; n; n = n.nextElementSibling) {
+      if (/^(SCRIPT|STYLE)$/.test(n.tagName)) continue;
+      if (n.matches && n.matches(AUFG)) return false;
+      if (n.querySelector && n.querySelector(AUFG)) return false;
     }
-    return out;
+    return true;
   }
-
-  function sichern(){
-    var d = lies();
-    d.__f = d.__f || {};
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], key = feldKey(el, i);
-      if (el.type === 'checkbox' || el.type === 'radio') d.__f[key] = { c: !!el.checked };
-      else d.__f[key] = { v: el.value };
-    }
-    var aktiv = document.querySelector('.tab.aktiv, [data-ziel].aktiv, .karte.aktiv[id]');
-    if (aktiv) d.__karte = aktiv.id || aktiv.getAttribute('data-ziel') || null;
-    schreib(d);
+  function txt(b){ var t = ''; try { t = b.innerText || b.textContent || ''; } catch (e) {} return t.trim(); }
+  function los(){
+    var alle = [].slice.call(document.querySelectorAll('button,[role="button"],a.pill,span.pill,div.pill'))
+      .filter(function(b){ return !b.closest('[class*="dino"],[id^="dino"]') && RE.test(txt(b) || (b.textContent || '').trim()); });
+    var gruppen = [];
+    alle.forEach(function(b){ var g = b.parentElement; if (gruppen.indexOf(g) < 0) gruppen.push(g); });
+    var en = !!(window.SPRACHE && window.SPRACHE.en), SIE = false;
+    try { var m = document.querySelector('meta[name="klasse"]'); SIE = !!m && /^(EF|Q1|Q2)$/.test(m.content); } catch (e) {}
+    var text = '👇 ' + (en ? 'Choose your level.' : (SIE ? 'Wählen Sie die Schwierigkeitsstufe.' : 'Wähle die Schwierigkeitsstufe.'));
+    /* v1.2: einmal gewählte Leisten merken – Seiten mit eigenem Stand stellen die Stufe selbst wieder her */
+    var NVK = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':nv', gew = [];
+    try { gew = JSON.parse(sessionStorage.getItem(NVK) || '[]') || []; } catch (e) { gew = []; }
+    gruppen.forEach(function(g){
+      var ks = alle.filter(function(b){ return b.parentElement === g; });
+      if (ks.length < 2) return;
+      var hk = g.closest('[id]'), sch = (hk ? hk.id : '') + '|' + ks.map(function(b){ return (b.textContent || '').replace(/\s+/g, ' ').trim(); }).join('/');
+      if (!window.NEULADESCHUTZ2 && gew.indexOf(sch) >= 0) {   /* mit Stufe 2 spielt der Klick-Baustein die Wahl selbst nach */   /* schon gewählt: Hinweis nur verborgen einsetzen, nichts zurücksetzen */
+        var bl = g;
+        while (bl.parentElement && nichtsDanach(bl) && !KARTE.test(bl.parentElement.className || '')) bl = bl.parentElement;
+        var h0 = document.createElement('p'); h0.className = 'nv-hinweis'; h0.textContent = text; h0.style.display = 'none';
+        bl.parentElement.insertBefore(h0, bl);
+        return;
+      }
+      ks.forEach(function(b){
+        [].slice.call(b.classList).forEach(function(c){ if (AKTIV.test(c)) b.classList.remove(c); });
+        if (b.getAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false');
+        if (b.getAttribute('aria-selected')) b.setAttribute('aria-selected', 'false');
+      });
+      /* Block = Stufenleiste samt Titel; was danach in der Karte kommt, wartet auf die Wahl */
+      var block = g;
+      while (block.parentElement && nichtsDanach(block) && !KARTE.test(block.parentElement.className || '')) block = block.parentElement;
+      var hw = document.createElement('p'); hw.className = 'nv-hinweis'; hw.textContent = text;
+      block.parentElement.insertBefore(hw, block);
+      var karte = block.parentElement, zu = [];
+      var global = karte === document.body || /^(MAIN|BODY)$/.test(karte.tagName) || !karte.closest || !(KARTE.test(karte.className || '') || karte.closest('.card,.karte,.panel,section,article'));
+      if (!global) for (var n = block.nextElementSibling; n; n = n.nextElementSibling) {
+        if (/^(SCRIPT|STYLE)$/.test(n.tagName) || n.querySelector && n.querySelector('.nv-hinweis')) continue;
+        n.classList.add('nv-zu'); zu.push(n);
+      }
+      else [].slice.call(document.querySelectorAll('.card,.karte,.panel')).forEach(function(k){   /* eine Leiste für die Seite */
+        if (k.contains(g) || k.parentElement.closest('.card,.karte,.panel') || k.closest('[class*="dino"]')) return;
+        k.classList.add('nv-zu'); zu.push(k);
+      });
+      ks.forEach(function(b){
+        b.addEventListener('click', function(){
+          if (gew.indexOf(sch) < 0) { gew.push(sch); try { sessionStorage.setItem(NVK, JSON.stringify(gew)); } catch (e) {} }
+          hw.style.display = 'none';
+          zu.forEach(function(n){ n.classList.remove('nv-zu'); });
+        });
+      });
+    });
   }
-
-  function herstellen(){
-    var d = lies();
-    if (!d.__f) return;
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], s = d.__f[feldKey(el, i)];
-      if (!s) continue;
-      try {
-        if (el.type === 'checkbox' || el.type === 'radio'){
-          if (typeof s.c === 'boolean' && el.checked !== s.c){
-            el.checked = s.c;
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-        } else if (typeof s.v === 'string' && el.value !== s.v){
-          el.value = s.v;
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      } catch (e) {}
-    }
-  }
-
-  // Laufendes Sichern – auch Klicks (Leeren-Knöpfe setzen nur value, feuern kein input).
-  document.addEventListener('input',  sichern, true);
-  document.addEventListener('change', sichern, true);
-  document.addEventListener('click',  function(){ setTimeout(sichern, 0); }, true);
-
-  function start(){
-    herstellen();
-    // Felder, die die Seite erst per JS nachträglich erzeugt, nachziehen.
-    try {
-      var mo = new MutationObserver(function(){ herstellen(); });
-      mo.observe(document.body, { childList: true, subtree: true });
-      // Beobachtung nach kurzer Einschwingzeit beenden (DOM ist dann aufgebaut).
-      setTimeout(function(){ try { mo.disconnect(); } catch (e) {} }, 4000);
-    } catch (e) {}
-  }
-  if (document.readyState === 'loading')
-    document.addEventListener('DOMContentLoaded', start);
-  else start();
+  window.addEventListener('load', los);
+  window.NIVEAUWAHL = { version: 1.3 };
 })();
 </script>
-<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 1 ============ -->
+<!-- ============ ENDE BAUSTEIN Niveauwahl-Nachrüstung ============ -->
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Navigationsleiste  (v8.2, 12.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
+     - v8.2: Fähnchen hängen am sichtbaren Dino-Bild (.dino-ikon, sonst #trex/.dino-ecke) –
+       auch auf Seiten ohne #trex und wenn der Dino nicht unten rechts steht; Lage und Größe
+       folgen dem Dino bei Scrollen, Größenänderung und Ein-/Ausblenden.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -1096,6 +1524,14 @@
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -1107,58 +1543,185 @@
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function dino(){
+      var l = document.querySelectorAll('.dino-ikon, #trex, .dino-ecke');
+      for (var i = 0; i < l.length; i++) { var r = l[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return l[i]; }
+      return l[0] || null;
+    }
+    function fahnen(){
+      if (!dino() || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+      var warte = false;
+      function lege(){
+        warte = false;
+        var z = dino(), r = z ? z.getBoundingClientRect() : null;
+        if (!r || r.width === 0 || r.height === 0) { d.style.display = 'none'; return; }
+        var g = Math.min(r.width, r.height);
+        d.style.display = ''; d.style.right = 'auto'; d.style.bottom = 'auto';
+        d.style.left = (r.left + (r.width - g) / 2) + 'px'; d.style.top = (r.top + r.height - g) + 'px';
+        d.style.width = d.style.height = g + 'px';
+        d.firstChild.style.width = d.firstChild.style.height = g + 'px';
+      }
+      function bald(){ if (!warte) { warte = true; requestAnimationFrame(lege); } }
+      lege();
+      window.addEventListener('resize', bald); window.addEventListener('scroll', bald, true);
+      try { new MutationObserver(bald).observe(document.body, { attributes: true, childList: true, subtree: true }); } catch (e) {}
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -1182,8 +1745,12 @@
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -1346,7 +1913,7 @@
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -1397,6 +1964,8 @@
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -1415,13 +1984,13 @@
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -1438,7 +2007,7 @@
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -1448,11 +2017,11 @@
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });

@@ -89,15 +89,252 @@
 })();
 </script>
 <!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Übung: Satz des Thales</title>
 <meta name="description" content="Übungsseite zum Satz des Thales und seiner Umkehrung: Winkel berechnen, rechtwinklige Dreiecke über dem Thaleskreis konstruieren, die Umkehrung anwenden und im Koordinatensystem arbeiten. Mit Heft-Aufgaben.">
+<meta name="description-en" content="Practice page on Thales' theorem and its converse: calculating angles, constructing right-angled triangles over the Thales circle, applying the converse and working in a coordinate system. With tasks for your exercise book.">
 <meta name="keywords" content="Satz des Thales, Thaleskreis, Umkehrung, rechter Winkel, Winkelsumme, Konstruktion, Durchmesser, Geometrie">
 <meta name="typ" content="Übung">
 <meta name="klasse" content="8">
 <meta name="fach" content="mathe">
 <meta name="oberthema" content="Geometrie">
 <meta name="thema" content="Satz des Thales">
+<meta name="kernkompetenzen" content="K8-17, K8-18">
 <script>
   MathJax = {
     tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] },
@@ -107,8 +344,8 @@
 <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
 <style>
   :root{
-    --kopf:#2E7BC4;--kopf-dunkel:#1F5C97;--kopf-hell:#E4F0FB;
-    --papier:#F7FAFD;--tinte:#23303B;--linie:#CFDCE8;
+    --kopf:#2f5fa6;--kopf-dunkel:#1f4680;--kopf-hell:#e6eefb;
+    --papier:#f6f8fb;--tinte:#23303B;--linie:#e6eefb;
     --erfolg:#1E7A3E;--fehler:#C0271E;--akzent:#7A4E8C;--karte:#FFFFFF;
     --gitter:#D8E2EC;--achse:#5A6B7A;--rechtwinkel:#C0271E;
   }
@@ -121,7 +358,7 @@
   header{background:linear-gradient(180deg,var(--kopf),var(--kopf-dunkel));color:#fff;
     padding:1.4rem 1rem 1.6rem;box-shadow:0 2px 8px rgba(0,0,0,.12);}
   header .wrap{display:flex;flex-direction:column;gap:.25rem;}
-  .eyebrow{font-size:.85rem;letter-spacing:.14em;text-transform:uppercase;font-weight:700;opacity:.92;}
+  .eyebrow{font-size:1rem;letter-spacing:.14em;text-transform:uppercase;font-weight:700;opacity:.92;}
   header h1{margin:.1rem 0 0;font-size:1.6rem;line-height:1.15;}
   header p{margin:.3rem 0 0;font-size:1rem;opacity:.95;max-width:46rem;}
 
@@ -129,11 +366,11 @@
     border-bottom:1px solid var(--linie);padding:.5rem 0;box-shadow:0 2px 6px rgba(0,0,0,.05);}
   .tabrow{display:flex;flex-wrap:wrap;gap:.4rem;}
   .tab{border:1px solid var(--linie);background:#fff;color:var(--tinte);border-radius:.6rem;
-    padding:.55rem .8rem;min-height:44px;font-size:.95rem;font-weight:600;cursor:pointer;
+    padding:.55rem .8rem;min-height:44px;font-size:1rem;font-weight:600;cursor:pointer;
     display:flex;align-items:center;gap:.45rem;transition:transform .08s ease,background .15s ease;}
   .tab .num{background:var(--kopf-hell);color:var(--kopf-dunkel);border-radius:50%;
     width:1.6rem;height:1.6rem;display:flex;align-items:center;justify-content:center;
-    font-size:.85rem;font-weight:800;flex:none;}
+    font-size:1rem;font-weight:800;flex:none;}
   .tab.done .num{background:var(--erfolg);color:#fff;}
   .tab.active{background:var(--kopf);color:#fff;border-color:var(--kopf-dunkel);}
   .tab.active .num{background:#fff;color:var(--kopf-dunkel);}
@@ -149,10 +386,10 @@
 
   .stufen{display:flex;flex-wrap:wrap;gap:.5rem;margin:.2rem 0 1rem;}
   .stufe-btn{border:1.5px solid var(--linie);background:#fff;border-radius:2rem;
-    padding:.5rem 1rem;min-height:44px;font-size:.95rem;font-weight:700;cursor:pointer;color:var(--tinte);transition:transform .08s ease;}
+    padding:.5rem 1rem;min-height:44px;font-size:1rem;font-weight:700;cursor:pointer;color:var(--tinte);transition:transform .08s ease;}
   .stufe-btn:active{transform:scale(.97);}
   .stufe-btn.aktiv{background:var(--kopf);color:#fff;border-color:var(--kopf-dunkel);}
-  .stufe-hint{font-size:.85rem;color:var(--tinte);opacity:.65;margin-bottom:.6rem;}
+  .stufe-hint{font-size:1rem;color:var(--tinte);opacity:.65;margin-bottom:.6rem;}
 
   .figur-box{background:#fff;border:1px solid var(--linie);border-radius:.8rem;padding:.8rem;margin:1rem 0;}
   .figur{width:100%;height:auto;display:block;}
@@ -210,7 +447,7 @@
   .feedback.gut{display:block;background:var(--erfolg);color:#fff;}
   .feedback.schlecht{display:block;background:var(--fehler);color:#fff;}
 
-  details.tipp{margin:.7rem 0 0;border:1px solid var(--linie);border-radius:.6rem;background:#FBFDFF;overflow:hidden;}
+  details.tipp{margin:.7rem 0 0;border:1px solid var(--linie);border-radius:.6rem;background:#f6f8fb;overflow:hidden;}
   details.tipp>summary{list-style:none;cursor:pointer;padding:.7rem .9rem;min-height:44px;display:flex;align-items:center;gap:.5rem;font-weight:700;color:var(--kopf-dunkel);}
   details.tipp>summary::-webkit-details-marker{display:none;}
   details.tipp>summary::before{content:'💡';}
@@ -220,14 +457,14 @@
   .tippstufe.show{display:block;}
   .tipp-mehr{margin-top:.5rem;}
 
-  .heft{background:#FEF6E9;border:2px solid #E8923C;border-radius:.9rem;padding:1rem 1.1rem;margin:1.4rem 0;}
-  .heft .htitel{display:flex;align-items:center;gap:.55rem;font-weight:800;color:#C8762A;font-size:1.12rem;margin-bottom:.3rem;}
+  .heft{background:#fdf3d9;border:2px solid #b8860b;border-radius:.9rem;padding:1rem 1.1rem;margin:1.4rem 0;}
+  .heft .htitel{display:flex;align-items:center;gap:.55rem;font-weight:800;color:#b8860b;font-size:1.12rem;margin-bottom:.3rem;}
   .heft .htitel .ic{font-size:1.4rem;}
   .heft ol{margin:.4rem 0 .2rem 1.2rem;padding:0;}
   .heft ol li{margin:.35rem 0;}
-  .heft .vorlegen{margin-top:.8rem;background:#fff;border:1px dashed #C8762A;border-radius:.6rem;padding:.6rem .8rem;font-size:.95rem;font-weight:600;color:#C8762A;display:flex;align-items:center;gap:.5rem;}
-  details.anleitung{margin:.7rem 0 .2rem;border:1px solid #E8923C;border-radius:.6rem;background:#fff;overflow:hidden;}
-  details.anleitung>summary{list-style:none;cursor:pointer;padding:.7rem .9rem;min-height:44px;display:flex;align-items:center;gap:.5rem;font-weight:700;color:#C8762A;}
+  .heft .vorlegen{margin-top:.8rem;background:#fff;border:1px dashed #b8860b;border-radius:.6rem;padding:.6rem .8rem;font-size:1rem;font-weight:600;color:#b8860b;display:flex;align-items:center;gap:.5rem;}
+  details.anleitung{margin:.7rem 0 .2rem;border:1px solid #b8860b;border-radius:.6rem;background:#fff;overflow:hidden;}
+  details.anleitung>summary{list-style:none;cursor:pointer;padding:.7rem .9rem;min-height:44px;display:flex;align-items:center;gap:.5rem;font-weight:700;color:#b8860b;}
   details.anleitung>summary::-webkit-details-marker{display:none;}
   details.anleitung>summary::before{content:'📋';}
   details.anleitung[open]>summary::before{content:'📖';}
@@ -248,10 +485,10 @@
   a.weiter{display:inline-flex;align-items:center;gap:.6rem;justify-content:center;background:var(--erfolg);color:#fff;text-decoration:none;
     font-size:1.15rem;font-weight:800;padding:.9rem 2rem;min-height:44px;border-radius:.8rem;width:100%;max-width:30rem;box-shadow:0 3px 10px rgba(30,122,62,.3);}
   a.weiter:active{transform:scale(.98);}
-  .weiter-hint{font-size:.85rem;color:var(--tinte);opacity:.6;margin-top:.5rem;}
+  .weiter-hint{font-size:1rem;color:var(--tinte);opacity:.6;margin-top:.5rem;}
 
   #trex{position:fixed;bottom:.7rem;right:.7rem;font-size:1.7rem;cursor:pointer;z-index:60;user-select:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.25));}
-  #trex .bubble{position:absolute;bottom:2.1rem;right:0;white-space:nowrap;background:var(--tinte);color:#fff;font-size:.78rem;font-weight:600;padding:.35rem .6rem;border-radius:.5rem;opacity:0;pointer-events:none;transition:opacity .2s ease;}
+  #trex .bubble{position:absolute;bottom:2.1rem;right:0;white-space:nowrap;background:var(--tinte);color:#fff;font-size:1rem;font-weight:600;padding:.35rem .6rem;border-radius:.5rem;opacity:0;pointer-events:none;transition:opacity .2s ease;}
   #trex.show .bubble{opacity:1;}
 
   @media (max-width:520px){header h1{font-size:1.35rem;}.panel{padding:1.1rem .9rem 1.3rem;}}
@@ -270,21 +507,21 @@
 
 <header>
   <div class="wrap">
-    <span class="eyebrow">Geometrie · Klasse 8 · Übung</span>
-    <h1>Satz des Thales – üben &amp; anwenden</h1>
-    <p>Berechne Winkel, konstruiere rechtwinklige Dreiecke und wende die Umkehrung an. Zu jeder Aufgabe gehört etwas zum Rechnen oder Ankreuzen <b>und</b> eine Aufgabe für dein Heft.</p>
+    <span class="eyebrow"><span data-sp="de">Geometrie · Klasse 8 · Übung</span><span data-sp="en">Geometry · Year 8 · Practice</span></span>
+    <h1><span data-sp="de">Satz des Thales – üben &amp; anwenden</span><span data-sp="en">Thales' theorem – practise &amp; apply</span></h1>
+    <p><span data-sp="de">Berechne Winkel, konstruiere rechtwinklige Dreiecke und wende die Umkehrung an. Zu jeder Aufgabe gehört etwas zum Rechnen oder Ankreuzen <b>und</b> eine Aufgabe für dein Heft.</span><span data-sp="en">Calculate angles, construct right-angled triangles and apply the converse. Each task comes with something to calculate or tick <b>and</b> a task for your exercise book.</span></p>
   </div>
 </header>
 
 <nav class="tabs">
   <div class="wrap">
     <div class="tabrow" id="tabrow">
-      <button class="tab active" data-i="0"><span class="num">1</span>Winkel berechnen</button>
-      <button class="tab" data-i="1"><span class="num">2</span>Umkehrung</button>
-      <button class="tab" data-i="2"><span class="num">3</span>Konstruieren</button>
-      <button class="tab" data-i="3"><span class="num">4</span>Im Koordinatensystem</button>
-      <button class="tab" data-i="4"><span class="num">5</span>Wiederholung</button>
-      <button class="tab" data-i="5"><span class="num">6</span>Auswertung</button>
+      <button class="tab active" data-i="0"><span data-sp="de"><span class="num">1</span>Winkel berechnen</span><span data-sp="en"><span class="num">1</span>Calculating angles</span></button>
+      <button class="tab" data-i="1"><span data-sp="de"><span class="num">2</span>Umkehrung</span><span data-sp="en"><span class="num">2</span>Converse</span></button>
+      <button class="tab" data-i="2"><span data-sp="de"><span class="num">3</span>Konstruieren</span><span data-sp="en"><span class="num">3</span>Constructing</span></button>
+      <button class="tab" data-i="3"><span data-sp="de"><span class="num">4</span>Im Koordinatensystem</span><span data-sp="en"><span class="num">4</span>In the coordinate system</span></button>
+      <button class="tab" data-i="4"><span data-sp="de"><span class="num">5</span>Wiederholung</span><span data-sp="en"><span class="num">5</span>Revision</span></button>
+      <button class="tab" data-i="5"><span data-sp="de"><span class="num">6</span>Auswertung</span><span data-sp="en"><span class="num">6</span>Evaluation</span></button>
     </div>
   </div>
 </nav>
@@ -294,16 +531,16 @@
   <!-- KARTE 1: Winkel berechnen -->
   <section class="card active" data-card="0">
     <div class="panel">
-      <h2>Aufgabe 1: Winkel im Thaleskreis</h2>
+      <h2><span data-sp="de">Aufgabe 1: Winkel im Thaleskreis</span><span data-sp="en">Task 1: Angles in the Thales circle</span></h2>
       <div class="stufen" data-stufen="a1">
-        <button class="stufe-btn aktiv" data-stufe="grund">Grundlagen</button>
-        <button class="stufe-btn" data-stufe="fortg">Fortgeschritten</button>
-        <button class="stufe-btn" data-stufe="profi">Profi</button>
+        <button class="stufe-btn" data-stufe="grund"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+        <button class="stufe-btn" data-stufe="fortg"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+        <button class="stufe-btn" data-stufe="profi"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
       </div>
-      <div class="stufe-hint">Tippe auf eine Stufe zum Wechseln. Dein Stand pro Stufe bleibt erhalten.</div>
+      <div class="stufe-hint"><span data-sp="de">Tippe auf eine Stufe zum Wechseln. Dein Stand pro Stufe bleibt erhalten.</span><span data-sp="en">Tap a level to switch. Your progress at each level is kept.</span></div>
 
       <div class="figur-box">
-        <svg class="figur" viewBox="0 0 460 250" role="img" aria-label="Thaleskreis mit Dreieck ABC">
+        <svg data-sp-attr='{"aria-label": "Thales circle with triangle ABC"}' class="figur" viewBox="0 0 460 250" role="img" aria-label="Thaleskreis mit Dreieck ABC">
           <path class="kreis" d="M 90 190 A 140 140 0 0 1 370 190"/>
           <line class="durchmesser" x1="90" y1="190" x2="370" y2="190"/>
           <line class="seite" x1="90" y1="190" x2="316.2" y2="79.7"/>
@@ -321,82 +558,82 @@
 
       <div class="stufe-inhalt" data-stufe-inhalt="a1-grund">
         <div class="arbeitsauftrag">
-          <p>Die Strecke $\overline{AB}$ ist der Durchmesser, $C$ liegt auf dem Thaleskreis. Der Winkel bei $A$ beträgt $30^\circ$.</p>
+          <p><span data-sp="de">Die Strecke $\overline{AB}$ ist der Durchmesser, $C$ liegt auf dem Thaleskreis. Der Winkel bei $A$ beträgt $30^\circ$.</span><span data-sp="en">The line segment $\overline{AB}$ is the diameter, $C$ lies on the Thales circle. The angle at $A$ is $30^\circ$.</span></p>
         </div>
         <div class="frage-zeile">
-          <label>Wie groß ist der Winkel bei $C$? &nbsp;$\gamma =$</label>
+          <label><span data-sp="de">Wie groß ist der Winkel bei $C$? &nbsp;$\gamma =$</span><span data-sp="en">How big is the angle at $C$? &nbsp;$\gamma =$</span></label>
           <input class="einzel" data-k="a1-grund-c" inputmode="numeric"><span class="einheit">°</span>
         </div>
         <div class="frage-zeile">
-          <label>Wie groß ist der Winkel bei $B$? &nbsp;$\beta =$</label>
+          <label><span data-sp="de">Wie groß ist der Winkel bei $B$? &nbsp;$\beta =$</span><span data-sp="en">How big is the angle at $B$? &nbsp;$\beta =$</span></label>
           <input class="einzel" data-k="a1-grund-b" inputmode="numeric"><span class="einheit">°</span>
         </div>
-        <div class="btnrow"><button class="action" data-pruef="a1-grund">Prüfen</button><button class="action leeren" data-leeren="a1-grund" style="display:none;">Leeren</button></div>
+        <div class="btnrow"><button class="action" data-pruef="a1-grund"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" data-leeren="a1-grund" style="display:none;"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="feedback" data-fb="a1-grund"></div>
-        <details class="tipp" data-tipp="a1-grund"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Nach dem Satz des Thales liegt $C$ auf dem Halbkreis über dem Durchmesser $\overline{AB}$ – welcher Winkel entsteht dort immer?</div>
-          <div class="tippstufe" data-ts="1">Der Winkel bei $C$ ist $90^\circ$. In jedem Dreieck ergeben die drei Winkel zusammen $180^\circ$.</div>
-          <div class="tippstufe" data-ts="2">Lösung: $\gamma=90^\circ$ und $\beta=180^\circ-90^\circ-30^\circ=60^\circ$.</div>
-          <button class="action tipp-mehr" data-mehr="a1-grund">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="a1-grund"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Nach dem Satz des Thales liegt $C$ auf dem Halbkreis über dem Durchmesser $\overline{AB}$ – welcher Winkel entsteht dort immer?</span><span data-sp="en">By Thales' theorem $C$ lies on the semicircle over the diameter $\overline{AB}$ – which angle always appears there?</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Der Winkel bei $C$ ist $90^\circ$. In jedem Dreieck ergeben die drei Winkel zusammen $180^\circ$.</span><span data-sp="en">The angle at $C$ is $90^\circ$. In every triangle the three angles add up to $180^\circ$.</span></div>
+          <div class="tippstufe" data-ts="2"><span data-sp="de">Lösung: $\gamma=90^\circ$ und $\beta=180^\circ-90^\circ-30^\circ=60^\circ$.</span><span data-sp="en">Solution: $\gamma=90^\circ$ and $\beta=180^\circ-90^\circ-30^\circ=60^\circ$.</span></div>
+          <button class="action tipp-mehr" data-mehr="a1-grund"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Zeichne den Thaleskreis mit dem Dreieck $ABC$ ab und trage alle drei Winkel ($30^\circ$, $90^\circ$, $60^\circ$) farbig in die passenden Ecken ein.</p>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deine beschriftete Zeichnung deiner Lehrkraft.</div>
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Zeichne den Thaleskreis mit dem Dreieck $ABC$ ab und trage alle drei Winkel ($30^\circ$, $90^\circ$, $60^\circ$) farbig in die passenden Ecken ein.</span><span data-sp="en">Copy the Thales circle with the triangle $ABC$ and mark all three angles ($30^\circ$, $90^\circ$, $60^\circ$) in colour at the right vertices.</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deine beschriftete Zeichnung deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your labelled drawing to your teacher.</span></div>
         </div>
       </div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="a1-fortg" style="display:none;">
         <div class="arbeitsauftrag">
-          <p>$\overline{AB}$ ist Durchmesser, $C$ liegt auf dem Thaleskreis. Der Winkel bei $A$ ist <b>$15^\circ$ größer</b> als der Winkel bei $B$.</p>
+          <p><span data-sp="de">$\overline{AB}$ ist Durchmesser, $C$ liegt auf dem Thaleskreis. Der Winkel bei $A$ ist <b>$15^\circ$ größer</b> als der Winkel bei $B$.</span><span data-sp="en">$\overline{AB}$ is a diameter, $C$ lies on the Thales circle. The angle at $A$ is <b>$15^\circ$ larger</b> than the angle at $B$.</span></p>
         </div>
         <div class="frage-zeile">
-          <label>Winkel bei $A$: &nbsp;$\alpha =$</label>
+          <label><span data-sp="de">Winkel bei $A$: &nbsp;$\alpha =$</span><span data-sp="en">Angle at $A$: &nbsp;$\alpha =$</span></label>
           <input class="einzel" data-k="a1-fortg-a" inputmode="decimal"><span class="einheit">°</span>
         </div>
         <div class="frage-zeile">
-          <label>Winkel bei $B$: &nbsp;$\beta =$</label>
+          <label><span data-sp="de">Winkel bei $B$: &nbsp;$\beta =$</span><span data-sp="en">Angle at $B$: &nbsp;$\beta =$</span></label>
           <input class="einzel" data-k="a1-fortg-b" inputmode="decimal"><span class="einheit">°</span>
         </div>
-        <div class="btnrow"><button class="action" data-pruef="a1-fortg">Prüfen</button><button class="action leeren" data-leeren="a1-fortg" style="display:none;">Leeren</button></div>
+        <div class="btnrow"><button class="action" data-pruef="a1-fortg"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" data-leeren="a1-fortg" style="display:none;"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="feedback" data-fb="a1-fortg"></div>
-        <details class="tipp" data-tipp="a1-fortg"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Der Winkel bei $C$ ist nach dem Satz des Thales $90^\circ$. Also gilt $\alpha+\beta=90^\circ$.</div>
-          <div class="tippstufe" data-ts="1">Setze $\alpha=\beta+15^\circ$ ein: $(\beta+15^\circ)+\beta=90^\circ$, also $2\beta=75^\circ$.</div>
-          <div class="tippstufe" data-ts="2">Lösung: $\beta=37{,}5^\circ$ und $\alpha=52{,}5^\circ$.</div>
-          <button class="action tipp-mehr" data-mehr="a1-fortg">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="a1-fortg"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Der Winkel bei $C$ ist nach dem Satz des Thales $90^\circ$. Also gilt $\alpha+\beta=90^\circ$.</span><span data-sp="en">By Thales' theorem the angle at $C$ is $90^\circ$. So $\alpha+\beta=90^\circ$.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Setze $\alpha=\beta+15^\circ$ ein: $(\beta+15^\circ)+\beta=90^\circ$, also $2\beta=75^\circ$.</span><span data-sp="en">Substitute $\alpha=\beta+15^\circ$: $(\beta+15^\circ)+\beta=90^\circ$, so $2\beta=75^\circ$.</span></div>
+          <div class="tippstufe" data-ts="2"><span data-sp="de">Lösung: $\beta=37{,}5^\circ$ und $\alpha=52{,}5^\circ$.</span><span data-sp="en">Solution: $\beta=37.5^\circ$ and $\alpha=52.5^\circ$.</span></div>
+          <button class="action tipp-mehr" data-mehr="a1-fortg"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Notiere deinen Rechenweg: Beginne mit $\alpha+\beta=90^\circ$, setze $\alpha=\beta+15^\circ$ ein und löse die Gleichung Schritt für Schritt auf.</p>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deinen Rechenweg deiner Lehrkraft.</div>
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Notiere deinen Rechenweg: Beginne mit $\alpha+\beta=90^\circ$, setze $\alpha=\beta+15^\circ$ ein und löse die Gleichung Schritt für Schritt auf.</span><span data-sp="en">Write down your working: start with $\alpha+\beta=90^\circ$, substitute $\alpha=\beta+15^\circ$ and solve the equation step by step.</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deinen Rechenweg deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your working to your teacher.</span></div>
         </div>
       </div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="a1-profi" style="display:none;">
         <div class="arbeitsauftrag">
-          <p>$\overline{AB}$ ist Durchmesser, $C$ liegt auf dem Thaleskreis. Der Winkel bei $A$ ist <b>doppelt so groß</b> wie der Winkel bei $B$.</p>
+          <p><span data-sp="de">$\overline{AB}$ ist Durchmesser, $C$ liegt auf dem Thaleskreis. Der Winkel bei $A$ ist <b>doppelt so groß</b> wie der Winkel bei $B$.</span><span data-sp="en">$\overline{AB}$ is a diameter, $C$ lies on the Thales circle. The angle at $A$ is <b>twice as big</b> as the angle at $B$.</span></p>
         </div>
         <div class="frage-zeile">
-          <label>Winkel bei $A$: &nbsp;$\alpha =$</label>
+          <label><span data-sp="de">Winkel bei $A$: &nbsp;$\alpha =$</span><span data-sp="en">Angle at $A$: &nbsp;$\alpha =$</span></label>
           <input class="einzel" data-k="a1-profi-a" inputmode="numeric"><span class="einheit">°</span>
         </div>
         <div class="frage-zeile">
-          <label>Winkel bei $B$: &nbsp;$\beta =$</label>
+          <label><span data-sp="de">Winkel bei $B$: &nbsp;$\beta =$</span><span data-sp="en">Angle at $B$: &nbsp;$\beta =$</span></label>
           <input class="einzel" data-k="a1-profi-b" inputmode="numeric"><span class="einheit">°</span>
         </div>
-        <div class="btnrow"><button class="action" data-pruef="a1-profi">Prüfen</button><button class="action leeren" data-leeren="a1-profi" style="display:none;">Leeren</button></div>
+        <div class="btnrow"><button class="action" data-pruef="a1-profi"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" data-leeren="a1-profi" style="display:none;"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="feedback" data-fb="a1-profi"></div>
-        <details class="tipp" data-tipp="a1-profi"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Der Winkel bei $C$ ist $90^\circ$. Also gilt $\alpha+\beta=90^\circ$.</div>
-          <div class="tippstufe" data-ts="1">Setze $\alpha=2\cdot\beta$. Dann ist $2\beta+\beta=90^\circ$, also $3\beta=90^\circ$.</div>
-          <div class="tippstufe" data-ts="2">Lösung: $\beta=30^\circ$ und $\alpha=60^\circ$.</div>
-          <button class="action tipp-mehr" data-mehr="a1-profi">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="a1-profi"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Der Winkel bei $C$ ist $90^\circ$. Also gilt $\alpha+\beta=90^\circ$.</span><span data-sp="en">The angle at $C$ is $90^\circ$. So $\alpha+\beta=90^\circ$.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Setze $\alpha=2\cdot\beta$. Dann ist $2\beta+\beta=90^\circ$, also $3\beta=90^\circ$.</span><span data-sp="en">Put $\alpha=2\cdot\beta$. Then $2\beta+\beta=90^\circ$, so $3\beta=90^\circ$.</span></div>
+          <div class="tippstufe" data-ts="2"><span data-sp="de">Lösung: $\beta=30^\circ$ und $\alpha=60^\circ$.</span><span data-sp="en">Solution: $\beta=30^\circ$ and $\alpha=60^\circ$.</span></div>
+          <button class="action tipp-mehr" data-mehr="a1-profi"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Notiere deinen Rechenweg vollständig: Beginne mit $\alpha+\beta=90^\circ$, setze $\alpha=2\beta$ ein und löse die Gleichung Schritt für Schritt auf.</p>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deinen Rechenweg deiner Lehrkraft.</div>
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Notiere deinen Rechenweg vollständig: Beginne mit $\alpha+\beta=90^\circ$, setze $\alpha=2\beta$ ein und löse die Gleichung Schritt für Schritt auf.</span><span data-sp="en">Write down your complete working: start with $\alpha+\beta=90^\circ$, substitute $\alpha=2\beta$ and solve the equation step by step.</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deinen Rechenweg deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your working to your teacher.</span></div>
         </div>
       </div>
     </div>
@@ -405,83 +642,83 @@
   <!-- KARTE 2: Umkehrung -->
   <section class="card" data-card="1">
     <div class="panel">
-      <h2>Aufgabe 2: Die Umkehrung anwenden</h2>
+      <h2><span data-sp="de">Aufgabe 2: Die Umkehrung anwenden</span><span data-sp="en">Task 2: Applying the converse</span></h2>
       <div class="stufen" data-stufen="a2">
-        <button class="stufe-btn aktiv" data-stufe="grund">Grundlagen</button>
-        <button class="stufe-btn" data-stufe="fortg">Fortgeschritten</button>
-        <button class="stufe-btn" data-stufe="profi">Profi</button>
+        <button class="stufe-btn" data-stufe="grund"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+        <button class="stufe-btn" data-stufe="fortg"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+        <button class="stufe-btn" data-stufe="profi"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
       </div>
-      <div class="stufe-hint">Die Umkehrung sagt: Ist der Winkel bei $C$ gleich $90^\circ$, dann liegt $C$ auf dem Thaleskreis über $\overline{AB}$.</div>
+      <div class="stufe-hint"><span data-sp="de">Die Umkehrung sagt: Ist der Winkel bei $C$ gleich $90^\circ$, dann liegt $C$ auf dem Thaleskreis über $\overline{AB}$.</span><span data-sp="en">The converse says: if the angle at $C$ is $90^\circ$, then $C$ lies on the Thales circle over $\overline{AB}$.</span></div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="a2-grund">
         <div class="arbeitsauftrag">
-          <p>Ein Dreieck $ABC$ hat bei $A$ den Winkel $40^\circ$ und bei $B$ den Winkel $50^\circ$.</p>
+          <p><span data-sp="de">Ein Dreieck $ABC$ hat bei $A$ den Winkel $40^\circ$ und bei $B$ den Winkel $50^\circ$.</span><span data-sp="en">A triangle $ABC$ has the angle $40^\circ$ at $A$ and the angle $50^\circ$ at $B$.</span></p>
         </div>
-        <p class="frage-zeile" style="font-weight:600;">Liegt $C$ auf dem Thaleskreis über $\overline{AB}$?</p>
+        <p class="frage-zeile" style="font-weight:600;"><span data-sp="de">Liegt $C$ auf dem Thaleskreis über $\overline{AB}$?</span><span data-sp="en">Does $C$ lie on the Thales circle over $\overline{AB}$?</span></p>
         <div class="mc" data-mc="a2-grund" data-correct="0">
-          <button data-opt="0">Ja, denn der Winkel bei $C$ ist 180°&nbsp;−&nbsp;40°&nbsp;−&nbsp;50°&nbsp;=&nbsp;90°.</button>
-          <button data-opt="1">Nein, denn 40°&nbsp;+&nbsp;50°&nbsp;=&nbsp;90° ist zu klein.</button>
-          <button data-opt="2">Das kann man ohne den Durchmesser nicht entscheiden.</button>
+          <button data-opt="0"><span data-sp="de">Ja, denn der Winkel bei $C$ ist 180°&nbsp;−&nbsp;40°&nbsp;−&nbsp;50°&nbsp;=&nbsp;90°.</span><span data-sp="en">Yes, because the angle at $C$ is 180°&nbsp;−&nbsp;40°&nbsp;−&nbsp;50°&nbsp;=&nbsp;90°.</span></button>
+          <button data-opt="1"><span data-sp="de">Nein, denn 40°&nbsp;+&nbsp;50°&nbsp;=&nbsp;90° ist zu klein.</span><span data-sp="en">No, because 40°&nbsp;+&nbsp;50°&nbsp;=&nbsp;90° is too small.</span></button>
+          <button data-opt="2"><span data-sp="de">Das kann man ohne den Durchmesser nicht entscheiden.</span><span data-sp="en">You can't decide that without the diameter.</span></button>
         </div>
         <div class="feedback" data-fb="a2-grund"></div>
-        <details class="tipp" data-tipp="a2-grund"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Berechne zuerst den Winkel bei $C$ mit der Winkelsumme $180^\circ$.</div>
-          <div class="tippstufe" data-ts="1">Ist der Winkel bei $C$ genau $90^\circ$, dann liegt $C$ nach der Umkehrung auf dem Thaleskreis.</div>
-          <div class="tippstufe" data-ts="2">Lösung: $C$-Winkel $=90^\circ$, also liegt $C$ auf dem Thaleskreis – Antwort „Ja“.</div>
-          <button class="action tipp-mehr" data-mehr="a2-grund">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="a2-grund"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Berechne zuerst den Winkel bei $C$ mit der Winkelsumme $180^\circ$.</span><span data-sp="en">First calculate the angle at $C$ using the angle sum $180^\circ$.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Ist der Winkel bei $C$ genau $90^\circ$, dann liegt $C$ nach der Umkehrung auf dem Thaleskreis.</span><span data-sp="en">If the angle at $C$ is exactly $90^\circ$, then by the converse $C$ lies on the Thales circle.</span></div>
+          <div class="tippstufe" data-ts="2"><span data-sp="de">Lösung: $C$-Winkel $=90^\circ$, also liegt $C$ auf dem Thaleskreis – Antwort „Ja“.</span><span data-sp="en">Solution: angle at $C$ $=90^\circ$, so $C$ lies on the Thales circle – answer "Yes".</span></div>
+          <button class="action tipp-mehr" data-mehr="a2-grund"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Begründe in einem Satz, warum $C$ auf dem Thaleskreis liegt. Verwende dabei die Wörter „rechter Winkel“ und „Umkehrung“.</p>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deinen Begründungssatz deiner Lehrkraft.</div>
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Begründe in einem Satz, warum $C$ auf dem Thaleskreis liegt. Verwende dabei die Wörter „rechter Winkel“ und „Umkehrung“.</span><span data-sp="en">Explain in one sentence why $C$ lies on the Thales circle. Use the words "right angle" and "converse".</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deinen Begründungssatz deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your sentence to your teacher.</span></div>
         </div>
       </div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="a2-fortg" style="display:none;">
         <div class="arbeitsauftrag">
-          <p>Drei Dreiecke. Kreuze <b>alle</b> an, bei denen $C$ auf dem Thaleskreis über $\overline{AB}$ liegt.</p>
+          <p><span data-sp="de">Drei Dreiecke. Kreuze <b>alle</b> an, bei denen $C$ auf dem Thaleskreis über $\overline{AB}$ liegt.</span><span data-sp="en">Three triangles. Tick <b>all</b> those where $C$ lies on the Thales circle over $\overline{AB}$.</span></p>
         </div>
         <div class="mc" data-mc="a2-fortg" data-correct="0,2" data-multi="1">
           <button data-opt="0">$\alpha=63^\circ$, $\beta=27^\circ$</button>
           <button data-opt="1">$\alpha=55^\circ$, $\beta=40^\circ$</button>
           <button data-opt="2">$\alpha=18^\circ$, $\beta=72^\circ$</button>
         </div>
-        <div class="btnrow"><button class="action" data-pruef-mc="a2-fortg">Prüfen</button></div>
+        <div class="btnrow"><button class="action" data-pruef-mc="a2-fortg"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button></div>
         <div class="feedback" data-fb="a2-fortg"></div>
-        <details class="tipp" data-tipp="a2-fortg"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Berechne für jedes Dreieck den Winkel bei $C$: $180^\circ-\alpha-\beta$.</div>
-          <div class="tippstufe" data-ts="1">$C$ liegt nur dann auf dem Thaleskreis, wenn dieser Winkel genau $90^\circ$ ist – also wenn $\alpha+\beta=90^\circ$.</div>
-          <div class="tippstufe" data-ts="2">Lösung: $63^\circ+27^\circ=90^\circ$ ✓, $55^\circ+40^\circ=95^\circ$ ✗, $18^\circ+72^\circ=90^\circ$ ✓. Richtig sind das erste und das dritte.</div>
-          <button class="action tipp-mehr" data-mehr="a2-fortg">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="a2-fortg"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Berechne für jedes Dreieck den Winkel bei $C$: $180^\circ-\alpha-\beta$.</span><span data-sp="en">For each triangle calculate the angle at $C$: $180^\circ-\alpha-\beta$.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">$C$ liegt nur dann auf dem Thaleskreis, wenn dieser Winkel genau $90^\circ$ ist – also wenn $\alpha+\beta=90^\circ$.</span><span data-sp="en">$C$ only lies on the Thales circle if this angle is exactly $90^\circ$ – i.e. if $\alpha+\beta=90^\circ$.</span></div>
+          <div class="tippstufe" data-ts="2"><span data-sp="de">Lösung: $63^\circ+27^\circ=90^\circ$ ✓, $55^\circ+40^\circ=95^\circ$ ✗, $18^\circ+72^\circ=90^\circ$ ✓. Richtig sind das erste und das dritte.</span><span data-sp="en">Solution: $63^\circ+27^\circ=90^\circ$ ✓, $55^\circ+40^\circ=95^\circ$ ✗, $18^\circ+72^\circ=90^\circ$ ✓. The first and the third are correct.</span></div>
+          <button class="action tipp-mehr" data-mehr="a2-fortg"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Schreibe für jedes der drei Dreiecke die Rechnung $180^\circ-\alpha-\beta$ auf und notiere jeweils, ob $C$ auf dem Thaleskreis liegt.</p>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deine drei Rechnungen deiner Lehrkraft.</div>
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Schreibe für jedes der drei Dreiecke die Rechnung $180^\circ-\alpha-\beta$ auf und notiere jeweils, ob $C$ auf dem Thaleskreis liegt.</span><span data-sp="en">For each of the three triangles write down the calculation $180^\circ-\alpha-\beta$ and note whether $C$ lies on the Thales circle.</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deine drei Rechnungen deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your three calculations to your teacher.</span></div>
         </div>
       </div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="a2-profi" style="display:none;">
         <div class="arbeitsauftrag">
-          <p>Von einem Dreieck $ABC$ ist nur bekannt: Der Winkel bei $A$ ist $34^\circ$ und der Winkel bei $B$ ist $56^\circ$. Eine Schülerin behauptet: „Dann ist $\overline{AB}$ der Durchmesser eines Kreises, auf dem $C$ liegt.“</p>
+          <p><span data-sp="de">Von einem Dreieck $ABC$ ist nur bekannt: Der Winkel bei $A$ ist $34^\circ$ und der Winkel bei $B$ ist $56^\circ$. Eine Schülerin behauptet: „Dann ist $\overline{AB}$ der Durchmesser eines Kreises, auf dem $C$ liegt.“</span><span data-sp="en">All we know about a triangle $ABC$ is: the angle at $A$ is $34^\circ$ and the angle at $B$ is $56^\circ$. A student claims: "Then $\overline{AB}$ is the diameter of a circle on which $C$ lies."</span></p>
         </div>
-        <p class="frage-zeile" style="font-weight:600;">Hat sie recht?</p>
+        <p class="frage-zeile" style="font-weight:600;"><span data-sp="de">Hat sie recht?</span><span data-sp="en">Is she right?</span></p>
         <div class="mc" data-mc="a2-profi" data-correct="0">
-          <button data-opt="0">Ja – der Winkel bei $C$ ist $90^\circ$, also liegt $C$ nach der Umkehrung auf dem Thaleskreis über $\overline{AB}$.</button>
-          <button data-opt="1">Nein – die Umkehrung gilt nur, wenn man den Kreis schon gezeichnet hat.</button>
-          <button data-opt="2">Nein – dazu müsste der Winkel bei $C$ bekannt sein, er ist es aber nicht.</button>
+          <button data-opt="0"><span data-sp="de">Ja – der Winkel bei $C$ ist $90^\circ$, also liegt $C$ nach der Umkehrung auf dem Thaleskreis über $\overline{AB}$.</span><span data-sp="en">Yes – the angle at $C$ is $90^\circ$, so by the converse $C$ lies on the Thales circle over $\overline{AB}$.</span></button>
+          <button data-opt="1"><span data-sp="de">Nein – die Umkehrung gilt nur, wenn man den Kreis schon gezeichnet hat.</span><span data-sp="en">No – the converse only holds if you have already drawn the circle.</span></button>
+          <button data-opt="2"><span data-sp="de">Nein – dazu müsste der Winkel bei $C$ bekannt sein, er ist es aber nicht.</span><span data-sp="en">No – for that the angle at $C$ would have to be known, but it isn't.</span></button>
         </div>
         <div class="feedback" data-fb="a2-profi"></div>
-        <details class="tipp" data-tipp="a2-profi"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Der Winkel bei $C$ lässt sich sehr wohl berechnen: $180^\circ-34^\circ-56^\circ$.</div>
-          <div class="tippstufe" data-ts="1">Das ergibt $90^\circ$. Genau für diesen Fall gilt die Umkehrung des Satzes von Thales.</div>
-          <div class="tippstufe" data-ts="2">Lösung: Sie hat recht – Antwort „Ja“. Der Thaleskreis hat $\overline{AB}$ als Durchmesser.</div>
-          <button class="action tipp-mehr" data-mehr="a2-profi">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="a2-profi"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Der Winkel bei $C$ lässt sich sehr wohl berechnen: $180^\circ-34^\circ-56^\circ$.</span><span data-sp="en">You can certainly calculate the angle at $C$: $180^\circ-34^\circ-56^\circ$.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Das ergibt $90^\circ$. Genau für diesen Fall gilt die Umkehrung des Satzes von Thales.</span><span data-sp="en">That gives $90^\circ$. The converse of Thales' theorem holds exactly in this case.</span></div>
+          <div class="tippstufe" data-ts="2"><span data-sp="de">Lösung: Sie hat recht – Antwort „Ja“. Der Thaleskreis hat $\overline{AB}$ als Durchmesser.</span><span data-sp="en">Solution: she is right – answer "Yes". The Thales circle has $\overline{AB}$ as its diameter.</span></div>
+          <button class="action tipp-mehr" data-mehr="a2-profi"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Formuliere die Umkehrung des Satzes von Thales vollständig in deinen eigenen Worten und zeichne eine passende Skizze dazu.</p>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige Formulierung und Skizze deiner Lehrkraft.</div>
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Formuliere die Umkehrung des Satzes von Thales vollständig in deinen eigenen Worten und zeichne eine passende Skizze dazu.</span><span data-sp="en">State the converse of Thales' theorem completely in your own words and draw a matching sketch.</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige Formulierung und Skizze deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your statement and sketch to your teacher.</span></div>
         </div>
       </div>
     </div>
@@ -490,95 +727,95 @@
   <!-- KARTE 3: Konstruieren -->
   <section class="card" data-card="2">
     <div class="panel">
-      <h2>Aufgabe 3: Rechtwinklige Dreiecke konstruieren</h2>
+      <h2><span data-sp="de">Aufgabe 3: Rechtwinklige Dreiecke konstruieren</span><span data-sp="en">Task 3: Constructing right-angled triangles</span></h2>
       <div class="stufen" data-stufen="a3">
-        <button class="stufe-btn aktiv" data-stufe="grund">Grundlagen</button>
-        <button class="stufe-btn" data-stufe="fortg">Fortgeschritten</button>
-        <button class="stufe-btn" data-stufe="profi">Profi</button>
+        <button class="stufe-btn" data-stufe="grund"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+        <button class="stufe-btn" data-stufe="fortg"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+        <button class="stufe-btn" data-stufe="profi"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
       </div>
-      <div class="stufe-hint">Diese Aufgabe konstruierst du im Heft. Die Eingabe dient nur zur Selbstkontrolle.</div>
+      <div class="stufe-hint"><span data-sp="de">Diese Aufgabe konstruierst du im Heft. Die Eingabe dient nur zur Selbstkontrolle.</span><span data-sp="en">You construct this task in your exercise book. The input is only for checking yourself.</span></div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="a3-grund">
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Konstruieren im Heft</div>
-          <p>Konstruiere ein rechtwinkliges Dreieck mit der Hypotenuse $\overline{AB}=8\text{ cm}$ und rechtem Winkel bei $C$.</p>
-          <details class="anleitung"><summary>Schritt-für-Schritt-Anleitung anzeigen</summary><div class="ainhalt">
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Konstruieren im Heft</span><span data-sp="en"><span class="ic">✏️</span>Constructing in your exercise book</span></div>
+          <p><span data-sp="de">Konstruiere ein rechtwinkliges Dreieck mit der Hypotenuse $\overline{AB}=8\text{ cm}$ und rechtem Winkel bei $C$.</span><span data-sp="en">Construct a right-angled triangle with the hypotenuse $\overline{AB}=8\text{ cm}$ and the right angle at $C$.</span></p>
+          <details class="anleitung"><summary><span data-sp="de">Schritt-für-Schritt-Anleitung anzeigen</span><span data-sp="en">Show step-by-step instructions</span></summary><div class="ainhalt">
             <ol>
-              <li>Zeichne die Strecke $\overline{AB}=8\text{ cm}$.</li>
-              <li>Konstruiere den Mittelpunkt $M$ mit der Mittelsenkrechten.</li>
-              <li>Zeichne den Thaleskreis um $M$ durch $A$ und $B$.</li>
-              <li>Wähle einen Punkt $C$ auf dem Halbkreis und verbinde ihn mit $A$ und $B$.</li>
+              <li><span data-sp="de">Zeichne die Strecke $\overline{AB}=8\text{ cm}$.</span><span data-sp="en">Draw the line segment $\overline{AB}=8\text{ cm}$.</span></li>
+              <li><span data-sp="de">Konstruiere den Mittelpunkt $M$ mit der Mittelsenkrechten.</span><span data-sp="en">Construct the midpoint $M$ with the perpendicular bisector.</span></li>
+              <li><span data-sp="de">Zeichne den Thaleskreis um $M$ durch $A$ und $B$.</span><span data-sp="en">Draw the Thales circle around $M$ through $A$ and $B$.</span></li>
+              <li><span data-sp="de">Wähle einen Punkt $C$ auf dem Halbkreis und verbinde ihn mit $A$ und $B$.</span><span data-sp="en">Choose a point $C$ on the semicircle and join it to $A$ and $B$.</span></li>
             </ol>
           </div></details>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deine Konstruktion deiner Lehrkraft.</div>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deine Konstruktion deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your construction to your teacher.</span></div>
         </div>
         <div class="frage-zeile">
-          <label>Zur Kontrolle: Welchen Radius hat dein Thaleskreis? &nbsp;$r =$</label>
+          <label><span data-sp="de">Zur Kontrolle: Welchen Radius hat dein Thaleskreis? &nbsp;$r =$</span><span data-sp="en">Check: what radius does your Thales circle have? &nbsp;$r =$</span></label>
           <input class="einzel" data-k="a3-grund-r" inputmode="decimal"><span class="einheit">cm</span>
         </div>
-        <div class="btnrow"><button class="action" data-pruef="a3-grund">Prüfen</button><button class="action leeren" data-leeren="a3-grund" style="display:none;">Leeren</button></div>
+        <div class="btnrow"><button class="action" data-pruef="a3-grund"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" data-leeren="a3-grund" style="display:none;"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="feedback" data-fb="a3-grund"></div>
-        <details class="tipp" data-tipp="a3-grund"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Der Radius des Thaleskreises ist immer halb so groß wie der Durchmesser $\overline{AB}$.</div>
-          <div class="tippstufe" data-ts="1">Lösung: $r=8\text{ cm}:2=4\text{ cm}$.</div>
-          <button class="action tipp-mehr" data-mehr="a3-grund">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="a3-grund"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Der Radius des Thaleskreises ist immer halb so groß wie der Durchmesser $\overline{AB}$.</span><span data-sp="en">The radius of the Thales circle is always half the diameter $\overline{AB}$.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Lösung: $r=8\text{ cm}:2=4\text{ cm}$.</span><span data-sp="en">Solution: $r=8\text{ cm}:2=4\text{ cm}$.</span></div>
+          <button class="action tipp-mehr" data-mehr="a3-grund"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
       </div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="a3-fortg" style="display:none;">
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Konstruieren im Heft</div>
-          <p>Konstruiere ein rechtwinkliges Dreieck mit der Hypotenuse $\overline{AB}=10\text{ cm}$, bei dem eine Kathete $\overline{AC}=6\text{ cm}$ lang ist.</p>
-          <details class="anleitung"><summary>Schritt-für-Schritt-Anleitung anzeigen</summary><div class="ainhalt">
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Konstruieren im Heft</span><span data-sp="en"><span class="ic">✏️</span>Constructing in your exercise book</span></div>
+          <p><span data-sp="de">Konstruiere ein rechtwinkliges Dreieck mit der Hypotenuse $\overline{AB}=10\text{ cm}$, bei dem eine Kathete $\overline{AC}=6\text{ cm}$ lang ist.</span><span data-sp="en">Construct a right-angled triangle with the hypotenuse $\overline{AB}=10\text{ cm}$ in which one leg $\overline{AC}$ is $6\text{ cm}$ long.</span></p>
+          <details class="anleitung"><summary><span data-sp="de">Schritt-für-Schritt-Anleitung anzeigen</span><span data-sp="en">Show step-by-step instructions</span></summary><div class="ainhalt">
             <ol>
-              <li>Zeichne $\overline{AB}=10\text{ cm}$ und konstruiere den Thaleskreis darüber.</li>
-              <li>Zeichne um $A$ einen Kreisbogen mit Radius $6\text{ cm}$.</li>
-              <li>Der Schnittpunkt dieses Bogens mit dem Thaleskreis ist der Punkt $C$.</li>
-              <li>Verbinde $C$ mit $A$ und $B$. Der Winkel bei $C$ ist automatisch $90^\circ$.</li>
+              <li><span data-sp="de">Zeichne $\overline{AB}=10\text{ cm}$ und konstruiere den Thaleskreis darüber.</span><span data-sp="en">Draw $\overline{AB}=10\text{ cm}$ and construct the Thales circle over it.</span></li>
+              <li><span data-sp="de">Zeichne um $A$ einen Kreisbogen mit Radius $6\text{ cm}$.</span><span data-sp="en">Draw an arc with radius $6\text{ cm}$ around $A$.</span></li>
+              <li><span data-sp="de">Der Schnittpunkt dieses Bogens mit dem Thaleskreis ist der Punkt $C$.</span><span data-sp="en">The point where this arc meets the Thales circle is the point $C$.</span></li>
+              <li><span data-sp="de">Verbinde $C$ mit $A$ und $B$. Der Winkel bei $C$ ist automatisch $90^\circ$.</span><span data-sp="en">Join $C$ to $A$ and $B$. The angle at $C$ is automatically $90^\circ$.</span></li>
             </ol>
           </div></details>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deine Konstruktion deiner Lehrkraft.</div>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deine Konstruktion deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your construction to your teacher.</span></div>
         </div>
         <div class="frage-zeile">
-          <label>Miss die zweite Kathete $\overline{BC}$ in deiner Zeichnung. &nbsp;$\overline{BC}\approx$</label>
+          <label><span data-sp="de">Miss die zweite Kathete $\overline{BC}$ in deiner Zeichnung. &nbsp;$\overline{BC}\approx$</span><span data-sp="en">Measure the second leg $\overline{BC}$ in your drawing. &nbsp;$\overline{BC}\approx$</span></label>
           <input class="einzel" data-k="a3-fortg-bc" inputmode="decimal"><span class="einheit">cm</span>
         </div>
-        <div class="btnrow"><button class="action" data-pruef="a3-fortg">Prüfen</button><button class="action leeren" data-leeren="a3-fortg" style="display:none;">Leeren</button></div>
+        <div class="btnrow"><button class="action" data-pruef="a3-fortg"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" data-leeren="a3-fortg" style="display:none;"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="feedback" data-fb="a3-fortg"></div>
-        <details class="tipp" data-tipp="a3-fortg"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Im rechtwinkligen Dreieck gilt der Satz des Pythagoras: $\overline{AC}^2+\overline{BC}^2=\overline{AB}^2$.</div>
-          <div class="tippstufe" data-ts="1">Setze ein: $6^2+\overline{BC}^2=10^2$, also $\overline{BC}^2=100-36=64$.</div>
-          <div class="tippstufe" data-ts="2">Lösung: $\overline{BC}=8\text{ cm}$. (Beim Messen sind Werte um $8\text{ cm}$ in Ordnung.)</div>
-          <button class="action tipp-mehr" data-mehr="a3-fortg">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="a3-fortg"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Im rechtwinkligen Dreieck gilt der Satz des Pythagoras: $\overline{AC}^2+\overline{BC}^2=\overline{AB}^2$.</span><span data-sp="en">In a right-angled triangle Pythagoras' theorem holds: $\overline{AC}^2+\overline{BC}^2=\overline{AB}^2$.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Setze ein: $6^2+\overline{BC}^2=10^2$, also $\overline{BC}^2=100-36=64$.</span><span data-sp="en">Substitute: $6^2+\overline{BC}^2=10^2$, so $\overline{BC}^2=100-36=64$.</span></div>
+          <div class="tippstufe" data-ts="2"><span data-sp="de">Lösung: $\overline{BC}=8\text{ cm}$. (Beim Messen sind Werte um $8\text{ cm}$ in Ordnung.)</span><span data-sp="en">Solution: $\overline{BC}=8\text{ cm}$. (When measuring, values around $8\text{ cm}$ are fine.)</span></div>
+          <button class="action tipp-mehr" data-mehr="a3-fortg"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
       </div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="a3-profi" style="display:none;">
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Konstruieren im Heft</div>
-          <p>Gegeben ist ein Kreis $k$ und ein Punkt $P$ <b>außerhalb</b> des Kreises. Konstruiere die beiden <b>Tangenten</b> von $P$ an den Kreis.</p>
-          <details class="anleitung"><summary>Schritt-für-Schritt-Anleitung anzeigen</summary><div class="ainhalt">
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Konstruieren im Heft</span><span data-sp="en"><span class="ic">✏️</span>Constructing in your exercise book</span></div>
+          <p><span data-sp="de">Gegeben ist ein Kreis $k$ und ein Punkt $P$ <b>außerhalb</b> des Kreises. Konstruiere die beiden <b>Tangenten</b> von $P$ an den Kreis.</span><span data-sp="en">A circle $k$ and a point $P$ <b>outside</b> the circle are given. Construct the two <b>tangents</b> from $P$ to the circle.</span></p>
+          <details class="anleitung"><summary><span data-sp="de">Schritt-für-Schritt-Anleitung anzeigen</span><span data-sp="en">Show step-by-step instructions</span></summary><div class="ainhalt">
             <ol>
-              <li>Zeichne den Kreis $k$ mit Mittelpunkt $M$ und den Punkt $P$ außerhalb.</li>
-              <li>Verbinde $M$ und $P$ und konstruiere den Mittelpunkt $Z$ der Strecke $\overline{MP}$.</li>
-              <li>Zeichne den Thaleskreis um $Z$ durch $M$ und $P$.</li>
-              <li>Die Schnittpunkte dieses Thaleskreises mit dem Kreis $k$ sind die Berührpunkte $B_1$ und $B_2$. Verbinde $P$ mit ihnen.</li>
+              <li><span data-sp="de">Zeichne den Kreis $k$ mit Mittelpunkt $M$ und den Punkt $P$ außerhalb.</span><span data-sp="en">Draw the circle $k$ with centre $M$ and the point $P$ outside it.</span></li>
+              <li><span data-sp="de">Verbinde $M$ und $P$ und konstruiere den Mittelpunkt $Z$ der Strecke $\overline{MP}$.</span><span data-sp="en">Join $M$ and $P$ and construct the midpoint $Z$ of the line segment $\overline{MP}$.</span></li>
+              <li><span data-sp="de">Zeichne den Thaleskreis um $Z$ durch $M$ und $P$.</span><span data-sp="en">Draw the Thales circle around $Z$ through $M$ and $P$.</span></li>
+              <li><span data-sp="de">Die Schnittpunkte dieses Thaleskreises mit dem Kreis $k$ sind die Berührpunkte $B_1$ und $B_2$. Verbinde $P$ mit ihnen.</span><span data-sp="en">The points where this Thales circle meets the circle $k$ are the points of contact $B_1$ and $B_2$. Join $P$ to them.</span></li>
             </ol>
           </div></details>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deine Tangentenkonstruktion deiner Lehrkraft.</div>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deine Tangentenkonstruktion deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your tangent construction to your teacher.</span></div>
         </div>
-        <p class="frage-zeile" style="font-weight:600;">Warum entsteht an den Berührpunkten ein rechter Winkel?</p>
+        <p class="frage-zeile" style="font-weight:600;"><span data-sp="de">Warum entsteht an den Berührpunkten ein rechter Winkel?</span><span data-sp="en">Why is there a right angle at the points of contact?</span></p>
         <div class="mc" data-mc="a3-profi" data-correct="1">
-          <button data-opt="0">Weil $P$ außerhalb des Kreises liegt.</button>
-          <button data-opt="1">Weil der Berührpunkt auf dem Thaleskreis über $\overline{MP}$ liegt – nach dem Satz des Thales ist der Winkel dort $90^\circ$.</button>
-          <button data-opt="2">Weil eine Tangente immer durch den Mittelpunkt geht.</button>
+          <button data-opt="0"><span data-sp="de">Weil $P$ außerhalb des Kreises liegt.</span><span data-sp="en">Because $P$ lies outside the circle.</span></button>
+          <button data-opt="1"><span data-sp="de">Weil der Berührpunkt auf dem Thaleskreis über $\overline{MP}$ liegt – nach dem Satz des Thales ist der Winkel dort $90^\circ$.</span><span data-sp="en">Because the point of contact lies on the Thales circle over $\overline{MP}$ – by Thales' theorem the angle there is $90^\circ$.</span></button>
+          <button data-opt="2"><span data-sp="de">Weil eine Tangente immer durch den Mittelpunkt geht.</span><span data-sp="en">Because a tangent always passes through the centre.</span></button>
         </div>
         <div class="feedback" data-fb="a3-profi"></div>
-        <details class="tipp" data-tipp="a3-profi"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Eine Tangente steht im Berührpunkt immer senkrecht auf dem Radius. Der Berührpunkt liegt auf zwei Kreisen.</div>
-          <div class="tippstufe" data-ts="1">Der Berührpunkt liegt auf dem Thaleskreis über $\overline{MP}$. Das Dreieck aus $M$, $P$ und dem Berührpunkt hat $\overline{MP}$ als Durchmesser.</div>
-          <div class="tippstufe" data-ts="2">Lösung: Antwort 2 – der Satz des Thales liefert genau hier den rechten Winkel zwischen Radius und Tangente.</div>
-          <button class="action tipp-mehr" data-mehr="a3-profi">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="a3-profi"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Eine Tangente steht im Berührpunkt immer senkrecht auf dem Radius. Der Berührpunkt liegt auf zwei Kreisen.</span><span data-sp="en">At the point of contact a tangent is always perpendicular to the radius. The point of contact lies on two circles.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Der Berührpunkt liegt auf dem Thaleskreis über $\overline{MP}$. Das Dreieck aus $M$, $P$ und dem Berührpunkt hat $\overline{MP}$ als Durchmesser.</span><span data-sp="en">The point of contact lies on the Thales circle over $\overline{MP}$. The triangle formed by $M$, $P$ and the point of contact has $\overline{MP}$ as its diameter.</span></div>
+          <div class="tippstufe" data-ts="2"><span data-sp="de">Lösung: Antwort 2 – der Satz des Thales liefert genau hier den rechten Winkel zwischen Radius und Tangente.</span><span data-sp="en">Solution: answer 2 – Thales' theorem gives exactly the right angle between radius and tangent here.</span></div>
+          <button class="action tipp-mehr" data-mehr="a3-profi"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
       </div>
     </div>
@@ -587,100 +824,100 @@
   <!-- KARTE 4: Koordinatensystem -->
   <section class="card" data-card="3">
     <div class="panel">
-      <h2>Aufgabe 4: Thaleskreis im Koordinatensystem</h2>
+      <h2><span data-sp="de">Aufgabe 4: Thaleskreis im Koordinatensystem</span><span data-sp="en">Task 4: The Thales circle in a coordinate system</span></h2>
       <div class="stufen" data-stufen="a4">
-        <button class="stufe-btn aktiv" data-stufe="grund">Grundlagen</button>
-        <button class="stufe-btn" data-stufe="fortg">Fortgeschritten</button>
-        <button class="stufe-btn" data-stufe="profi">Profi</button>
+        <button class="stufe-btn" data-stufe="grund"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+        <button class="stufe-btn" data-stufe="fortg"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+        <button class="stufe-btn" data-stufe="profi"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
       </div>
-      <div class="stufe-hint">Tippe auf eine Stufe zum Wechseln. Dein Stand pro Stufe bleibt erhalten.</div>
+      <div class="stufe-hint"><span data-sp="de">Tippe auf eine Stufe zum Wechseln. Dein Stand pro Stufe bleibt erhalten.</span><span data-sp="en">Tap a level to switch. Your progress at each level is kept.</span></div>
 
-      <div class="ksys-box"><svg class="ksys" id="ksys-a4" viewBox="0 0 360 360" role="img" aria-label="Koordinatensystem zu Aufgabe 4"></svg></div>
+      <div class="ksys-box"><svg data-sp-attr='{"aria-label": "Coordinate system for task 4"}' class="ksys" id="ksys-a4" viewBox="0 0 360 360" role="img" aria-label="Koordinatensystem zu Aufgabe 4"></svg></div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="a4-grund">
         <div class="arbeitsauftrag">
-          <p>Die Strecke von $A(2|3)$ nach $B(8|3)$ ist der Durchmesser eines Thaleskreises.</p>
+          <p><span data-sp="de">Die Strecke von $A(2|3)$ nach $B(8|3)$ ist der Durchmesser eines Thaleskreises.</span><span data-sp="en">The line segment from $A(2|3)$ to $B(8|3)$ is the diameter of a Thales circle.</span></p>
         </div>
         <div class="frage-zeile">
-          <label>Mittelpunkt $M$ des Kreises:</label>
+          <label><span data-sp="de">Mittelpunkt $M$ des Kreises:</span><span data-sp="en">Centre $M$ of the circle:</span></label>
           <span class="koord-eingabe"><span class="kl">(</span><input data-k="a4-grund-mx" inputmode="decimal"><span class="sep">|</span><input data-k="a4-grund-my" inputmode="decimal"><span class="kl">)</span></span>
         </div>
         <div class="frage-zeile">
-          <label>Radius $r$ des Kreises: &nbsp;$r =$</label>
+          <label><span data-sp="de">Radius $r$ des Kreises: &nbsp;$r =$</span><span data-sp="en">Radius $r$ of the circle: &nbsp;$r =$</span></label>
           <input class="einzel" data-k="a4-grund-r" inputmode="decimal">
         </div>
-        <div class="btnrow"><button class="action" data-pruef="a4-grund">Prüfen</button><button class="action leeren" data-leeren="a4-grund" style="display:none;">Leeren</button></div>
+        <div class="btnrow"><button class="action" data-pruef="a4-grund"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" data-leeren="a4-grund" style="display:none;"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="feedback" data-fb="a4-grund"></div>
-        <details class="tipp" data-tipp="a4-grund"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Der Mittelpunkt liegt genau in der Mitte von $\overline{AB}$. Mittle die Koordinaten.</div>
-          <div class="tippstufe" data-ts="1">Der Radius ist der halbe Abstand von $A$ und $B$. Hier liegt $\overline{AB}$ waagerecht.</div>
-          <div class="tippstufe" data-ts="2">Lösung: $M(5|3)$, $r=3$.</div>
-          <button class="action tipp-mehr" data-mehr="a4-grund">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="a4-grund"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Der Mittelpunkt liegt genau in der Mitte von $\overline{AB}$. Mittle die Koordinaten.</span><span data-sp="en">The centre lies exactly in the middle of $\overline{AB}$. Average the coordinates.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Der Radius ist der halbe Abstand von $A$ und $B$. Hier liegt $\overline{AB}$ waagerecht.</span><span data-sp="en">The radius is half the distance between $A$ and $B$. Here $\overline{AB}$ is horizontal.</span></div>
+          <div class="tippstufe" data-ts="2"><span data-sp="de">Lösung: $M(5|3)$, $r=3$.</span><span data-sp="en">Solution: $M(5|3)$, $r=3$.</span></div>
+          <button class="action tipp-mehr" data-mehr="a4-grund"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Zeichne das Koordinatensystem mit $A$, $B$ und dem Thaleskreis ab. Wähle einen Punkt $C$ auf dem Kreis und überprüfe mit dem Geodreieck, dass der Winkel bei $C$ ein rechter ist.</p>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deine Zeichnung deiner Lehrkraft.</div>
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Zeichne das Koordinatensystem mit $A$, $B$ und dem Thaleskreis ab. Wähle einen Punkt $C$ auf dem Kreis und überprüfe mit dem Geodreieck, dass der Winkel bei $C$ ein rechter ist.</span><span data-sp="en">Copy the coordinate system with $A$, $B$ and the Thales circle. Choose a point $C$ on the circle and check with a set square that the angle at $C$ is a right angle.</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deine Zeichnung deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your drawing to your teacher.</span></div>
         </div>
       </div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="a4-fortg" style="display:none;">
         <div class="arbeitsauftrag">
-          <p>Die Strecke von $A(1|2)$ nach $B(7|10)$ ist der Durchmesser eines Thaleskreises.</p>
+          <p><span data-sp="de">Die Strecke von $A(1|2)$ nach $B(7|10)$ ist der Durchmesser eines Thaleskreises.</span><span data-sp="en">The line segment from $A(1|2)$ to $B(7|10)$ is the diameter of a Thales circle.</span></p>
         </div>
         <div class="frage-zeile">
-          <label>Mittelpunkt $M$:</label>
+          <label><span data-sp="de">Mittelpunkt $M$:</span><span data-sp="en">Centre $M$:</span></label>
           <span class="koord-eingabe"><span class="kl">(</span><input data-k="a4-fortg-mx" inputmode="decimal"><span class="sep">|</span><input data-k="a4-fortg-my" inputmode="decimal"><span class="kl">)</span></span>
         </div>
         <div class="frage-zeile">
-          <label>Radius $r$ (ganzzahlig): &nbsp;$r =$</label>
+          <label><span data-sp="de">Radius $r$ (ganzzahlig): &nbsp;$r =$</span><span data-sp="en">Radius $r$ (whole number): &nbsp;$r =$</span></label>
           <input class="einzel" data-k="a4-fortg-r" inputmode="decimal">
         </div>
-        <div class="btnrow"><button class="action" data-pruef="a4-fortg">Prüfen</button><button class="action leeren" data-leeren="a4-fortg" style="display:none;">Leeren</button></div>
+        <div class="btnrow"><button class="action" data-pruef="a4-fortg"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" data-leeren="a4-fortg" style="display:none;"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="feedback" data-fb="a4-fortg"></div>
-        <details class="tipp" data-tipp="a4-fortg"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Mittelpunkt: x-Werte und y-Werte getrennt mitteln.</div>
-          <div class="tippstufe" data-ts="1">Radius über den Abstand: Von $A$ zu $B$ sind es $6$ nach rechts und $8$ nach oben. Nutze $r=\frac{1}{2}\sqrt{6^2+8^2}$.</div>
-          <div class="tippstufe" data-ts="2">Lösung: $M(4|6)$, $r=\frac{1}{2}\cdot 10 = 5$.</div>
-          <button class="action tipp-mehr" data-mehr="a4-fortg">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="a4-fortg"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Mittelpunkt: x-Werte und y-Werte getrennt mitteln.</span><span data-sp="en">Centre: average the x-values and the y-values separately.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Radius über den Abstand: Von $A$ zu $B$ sind es $6$ nach rechts und $8$ nach oben. Nutze $r=\frac{1}{2}\sqrt{6^2+8^2}$.</span><span data-sp="en">Radius via the distance: from $A$ to $B$ it is $6$ to the right and $8$ up. Use $r=\frac{1}{2}\sqrt{6^2+8^2}$.</span></div>
+          <div class="tippstufe" data-ts="2"><span data-sp="de">Lösung: $M(4|6)$, $r=\frac{1}{2}\cdot 10 = 5$.</span><span data-sp="en">Solution: $M(4|6)$, $r=\frac{1}{2}\cdot 10 = 5$.</span></div>
+          <button class="action tipp-mehr" data-mehr="a4-fortg"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Zeichne $A$, $B$ und den Thaleskreis sauber ins Koordinatensystem. Lies die Koordinaten des höchsten Punktes des Kreises ab und notiere sie.</p>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deine Zeichnung deiner Lehrkraft.</div>
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Zeichne $A$, $B$ und den Thaleskreis sauber ins Koordinatensystem. Lies die Koordinaten des höchsten Punktes des Kreises ab und notiere sie.</span><span data-sp="en">Draw $A$, $B$ and the Thales circle neatly in the coordinate system. Read off the coordinates of the highest point of the circle and write them down.</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deine Zeichnung deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your drawing to your teacher.</span></div>
         </div>
       </div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="a4-profi" style="display:none;">
         <div class="arbeitsauftrag">
-          <p>Die Strecke von $A(-1|1)$ nach $B(7|7)$ ist der Durchmesser eines Thaleskreises. Der Punkt $C(0|8)$ ist gegeben.</p>
+          <p><span data-sp="de">Die Strecke von $A(-1|1)$ nach $B(7|7)$ ist der Durchmesser eines Thaleskreises. Der Punkt $C(0|8)$ ist gegeben.</span><span data-sp="en">The line segment from $A(-1|1)$ to $B(7|7)$ is the diameter of a Thales circle. The point $C(0|8)$ is given.</span></p>
         </div>
         <div class="frage-zeile">
-          <label>Mittelpunkt $M$:</label>
+          <label><span data-sp="de">Mittelpunkt $M$:</span><span data-sp="en">Centre $M$:</span></label>
           <span class="koord-eingabe"><span class="kl">(</span><input data-k="a4-profi-mx" inputmode="decimal"><span class="sep">|</span><input data-k="a4-profi-my" inputmode="decimal"><span class="kl">)</span></span>
         </div>
         <div class="frage-zeile">
-          <label>Radius $r$ (ganzzahlig): &nbsp;$r =$</label>
+          <label><span data-sp="de">Radius $r$ (ganzzahlig): &nbsp;$r =$</span><span data-sp="en">Radius $r$ (whole number): &nbsp;$r =$</span></label>
           <input class="einzel" data-k="a4-profi-r" inputmode="decimal">
         </div>
-        <p class="frage-zeile" style="font-weight:600;">Liegt $C(0|8)$ auf dem Thaleskreis – und ist der Winkel bei $C$ damit $90^\circ$?</p>
+        <p class="frage-zeile" style="font-weight:600;"><span data-sp="de">Liegt $C(0|8)$ auf dem Thaleskreis – und ist der Winkel bei $C$ damit $90^\circ$?</span><span data-sp="en">Does $C(0|8)$ lie on the Thales circle – and is the angle at $C$ therefore $90^\circ$?</span></p>
         <div class="mc" data-mc="a4-profi" data-correct="0">
-          <button data-opt="0">Ja, denn der Abstand von $C$ zu $M$ ist gleich dem Radius.</button>
-          <button data-opt="1">Nein, $C$ liegt innerhalb des Kreises.</button>
-          <button data-opt="2">Das kann man nur durch Messen herausfinden.</button>
+          <button data-opt="0"><span data-sp="de">Ja, denn der Abstand von $C$ zu $M$ ist gleich dem Radius.</span><span data-sp="en">Yes, because the distance from $C$ to $M$ equals the radius.</span></button>
+          <button data-opt="1"><span data-sp="de">Nein, $C$ liegt innerhalb des Kreises.</span><span data-sp="en">No, $C$ lies inside the circle.</span></button>
+          <button data-opt="2"><span data-sp="de">Das kann man nur durch Messen herausfinden.</span><span data-sp="en">You can only find that out by measuring.</span></button>
         </div>
-        <div class="btnrow"><button class="action" data-pruef="a4-profi">Prüfen</button><button class="action leeren" data-leeren="a4-profi" style="display:none;">Leeren</button></div>
+        <div class="btnrow"><button class="action" data-pruef="a4-profi"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" data-leeren="a4-profi" style="display:none;"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="feedback" data-fb="a4-profi"></div>
-        <details class="tipp" data-tipp="a4-profi"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Bestimme zuerst $M$ und $r$. Dann berechne den Abstand von $C(0|8)$ zu $M$.</div>
-          <div class="tippstufe" data-ts="1">$M(3|4)$, $r=5$. Abstand $C$ zu $M$: $\sqrt{(0-3)^2+(8-4)^2}=\sqrt{9+16}=\sqrt{25}$.</div>
-          <div class="tippstufe" data-ts="2">Lösung: $M(3|4)$, $r=5$. Abstand $=5=r$, also liegt $C$ auf dem Kreis und der Winkel bei $C$ ist $90^\circ$ (Antwort „Ja“).</div>
-          <button class="action tipp-mehr" data-mehr="a4-profi">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="a4-profi"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Bestimme zuerst $M$ und $r$. Dann berechne den Abstand von $C(0|8)$ zu $M$.</span><span data-sp="en">First find $M$ and $r$. Then calculate the distance from $C(0|8)$ to $M$.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">$M(3|4)$, $r=5$. Abstand $C$ zu $M$: $\sqrt{(0-3)^2+(8-4)^2}=\sqrt{9+16}=\sqrt{25}$.</span><span data-sp="en">$M(3|4)$, $r=5$. Distance from $C$ to $M$: $\sqrt{(0-3)^2+(8-4)^2}=\sqrt{9+16}=\sqrt{25}$.</span></div>
+          <div class="tippstufe" data-ts="2"><span data-sp="de">Lösung: $M(3|4)$, $r=5$. Abstand $=5=r$, also liegt $C$ auf dem Kreis und der Winkel bei $C$ ist $90^\circ$ (Antwort „Ja“).</span><span data-sp="en">Solution: $M(3|4)$, $r=5$. Distance $=5=r$, so $C$ lies on the circle and the angle at $C$ is $90^\circ$ (answer "Yes").</span></div>
+          <button class="action tipp-mehr" data-mehr="a4-profi"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Zeichne $A$, $B$, $C$ und den Thaleskreis ins Koordinatensystem. Bestätige durch Nachmessen, dass der Winkel bei $C$ ein rechter ist.</p>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deine Zeichnung deiner Lehrkraft.</div>
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Zeichne $A$, $B$, $C$ und den Thaleskreis ins Koordinatensystem. Bestätige durch Nachmessen, dass der Winkel bei $C$ ein rechter ist.</span><span data-sp="en">Draw $A$, $B$, $C$ and the Thales circle in the coordinate system. Confirm by measuring that the angle at $C$ is a right angle.</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deine Zeichnung deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your drawing to your teacher.</span></div>
         </div>
       </div>
     </div>
@@ -689,77 +926,77 @@
   <!-- KARTE 5: Wiederholung -->
   <section class="card" data-card="4">
     <div class="panel">
-      <h2>Wiederholung: Mittelpunkt &amp; Mittelsenkrechte</h2>
-      <p>Für den Thaleskreis brauchst du den Mittelpunkt einer Strecke. Das wiederholst du hier – ein Thema aus einer früheren Stunde.</p>
+      <h2><span data-sp="de">Wiederholung: Mittelpunkt &amp; Mittelsenkrechte</span><span data-sp="en">Revision: midpoint &amp; perpendicular bisector</span></h2>
+      <p><span data-sp="de">Für den Thaleskreis brauchst du den Mittelpunkt einer Strecke. Das wiederholst du hier – ein Thema aus einer früheren Stunde.</span><span data-sp="en">For the Thales circle you need the midpoint of a line segment. You revise that here – a topic from an earlier lesson.</span></p>
       <div class="stufen" data-stufen="w">
-        <button class="stufe-btn aktiv" data-stufe="grund">Grundlagen</button>
-        <button class="stufe-btn" data-stufe="fortg">Fortgeschritten</button>
-        <button class="stufe-btn" data-stufe="profi">Profi</button>
+        <button class="stufe-btn" data-stufe="grund"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+        <button class="stufe-btn" data-stufe="fortg"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+        <button class="stufe-btn" data-stufe="profi"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
       </div>
-      <div class="stufe-hint">Tippe auf eine Stufe zum Wechseln. Dein Stand pro Stufe bleibt erhalten.</div>
+      <div class="stufe-hint"><span data-sp="de">Tippe auf eine Stufe zum Wechseln. Dein Stand pro Stufe bleibt erhalten.</span><span data-sp="en">Tap a level to switch. Your progress at each level is kept.</span></div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="w-grund">
-        <div class="arbeitsauftrag"><p>Gegeben sind $P(1|4)$ und $Q(7|4)$.</p></div>
+        <div class="arbeitsauftrag"><p><span data-sp="de">Gegeben sind $P(1|4)$ und $Q(7|4)$.</span><span data-sp="en">$P(1|4)$ and $Q(7|4)$ are given.</span></p></div>
         <div class="frage-zeile">
-          <label>Mittelpunkt von $\overline{PQ}$:</label>
+          <label><span data-sp="de">Mittelpunkt von $\overline{PQ}$:</span><span data-sp="en">Midpoint of $\overline{PQ}$:</span></label>
           <span class="koord-eingabe"><span class="kl">(</span><input data-k="w-grund-x" inputmode="decimal"><span class="sep">|</span><input data-k="w-grund-y" inputmode="decimal"><span class="kl">)</span></span>
         </div>
-        <div class="btnrow"><button class="action" data-pruef="w-grund">Prüfen</button><button class="action leeren" data-leeren="w-grund" style="display:none;">Leeren</button></div>
+        <div class="btnrow"><button class="action" data-pruef="w-grund"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" data-leeren="w-grund" style="display:none;"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="feedback" data-fb="w-grund"></div>
-        <details class="tipp" data-tipp="w-grund"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Mittle die x-Werte und die y-Werte: $\frac{1+7}{2}$ und $\frac{4+4}{2}$.</div>
-          <div class="tippstufe" data-ts="1">Lösung: $(4|4)$.</div>
-          <button class="action tipp-mehr" data-mehr="w-grund">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="w-grund"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Mittle die x-Werte und die y-Werte: $\frac{1+7}{2}$ und $\frac{4+4}{2}$.</span><span data-sp="en">Average the x-values and the y-values: $\frac{1+7}{2}$ and $\frac{4+4}{2}$.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Lösung: $(4|4)$.</span><span data-sp="en">Solution: $(4|4)$.</span></div>
+          <button class="action tipp-mehr" data-mehr="w-grund"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Zeichne $\overline{PQ}$ und konstruiere den Mittelpunkt mit der Mittelsenkrechten (Zirkel und Lineal).</p>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deine Konstruktion deiner Lehrkraft.</div>
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Zeichne $\overline{PQ}$ und konstruiere den Mittelpunkt mit der Mittelsenkrechten (Zirkel und Lineal).</span><span data-sp="en">Draw $\overline{PQ}$ and construct the midpoint with the perpendicular bisector (compass and ruler).</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deine Konstruktion deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your construction to your teacher.</span></div>
         </div>
       </div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="w-fortg" style="display:none;">
-        <div class="arbeitsauftrag"><p>Gegeben sind $P(2|1)$ und $Q(8|9)$.</p></div>
+        <div class="arbeitsauftrag"><p><span data-sp="de">Gegeben sind $P(2|1)$ und $Q(8|9)$.</span><span data-sp="en">$P(2|1)$ and $Q(8|9)$ are given.</span></p></div>
         <div class="frage-zeile">
-          <label>Mittelpunkt von $\overline{PQ}$:</label>
+          <label><span data-sp="de">Mittelpunkt von $\overline{PQ}$:</span><span data-sp="en">Midpoint of $\overline{PQ}$:</span></label>
           <span class="koord-eingabe"><span class="kl">(</span><input data-k="w-fortg-x" inputmode="decimal"><span class="sep">|</span><input data-k="w-fortg-y" inputmode="decimal"><span class="kl">)</span></span>
         </div>
-        <div class="btnrow"><button class="action" data-pruef="w-fortg">Prüfen</button><button class="action leeren" data-leeren="w-fortg" style="display:none;">Leeren</button></div>
+        <div class="btnrow"><button class="action" data-pruef="w-fortg"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" data-leeren="w-fortg" style="display:none;"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="feedback" data-fb="w-fortg"></div>
-        <details class="tipp" data-tipp="w-fortg"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Mittle die x-Werte und die y-Werte einzeln.</div>
-          <div class="tippstufe" data-ts="1">Lösung: $(5|5)$.</div>
-          <button class="action tipp-mehr" data-mehr="w-fortg">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="w-fortg"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Mittle die x-Werte und die y-Werte einzeln.</span><span data-sp="en">Average the x-values and the y-values separately.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Lösung: $(5|5)$.</span><span data-sp="en">Solution: $(5|5)$.</span></div>
+          <button class="action tipp-mehr" data-mehr="w-fortg"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Konstruiere die Mittelsenkrechte von $\overline{PQ}$ und überprüfe, ob dein berechneter Mittelpunkt auf ihr liegt.</p>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deine Konstruktion deiner Lehrkraft.</div>
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Konstruiere die Mittelsenkrechte von $\overline{PQ}$ und überprüfe, ob dein berechneter Mittelpunkt auf ihr liegt.</span><span data-sp="en">Construct the perpendicular bisector of $\overline{PQ}$ and check whether your calculated midpoint lies on it.</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deine Konstruktion deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your construction to your teacher.</span></div>
         </div>
       </div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="w-profi" style="display:none;">
-        <div class="arbeitsauftrag"><p>Gegeben sind $P(-3|2)$ und $Q(5|8)$.</p></div>
+        <div class="arbeitsauftrag"><p><span data-sp="de">Gegeben sind $P(-3|2)$ und $Q(5|8)$.</span><span data-sp="en">$P(-3|2)$ and $Q(5|8)$ are given.</span></p></div>
         <div class="frage-zeile">
-          <label>Mittelpunkt von $\overline{PQ}$:</label>
+          <label><span data-sp="de">Mittelpunkt von $\overline{PQ}$:</span><span data-sp="en">Midpoint of $\overline{PQ}$:</span></label>
           <span class="koord-eingabe"><span class="kl">(</span><input data-k="w-profi-x" inputmode="decimal"><span class="sep">|</span><input data-k="w-profi-y" inputmode="decimal"><span class="kl">)</span></span>
         </div>
         <div class="frage-zeile">
-          <label>Länge von $\overline{PQ}$: &nbsp;$\overline{PQ}=$</label>
+          <label><span data-sp="de">Länge von $\overline{PQ}$: &nbsp;$\overline{PQ}=$</span><span data-sp="en">Length of $\overline{PQ}$: &nbsp;$\overline{PQ}=$</span></label>
           <input class="einzel" data-k="w-profi-l" inputmode="decimal">
         </div>
-        <div class="btnrow"><button class="action" data-pruef="w-profi">Prüfen</button><button class="action leeren" data-leeren="w-profi" style="display:none;">Leeren</button></div>
+        <div class="btnrow"><button class="action" data-pruef="w-profi"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" data-leeren="w-profi" style="display:none;"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="feedback" data-fb="w-profi"></div>
-        <details class="tipp" data-tipp="w-profi"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Mittelpunkt: x- und y-Werte mitteln (auch bei negativen Zahlen).</div>
-          <div class="tippstufe" data-ts="1">Länge mit Pythagoras: Von $P$ zu $Q$ sind es $8$ nach rechts und $6$ nach oben. $\overline{PQ}=\sqrt{8^2+6^2}$.</div>
-          <div class="tippstufe" data-ts="2">Lösung: $M(1|5)$, $\overline{PQ}=\sqrt{64+36}=\sqrt{100}=10$.</div>
-          <button class="action tipp-mehr" data-mehr="w-profi">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="w-profi"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Mittelpunkt: x- und y-Werte mitteln (auch bei negativen Zahlen).</span><span data-sp="en">Midpoint: average the x- and y-values (also with negative numbers).</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Länge mit Pythagoras: Von $P$ zu $Q$ sind es $8$ nach rechts und $6$ nach oben. $\overline{PQ}=\sqrt{8^2+6^2}$.</span><span data-sp="en">Length with Pythagoras: from $P$ to $Q$ it is $8$ to the right and $6$ up. $\overline{PQ}=\sqrt{8^2+6^2}$.</span></div>
+          <div class="tippstufe" data-ts="2"><span data-sp="de">Lösung: $M(1|5)$, $\overline{PQ}=\sqrt{64+36}=\sqrt{100}=10$.</span><span data-sp="en">Solution: $M(1|5)$, $\overline{PQ}=\sqrt{64+36}=\sqrt{100}=10$.</span></div>
+          <button class="action tipp-mehr" data-mehr="w-profi"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Zeichne $\overline{PQ}$ ins Koordinatensystem, konstruiere die Mittelsenkrechte und zeichne anschließend den Thaleskreis über $\overline{PQ}$.</p>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deine Zeichnung deiner Lehrkraft.</div>
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Zeichne $\overline{PQ}$ ins Koordinatensystem, konstruiere die Mittelsenkrechte und zeichne anschließend den Thaleskreis über $\overline{PQ}$.</span><span data-sp="en">Draw $\overline{PQ}$ in the coordinate system, construct the perpendicular bisector and then draw the Thales circle over $\overline{PQ}$.</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deine Zeichnung deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your drawing to your teacher.</span></div>
         </div>
       </div>
     </div>
@@ -768,27 +1005,28 @@
   <!-- KARTE 6: Auswertung -->
   <section class="card" data-card="5">
     <div class="panel">
-      <h2>Deine Auswertung</h2>
-      <p>Hier siehst du, wie viele Aufgaben du in der aktuell gewählten Stufe richtig gelöst hast.</p>
-      <div class="score" id="score-text">– von – Aufgaben gelöst</div>
+      <h2><span data-sp="de">Deine Auswertung</span><span data-sp="en">Your results</span></h2>
+      <p><span data-sp="de">Hier siehst du, wie viele Aufgaben du in der aktuell gewählten Stufe richtig gelöst hast.</span><span data-sp="en">Here you can see how many tasks you have solved correctly at the level currently selected.</span></p>
+      <div class="score" id="score-text"><span data-sp="de">– von – Aufgaben gelöst</span><span data-sp="en">– of – tasks solved</span></div>
       <div class="balken"><div id="score-bar"></div></div>
       <div id="ausw-liste"></div>
       <div class="merk">
-        <h3>Das kannst du jetzt</h3>
-        <p>Du kannst mit dem Satz des Thales Winkel berechnen, mit der <b>Umkehrung</b> entscheiden, ob ein Punkt auf dem Thaleskreis liegt, rechtwinklige Dreiecke konstruieren und im Koordinatensystem arbeiten. In der nächsten Stunde <b>beweisen</b> wir, warum der Winkel immer genau $90^\circ$ ist.</p>
+        <h3><span data-sp="de">Das kannst du jetzt</span><span data-sp="en">What you can do now</span></h3>
+        <p><span data-sp="de">Du kannst mit dem Satz des Thales Winkel berechnen, mit der <b>Umkehrung</b> entscheiden, ob ein Punkt auf dem Thaleskreis liegt, rechtwinklige Dreiecke konstruieren und im Koordinatensystem arbeiten. In der nächsten Stunde <b>beweisen</b> wir, warum der Winkel immer genau $90^\circ$ ist.</span><span data-sp="en">You can calculate angles with Thales' theorem, use the <b>converse</b> to decide whether a point lies on the Thales circle, construct right-angled triangles and work in a coordinate system. In the next lesson we <b>prove</b> why the angle is always exactly $90^\circ$.</span></p>
       </div>
     </div>
   </section>
 
   <div class="weiter-wrap" id="weiterwrap">
-    <a class="weiter" href="#">Übung abgeschlossen ✓</a>
-    <div class="weiter-hint">Du hast alle Aufgaben dieser Übung bearbeitet.</div>
+    <a class="weiter" href="https://szymczak75.github.io/Schule/dino_hub.html?klasse=8"><span data-sp="de">Übung abgeschlossen ✓</span><span data-sp="en">Practice finished ✓</span></a>
+    <div class="weiter-hint"><span data-sp="de">Du hast alle Aufgaben dieser Übung bearbeitet.</span><span data-sp="en">You have worked through all the tasks in this practice.</span></div>
   </div>
 
 </main>
 
 <div class="dino-ecke" id="trex" title="Made by ASzym"><img class="dino-ikon" src="data:image/webp;base64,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" alt="Dino" width="72" height="72" draggable="false"><span class="bubble">Made by ASzym</span></div>
 
+<script>/* SPRACHE: Attribute (TEIL 3.9) */(function(){if(!window.SPRACHE||!SPRACHE.en)return;document.querySelectorAll('[data-sp-attr]').forEach(function(e){var m={};try{m=JSON.parse(e.getAttribute('data-sp-attr'));}catch(x){}Object.keys(m).forEach(function(k){if(k==='#text'){if(e.tagName==='TEXTAREA')e.value=m[k];else e.textContent=m[k];}else e.setAttribute(k,m[k]);});});})();</script>
 <script>
 (function(){
   "use strict";
@@ -838,9 +1076,9 @@
     svg.innerHTML=g;
   }
   const KSYS={
-    grund:{minX:-1,maxX:10,minY:-1,maxY:8,punkte:[{name:'A',x:2,y:3,farbe:'#1F5C97'},{name:'B',x:8,y:3,farbe:'#1F5C97'}]},
-    fortg:{minX:-1,maxX:9,minY:-1,maxY:12,punkte:[{name:'A',x:1,y:2,farbe:'#1F5C97'},{name:'B',x:7,y:10,farbe:'#1F5C97'}]},
-    profi:{minX:-3,maxX:9,minY:-1,maxY:10,punkte:[{name:'A',x:-1,y:1,farbe:'#1F5C97'},{name:'B',x:7,y:7,farbe:'#1F5C97'},{name:'C',x:0,y:8,farbe:'#7A4E8C'}]}
+    grund:{minX:-1,maxX:10,minY:-1,maxY:8,punkte:[{name:'A',x:2,y:3,farbe:'#1f4680'},{name:'B',x:8,y:3,farbe:'#1f4680'}]},
+    fortg:{minX:-1,maxX:9,minY:-1,maxY:12,punkte:[{name:'A',x:1,y:2,farbe:'#1f4680'},{name:'B',x:7,y:10,farbe:'#1f4680'}]},
+    profi:{minX:-3,maxX:9,minY:-1,maxY:10,punkte:[{name:'A',x:-1,y:1,farbe:'#1f4680'},{name:'B',x:7,y:7,farbe:'#1f4680'},{name:'C',x:0,y:8,farbe:'#7A4E8C'}]}
   };
   function ksysA4(stufe){ zeichneKsys('ksys-a4',KSYS[stufe]); }
 
@@ -896,8 +1134,8 @@
         const opt=+btn.dataset.opt;
         group.querySelectorAll('button').forEach(b=>b.classList.add('disabled'));
         const fb=document.querySelector('[data-fb="'+key+'"]');
-        if(opt===correct){btn.classList.add('richtig');State.status[key]='gut';fb.className='feedback gut';fb.textContent='✅ Richtig!';}
-        else{btn.classList.add('falsch');group.querySelector('[data-opt="'+correct+'"]').classList.add('richtig');State.status[key]='schlecht';fb.className='feedback schlecht';fb.innerHTML='❌ Nicht ganz – die richtige Antwort ist grün markiert.';}
+        if(opt===correct){btn.classList.add('richtig');State.status[key]='gut';fb.className='feedback gut';fb.textContent=SP('✅ Richtig!', '✅ Correct!');}
+        else{btn.classList.add('falsch');group.querySelector('[data-opt="'+correct+'"]').classList.add('richtig');State.status[key]='schlecht';fb.className='feedback schlecht';fb.innerHTML=SP('❌ Nicht ganz – die richtige Antwort ist grün markiert.', '❌ Not quite – the correct answer is marked green.');}
         checkComplete();
       });
     });
@@ -930,8 +1168,8 @@
         else if(sel.has(o)) b.classList.add('falsch');
         b.classList.add('disabled');
       });
-      if(ok){State.status[key]='gut';fb.className='feedback gut';fb.textContent='✅ Alles richtig angekreuzt!';}
-      else{State.status[key]='schlecht';fb.className='feedback schlecht';fb.innerHTML='❌ Noch nicht ganz. Richtig markiert ist grün, falsch Angekreuztes rot.';}
+      if(ok){State.status[key]='gut';fb.className='feedback gut';fb.textContent=SP('✅ Alles richtig angekreuzt!', '✅ All ticked correctly!');}
+      else{State.status[key]='schlecht';fb.className='feedback schlecht';fb.innerHTML=SP('❌ Noch nicht ganz. Richtig markiert ist grün, falsch Angekreuztes rot.', '❌ Not quite yet. Correct marks are green, wrong ticks red.');}
       checkComplete();
     });
   });
@@ -956,12 +1194,12 @@
         if(State.mcSel[key]===undefined){alleGefuellt=false;}
         else if(State.mcSel[key]!==mcCorrect){alleRichtig=false;}
       }
-      if(!alleGefuellt){fb.className='feedback schlecht';fb.textContent='Bitte fülle alle Felder aus'+(MIX_FELDER[key]?' und kreuze eine Antwort an.':'.');return;}
+      if(!alleGefuellt){fb.className='feedback schlecht';fb.textContent=SP('Bitte fülle alle Felder aus', 'Please fill in all the boxes')+(MIX_FELDER[key]?SP(' und kreuze eine Antwort an.', ' and tick an answer.'):'.');return;}
       if(alleRichtig){
-        State.status[key]='gut';fb.className='feedback gut';fb.textContent='✅ Richtig! Saubere Arbeit.';leerBtn.style.display='none';
+        State.status[key]='gut';fb.className='feedback gut';fb.textContent=SP('✅ Richtig! Saubere Arbeit.', '✅ Correct! Well done.');leerBtn.style.display='none';
         if(MIX_FELDER[key]){const g=document.querySelector('.mc[data-mc="'+key+'"]');const c=+g.dataset.correct;g.querySelector('[data-opt="'+c+'"]').classList.add('richtig');g.querySelectorAll('button').forEach(b=>b.classList.add('disabled'));}
       }else{
-        State.status[key]='schlecht';fb.className='feedback schlecht';fb.innerHTML='❌ Das stimmt noch nicht. Nutze den Tipp und korrigiere mit „Leeren“.';leerBtn.style.display='inline-block';
+        State.status[key]='schlecht';fb.className='feedback schlecht';fb.innerHTML=SP('❌ Das stimmt noch nicht. Nutze den Tipp und korrigiere mit „Leeren“.', '❌ That\'s not right yet. Use the tip and correct it with "Clear".');leerBtn.style.display='inline-block';
       }
       checkComplete();
     });
@@ -1000,18 +1238,18 @@
     return grp+'-'+stufe;
   }
   function renderAuswertung(){
-    const namen={a1:'Aufgabe 1 – Winkel berechnen',a2:'Aufgabe 2 – Umkehrung',a3:'Aufgabe 3 – Konstruieren',a4:'Aufgabe 4 – Koordinatensystem',w:'Wiederholung – Mittelpunkt'};
+    const namen={a1:SP('Aufgabe 1 – Winkel berechnen', 'Task 1 – Calculating angles'),a2:SP('Aufgabe 2 – Umkehrung', 'Task 2 – Converse'),a3:SP('Aufgabe 3 – Konstruieren', 'Task 3 – Constructing'),a4:SP('Aufgabe 4 – Koordinatensystem', 'Task 4 – Coordinate system'),w:SP('Wiederholung – Mittelpunkt', 'Revision – midpoint')};
     let html='',geloest=0,gesamt=0;
     ['a1','a2','a3','a4','w'].forEach(grp=>{
       const stufe=State.stufe[grp]; const key=aufgKeyFuer(grp); const st=State.status[key];
-      gesamt++; let ic='⬜',txt='noch nicht bearbeitet';
-      if(st==='gut'){ic='✅';txt='richtig gelöst';geloest++;}
+      gesamt++; let ic='⬜',txt=SP('noch nicht bearbeitet', 'not done yet');
+      if(st==='gut'){ic='✅';txt=SP('richtig gelöst', 'solved correctly');geloest++;}
       else if(st==='schlecht'){ic='❌';txt='noch nicht richtig';}
-      const sName=stufe==='grund'?'Grundlagen':(stufe==='fortg'?'Fortgeschritten':'Profi');
-      html+=`<div class="ausw-zeile"><span class="ausw-ic">${ic}</span><div><b>${namen[grp]}</b><br><span style="opacity:.7;font-size:.92rem;">Stufe: ${sName} · ${txt}</span></div></div>`;
+      const sName=stufe==='grund'?SP('Grundlagen', 'Basics'):(stufe==='fortg'?SP('Fortgeschritten', 'Advanced'):SP('Profi', 'Expert'));
+      html+=SP(`<div class="ausw-zeile"><span class="ausw-ic">${ic}</span><div><b>${namen[grp]}</b><br><span style="opacity:.7;font-size:1rem;">Stufe: ${sName} · ${txt}</span></div></div>`, `<div class="ausw-zeile"><span class="ausw-ic">${ic}</span><div><b>${namen[grp]}</b><br><span style="opacity:.7;font-size:1rem;">Level: ${sName} · ${txt}</span></div></div>`);
     });
     document.getElementById('ausw-liste').innerHTML=html;
-    document.getElementById('score-text').textContent=geloest+' von '+gesamt+' Aufgaben gelöst';
+    document.getElementById('score-text').textContent=geloest+SP(' von ', ' of ')+gesamt+SP(' Aufgaben gelöst', ' tasks solved');
     document.getElementById('score-bar').style.width=Math.round(geloest/gesamt*100)+'%';
   }
 
@@ -1030,122 +1268,237 @@
 
   if(window.MathJax&&MathJax.startup&&MathJax.startup.promise){MathJax.startup.promise.then(()=>MathJax.typesetPromise());}
 })();
+
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
+(function(){
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
+
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
+    }
+    return null;
+  }
+
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
+          }
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
+        }
+      }
+      aus += t.charAt(i); i++;
+    }
+    return aus;
+  }
+
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
+  }
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
+})();
 </script>
 <!-- ============================================================
-     BAUSTEIN: Neulade-Schutz Stufe 1  (v1, 16.10.2026)
-     Lernseiten-Anweisung TEIL 6 (sessionStorage).
-     Für bestehende Seiten, die NICHT mit dem Baukasten (helfer.js)
-     gebaut wurden und noch keinen eigenen sessionStorage-Schutz haben.
-     Einfügen: UNVERÄNDERT vor dem Navigations-Baustein bzw. vor dem T-Rex.
-     Wird vom Nachrüst-Skript am Marker BAUSTEIN/ENDE BAUSTEIN erkannt.
+     BAUSTEIN: Niveauwahl-Nachrüstung  (v1.3, 12.12.2026)
+     - v1.3: folgt nach der Stufenleiste nur Beiwerk ohne Aufgaben (z. B. „Aktuell: …“), zählt die
+       nächsthöhere Ebene als Leiste – sonst blieben die Aufgaben vor der Wahl sichtbar.
+     - v1.2: gewählte Stufenleisten bleiben nach dem Neuladen gewählt (sessionStorage 'aszym:<Datei>:nv'),
+       nur auf Seiten ohne Neulade-Schutz Stufe 2 (dort spielt der Klick-Baustein die Wahl nach).
+     - v1.1: klappt nichts mehr eigenmächtig auf (Seiten blenden Stufenleiste oder Karten selbst aus).
+     Lernseiten-Anweisung TEIL 2.3 („erst wählen, dann Aufgaben“) für BESTANDSSEITEN, deren
+     Stufen-Logik nicht einzeln umgebaut wird. Neue Seiten setzen die Regel selbst um.
+     Einfügen: UNVERÄNDERT direkt vor der Navigationsleiste (nach allen Seitenskripten).
 
-     Leistet NUR Stufe 1: Feldwerte (input/textarea/select), Häkchen
-     (checkbox/radio) und die zuletzt offene Karte/Tab überstehen ein
-     Neuladen. Prüfergebnisse, MC-Markierungen und Zuordnungen kommen
-     NICHT zurück – dann erneut „Prüfen". Voller Schutz = Stufe 2 (Baukasten).
-
-     Eigenständig, greift nicht in die Seitenlogik ein:
-     - speichert bei jedem input/change/click (Leeren-Knöpfe inklusive),
-     - stellt beim Laden wieder her und per MutationObserver auch Felder,
-       die die Seite erst per JavaScript nachträglich erzeugt,
-     - Schlüssel pro Feld: id ODER name ODER data-k, sonst Positions-Index;
-       alle Zugriffe in try/catch; ausschließlich sessionStorage (TEIL 6).
+     Was er tut (nach dem load-Ereignis, vor dem Nachspielen des Neulade-Schutzes Stufe 2):
+       - findet die Stufen-Knöpfe (Text beginnt mit Grundlagen/Fortgeschritten/Profi/Experte,
+         auch mit Sternen oder Farbpunkt davor) und fasst sie nach ihrem Elternelement zu Gruppen,
+       - nimmt die Vorauswahl weg (Klassen active/aktiv/on/sel/selected/aG/aF/aP),
+       - setzt darüber „👇 Wähle die Schwierigkeitsstufe.“ (Oberstufe „Wählen Sie …“,
+         Englisch „Choose your level.“),
+       - blendet in der Karte alles aus, was nach der Stufenleiste kommt, bis eine Stufe getippt
+         wird; die Seite selbst zeigt dann wie bisher die gewählte Stufe,
+       - klappt eingeklappte Stufen-Menüs auf (Knöpfe müssen sichtbar sein).
+     Eine Leiste für die ganze Seite (nicht in einer Karte): dann warten alle Karten
+     (.card/.karte/.panel) auf die Wahl, die Reiter bleiben sichtbar.
      ============================================================ -->
+<style>.nv-zu{display:none !important}.nv-hinweis{margin:10px 0 4px;font-weight:700;flex-basis:100%}</style>
 <script>
 (function(){
   "use strict";
-  var SCHLUESSEL = 'aszym:' +
-    ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v1';
-
-  function lies(){
-    try { var r = sessionStorage.getItem(SCHLUESSEL); return r ? JSON.parse(r) : {}; }
-    catch (e) { return {}; }
-  }
-  function schreib(d){
-    try { sessionStorage.setItem(SCHLUESSEL, JSON.stringify(d)); } catch (e) {}
-  }
-
-  // Stabiler Schlüssel je Feld. Bevorzugt id/name/data-k; sonst Tag+Position.
-  function feldKey(el, idx){
-    if (el.id) return '#' + el.id;
-    if (el.name) return 'n:' + el.name + ':' + idx;
-    if (el.getAttribute('data-k')) return 'k:' + el.getAttribute('data-k') + ':' + idx;
-    return 't:' + el.tagName + ':' + idx;
-  }
-
-  function alleFelder(){
-    // Felder der Seite – ohne die der Navigationsleiste/Feedback-Box (dino-*).
-    var out = [];
-    var liste = document.querySelectorAll('input, textarea, select');
-    for (var i = 0; i < liste.length; i++){
-      var el = liste[i];
-      if (el.closest && el.closest('.dino-nav, .dino-fb, .dino-home')) continue;
-      if (el.type === 'button' || el.type === 'submit' || el.type === 'file'
-          || el.type === 'hidden') continue;
-      out.push(el);
+  var RE = /^[\s⭐🌟★☆🟢🟡🟠🔴🟣🔵●○·\-–]*(Grundlagen?|Basis|Fortgeschritten|Profi|Experte|Basics|Advanced|Expert)(?![a-zäöüß])/;
+  var AKTIV = /^(active|aktiv|on|sel|selected|is-active|current|a[GFPgfp])$/;
+  var KARTE = /(^|\s)(card|karte|panel|level-card|aufgabe|tab-content|tabpanel)(\s|$)/i;
+  /* v1.3: nach der Leiste kommt nur noch Beiwerk (z. B. „Aktuell: Grundlagen“) – dann eine Ebene höher suchen */
+  var AUFG = 'input,textarea,select,button,[onclick],[contenteditable],.aufgabe,svg,canvas,iframe';
+  function nichtsDanach(el){
+    for (var n = el.nextElementSibling; n; n = n.nextElementSibling) {
+      if (/^(SCRIPT|STYLE)$/.test(n.tagName)) continue;
+      if (n.matches && n.matches(AUFG)) return false;
+      if (n.querySelector && n.querySelector(AUFG)) return false;
     }
-    return out;
+    return true;
   }
-
-  function sichern(){
-    var d = lies();
-    d.__f = d.__f || {};
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], key = feldKey(el, i);
-      if (el.type === 'checkbox' || el.type === 'radio') d.__f[key] = { c: !!el.checked };
-      else d.__f[key] = { v: el.value };
-    }
-    var aktiv = document.querySelector('.tab.aktiv, [data-ziel].aktiv, .karte.aktiv[id]');
-    if (aktiv) d.__karte = aktiv.id || aktiv.getAttribute('data-ziel') || null;
-    schreib(d);
+  function txt(b){ var t = ''; try { t = b.innerText || b.textContent || ''; } catch (e) {} return t.trim(); }
+  function los(){
+    var alle = [].slice.call(document.querySelectorAll('button,[role="button"],a.pill,span.pill,div.pill'))
+      .filter(function(b){ return !b.closest('[class*="dino"],[id^="dino"]') && RE.test(txt(b) || (b.textContent || '').trim()); });
+    var gruppen = [];
+    alle.forEach(function(b){ var g = b.parentElement; if (gruppen.indexOf(g) < 0) gruppen.push(g); });
+    var en = !!(window.SPRACHE && window.SPRACHE.en), SIE = false;
+    try { var m = document.querySelector('meta[name="klasse"]'); SIE = !!m && /^(EF|Q1|Q2)$/.test(m.content); } catch (e) {}
+    var text = '👇 ' + (en ? 'Choose your level.' : (SIE ? 'Wählen Sie die Schwierigkeitsstufe.' : 'Wähle die Schwierigkeitsstufe.'));
+    /* v1.2: einmal gewählte Leisten merken – Seiten mit eigenem Stand stellen die Stufe selbst wieder her */
+    var NVK = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':nv', gew = [];
+    try { gew = JSON.parse(sessionStorage.getItem(NVK) || '[]') || []; } catch (e) { gew = []; }
+    gruppen.forEach(function(g){
+      var ks = alle.filter(function(b){ return b.parentElement === g; });
+      if (ks.length < 2) return;
+      var hk = g.closest('[id]'), sch = (hk ? hk.id : '') + '|' + ks.map(function(b){ return (b.textContent || '').replace(/\s+/g, ' ').trim(); }).join('/');
+      if (!window.NEULADESCHUTZ2 && gew.indexOf(sch) >= 0) {   /* mit Stufe 2 spielt der Klick-Baustein die Wahl selbst nach */   /* schon gewählt: Hinweis nur verborgen einsetzen, nichts zurücksetzen */
+        var bl = g;
+        while (bl.parentElement && nichtsDanach(bl) && !KARTE.test(bl.parentElement.className || '')) bl = bl.parentElement;
+        var h0 = document.createElement('p'); h0.className = 'nv-hinweis'; h0.textContent = text; h0.style.display = 'none';
+        bl.parentElement.insertBefore(h0, bl);
+        return;
+      }
+      ks.forEach(function(b){
+        [].slice.call(b.classList).forEach(function(c){ if (AKTIV.test(c)) b.classList.remove(c); });
+        if (b.getAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false');
+        if (b.getAttribute('aria-selected')) b.setAttribute('aria-selected', 'false');
+      });
+      /* Block = Stufenleiste samt Titel; was danach in der Karte kommt, wartet auf die Wahl */
+      var block = g;
+      while (block.parentElement && nichtsDanach(block) && !KARTE.test(block.parentElement.className || '')) block = block.parentElement;
+      var hw = document.createElement('p'); hw.className = 'nv-hinweis'; hw.textContent = text;
+      block.parentElement.insertBefore(hw, block);
+      var karte = block.parentElement, zu = [];
+      var global = karte === document.body || /^(MAIN|BODY)$/.test(karte.tagName) || !karte.closest || !(KARTE.test(karte.className || '') || karte.closest('.card,.karte,.panel,section,article'));
+      if (!global) for (var n = block.nextElementSibling; n; n = n.nextElementSibling) {
+        if (/^(SCRIPT|STYLE)$/.test(n.tagName) || n.querySelector && n.querySelector('.nv-hinweis')) continue;
+        n.classList.add('nv-zu'); zu.push(n);
+      }
+      else [].slice.call(document.querySelectorAll('.card,.karte,.panel')).forEach(function(k){   /* eine Leiste für die Seite */
+        if (k.contains(g) || k.parentElement.closest('.card,.karte,.panel') || k.closest('[class*="dino"]')) return;
+        k.classList.add('nv-zu'); zu.push(k);
+      });
+      ks.forEach(function(b){
+        b.addEventListener('click', function(){
+          if (gew.indexOf(sch) < 0) { gew.push(sch); try { sessionStorage.setItem(NVK, JSON.stringify(gew)); } catch (e) {} }
+          hw.style.display = 'none';
+          zu.forEach(function(n){ n.classList.remove('nv-zu'); });
+        });
+      });
+    });
   }
-
-  function herstellen(){
-    var d = lies();
-    if (!d.__f) return;
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], s = d.__f[feldKey(el, i)];
-      if (!s) continue;
-      try {
-        if (el.type === 'checkbox' || el.type === 'radio'){
-          if (typeof s.c === 'boolean' && el.checked !== s.c){
-            el.checked = s.c;
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-        } else if (typeof s.v === 'string' && el.value !== s.v){
-          el.value = s.v;
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      } catch (e) {}
-    }
-  }
-
-  // Laufendes Sichern – auch Klicks (Leeren-Knöpfe setzen nur value, feuern kein input).
-  document.addEventListener('input',  sichern, true);
-  document.addEventListener('change', sichern, true);
-  document.addEventListener('click',  function(){ setTimeout(sichern, 0); }, true);
-
-  function start(){
-    herstellen();
-    // Felder, die die Seite erst per JS nachträglich erzeugt, nachziehen.
-    try {
-      var mo = new MutationObserver(function(){ herstellen(); });
-      mo.observe(document.body, { childList: true, subtree: true });
-      // Beobachtung nach kurzer Einschwingzeit beenden (DOM ist dann aufgebaut).
-      setTimeout(function(){ try { mo.disconnect(); } catch (e) {} }, 4000);
-    } catch (e) {}
-  }
-  if (document.readyState === 'loading')
-    document.addEventListener('DOMContentLoaded', start);
-  else start();
+  window.addEventListener('load', los);
+  window.NIVEAUWAHL = { version: 1.3 };
 })();
 </script>
-<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 1 ============ -->
+<!-- ============ ENDE BAUSTEIN Niveauwahl-Nachrüstung ============ -->
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Navigationsleiste  (v8.2, 12.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
+     - v8.2: Fähnchen hängen am sichtbaren Dino-Bild (.dino-ikon, sonst #trex/.dino-ecke) –
+       auch auf Seiten ohne #trex und wenn der Dino nicht unten rechts steht; Lage und Größe
+       folgen dem Dino bei Scrollen, Größenänderung und Ein-/Ausblenden.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -1233,6 +1586,14 @@
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -1244,58 +1605,185 @@
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function dino(){
+      var l = document.querySelectorAll('.dino-ikon, #trex, .dino-ecke');
+      for (var i = 0; i < l.length; i++) { var r = l[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return l[i]; }
+      return l[0] || null;
+    }
+    function fahnen(){
+      if (!dino() || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+      var warte = false;
+      function lege(){
+        warte = false;
+        var z = dino(), r = z ? z.getBoundingClientRect() : null;
+        if (!r || r.width === 0 || r.height === 0) { d.style.display = 'none'; return; }
+        var g = Math.min(r.width, r.height);
+        d.style.display = ''; d.style.right = 'auto'; d.style.bottom = 'auto';
+        d.style.left = (r.left + (r.width - g) / 2) + 'px'; d.style.top = (r.top + r.height - g) + 'px';
+        d.style.width = d.style.height = g + 'px';
+        d.firstChild.style.width = d.firstChild.style.height = g + 'px';
+      }
+      function bald(){ if (!warte) { warte = true; requestAnimationFrame(lege); } }
+      lege();
+      window.addEventListener('resize', bald); window.addEventListener('scroll', bald, true);
+      try { new MutationObserver(bald).observe(document.body, { attributes: true, childList: true, subtree: true }); } catch (e) {}
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -1319,8 +1807,12 @@
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -1483,7 +1975,7 @@
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -1534,6 +2026,8 @@
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -1552,13 +2046,13 @@
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -1575,7 +2069,7 @@
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -1585,11 +2079,11 @@
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });
