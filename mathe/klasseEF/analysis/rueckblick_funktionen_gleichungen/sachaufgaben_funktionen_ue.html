@@ -89,9 +89,246 @@
 })();
 </script>
 <!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <title>Übung: Sachaufgaben zu Funktionen</title>
 <meta name="description" content="Übungsseite: Sachaufgaben zu linearen und quadratischen Funktionen, mit Niveaustufen, Typ-Erkennung und Wiederholungskarte Prozentrechnung.">
+<meta name="kernkompetenzen" content="K7-5, K8-6, K8-8, K10-3, K10-4">
+<meta name="description-en" content="Practice page: word problems on linear and quadratic functions, with difficulty levels, identifying the type and a revision card on percentages.">
 <meta name="keywords" content="Sachaufgaben, lineare Funktionen, quadratische Funktionen, Modellieren, Prozentrechnung, Funktionsgleichung">
 <meta name="typ" content="Übung">
 <meta name="klasse" content="EF">
@@ -118,13 +355,13 @@
   header{background:linear-gradient(135deg,var(--blue),var(--blue-dark));color:#fff;
          padding:22px 18px 26px;border-radius:0 0 24px 24px;margin-bottom:14px;}
   header h1{margin:0 0 6px;font-size:1.4rem;}
-  header p{margin:0;opacity:.95;font-size:.95rem;}
+  header p{margin:0;opacity:.95;font-size:1rem;}
 
   nav.tabs{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px;margin-bottom:6px;
            -webkit-overflow-scrolling:touch;}
   nav.tabs button{flex:0 0 auto;min-height:44px;padding:8px 16px;border-radius:12px;
                   border:2px solid var(--blue);background:#fff;color:var(--blue-dark);
-                  font-weight:700;font-size:.88rem;cursor:pointer;white-space:nowrap;}
+                  font-weight:700;font-size:1rem;cursor:pointer;white-space:nowrap;}
   nav.tabs button.active{background:var(--blue);color:#fff;}
 
   .card{display:none;background:var(--card);border:2px solid var(--line);border-radius:18px;
@@ -156,7 +393,7 @@
 
   button.pruef, button.next-hint, button.leeren, button.musterlose-toggle{
     min-height:44px;padding:10px 18px;border-radius:12px;border:none;font-weight:700;
-    cursor:pointer;font-size:.95rem;
+    cursor:pointer;font-size:1rem;
   }
   button.pruef{background:var(--blue-dark);color:#fff;}
   button.leeren{background:#eee;color:#555;border:2px solid #ccc;}
@@ -168,12 +405,12 @@
   .feedback.richtig{display:flex;background:var(--green);color:#fff;}
   .feedback.falsch{display:flex;background:var(--red);color:#fff;}
 
-  .hint{background:#eef4fb;border:2px dashed var(--blue);border-radius:12px;padding:10px 12px;
-        margin-top:8px;display:none;font-size:.94rem;}
+  .hint{background:#f6f8fb;border:2px dashed var(--blue);border-radius:12px;padding:10px 12px;
+        margin-top:8px;display:none;font-size:1rem;}
   .hint.show{display:block;}
 
   .musterloesung{display:none;margin-top:10px;background:#f4eefc;border:2px solid var(--purple);
-                 border-radius:12px;padding:12px 14px;font-size:.94rem;}
+                 border-radius:12px;padding:12px 14px;font-size:1rem;}
   .musterloesung.show{display:block;}
 
   /* Kategorien-Zuordnen (Klassifizieren) */
@@ -181,15 +418,15 @@
   .sortitem{min-height:44px;padding:12px 14px;border-radius:12px;border:2px solid #999;
             background:#fff;font-weight:600;cursor:pointer;}
   .sortitem.selected{border-color:var(--ink);box-shadow:0 0 0 3px var(--blue-light) inset;}
-  .sortitem.cat-lin{background:#d7e6fb;border-color:var(--blue);}
-  .sortitem.cat-quad{background:#fbe3d0;border-color:var(--teal);}
+  .sortitem.cat-lin{background:#e6eefb;border-color:var(--blue);}
+  .sortitem.cat-quad{background:#fdf3d9;border-color:var(--teal);}
   .sortitem.correctpair{outline:3px solid var(--green);}
   .sortitem.wrongpair{outline:3px solid var(--red);}
   .catbar{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0;}
   .catbtn{min-height:44px;padding:10px 16px;border-radius:12px;border:2px solid #999;
           background:#fff;font-weight:700;cursor:pointer;}
-  .catbtn-lin{border-color:var(--blue);background:#d7e6fb;color:var(--blue-dark);}
-  .catbtn-quad{border-color:var(--teal);background:#fbe3d0;color:var(--teal);}
+  .catbtn-lin{border-color:var(--blue);background:#e6eefb;color:var(--blue-dark);}
+  .catbtn-quad{border-color:var(--teal);background:#fdf3d9;color:var(--teal);}
 
   .checklist{list-style:none;padding:0;margin:14px 0;}
   .checklist li{padding:12px 14px;border-radius:12px;border:2px solid var(--line);margin-bottom:10px;
@@ -205,7 +442,7 @@
 
   .trex{position:fixed;bottom:10px;right:14px;font-size:1.6rem;cursor:pointer;user-select:none;z-index:50;}
   .trex-tip{position:fixed;bottom:44px;right:14px;background:#22303f;color:#fff;padding:6px 10px;
-            border-radius:10px;font-size:.8rem;display:none;z-index:50;}
+            border-radius:10px;font-size:1rem;display:none;z-index:50;}
   .trex-tip.show{display:block;}
 </style>
 <style id="dino-stil">
@@ -221,8 +458,8 @@
 
 <header>
   <div class="wrap">
-    <h1>💪 Übung: Sachaufgaben zu Funktionen</h1>
-    <p>Lineare und quadratische Funktionen im Sachzusammenhang – wählen Sie Ihr Niveau</p>
+    <h1><span data-sp="de">💪 Übung: Sachaufgaben zu Funktionen</span><span data-sp="en">💪 Practice: word problems on functions</span></h1>
+    <p><span data-sp="de">Lineare und quadratische Funktionen im Sachzusammenhang – wählen Sie Ihr Niveau</span><span data-sp="en">Linear and quadratic functions in context – choose your level</span></p>
   </div>
 </header>
 
@@ -230,99 +467,105 @@
 
 <nav class="tabs" id="tabs">
   <button data-card="c1" class="active">1 · Linear</button>
-  <button data-card="c2">2 · Quadratisch</button>
-  <button data-card="c3">3 · Welcher Typ?</button>
-  <button data-card="cW">4 · Wiederholung</button>
-  <button data-card="c5">5 · Auswertung</button>
+  <button data-card="c2"><span data-sp="de">2 · Quadratisch</span><span data-sp="en">2 · Quadratic</span></button>
+  <button data-card="c3"><span data-sp="de">3 · Welcher Typ?</span><span data-sp="en">3 · Which type?</span></button>
+  <button data-card="cW"><span data-sp="de">4 · Wiederholung</span><span data-sp="en">4 · Revision</span></button>
+  <button data-card="c5"><span data-sp="de">5 · Auswertung</span><span data-sp="en">5 · Results</span></button>
 </nav>
 
 <!-- ================= CARD 1: LINEARE SACHAUFGABEN ================= -->
 <section class="card active" id="c1">
-  <h2>1 · Sachaufgaben zu linearen Funktionen</h2>
+  <h2><span data-sp="de">1 · Sachaufgaben zu linearen Funktionen</span><span data-sp="en">1 · Word problems on linear functions</span></h2>
   <div class="niveaubar">
-    <button class="niveau-btn active" data-card="Lin" data-level="grund" onclick="setNiveau('Lin','grund')">Grundlagen</button>
-    <button class="niveau-btn" data-card="Lin" data-level="fort" onclick="setNiveau('Lin','fort')">Fortgeschritten</button>
-    <button class="niveau-btn" data-card="Lin" data-level="profi" onclick="setNiveau('Lin','profi')">Profi</button>
+    <button class="niveau-btn" data-card="Lin" data-level="grund" onclick="setNiveau('Lin','grund')"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+    <button class="niveau-btn" data-card="Lin" data-level="fort" onclick="setNiveau('Lin','fort')"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+    <button class="niveau-btn" data-card="Lin" data-level="profi" onclick="setNiveau('Lin','profi')"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
   </div>
 
   <div class="niveau-block active" data-card="Lin" data-level="grund">
     <div class="qbox">
-      <p class="frage">Ein Handytarif kostet 8&nbsp;€ Grundgebühr plus 0,15&nbsp;€ pro Gesprächsminute.
-        Wie viel kostet ein Monat mit 40&nbsp;Gesprächsminuten?</p>
+      <p class="frage"><span data-sp="de">Ein Handytarif kostet 8&nbsp;€ Grundgebühr plus 0,15&nbsp;€ pro Gesprächsminute.
+        Wie viel kostet ein Monat mit 40&nbsp;Gesprächsminuten?</span><span data-sp="en">A mobile phone plan costs an €8 basic fee plus €0.15 per minute of calls.
+        How much does a month with 40&nbsp;minutes of calls cost?</span></p>
       <div class="row">
-        <span>Kosten = </span><input type="text" inputmode="decimal" id="in_Lin_grund" style="width:100px;">
+        <span><span data-sp="de">Kosten =</span><span data-sp="en">Cost =</span> </span><input type="text" inputmode="decimal" id="in_Lin_grund" style="width:100px;">
         <select id="unit_Lin_grund">
-          <option value="">Einheit wählen</option>
+          <option data-sp-attr='{"#text": "Choosing the unit"}' value="">Einheit wählen</option>
           <option value="€">€</option>
-          <option value="Minuten">Minuten</option>
+          <option data-sp-attr='{"#text": "minutes"}' value="Minuten">Minuten</option>
           <option value="€/min">€/min</option>
         </select>
-        <button class="pruef" onclick="checkLinGrund()">Prüfen</button>
-        <button class="leeren" id="leer_Lin_grund" style="display:none" onclick="clearLinGrund()">Leeren</button>
+        <button class="pruef" onclick="checkLinGrund()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="leeren" id="leer_Lin_grund" style="display:none" onclick="clearLinGrund()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="feedback" id="fb_Lin_grund"></div>
-      <div class="hint" data-i="0" id="hint_Lin_grund_0">Tipp 1: Funktionsgleichung: \(f(x)=0{,}15\cdot x+8\).</div>
-      <div class="hint" data-i="1" id="hint_Lin_grund_1">Lösung: \(f(40)=0{,}15\cdot 40+8=6+8=14\) €.</div>
-      <button class="next-hint" id="nexthint_Lin_grund" onclick="showNextHint('Lin_grund')" style="display:none">Tipp anzeigen</button>
+      <div class="hint" data-i="0" id="hint_Lin_grund_0"><span data-sp="de">Tipp 1: Funktionsgleichung: \(f(x)=0{,}15\cdot x+8\).</span><span data-sp="en">Tip 1: Equation of the function: \(f(x)=0.15\cdot x+8\).</span></div>
+      <div class="hint" data-i="1" id="hint_Lin_grund_1"><span data-sp="de">Lösung: \(f(40)=0{,}15\cdot 40+8=6+8=14\) €.</span><span data-sp="en">Solution: \(f(40)=0.15\cdot 40+8=6+8=14\) €.</span></div>
+      <button class="next-hint" id="nexthint_Lin_grund" onclick="showNextHint('Lin_grund')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
     </div>
   </div>
 
   <div class="niveau-block" data-card="Lin" data-level="fort">
     <div class="qbox">
-      <p class="frage">Ein Taxi berechnet 3&nbsp;€ Grundgebühr plus 2&nbsp;€ pro Kilometer.
-        Nach wie vielen Kilometern kostet die Fahrt 21&nbsp;€?</p>
+      <p class="frage"><span data-sp="de">Ein Taxi berechnet 3&nbsp;€ Grundgebühr plus 2&nbsp;€ pro Kilometer.
+        Nach wie vielen Kilometern kostet die Fahrt 21&nbsp;€?</span><span data-sp="en">A taxi charges a €3 basic fee plus €2 per kilometre.
+        After how many kilometres does the ride cost €21?</span></p>
       <div class="row">
         <span>x = </span><input type="text" inputmode="decimal" id="in_Lin_fort" style="width:90px;">
         <select id="unit_Lin_fort">
-          <option value="">Einheit wählen</option>
+          <option data-sp-attr='{"#text": "Choosing the unit"}' value="">Einheit wählen</option>
           <option value="km">km</option>
           <option value="€">€</option>
           <option value="€/km">€/km</option>
         </select>
-        <button class="pruef" onclick="checkLinFort()">Prüfen</button>
-        <button class="leeren" id="leer_Lin_fort" style="display:none" onclick="clearLinFort()">Leeren</button>
+        <button class="pruef" onclick="checkLinFort()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="leeren" id="leer_Lin_fort" style="display:none" onclick="clearLinFort()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="feedback" id="fb_Lin_fort"></div>
-      <div class="hint" data-i="0" id="hint_Lin_fort_0">Tipp 1: Funktionsgleichung: \(f(x)=2\cdot x+3\).</div>
-      <div class="hint" data-i="1" id="hint_Lin_fort_1">Tipp 2: Lösen Sie \(2x+3=21\) nach x.</div>
-      <div class="hint" data-i="2" id="hint_Lin_fort_2">Lösung: \(2x=18 \Rightarrow x=9\) km.</div>
-      <button class="next-hint" id="nexthint_Lin_fort" onclick="showNextHint('Lin_fort')" style="display:none">Tipp anzeigen</button>
-      <button class="musterlose-toggle" id="mustoggle_Lin_fort" style="display:none" onclick="toggleMus('Lin_fort')">Musterlösung anzeigen</button>
+      <div class="hint" data-i="0" id="hint_Lin_fort_0"><span data-sp="de">Tipp 1: Funktionsgleichung: \(f(x)=2\cdot x+3\).</span><span data-sp="en">Tip 1: Equation of the function: \(f(x)=2\cdot x+3\).</span></div>
+      <div class="hint" data-i="1" id="hint_Lin_fort_1"><span data-sp="de">Tipp 2: Lösen Sie \(2x+3=21\) nach x.</span><span data-sp="en">Tip 2: Solve \(2x+3=21\) for x.</span></div>
+      <div class="hint" data-i="2" id="hint_Lin_fort_2"><span data-sp="de">Lösung: \(2x=18 \Rightarrow x=9\) km.</span><span data-sp="en">Solution: \(2x=18 \Rightarrow x=9\) km.</span></div>
+      <button class="next-hint" id="nexthint_Lin_fort" onclick="showNextHint('Lin_fort')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+      <button class="musterlose-toggle" id="mustoggle_Lin_fort" style="display:none" onclick="toggleMus('Lin_fort')"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button>
       <div class="musterloesung" id="mus_Lin_fort">
-        <b>Musterlösung:</b> \(f(x)=2x+3\). Setzen Sie \(f(x)=21\): \(2x+3=21 \Rightarrow 2x=18 \Rightarrow x=9\) km.
+        <span data-sp="de"><b>Musterlösung:</b> \(f(x)=2x+3\). Setzen Sie \(f(x)=21\): \(2x+3=21 \Rightarrow 2x=18 \Rightarrow x=9\) km.</span><span data-sp="en"><b>Model solution:</b> \(f(x)=2x+3\). Set \(f(x)=21\): \(2x+3=21 \Rightarrow 2x=18 \Rightarrow x=9\) km.</span>
       </div>
     </div>
   </div>
 
   <div class="niveau-block" data-card="Lin" data-level="profi">
     <div class="qbox">
-      <p class="frage">Ein Wasserbecken hat nach 0&nbsp;Minuten einen Wasserstand von 15&nbsp;cm und nach
+      <p class="frage"><span data-sp="de">Ein Wasserbecken hat nach 0&nbsp;Minuten einen Wasserstand von 15&nbsp;cm und nach
         5&nbsp;Minuten einen Wasserstand von 35&nbsp;cm (gleichmäßiger Anstieg).<br>
         a) Bestimmen Sie die Steigung der Funktionsgleichung.<br>
-        b) Berechnen Sie den Wasserstand nach 12&nbsp;Minuten.</p>
+        b) Berechnen Sie den Wasserstand nach 12&nbsp;Minuten.</span><span data-sp="en">A water tank has a water level of 15&nbsp;cm after 0&nbsp;minutes and a water level of 35&nbsp;cm after
+        5&nbsp;minutes (steady rise).<br>
+        a) Find the gradient of the equation of the function.<br>
+        b) Calculate the water level after 12&nbsp;minutes.</span></p>
       <div class="row">
         <span>a) m = </span><input type="text" inputmode="decimal" id="in_Lin_profi_m" style="width:80px;">
       </div>
       <div class="row">
         <span>b) f(12) = </span><input type="text" inputmode="decimal" id="in_Lin_profi_b" style="width:90px;">
         <select id="unit_Lin_profi_b">
-          <option value="">Einheit wählen</option>
+          <option data-sp-attr='{"#text": "Choosing the unit"}' value="">Einheit wählen</option>
           <option value="cm">cm</option>
           <option value="m">m</option>
           <option value="cm/min">cm/min</option>
         </select>
       </div>
-      <button class="pruef" onclick="checkLinProfi()">Prüfen</button>
-      <button class="leeren" id="leer_Lin_profi" style="display:none" onclick="clearLinProfi()">Leeren</button>
+      <button class="pruef" onclick="checkLinProfi()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+      <button class="leeren" id="leer_Lin_profi" style="display:none" onclick="clearLinProfi()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       <div class="feedback" id="fb_Lin_profi"></div>
-      <div class="hint" data-i="0" id="hint_Lin_profi_0">Tipp 1: \(m=\dfrac{35-15}{5-0}\).</div>
-      <div class="hint" data-i="1" id="hint_Lin_profi_1">Tipp 2: Funktionsgleichung: \(f(x)=4\cdot x+15\).</div>
-      <div class="hint" data-i="2" id="hint_Lin_profi_2">Lösung: \(f(12)=4\cdot 12+15=48+15=63\) cm. Also m=4.</div>
-      <button class="next-hint" id="nexthint_Lin_profi" onclick="showNextHint('Lin_profi')" style="display:none">Tipp anzeigen</button>
-      <button class="musterlose-toggle" id="mustoggle_Lin_profi" style="display:none" onclick="toggleMus('Lin_profi')">Musterlösung anzeigen</button>
+      <div class="hint" data-i="0" id="hint_Lin_profi_0"><span data-sp="de">Tipp 1: \(m=\dfrac{35-15}{5-0}\).</span><span data-sp="en">Tip 1: \(m=\dfrac{35-15}{5-0}\).</span></div>
+      <div class="hint" data-i="1" id="hint_Lin_profi_1"><span data-sp="de">Tipp 2: Funktionsgleichung: \(f(x)=4\cdot x+15\).</span><span data-sp="en">Tip 2: Equation of the function: \(f(x)=4\cdot x+15\).</span></div>
+      <div class="hint" data-i="2" id="hint_Lin_profi_2"><span data-sp="de">Lösung: \(f(12)=4\cdot 12+15=48+15=63\) cm. Also m=4.</span><span data-sp="en">Solution: \(f(12)=4\cdot 12+15=48+15=63\) cm. So m=4.</span></div>
+      <button class="next-hint" id="nexthint_Lin_profi" onclick="showNextHint('Lin_profi')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+      <button class="musterlose-toggle" id="mustoggle_Lin_profi" style="display:none" onclick="toggleMus('Lin_profi')"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button>
       <div class="musterloesung" id="mus_Lin_profi">
-        <b>Musterlösung:</b> \(m=\dfrac{35-15}{5-0}=\dfrac{20}{5}=4\). Funktionsgleichung: \(f(x)=4x+15\).
-        \(f(12)=4\cdot 12+15=63\) cm.
+        <span data-sp="de"><b>Musterlösung:</b> \(m=\dfrac{35-15}{5-0}=\dfrac{20}{5}=4\). Funktionsgleichung: \(f(x)=4x+15\).
+        \(f(12)=4\cdot 12+15=63\) cm.</span><span data-sp="en"><b>Model solution:</b> \(m=\dfrac{35-15}{5-0}=\dfrac{20}{5}=4\). Equation of the function: \(f(x)=4x+15\).
+        \(f(12)=4\cdot 12+15=63\) cm.</span>
       </div>
     </div>
   </div>
@@ -330,46 +573,51 @@
 
 <!-- ================= CARD 2: QUADRATISCHE SACHAUFGABEN ================= -->
 <section class="card" id="c2">
-  <h2>2 · Sachaufgaben zu quadratischen Funktionen</h2>
+  <h2><span data-sp="de">2 · Sachaufgaben zu quadratischen Funktionen</span><span data-sp="en">2 · Word problems on quadratic functions</span></h2>
   <div class="niveaubar">
-    <button class="niveau-btn active" data-card="Quad" data-level="grund" onclick="setNiveau('Quad','grund')">Grundlagen</button>
-    <button class="niveau-btn" data-card="Quad" data-level="fort" onclick="setNiveau('Quad','fort')">Fortgeschritten</button>
-    <button class="niveau-btn" data-card="Quad" data-level="profi" onclick="setNiveau('Quad','profi')">Profi</button>
+    <button class="niveau-btn" data-card="Quad" data-level="grund" onclick="setNiveau('Quad','grund')"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+    <button class="niveau-btn" data-card="Quad" data-level="fort" onclick="setNiveau('Quad','fort')"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+    <button class="niveau-btn" data-card="Quad" data-level="profi" onclick="setNiveau('Quad','profi')"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
   </div>
 
   <div class="niveau-block active" data-card="Quad" data-level="grund">
     <div class="qbox">
-      <p class="frage">Die Flugbahn eines Balls wird durch \(f(x)=-(x-2)^2+9\) beschrieben
+      <p class="frage"><span data-sp="de">Die Flugbahn eines Balls wird durch \(f(x)=-(x-2)^2+9\) beschrieben
         (\(x\) = horizontale Entfernung in m, \(f(x)\) = Höhe in m, Boden bei Höhe 0).
-        Wie weit fliegt der Ball, bevor er landet?</p>
+        Wie weit fliegt der Ball, bevor er landet?</span><span data-sp="en">The path of a ball is described by \(f(x)=-(x-2)^2+9\)
+        (\(x\) = horizontal distance in m, \(f(x)\) = height in m, ground at height 0).
+        How far does the ball fly before it lands?</span></p>
       <div class="row">
-        <span>Wurfweite = </span><input type="text" inputmode="decimal" id="in_Quad_grund" style="width:90px;">
+        <span><span data-sp="de">Wurfweite =</span><span data-sp="en">Throwing distance =</span> </span><input type="text" inputmode="decimal" id="in_Quad_grund" style="width:90px;">
         <select id="unit_Quad_grund">
-          <option value="">Einheit wählen</option>
+          <option data-sp-attr='{"#text": "Choosing the unit"}' value="">Einheit wählen</option>
           <option value="m">m</option>
           <option value="m²">m²</option>
           <option value="cm">cm</option>
         </select>
-        <button class="pruef" onclick="checkQuadGrund()">Prüfen</button>
-        <button class="leeren" id="leer_Quad_grund" style="display:none" onclick="clearQuadGrund()">Leeren</button>
+        <button class="pruef" onclick="checkQuadGrund()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="leeren" id="leer_Quad_grund" style="display:none" onclick="clearQuadGrund()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="feedback" id="fb_Quad_grund"></div>
-      <div class="hint" data-i="0" id="hint_Quad_grund_0">Tipp 1: Setzen Sie \(f(x)=0\): \(-(x-2)^2+9=0\).</div>
-      <div class="hint" data-i="1" id="hint_Quad_grund_1">Lösung: \((x-2)^2=9 \Rightarrow x-2=\pm 3\). Die positive Lösung ist \(x=5\) m.</div>
-      <button class="next-hint" id="nexthint_Quad_grund" onclick="showNextHint('Quad_grund')" style="display:none">Tipp anzeigen</button>
+      <div class="hint" data-i="0" id="hint_Quad_grund_0"><span data-sp="de">Tipp 1: Setzen Sie \(f(x)=0\): \(-(x-2)^2+9=0\).</span><span data-sp="en">Tip 1: Set \(f(x)=0\): \(-(x-2)^2+9=0\).</span></div>
+      <div class="hint" data-i="1" id="hint_Quad_grund_1"><span data-sp="de">Lösung: \((x-2)^2=9 \Rightarrow x-2=\pm 3\). Die positive Lösung ist \(x=5\) m.</span><span data-sp="en">Solution: \((x-2)^2=9 \Rightarrow x-2=\pm 3\). The positive solution is \(x=5\) m.</span></div>
+      <button class="next-hint" id="nexthint_Quad_grund" onclick="showNextHint('Quad_grund')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
     </div>
   </div>
 
   <div class="niveau-block" data-card="Quad" data-level="fort">
     <div class="qbox">
-      <p class="frage">Ein rechteckiger Garten hat einen Umfang von 50&nbsp;m. Die Fläche in Abhängigkeit
+      <p class="frage"><span data-sp="de">Ein rechteckiger Garten hat einen Umfang von 50&nbsp;m. Die Fläche in Abhängigkeit
         von der Breite x beschreibt \(A(x)=x\cdot(25-x)\).<br>
         a) Bei welcher Breite ist die Fläche maximal?<br>
-        b) Wie groß ist die maximale Fläche?</p>
+        b) Wie groß ist die maximale Fläche?</span><span data-sp="en">A rectangular garden has a perimeter of 50&nbsp;m. The area as a function
+        of the width x is described by \(A(x)=x\cdot(25-x)\).<br>
+        a) For which width is the area greatest?<br>
+        b) How large is the maximum area?</span></p>
       <div class="row">
         <span>a) x = </span><input type="text" inputmode="decimal" id="in_Quad_fort_x" style="width:90px;">
         <select id="unit_Quad_fort_x">
-          <option value="">Einheit</option>
+          <option data-sp-attr='{"#text": "Unit"}' value="">Einheit</option>
           <option value="m">m</option>
           <option value="m²">m²</option>
           <option value="cm">cm</option>
@@ -378,53 +626,57 @@
       <div class="row">
         <span>b) A<sub>max</sub> = </span><input type="text" inputmode="decimal" id="in_Quad_fort_a" style="width:90px;">
         <select id="unit_Quad_fort_a">
-          <option value="">Einheit</option>
+          <option data-sp-attr='{"#text": "Unit"}' value="">Einheit</option>
           <option value="m²">m²</option>
           <option value="m">m</option>
           <option value="cm²">cm²</option>
         </select>
       </div>
-      <button class="pruef" onclick="checkQuadFort()">Prüfen</button>
-      <button class="leeren" id="leer_Quad_fort" style="display:none" onclick="clearQuadFort()">Leeren</button>
+      <button class="pruef" onclick="checkQuadFort()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+      <button class="leeren" id="leer_Quad_fort" style="display:none" onclick="clearQuadFort()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       <div class="feedback" id="fb_Quad_fort"></div>
-      <div class="hint" data-i="0" id="hint_Quad_fort_0">Tipp 1: \(A(x)=x(25-x)=-x^2+25x\) ist Normalform mit a=-1, b=25.</div>
-      <div class="hint" data-i="1" id="hint_Quad_fort_1">Tipp 2: Scheitelpunkt-x: \(x_S=-\dfrac{b}{2a}\).</div>
-      <div class="hint" data-i="2" id="hint_Quad_fort_2">Lösung: \(x=12{,}5\). \(A(12{,}5)=12{,}5\cdot 12{,}5=156{,}25\).</div>
-      <button class="next-hint" id="nexthint_Quad_fort" onclick="showNextHint('Quad_fort')" style="display:none">Tipp anzeigen</button>
-      <button class="musterlose-toggle" id="mustoggle_Quad_fort" style="display:none" onclick="toggleMus('Quad_fort')">Musterlösung anzeigen</button>
+      <div class="hint" data-i="0" id="hint_Quad_fort_0"><span data-sp="de">Tipp 1: \(A(x)=x(25-x)=-x^2+25x\) ist Normalform mit a=-1, b=25.</span><span data-sp="en">Tip 1: \(A(x)=x(25-x)=-x^2+25x\) is in standard form with a=-1, b=25.</span></div>
+      <div class="hint" data-i="1" id="hint_Quad_fort_1"><span data-sp="de">Tipp 2: Scheitelpunkt-x: \(x_S=-\dfrac{b}{2a}\).</span><span data-sp="en">Tip 2: x of the vertex: \(x_S=-\dfrac{b}{2a}\).</span></div>
+      <div class="hint" data-i="2" id="hint_Quad_fort_2"><span data-sp="de">Lösung: \(x=12{,}5\). \(A(12{,}5)=12{,}5\cdot 12{,}5=156{,}25\).</span><span data-sp="en">Solution: \(x=12.5\). \(A(12.5)=12.5\cdot 12.5=156.25\).</span></div>
+      <button class="next-hint" id="nexthint_Quad_fort" onclick="showNextHint('Quad_fort')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+      <button class="musterlose-toggle" id="mustoggle_Quad_fort" style="display:none" onclick="toggleMus('Quad_fort')"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button>
       <div class="musterloesung" id="mus_Quad_fort">
-        <b>Musterlösung:</b> \(A(x)=-x^2+25x\). Scheitelpunkt-x: \(x_S=-\dfrac{25}{-2}=12{,}5\).
-        a) Breite \(x=12{,}5\) m. b) \(A(12{,}5)=12{,}5\cdot(25-12{,}5)=12{,}5\cdot 12{,}5=156{,}25\) m².
+        <span data-sp="de"><b>Musterlösung:</b> \(A(x)=-x^2+25x\). Scheitelpunkt-x: \(x_S=-\dfrac{25}{-2}=12{,}5\).
+        a) Breite \(x=12{,}5\) m. b) \(A(12{,}5)=12{,}5\cdot(25-12{,}5)=12{,}5\cdot 12{,}5=156{,}25\) m².</span><span data-sp="en"><b>Model solution:</b> \(A(x)=-x^2+25x\). x of the vertex: \(x_S=-\dfrac{25}{-2}=12.5\).
+        a) Width \(x=12.5\) m. b) \(A(12.5)=12.5\cdot(25-12.5)=12.5\cdot 12.5=156.25\) m².</span>
       </div>
     </div>
   </div>
 
   <div class="niveau-block" data-card="Quad" data-level="profi">
     <div class="qbox">
-      <p class="frage">Eine Brücke hat die Form einer Parabel mit \(f(x)=-0{,}08\cdot x^2+18\)
+      <p class="frage"><span data-sp="de">Eine Brücke hat die Form einer Parabel mit \(f(x)=-0{,}08\cdot x^2+18\)
         (\(x\) = Abstand von der Mitte in m, \(f(x)\) = Höhe über dem Boden in m). Am Boden, also bei
-        \(f(x)=0\), stehen die beiden Fundamente. Wie breit ist die Brücke insgesamt?</p>
+        \(f(x)=0\), stehen die beiden Fundamente. Wie breit ist die Brücke insgesamt?</span><span data-sp="en">A bridge has the shape of a parabola with \(f(x)=-0.08\cdot x^2+18\)
+        (\(x\) = distance from the middle in m, \(f(x)\) = height above the ground in m). On the ground, i.e. at
+        \(f(x)=0\), are the two foundations. How wide is the bridge in total?</span></p>
       <div class="row">
-        <span>Breite = </span><input type="text" inputmode="decimal" id="in_Quad_profi" style="width:90px;">
+        <span><span data-sp="de">Breite =</span><span data-sp="en">Width =</span> </span><input type="text" inputmode="decimal" id="in_Quad_profi" style="width:90px;">
         <select id="unit_Quad_profi">
-          <option value="">Einheit wählen</option>
+          <option data-sp-attr='{"#text": "Choosing the unit"}' value="">Einheit wählen</option>
           <option value="m">m</option>
           <option value="m²">m²</option>
           <option value="cm">cm</option>
           <option value="km">km</option>
         </select>
-        <button class="pruef" onclick="checkQuadProfi()">Prüfen</button>
-        <button class="leeren" id="leer_Quad_profi" style="display:none" onclick="clearQuadProfi()">Leeren</button>
+        <button class="pruef" onclick="checkQuadProfi()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="leeren" id="leer_Quad_profi" style="display:none" onclick="clearQuadProfi()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="feedback" id="fb_Quad_profi"></div>
-      <div class="hint" data-i="0" id="hint_Quad_profi_0">Tipp 1: Setzen Sie \(f(x)=0\): \(-0{,}08x^2+18=0\).</div>
-      <div class="hint" data-i="1" id="hint_Quad_profi_1">Tipp 2: \(x^2=225 \Rightarrow x=\pm 15\). Das ist der Abstand von der Mitte zu je einer Seite.</div>
-      <div class="hint" data-i="2" id="hint_Quad_profi_2">Lösung: Gesamtbreite \(=2\cdot 15=30\) m.</div>
-      <button class="next-hint" id="nexthint_Quad_profi" onclick="showNextHint('Quad_profi')" style="display:none">Tipp anzeigen</button>
-      <button class="musterlose-toggle" id="mustoggle_Quad_profi" style="display:none" onclick="toggleMus('Quad_profi')">Musterlösung anzeigen</button>
+      <div class="hint" data-i="0" id="hint_Quad_profi_0"><span data-sp="de">Tipp 1: Setzen Sie \(f(x)=0\): \(-0{,}08x^2+18=0\).</span><span data-sp="en">Tip 1: Set \(f(x)=0\): \(-0.08x^2+18=0\).</span></div>
+      <div class="hint" data-i="1" id="hint_Quad_profi_1"><span data-sp="de">Tipp 2: \(x^2=225 \Rightarrow x=\pm 15\). Das ist der Abstand von der Mitte zu je einer Seite.</span><span data-sp="en">Tip 2: \(x^2=225 \Rightarrow x=\pm 15\). This is the distance from the middle to each side.</span></div>
+      <div class="hint" data-i="2" id="hint_Quad_profi_2"><span data-sp="de">Lösung: Gesamtbreite \(=2\cdot 15=30\) m.</span><span data-sp="en">Solution: total width \(=2\cdot 15=30\) m.</span></div>
+      <button class="next-hint" id="nexthint_Quad_profi" onclick="showNextHint('Quad_profi')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+      <button class="musterlose-toggle" id="mustoggle_Quad_profi" style="display:none" onclick="toggleMus('Quad_profi')"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button>
       <div class="musterloesung" id="mus_Quad_profi">
-        <b>Musterlösung:</b> Nullstellen: \(-0{,}08x^2+18=0 \Rightarrow x^2=225 \Rightarrow x=\pm 15\).
-        Gesamtbreite: \(2\cdot 15=\)<b>30 m</b>.
+        <span data-sp="de"><b>Musterlösung:</b> Nullstellen: \(-0{,}08x^2+18=0 \Rightarrow x^2=225 \Rightarrow x=\pm 15\).
+        Gesamtbreite: \(2\cdot 15=\)<b>30 m</b>.</span><span data-sp="en"><b>Model solution:</b> zeros: \(-0.08x^2+18=0 \Rightarrow x^2=225 \Rightarrow x=\pm 15\).
+        Total width: \(2\cdot 15=\)<b>30 m</b>.</span>
       </div>
     </div>
   </div>
@@ -432,101 +684,106 @@
 
 <!-- ================= CARD 3: WELCHER FUNKTIONSTYP? ================= -->
 <section class="card" id="c3">
-  <h2>3 · Linear oder quadratisch? Typ erkennen</h2>
+  <h2><span data-sp="de">3 · Linear oder quadratisch? Typ erkennen</span><span data-sp="en">3 · Linear or quadratic? Identifying the type</span></h2>
   <div class="box merksatz">
-    Achten Sie auf Signalwörter: eine <b>konstante Änderungsrate</b> (fester Betrag pro Einheit) deutet auf
+    <span data-sp="de">Achten Sie auf Signalwörter: eine <b>konstante Änderungsrate</b> (fester Betrag pro Einheit) deutet auf
     eine <b>lineare</b> Funktion hin. Eine <b>Wurfbahn</b> oder eine <b>Extremwertaufgabe</b>
-    (größtmögliche Fläche o.Ä.) deutet auf eine <b>quadratische</b> Funktion hin.
+    (größtmögliche Fläche o.Ä.) deutet auf eine <b>quadratische</b> Funktion hin.</span><span data-sp="en">Look out for signal words: a <b>constant rate of change</b> (fixed amount per unit) points to
+    a <b>linear</b> function. A <b>trajectory</b> or an <b>optimisation problem</b>
+    (largest possible area etc.) points to a <b>quadratic</b> function.</span>
   </div>
-  <p>Tippen Sie zuerst eine Situationsbeschreibung an, dann den passenden Funktionstyp. Die Beschreibung
-    übernimmt danach die Farbe des gewählten Buttons.</p>
+  <p><span data-sp="de">Tippen Sie zuerst eine Situationsbeschreibung an, dann den passenden Funktionstyp. Die Beschreibung
+    übernimmt danach die Farbe des gewählten Buttons.</span><span data-sp="en">First tap a description of a situation, then the matching type of function. The description
+    then takes on the colour of the chosen button.</span></p>
   <div class="sortitems" id="sortItems">
-    <div class="sortitem" data-item="0" data-cat="quad">Die Flugbahn eines Basketballs beim Korbwurf.</div>
-    <div class="sortitem" data-item="1" data-cat="lin">Ein Wasserbecken füllt sich mit konstanter Rate pro Minute.</div>
-    <div class="sortitem" data-item="2" data-cat="lin">Ein Taxi berechnet eine Grundgebühr plus einen festen Preis pro Kilometer.</div>
-    <div class="sortitem" data-item="3" data-cat="quad">Ein rechteckiges Grundstück mit festem Umfang soll die größtmögliche Fläche haben.</div>
-    <div class="sortitem" data-item="4" data-cat="quad">Die Wurfparabel eines Steins beim Kugelstoßen.</div>
-    <div class="sortitem" data-item="5" data-cat="lin">Ein Handytarif kostet eine Grundgebühr plus einen festen Betrag pro Gesprächsminute.</div>
+    <div class="sortitem" data-item="0" data-cat="quad"><span data-sp="de">Die Flugbahn eines Basketballs beim Korbwurf.</span><span data-sp="en">The path of a basketball when shooting at the basket.</span></div>
+    <div class="sortitem" data-item="1" data-cat="lin"><span data-sp="de">Ein Wasserbecken füllt sich mit konstanter Rate pro Minute.</span><span data-sp="en">A water tank fills at a constant rate per minute.</span></div>
+    <div class="sortitem" data-item="2" data-cat="lin"><span data-sp="de">Ein Taxi berechnet eine Grundgebühr plus einen festen Preis pro Kilometer.</span><span data-sp="en">A taxi charges a basic fee plus a fixed price per kilometre.</span></div>
+    <div class="sortitem" data-item="3" data-cat="quad"><span data-sp="de">Ein rechteckiges Grundstück mit festem Umfang soll die größtmögliche Fläche haben.</span><span data-sp="en">A rectangular plot with a fixed perimeter is to have the largest possible area.</span></div>
+    <div class="sortitem" data-item="4" data-cat="quad"><span data-sp="de">Die Wurfparabel eines Steins beim Kugelstoßen.</span><span data-sp="en">The trajectory of a shot in shot put.</span></div>
+    <div class="sortitem" data-item="5" data-cat="lin"><span data-sp="de">Ein Handytarif kostet eine Grundgebühr plus einen festen Betrag pro Gesprächsminute.</span><span data-sp="en">A mobile phone plan costs a basic fee plus a fixed amount per minute of calls.</span></div>
   </div>
   <div class="catbar">
     <button class="catbtn catbtn-lin" onclick="assignCat('lin')">Linear</button>
-    <button class="catbtn catbtn-quad" onclick="assignCat('quad')">Quadratisch</button>
+    <button class="catbtn catbtn-quad" onclick="assignCat('quad')"><span data-sp="de">Quadratisch</span><span data-sp="en">Quadratic</span></button>
   </div>
-  <button class="pruef" onclick="checkSort()">Prüfen</button>
-  <button class="leeren" id="leer_sort" style="display:none" onclick="clearSort()">Leeren</button>
+  <button class="pruef" onclick="checkSort()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+  <button class="leeren" id="leer_sort" style="display:none" onclick="clearSort()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
   <div class="feedback" id="fb_sort"></div>
 </section>
 
 <!-- ================= CARD W: WIEDERHOLUNG (Pflicht, vorletzte Karte) ================= -->
 <section class="card" id="cW">
-  <h2>4 · Wiederholung: Prozentrechnung</h2>
+  <h2><span data-sp="de">4 · Wiederholung: Prozentrechnung</span><span data-sp="en">4 · Revision: percentages</span></h2>
   <div class="niveaubar">
-    <button class="niveau-btn active" data-card="W" data-level="grund" onclick="setNiveau('W','grund')">Grundlagen</button>
-    <button class="niveau-btn" data-card="W" data-level="fort" onclick="setNiveau('W','fort')">Fortgeschritten</button>
-    <button class="niveau-btn" data-card="W" data-level="profi" onclick="setNiveau('W','profi')">Profi</button>
+    <button class="niveau-btn" data-card="W" data-level="grund" onclick="setNiveau('W','grund')"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+    <button class="niveau-btn" data-card="W" data-level="fort" onclick="setNiveau('W','fort')"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+    <button class="niveau-btn" data-card="W" data-level="profi" onclick="setNiveau('W','profi')"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
   </div>
 
   <div class="niveau-block active" data-card="W" data-level="grund">
     <div class="qbox">
-      <p class="frage">Berechnen Sie: \(20\%\) von \(150\).</p>
+      <p class="frage"><span data-sp="de">Berechnen Sie: \(20\%\) von \(150\).</span><span data-sp="en">Calculate: \(20\%\) of \(150\).</span></p>
       <div class="row">
-        <span>Ergebnis = </span><input type="text" inputmode="decimal" id="in_W_grund" style="width:90px;">
-        <button class="pruef" onclick="checkWGrund()">Prüfen</button>
-        <button class="leeren" id="leer_W_grund" style="display:none" onclick="clearWGrund()">Leeren</button>
+        <span><span data-sp="de">Ergebnis =</span><span data-sp="en">Result =</span> </span><input type="text" inputmode="decimal" id="in_W_grund" style="width:90px;">
+        <button class="pruef" onclick="checkWGrund()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="leeren" id="leer_W_grund" style="display:none" onclick="clearWGrund()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="feedback" id="fb_W_grund"></div>
-      <div class="hint" data-i="0" id="hint_W_grund_0">Tipp: \(20\%=0{,}2\). Rechnen Sie \(0{,}2\cdot 150\).</div>
-      <button class="next-hint" id="nexthint_W_grund" onclick="showNextHint('W_grund')" style="display:none">Tipp anzeigen</button>
+      <div class="hint" data-i="0" id="hint_W_grund_0"><span data-sp="de">Tipp: \(20\%=0{,}2\). Rechnen Sie \(0{,}2\cdot 150\).</span><span data-sp="en">Tip: \(20\%=0.2\). Calculate \(0.2\cdot 150\).</span></div>
+      <button class="next-hint" id="nexthint_W_grund" onclick="showNextHint('W_grund')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
     </div>
   </div>
 
   <div class="niveau-block" data-card="W" data-level="fort">
     <div class="qbox">
-      <p class="frage">Ein Artikel kostet 80&nbsp;€ und wird um 15&nbsp;% teurer. Wie viel kostet er jetzt?</p>
+      <p class="frage"><span data-sp="de">Ein Artikel kostet 80&nbsp;€ und wird um 15&nbsp;% teurer. Wie viel kostet er jetzt?</span><span data-sp="en">An item costs €80 and becomes 15&nbsp;% more expensive. How much does it cost now?</span></p>
       <div class="row">
-        <span>Neuer Preis = </span><input type="text" inputmode="decimal" id="in_W_fort" style="width:90px;">
+        <span><span data-sp="de">Neuer Preis =</span><span data-sp="en">New price =</span> </span><input type="text" inputmode="decimal" id="in_W_fort" style="width:90px;">
         <select id="unit_W_fort">
-          <option value="">Einheit wählen</option>
+          <option data-sp-attr='{"#text": "Choosing the unit"}' value="">Einheit wählen</option>
           <option value="€">€</option>
           <option value="%">%</option>
         </select>
-        <button class="pruef" onclick="checkWFort()">Prüfen</button>
-        <button class="leeren" id="leer_W_fort" style="display:none" onclick="clearWFort()">Leeren</button>
+        <button class="pruef" onclick="checkWFort()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="leeren" id="leer_W_fort" style="display:none" onclick="clearWFort()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="feedback" id="fb_W_fort"></div>
-      <div class="hint" data-i="0" id="hint_W_fort_0">Tipp 1: Der neue Preis entspricht \(115\%\) des alten Preises.</div>
-      <div class="hint" data-i="1" id="hint_W_fort_1">Lösung: \(80\cdot 1{,}15=92\) €.</div>
-      <button class="next-hint" id="nexthint_W_fort" onclick="showNextHint('W_fort')" style="display:none">Tipp anzeigen</button>
-      <button class="musterlose-toggle" id="mustoggle_W_fort" style="display:none" onclick="toggleMus('W_fort')">Musterlösung anzeigen</button>
+      <div class="hint" data-i="0" id="hint_W_fort_0"><span data-sp="de">Tipp 1: Der neue Preis entspricht \(115\%\) des alten Preises.</span><span data-sp="en">Tip 1: The new price is \(115\%\) of the old price.</span></div>
+      <div class="hint" data-i="1" id="hint_W_fort_1"><span data-sp="de">Lösung: \(80\cdot 1{,}15=92\) €.</span><span data-sp="en">Solution: \(80\cdot 1.15=92\) €.</span></div>
+      <button class="next-hint" id="nexthint_W_fort" onclick="showNextHint('W_fort')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+      <button class="musterlose-toggle" id="mustoggle_W_fort" style="display:none" onclick="toggleMus('W_fort')"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button>
       <div class="musterloesung" id="mus_W_fort">
-        <b>Musterlösung:</b> Neuer Preis = \(115\%\) vom alten Preis: \(80\cdot 1{,}15=92\) €.
+        <span data-sp="de"><b>Musterlösung:</b> Neuer Preis = \(115\%\) vom alten Preis: \(80\cdot 1{,}15=92\) €.</span><span data-sp="en"><b>Model solution:</b> new price = \(115\%\) of the old price: \(80\cdot 1.15=92\) €.</span>
       </div>
     </div>
   </div>
 
   <div class="niveau-block" data-card="W" data-level="profi">
     <div class="qbox">
-      <p class="frage">Nach einer Preissenkung um 20&nbsp;% kostet ein Artikel noch 64&nbsp;€.
-        Wie viel kostete er ursprünglich?</p>
+      <p class="frage"><span data-sp="de">Nach einer Preissenkung um 20&nbsp;% kostet ein Artikel noch 64&nbsp;€.
+        Wie viel kostete er ursprünglich?</span><span data-sp="en">After a price cut of 20&nbsp;% an item still costs €64.
+        How much did it cost originally?</span></p>
       <div class="row">
-        <span>Ursprungspreis = </span><input type="text" inputmode="decimal" id="in_W_profi" style="width:90px;">
+        <span><span data-sp="de">Ursprungspreis =</span><span data-sp="en">Original price =</span> </span><input type="text" inputmode="decimal" id="in_W_profi" style="width:90px;">
         <select id="unit_W_profi">
-          <option value="">Einheit wählen</option>
+          <option data-sp-attr='{"#text": "Choosing the unit"}' value="">Einheit wählen</option>
           <option value="€">€</option>
           <option value="%">%</option>
         </select>
-        <button class="pruef" onclick="checkWProfi()">Prüfen</button>
-        <button class="leeren" id="leer_W_profi" style="display:none" onclick="clearWProfi()">Leeren</button>
+        <button class="pruef" onclick="checkWProfi()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+        <button class="leeren" id="leer_W_profi" style="display:none" onclick="clearWProfi()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
       </div>
       <div class="feedback" id="fb_W_profi"></div>
-      <div class="hint" data-i="0" id="hint_W_profi_0">Tipp 1: 64&nbsp;€ entsprechen \(80\%\) des Ursprungspreises.</div>
-      <div class="hint" data-i="1" id="hint_W_profi_1">Tipp 2: Teilen Sie durch 0,8, um auf \(100\%\) zu kommen.</div>
-      <div class="hint" data-i="2" id="hint_W_profi_2">Lösung: \(64:0{,}8=80\) €.</div>
-      <button class="next-hint" id="nexthint_W_profi" onclick="showNextHint('W_profi')" style="display:none">Tipp anzeigen</button>
-      <button class="musterlose-toggle" id="mustoggle_W_profi" style="display:none" onclick="toggleMus('W_profi')">Musterlösung anzeigen</button>
+      <div class="hint" data-i="0" id="hint_W_profi_0"><span data-sp="de">Tipp 1: 64&nbsp;€ entsprechen \(80\%\) des Ursprungspreises.</span><span data-sp="en">Tip 1: €64 corresponds to \(80\%\) of the original price.</span></div>
+      <div class="hint" data-i="1" id="hint_W_profi_1"><span data-sp="de">Tipp 2: Teilen Sie durch 0,8, um auf \(100\%\) zu kommen.</span><span data-sp="en">Tip 2: Divide by 0.8 to get to \(100\%\).</span></div>
+      <div class="hint" data-i="2" id="hint_W_profi_2"><span data-sp="de">Lösung: \(64:0{,}8=80\) €.</span><span data-sp="en">Solution: \(64:0.8=80\) €.</span></div>
+      <button class="next-hint" id="nexthint_W_profi" onclick="showNextHint('W_profi')" style="display:none"><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></button>
+      <button class="musterlose-toggle" id="mustoggle_W_profi" style="display:none" onclick="toggleMus('W_profi')"><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></button>
       <div class="musterloesung" id="mus_W_profi">
-        <b>Musterlösung:</b> 64&nbsp;€ entsprechen \(80\%\) (=1-0,2) des Ursprungspreises. Ursprungspreis:
-        \(64:0{,}8=80\) €.
+        <span data-sp="de"><b>Musterlösung:</b> 64&nbsp;€ entsprechen \(80\%\) (=1-0,2) des Ursprungspreises. Ursprungspreis:
+        \(64:0{,}8=80\) €.</span><span data-sp="en"><b>Model solution:</b> €64 corresponds to \(80\%\) (=1-0.2) of the original price. Original price:
+        \(64:0.8=80\) €.</span>
       </div>
     </div>
   </div>
@@ -534,26 +791,27 @@
 
 <!-- ================= CARD 5: AUSWERTUNG ================= -->
 <section class="card" id="c5">
-  <h2>5 · Auswertung</h2>
-  <p>Hier sehen Sie, welche Karten Sie schon vollständig richtig bearbeitet haben:</p>
+  <h2><span data-sp="de">5 · Auswertung</span><span data-sp="en">5 · Results</span></h2>
+  <p><span data-sp="de">Hier sehen Sie, welche Karten Sie schon vollständig richtig bearbeitet haben:</span><span data-sp="en">Here you can see which cards you have already completed fully correctly:</span></p>
   <ul class="checklist" id="checklist">
-    <li id="check_Lin"><span class="checkicon">○</span> Sachaufgaben linear</li>
-    <li id="check_Quad"><span class="checkicon">○</span> Sachaufgaben quadratisch</li>
-    <li id="check_Klass"><span class="checkicon">○</span> Welcher Funktionstyp?</li>
-    <li id="check_W"><span class="checkicon">○</span> Wiederholung: Prozentrechnung</li>
+    <li id="check_Lin"><span data-sp="de"><span class="checkicon">○</span> Sachaufgaben linear</span><span data-sp="en"><span class="checkicon">○</span> Linear word problems</span></li>
+    <li id="check_Quad"><span data-sp="de"><span class="checkicon">○</span> Sachaufgaben quadratisch</span><span data-sp="en"><span class="checkicon">○</span> Quadratic word problems</span></li>
+    <li id="check_Klass"><span data-sp="de"><span class="checkicon">○</span> Welcher Funktionstyp?</span><span data-sp="en"><span class="checkicon">○</span> Which type of function?</span></li>
+    <li id="check_W"><span data-sp="de"><span class="checkicon">○</span> Wiederholung: Prozentrechnung</span><span data-sp="en"><span class="checkicon">○</span> Revision: percentages</span></li>
   </ul>
-  <p id="auswertungText">Bearbeiten Sie noch offene Karten, um alle Häkchen zu sammeln.</p>
+  <p id="auswertungText"><span data-sp="de">Bearbeiten Sie noch offene Karten, um alle Häkchen zu sammeln.</span><span data-sp="en">Work through the cards still open to collect all the ticks.</span></p>
 </section>
 
 </div>
 
 <div class="weiter-wrap">
-  <a href="#" class="weiter-btn" id="weiterBtn">Weiter →</a>
+  <a href="https://szymczak75.github.io/Schule/dino_hub.html?klasse=EF" class="weiter-btn" id="weiterBtn"><span data-sp="de">Weiter →</span><span data-sp="en">Next →</span></a>
 </div>
 
 <span class="trex dino-ecke" id="trex" onclick="toggleTrexTip()"><img class="dino-ikon" src="data:image/webp;base64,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" alt="Dino" width="72" height="72" draggable="false"></span>
 <span class="trex-tip dino-tipp-fest" id="trexTip">Made by ASzym</span>
 
+<script>/* SPRACHE: Attribute (TEIL 3.9) */(function(){if(!window.SPRACHE||!SPRACHE.en)return;document.querySelectorAll('[data-sp-attr]').forEach(function(e){var m={};try{m=JSON.parse(e.getAttribute('data-sp-attr'));}catch(x){}Object.keys(m).forEach(function(k){if(k==='#text'){if(e.tagName==='TEXTAREA')e.value=m[k];else e.textContent=m[k];}else e.setAttribute(k,m[k]);});});})();</script>
 <script>
 /* ---------- Tabs ---------- */
 document.querySelectorAll('#tabs button').forEach(btn=>{
@@ -590,7 +848,7 @@ function showFeedback(elId, ok, textOk, textWrong){
   const el = document.getElementById(elId);
   el.className = 'feedback ' + (ok?'richtig':'falsch');
   el.innerHTML = ok ? ('✅ ' + textOk) : ('❌ ' + textWrong);
-  if(window.MathJax && MathJax.typesetPromise){ MathJax.typesetPromise([el]); }
+  if(window.MathJax&&MathJax.typesetPromise){ MathJax.typesetPromise([el]); }
 }
 function showNextHint(key){
   const hints = Array.from(document.querySelectorAll('[id^="hint_'+key+'_"]'));
@@ -599,7 +857,7 @@ function showNextHint(key){
     hints[shownCount].classList.add('show');
     const shownEl = hints[shownCount];
     shownCount++;
-    if(window.MathJax && MathJax.typesetPromise){ MathJax.typesetPromise([shownEl]); }
+    if(window.MathJax&&MathJax.typesetPromise){ MathJax.typesetPromise([shownEl]); }
   }
   if(shownCount >= hints.length){
     document.getElementById('nexthint_'+key).style.display='none';
@@ -617,7 +875,7 @@ function markCardDone(card){
   li.querySelector('.checkicon').textContent = '✅';
   const allDone = Object.values(cardDone).every(v=>v);
   if(allDone){
-    document.getElementById('auswertungText').textContent = 'Super, alle Karten vollständig bearbeitet!';
+    document.getElementById('auswertungText').textContent = SP('Super, alle Karten vollständig bearbeitet!', 'Great, all cards completed!');
     document.getElementById('weiterBtn').classList.add('show');
   }
 }
@@ -628,11 +886,11 @@ function checkLinGrund(){
   const u = document.getElementById('unit_Lin_grund').value;
   const ok = near(v,14,0.01) && u==='€';
   let msg;
-  if(ok) msg = 'Richtig: 14 €.';
-  else if(!near(v,14,0.01) && u!=='€') msg = 'Zahl und Einheit stimmen noch nicht.';
-  else if(u!=='€') msg = 'Die Zahl passt, aber die Einheit nicht.';
-  else msg = 'Die Einheit passt, aber die Zahl noch nicht.';
-  showFeedback('fb_Lin_grund', ok, msg, msg + ' Richtig: 14 €.');
+  if(ok) msg = SP('Richtig: 14 €.', 'Correct: €14.');
+  else if(!near(v,14,0.01) && u!=='€') msg = SP('Zahl und Einheit stimmen noch nicht.', 'Number and unit are not right yet.');
+  else if(u!=='€') msg = SP('Die Zahl passt, aber die Einheit nicht.', 'The number fits, but the unit doesn\'t.');
+  else msg = SP('Die Einheit passt, aber die Zahl noch nicht.', 'The unit fits, but the number doesn\'t yet.');
+  showFeedback('fb_Lin_grund', ok, msg, msg + SP(' Richtig: 14 €.', ' Correct: €14.'));
   document.getElementById('leer_Lin_grund').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_Lin_grund').style.display = ok?'none':'inline-block';
   if(ok) markCardDone('Lin');
@@ -648,11 +906,11 @@ function checkLinFort(){
   const u = document.getElementById('unit_Lin_fort').value;
   const ok = near(v,9,0.01) && u==='km';
   let msg;
-  if(ok) msg = 'Richtig: 9 km.';
-  else if(!near(v,9,0.01) && u!=='km') msg = 'Zahl und Einheit stimmen noch nicht.';
-  else if(u!=='km') msg = 'Die Zahl passt, aber die Einheit nicht.';
-  else msg = 'Die Einheit passt, aber die Zahl noch nicht.';
-  showFeedback('fb_Lin_fort', ok, msg, msg + ' Richtig: 9 km.');
+  if(ok) msg = SP('Richtig: 9 km.', 'Correct: 9 km.');
+  else if(!near(v,9,0.01) && u!=='km') msg = SP('Zahl und Einheit stimmen noch nicht.', 'Number and unit are not right yet.');
+  else if(u!=='km') msg = SP('Die Zahl passt, aber die Einheit nicht.', 'The number fits, but the unit doesn\'t.');
+  else msg = SP('Die Einheit passt, aber die Zahl noch nicht.', 'The unit fits, but the number doesn\'t yet.');
+  showFeedback('fb_Lin_fort', ok, msg, msg + SP(' Richtig: 9 km.', ' Correct: 9 km.'));
   document.getElementById('leer_Lin_fort').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_Lin_fort').style.display = ok?'none':'inline-block';
   document.getElementById('mustoggle_Lin_fort').style.display = ok?'none':'inline-block';
@@ -672,11 +930,11 @@ function checkLinProfi(){
   const okB = near(b,63,0.5) && u==='cm';
   const ok = okM && okB;
   let msg;
-  if(ok) msg = 'Beide Teilaufgaben richtig!';
-  else if(!okM && !okB) msg = 'a) und b) stimmen noch nicht.';
-  else if(!okM) msg = 'b) stimmt, aber a) noch nicht.';
-  else msg = 'a) stimmt, aber b) noch nicht (Zahl und/oder Einheit).';
-  showFeedback('fb_Lin_profi', ok, msg, msg + ' Richtig: m=4, f(12)=63 cm.');
+  if(ok) msg = SP('Beide Teilaufgaben richtig!', 'Both parts correct!');
+  else if(!okM && !okB) msg = SP('a) und b) stimmen noch nicht.', 'a) and b) are not right yet.');
+  else if(!okM) msg = SP('b) stimmt, aber a) noch nicht.', 'b) is right, but a) isn\'t yet.');
+  else msg = SP('a) stimmt, aber b) noch nicht (Zahl und/oder Einheit).', 'a) is right, but b) isn\'t yet (number and/or unit).');
+  showFeedback('fb_Lin_profi', ok, msg, msg + SP(' Richtig: m=4, f(12)=63 cm.', ' Correct: m=4, f(12)=63 cm.'));
   document.getElementById('leer_Lin_profi').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_Lin_profi').style.display = ok?'none':'inline-block';
   document.getElementById('mustoggle_Lin_profi').style.display = ok?'none':'inline-block';
@@ -696,11 +954,11 @@ function checkQuadGrund(){
   const u = document.getElementById('unit_Quad_grund').value;
   const ok = near(v,5,0.01) && u==='m';
   let msg;
-  if(ok) msg = 'Richtig: 5 m.';
-  else if(!near(v,5,0.01) && u!=='m') msg = 'Zahl und Einheit stimmen noch nicht.';
-  else if(u!=='m') msg = 'Die Zahl passt, aber die Einheit nicht.';
-  else msg = 'Die Einheit passt, aber die Zahl noch nicht.';
-  showFeedback('fb_Quad_grund', ok, msg, msg + ' Richtig: 5 m.');
+  if(ok) msg = SP('Richtig: 5 m.', 'Correct: 5 m.');
+  else if(!near(v,5,0.01) && u!=='m') msg = SP('Zahl und Einheit stimmen noch nicht.', 'Number and unit are not right yet.');
+  else if(u!=='m') msg = SP('Die Zahl passt, aber die Einheit nicht.', 'The number fits, but the unit doesn\'t.');
+  else msg = SP('Die Einheit passt, aber die Zahl noch nicht.', 'The unit fits, but the number doesn\'t yet.');
+  showFeedback('fb_Quad_grund', ok, msg, msg + SP(' Richtig: 5 m.', ' Correct: 5 m.'));
   document.getElementById('leer_Quad_grund').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_Quad_grund').style.display = ok?'none':'inline-block';
   if(ok) markCardDone('Quad');
@@ -720,11 +978,11 @@ function checkQuadFort(){
   const okA = near(a,156.25,0.5) && ua==='m²';
   const ok = okX && okA;
   let msg;
-  if(ok) msg = 'Beide Teilaufgaben richtig!';
-  else if(!okX && !okA) msg = 'a) und b) stimmen noch nicht.';
-  else if(!okX) msg = 'b) stimmt, aber a) noch nicht.';
-  else msg = 'a) stimmt, aber b) noch nicht.';
-  showFeedback('fb_Quad_fort', ok, msg, msg + ' Richtig: x=12,5 m, A=156,25 m².');
+  if(ok) msg = SP('Beide Teilaufgaben richtig!', 'Both parts correct!');
+  else if(!okX && !okA) msg = SP('a) und b) stimmen noch nicht.', 'a) and b) are not right yet.');
+  else if(!okX) msg = SP('b) stimmt, aber a) noch nicht.', 'b) is right, but a) isn\'t yet.');
+  else msg = SP('a) stimmt, aber b) noch nicht.', 'a) is right, but b) isn\'t yet.');
+  showFeedback('fb_Quad_fort', ok, msg, msg + SP(' Richtig: x=12,5 m, A=156,25 m².', ' Correct: x=12.5 m, A=156.25 m².'));
   document.getElementById('leer_Quad_fort').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_Quad_fort').style.display = ok?'none':'inline-block';
   document.getElementById('mustoggle_Quad_fort').style.display = ok?'none':'inline-block';
@@ -743,11 +1001,11 @@ function checkQuadProfi(){
   const u = document.getElementById('unit_Quad_profi').value;
   const ok = near(v,30,0.01) && u==='m';
   let msg;
-  if(ok) msg = 'Richtig: 30 m.';
-  else if(!near(v,30,0.01) && u!=='m') msg = 'Zahl und Einheit stimmen noch nicht.';
-  else if(u!=='m') msg = 'Die Zahl passt, aber die Einheit nicht.';
-  else msg = 'Die Einheit passt, aber die Zahl noch nicht.';
-  showFeedback('fb_Quad_profi', ok, msg, msg + ' Richtig: 30 m.');
+  if(ok) msg = SP('Richtig: 30 m.', 'Correct: 30 m.');
+  else if(!near(v,30,0.01) && u!=='m') msg = SP('Zahl und Einheit stimmen noch nicht.', 'Number and unit are not right yet.');
+  else if(u!=='m') msg = SP('Die Zahl passt, aber die Einheit nicht.', 'The number fits, but the unit doesn\'t.');
+  else msg = SP('Die Einheit passt, aber die Zahl noch nicht.', 'The unit fits, but the number doesn\'t yet.');
+  showFeedback('fb_Quad_profi', ok, msg, msg + SP(' Richtig: 30 m.', ' Correct: 30 m.'));
   document.getElementById('leer_Quad_profi').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_Quad_profi').style.display = ok?'none':'inline-block';
   document.getElementById('mustoggle_Quad_profi').style.display = ok?'none':'inline-block';
@@ -791,7 +1049,7 @@ function checkSort(){
       allOk = false;
     }
   });
-  showFeedback('fb_sort', allOk, 'Alle Situationen richtig zugeordnet!', 'Rot markierte Situationen sind falsch einsortiert – bitte korrigieren.');
+  showFeedback('fb_sort', allOk, SP('Alle Situationen richtig zugeordnet!', 'All situations matched correctly!'), SP('Rot markierte Situationen sind falsch einsortiert – bitte korrigieren.', 'Situations marked red are sorted wrongly – please correct them.'));
   document.getElementById('leer_sort').style.display = allOk?'none':'inline-block';
   if(allOk) markCardDone('Klass');
 }
@@ -809,7 +1067,7 @@ function clearSort(){
 function checkWGrund(){
   const v = parseNum(document.getElementById('in_W_grund').value);
   const ok = near(v,30,0.01);
-  showFeedback('fb_W_grund', ok, '30 ist richtig.', 'Richtig wäre 30.');
+  showFeedback('fb_W_grund', ok, SP('30 ist richtig.', '30 is correct.'), SP('Richtig wäre 30.', 'Correct would be 30.'));
   document.getElementById('leer_W_grund').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_W_grund').style.display = ok?'none':'inline-block';
   if(ok) markCardDone('W');
@@ -824,11 +1082,11 @@ function checkWFort(){
   const u = document.getElementById('unit_W_fort').value;
   const ok = near(v,92,0.01) && u==='€';
   let msg;
-  if(ok) msg = 'Richtig: 92 €.';
-  else if(!near(v,92,0.01) && u!=='€') msg = 'Zahl und Einheit stimmen noch nicht.';
-  else if(u!=='€') msg = 'Die Zahl passt, aber die Einheit nicht.';
-  else msg = 'Die Einheit passt, aber die Zahl noch nicht.';
-  showFeedback('fb_W_fort', ok, msg, msg + ' Richtig: 92 €.');
+  if(ok) msg = SP('Richtig: 92 €.', 'Correct: €92.');
+  else if(!near(v,92,0.01) && u!=='€') msg = SP('Zahl und Einheit stimmen noch nicht.', 'Number and unit are not right yet.');
+  else if(u!=='€') msg = SP('Die Zahl passt, aber die Einheit nicht.', 'The number fits, but the unit doesn\'t.');
+  else msg = SP('Die Einheit passt, aber die Zahl noch nicht.', 'The unit fits, but the number doesn\'t yet.');
+  showFeedback('fb_W_fort', ok, msg, msg + SP(' Richtig: 92 €.', ' Correct: €92.'));
   document.getElementById('leer_W_fort').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_W_fort').style.display = ok?'none':'inline-block';
   document.getElementById('mustoggle_W_fort').style.display = ok?'none':'inline-block';
@@ -845,11 +1103,11 @@ function checkWProfi(){
   const u = document.getElementById('unit_W_profi').value;
   const ok = near(v,80,0.01) && u==='€';
   let msg;
-  if(ok) msg = 'Richtig: 80 €.';
-  else if(!near(v,80,0.01) && u!=='€') msg = 'Zahl und Einheit stimmen noch nicht.';
-  else if(u!=='€') msg = 'Die Zahl passt, aber die Einheit nicht.';
-  else msg = 'Die Einheit passt, aber die Zahl noch nicht.';
-  showFeedback('fb_W_profi', ok, msg, msg + ' Richtig: 80 €.');
+  if(ok) msg = SP('Richtig: 80 €.', 'Correct: €80.');
+  else if(!near(v,80,0.01) && u!=='€') msg = SP('Zahl und Einheit stimmen noch nicht.', 'Number and unit are not right yet.');
+  else if(u!=='€') msg = SP('Die Zahl passt, aber die Einheit nicht.', 'The number fits, but the unit doesn\'t.');
+  else msg = SP('Die Einheit passt, aber die Zahl noch nicht.', 'The unit fits, but the number doesn\'t yet.');
+  showFeedback('fb_W_profi', ok, msg, msg + SP(' Richtig: 80 €.', ' Correct: €80.'));
   document.getElementById('leer_W_profi').style.display = ok?'none':'inline-block';
   document.getElementById('nexthint_W_profi').style.display = ok?'none':'inline-block';
   document.getElementById('mustoggle_W_profi').style.display = ok?'none':'inline-block';
@@ -861,123 +1119,238 @@ function clearWProfi(){
   document.getElementById('fb_W_profi').className='feedback';
   document.getElementById('leer_W_profi').style.display='none';
 }
+
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
+(function(){
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
+
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
+    }
+    return null;
+  }
+
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
+          }
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
+        }
+      }
+      aus += t.charAt(i); i++;
+    }
+    return aus;
+  }
+
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
+  }
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
+})();
 </script>
 
 <!-- ============================================================
-     BAUSTEIN: Neulade-Schutz Stufe 1  (v1, 16.10.2026)
-     Lernseiten-Anweisung TEIL 6 (sessionStorage).
-     Für bestehende Seiten, die NICHT mit dem Baukasten (helfer.js)
-     gebaut wurden und noch keinen eigenen sessionStorage-Schutz haben.
-     Einfügen: UNVERÄNDERT vor dem Navigations-Baustein bzw. vor dem T-Rex.
-     Wird vom Nachrüst-Skript am Marker BAUSTEIN/ENDE BAUSTEIN erkannt.
+     BAUSTEIN: Niveauwahl-Nachrüstung  (v1.3, 12.12.2026)
+     - v1.3: folgt nach der Stufenleiste nur Beiwerk ohne Aufgaben (z. B. „Aktuell: …“), zählt die
+       nächsthöhere Ebene als Leiste – sonst blieben die Aufgaben vor der Wahl sichtbar.
+     - v1.2: gewählte Stufenleisten bleiben nach dem Neuladen gewählt (sessionStorage 'aszym:<Datei>:nv'),
+       nur auf Seiten ohne Neulade-Schutz Stufe 2 (dort spielt der Klick-Baustein die Wahl nach).
+     - v1.1: klappt nichts mehr eigenmächtig auf (Seiten blenden Stufenleiste oder Karten selbst aus).
+     Lernseiten-Anweisung TEIL 2.3 („erst wählen, dann Aufgaben“) für BESTANDSSEITEN, deren
+     Stufen-Logik nicht einzeln umgebaut wird. Neue Seiten setzen die Regel selbst um.
+     Einfügen: UNVERÄNDERT direkt vor der Navigationsleiste (nach allen Seitenskripten).
 
-     Leistet NUR Stufe 1: Feldwerte (input/textarea/select), Häkchen
-     (checkbox/radio) und die zuletzt offene Karte/Tab überstehen ein
-     Neuladen. Prüfergebnisse, MC-Markierungen und Zuordnungen kommen
-     NICHT zurück – dann erneut „Prüfen". Voller Schutz = Stufe 2 (Baukasten).
-
-     Eigenständig, greift nicht in die Seitenlogik ein:
-     - speichert bei jedem input/change/click (Leeren-Knöpfe inklusive),
-     - stellt beim Laden wieder her und per MutationObserver auch Felder,
-       die die Seite erst per JavaScript nachträglich erzeugt,
-     - Schlüssel pro Feld: id ODER name ODER data-k, sonst Positions-Index;
-       alle Zugriffe in try/catch; ausschließlich sessionStorage (TEIL 6).
+     Was er tut (nach dem load-Ereignis, vor dem Nachspielen des Neulade-Schutzes Stufe 2):
+       - findet die Stufen-Knöpfe (Text beginnt mit Grundlagen/Fortgeschritten/Profi/Experte,
+         auch mit Sternen oder Farbpunkt davor) und fasst sie nach ihrem Elternelement zu Gruppen,
+       - nimmt die Vorauswahl weg (Klassen active/aktiv/on/sel/selected/aG/aF/aP),
+       - setzt darüber „👇 Wähle die Schwierigkeitsstufe.“ (Oberstufe „Wählen Sie …“,
+         Englisch „Choose your level.“),
+       - blendet in der Karte alles aus, was nach der Stufenleiste kommt, bis eine Stufe getippt
+         wird; die Seite selbst zeigt dann wie bisher die gewählte Stufe,
+       - klappt eingeklappte Stufen-Menüs auf (Knöpfe müssen sichtbar sein).
+     Eine Leiste für die ganze Seite (nicht in einer Karte): dann warten alle Karten
+     (.card/.karte/.panel) auf die Wahl, die Reiter bleiben sichtbar.
      ============================================================ -->
+<style>.nv-zu{display:none !important}.nv-hinweis{margin:10px 0 4px;font-weight:700;flex-basis:100%}</style>
 <script>
 (function(){
   "use strict";
-  var SCHLUESSEL = 'aszym:' +
-    ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v1';
-
-  function lies(){
-    try { var r = sessionStorage.getItem(SCHLUESSEL); return r ? JSON.parse(r) : {}; }
-    catch (e) { return {}; }
-  }
-  function schreib(d){
-    try { sessionStorage.setItem(SCHLUESSEL, JSON.stringify(d)); } catch (e) {}
-  }
-
-  // Stabiler Schlüssel je Feld. Bevorzugt id/name/data-k; sonst Tag+Position.
-  function feldKey(el, idx){
-    if (el.id) return '#' + el.id;
-    if (el.name) return 'n:' + el.name + ':' + idx;
-    if (el.getAttribute('data-k')) return 'k:' + el.getAttribute('data-k') + ':' + idx;
-    return 't:' + el.tagName + ':' + idx;
-  }
-
-  function alleFelder(){
-    // Felder der Seite – ohne die der Navigationsleiste/Feedback-Box (dino-*).
-    var out = [];
-    var liste = document.querySelectorAll('input, textarea, select');
-    for (var i = 0; i < liste.length; i++){
-      var el = liste[i];
-      if (el.closest && el.closest('.dino-nav, .dino-fb, .dino-home')) continue;
-      if (el.type === 'button' || el.type === 'submit' || el.type === 'file'
-          || el.type === 'hidden') continue;
-      out.push(el);
+  var RE = /^[\s⭐🌟★☆🟢🟡🟠🔴🟣🔵●○·\-–]*(Grundlagen?|Basis|Fortgeschritten|Profi|Experte|Basics|Advanced|Expert)(?![a-zäöüß])/;
+  var AKTIV = /^(active|aktiv|on|sel|selected|is-active|current|a[GFPgfp])$/;
+  var KARTE = /(^|\s)(card|karte|panel|level-card|aufgabe|tab-content|tabpanel)(\s|$)/i;
+  /* v1.3: nach der Leiste kommt nur noch Beiwerk (z. B. „Aktuell: Grundlagen“) – dann eine Ebene höher suchen */
+  var AUFG = 'input,textarea,select,button,[onclick],[contenteditable],.aufgabe,svg,canvas,iframe';
+  function nichtsDanach(el){
+    for (var n = el.nextElementSibling; n; n = n.nextElementSibling) {
+      if (/^(SCRIPT|STYLE)$/.test(n.tagName)) continue;
+      if (n.matches && n.matches(AUFG)) return false;
+      if (n.querySelector && n.querySelector(AUFG)) return false;
     }
-    return out;
+    return true;
   }
-
-  function sichern(){
-    var d = lies();
-    d.__f = d.__f || {};
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], key = feldKey(el, i);
-      if (el.type === 'checkbox' || el.type === 'radio') d.__f[key] = { c: !!el.checked };
-      else d.__f[key] = { v: el.value };
-    }
-    var aktiv = document.querySelector('.tab.aktiv, [data-ziel].aktiv, .karte.aktiv[id]');
-    if (aktiv) d.__karte = aktiv.id || aktiv.getAttribute('data-ziel') || null;
-    schreib(d);
+  function txt(b){ var t = ''; try { t = b.innerText || b.textContent || ''; } catch (e) {} return t.trim(); }
+  function los(){
+    var alle = [].slice.call(document.querySelectorAll('button,[role="button"],a.pill,span.pill,div.pill'))
+      .filter(function(b){ return !b.closest('[class*="dino"],[id^="dino"]') && RE.test(txt(b) || (b.textContent || '').trim()); });
+    var gruppen = [];
+    alle.forEach(function(b){ var g = b.parentElement; if (gruppen.indexOf(g) < 0) gruppen.push(g); });
+    var en = !!(window.SPRACHE && window.SPRACHE.en), SIE = false;
+    try { var m = document.querySelector('meta[name="klasse"]'); SIE = !!m && /^(EF|Q1|Q2)$/.test(m.content); } catch (e) {}
+    var text = '👇 ' + (en ? 'Choose your level.' : (SIE ? 'Wählen Sie die Schwierigkeitsstufe.' : 'Wähle die Schwierigkeitsstufe.'));
+    /* v1.2: einmal gewählte Leisten merken – Seiten mit eigenem Stand stellen die Stufe selbst wieder her */
+    var NVK = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':nv', gew = [];
+    try { gew = JSON.parse(sessionStorage.getItem(NVK) || '[]') || []; } catch (e) { gew = []; }
+    gruppen.forEach(function(g){
+      var ks = alle.filter(function(b){ return b.parentElement === g; });
+      if (ks.length < 2) return;
+      var hk = g.closest('[id]'), sch = (hk ? hk.id : '') + '|' + ks.map(function(b){ return (b.textContent || '').replace(/\s+/g, ' ').trim(); }).join('/');
+      if (!window.NEULADESCHUTZ2 && gew.indexOf(sch) >= 0) {   /* mit Stufe 2 spielt der Klick-Baustein die Wahl selbst nach */   /* schon gewählt: Hinweis nur verborgen einsetzen, nichts zurücksetzen */
+        var bl = g;
+        while (bl.parentElement && nichtsDanach(bl) && !KARTE.test(bl.parentElement.className || '')) bl = bl.parentElement;
+        var h0 = document.createElement('p'); h0.className = 'nv-hinweis'; h0.textContent = text; h0.style.display = 'none';
+        bl.parentElement.insertBefore(h0, bl);
+        return;
+      }
+      ks.forEach(function(b){
+        [].slice.call(b.classList).forEach(function(c){ if (AKTIV.test(c)) b.classList.remove(c); });
+        if (b.getAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false');
+        if (b.getAttribute('aria-selected')) b.setAttribute('aria-selected', 'false');
+      });
+      /* Block = Stufenleiste samt Titel; was danach in der Karte kommt, wartet auf die Wahl */
+      var block = g;
+      while (block.parentElement && nichtsDanach(block) && !KARTE.test(block.parentElement.className || '')) block = block.parentElement;
+      var hw = document.createElement('p'); hw.className = 'nv-hinweis'; hw.textContent = text;
+      block.parentElement.insertBefore(hw, block);
+      var karte = block.parentElement, zu = [];
+      var global = karte === document.body || /^(MAIN|BODY)$/.test(karte.tagName) || !karte.closest || !(KARTE.test(karte.className || '') || karte.closest('.card,.karte,.panel,section,article'));
+      if (!global) for (var n = block.nextElementSibling; n; n = n.nextElementSibling) {
+        if (/^(SCRIPT|STYLE)$/.test(n.tagName) || n.querySelector && n.querySelector('.nv-hinweis')) continue;
+        n.classList.add('nv-zu'); zu.push(n);
+      }
+      else [].slice.call(document.querySelectorAll('.card,.karte,.panel')).forEach(function(k){   /* eine Leiste für die Seite */
+        if (k.contains(g) || k.parentElement.closest('.card,.karte,.panel') || k.closest('[class*="dino"]')) return;
+        k.classList.add('nv-zu'); zu.push(k);
+      });
+      ks.forEach(function(b){
+        b.addEventListener('click', function(){
+          if (gew.indexOf(sch) < 0) { gew.push(sch); try { sessionStorage.setItem(NVK, JSON.stringify(gew)); } catch (e) {} }
+          hw.style.display = 'none';
+          zu.forEach(function(n){ n.classList.remove('nv-zu'); });
+        });
+      });
+    });
   }
-
-  function herstellen(){
-    var d = lies();
-    if (!d.__f) return;
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], s = d.__f[feldKey(el, i)];
-      if (!s) continue;
-      try {
-        if (el.type === 'checkbox' || el.type === 'radio'){
-          if (typeof s.c === 'boolean' && el.checked !== s.c){
-            el.checked = s.c;
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-        } else if (typeof s.v === 'string' && el.value !== s.v){
-          el.value = s.v;
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      } catch (e) {}
-    }
-  }
-
-  // Laufendes Sichern – auch Klicks (Leeren-Knöpfe setzen nur value, feuern kein input).
-  document.addEventListener('input',  sichern, true);
-  document.addEventListener('change', sichern, true);
-  document.addEventListener('click',  function(){ setTimeout(sichern, 0); }, true);
-
-  function start(){
-    herstellen();
-    // Felder, die die Seite erst per JS nachträglich erzeugt, nachziehen.
-    try {
-      var mo = new MutationObserver(function(){ herstellen(); });
-      mo.observe(document.body, { childList: true, subtree: true });
-      // Beobachtung nach kurzer Einschwingzeit beenden (DOM ist dann aufgebaut).
-      setTimeout(function(){ try { mo.disconnect(); } catch (e) {} }, 4000);
-    } catch (e) {}
-  }
-  if (document.readyState === 'loading')
-    document.addEventListener('DOMContentLoaded', start);
-  else start();
+  window.addEventListener('load', los);
+  window.NIVEAUWAHL = { version: 1.3 };
 })();
 </script>
-<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 1 ============ -->
+<!-- ============ ENDE BAUSTEIN Niveauwahl-Nachrüstung ============ -->
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Navigationsleiste  (v8.2, 12.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
+     - v8.2: Fähnchen hängen am sichtbaren Dino-Bild (.dino-ikon, sonst #trex/.dino-ecke) –
+       auch auf Seiten ohne #trex und wenn der Dino nicht unten rechts steht; Lage und Größe
+       folgen dem Dino bei Scrollen, Größenänderung und Ein-/Ausblenden.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -1065,6 +1438,14 @@ function clearWProfi(){
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -1076,58 +1457,185 @@ function clearWProfi(){
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function dino(){
+      var l = document.querySelectorAll('.dino-ikon, #trex, .dino-ecke');
+      for (var i = 0; i < l.length; i++) { var r = l[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return l[i]; }
+      return l[0] || null;
+    }
+    function fahnen(){
+      if (!dino() || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+      var warte = false;
+      function lege(){
+        warte = false;
+        var z = dino(), r = z ? z.getBoundingClientRect() : null;
+        if (!r || r.width === 0 || r.height === 0) { d.style.display = 'none'; return; }
+        var g = Math.min(r.width, r.height);
+        d.style.display = ''; d.style.right = 'auto'; d.style.bottom = 'auto';
+        d.style.left = (r.left + (r.width - g) / 2) + 'px'; d.style.top = (r.top + r.height - g) + 'px';
+        d.style.width = d.style.height = g + 'px';
+        d.firstChild.style.width = d.firstChild.style.height = g + 'px';
+      }
+      function bald(){ if (!warte) { warte = true; requestAnimationFrame(lege); } }
+      lege();
+      window.addEventListener('resize', bald); window.addEventListener('scroll', bald, true);
+      try { new MutationObserver(bald).observe(document.body, { attributes: true, childList: true, subtree: true }); } catch (e) {}
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -1151,8 +1659,12 @@ function clearWProfi(){
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -1315,7 +1827,7 @@ function clearWProfi(){
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -1366,6 +1878,8 @@ function clearWProfi(){
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -1384,13 +1898,13 @@ function clearWProfi(){
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -1407,7 +1921,7 @@ function clearWProfi(){
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -1417,11 +1931,11 @@ function clearWProfi(){
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });
