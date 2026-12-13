@@ -89,16 +89,253 @@
 })();
 </script>
 <!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Lineare Funktionen – Übung</title>
 
 <meta name="description" content="Übung zu linearen Funktionen: Steigung und y-Achsenabschnitt ablesen, Wertetabellen, Sachaufgaben und Punkte im Koordinatensystem – mit Niveaustufen.">
+<meta name="description-en" content="Practice on linear functions: reading off the gradient and y-intercept, tables of values, word problems and points in a coordinate system – with difficulty levels.">
 <meta name="keywords" content="Lineare Funktionen, Übung, Steigung, y-Achsenabschnitt, Wertetabelle, Funktionsgleichung, Koordinatensystem, Klasse 8">
 <meta name="typ" content="Übung">
 <meta name="klasse" content="8">
 <meta name="fach" content="mathe">
 <meta name="oberthema" content="Funktionen">
 <meta name="thema" content="Lineare Funktionen">
+<meta name="kernkompetenzen" content="K8-6, K8-7">
 
 <script>
   MathJax = {
@@ -110,17 +347,17 @@
 
 <style>
   :root{
-    --blue:#2f6db0;
-    --blue-dark:#235687;
-    --blue-soft:#e3eefa;
-    --blue-line:#9cc1e8;
+    --blue:#2f5fa6;
+    --blue-dark:#1f4680;
+    --blue-soft:#e6eefb;
+    --blue-line:#dbe3ee;
     --ink:#23303d;
     --ink-soft:#566472;
-    --paper:#f3f7fc;
+    --paper:#f6f8fb;
     --card:#ffffff;
     --green:#1f8a3b;
     --red:#c62828;
-    --line:#dde6ef;
+    --line:#e6eefb;
     --radius:16px;
     --shadow:0 4px 14px rgba(30,60,100,.10);
   }
@@ -137,7 +374,7 @@
     background:linear-gradient(135deg,var(--blue) 0%,var(--blue-dark) 100%);
     color:#fff;padding:22px 16px 26px;box-shadow:0 6px 18px rgba(30,70,130,.25);
   }
-  header.page .eyebrow{font-size:.82rem;letter-spacing:.14em;text-transform:uppercase;
+  header.page .eyebrow{font-size:1rem;letter-spacing:.14em;text-transform:uppercase;
     opacity:.92;font-weight:600;margin:0 0 6px;}
   header.page h1{margin:0;font-size:1.7rem;line-height:1.2;font-weight:800;}
   header.page p{margin:8px 0 0;font-size:1rem;opacity:.95;max-width:60ch;}
@@ -146,11 +383,11 @@
   .tabs{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 14px;}
   .tab{
     appearance:none;border:2px solid var(--blue-line);background:#fff;color:var(--ink);
-    font-size:.92rem;font-weight:700;padding:10px 12px;min-height:44px;border-radius:12px;
+    font-size:1rem;font-weight:700;padding:10px 12px;min-height:44px;border-radius:12px;
     cursor:pointer;flex:1 1 auto;min-width:120px;transition:background .15s,color .15s,transform .05s;
   }
   .tab .num{display:inline-block;background:var(--blue-soft);color:var(--blue);
-    border-radius:7px;padding:1px 7px;margin-right:6px;font-weight:800;font-size:.85rem;}
+    border-radius:7px;padding:1px 7px;margin-right:6px;font-weight:800;font-size:1rem;}
   .tab[aria-selected="true"]{background:var(--blue);color:#fff;border-color:var(--blue);}
   .tab[aria-selected="true"] .num{background:rgba(255,255,255,.25);color:#fff;}
   .tab[data-rep="1"]{border-style:dashed;}
@@ -168,8 +405,8 @@
   .lead{color:var(--ink-soft);margin:.2rem 0 1rem;}
 
   .tag{display:inline-block;background:var(--blue-soft);color:var(--blue-dark);
-    font-size:.78rem;font-weight:700;border-radius:999px;padding:3px 11px;margin-bottom:10px;}
-  .tag.rep{background:#fdeede;color:#9a5a12;}
+    font-size:1rem;font-weight:700;border-radius:999px;padding:3px 11px;margin-bottom:10px;}
+  .tag.rep{background:#fdf3d9;color:#b8860b;}
 
   /* Niveau-Umschalter */
   .level-card{
@@ -178,12 +415,12 @@
   }
   .level-card .row1{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:32px;}
   .level-card .cur{font-weight:800;color:var(--blue-dark);}
-  .level-card .hint{font-size:.85rem;color:var(--ink-soft);}
+  .level-card .hint{font-size:1rem;color:var(--ink-soft);}
   .level-opts{display:none;gap:8px;margin-top:10px;flex-wrap:wrap;}
   .level-card.open .level-opts{display:flex;}
   .level-opts button{
     flex:1 1 120px;min-height:44px;border:2px solid var(--blue-line);background:#fff;color:var(--ink);
-    border-radius:10px;font-weight:700;font-size:.92rem;cursor:pointer;padding:8px;
+    border-radius:10px;font-weight:700;font-size:1rem;cursor:pointer;padding:8px;
   }
   .level-opts button[aria-pressed="true"]{background:var(--blue);color:#fff;border-color:var(--blue);}
 
@@ -215,16 +452,16 @@
     min-height:44px;background:#fff;color:var(--ink);font-family:inherit;}
 
   .qblock{border-left:4px solid var(--blue-line);padding:6px 0 6px 14px;margin:16px 0;}
-  .qnum{font-weight:800;color:var(--blue);font-size:.85rem;text-transform:uppercase;letter-spacing:.05em;}
+  .qnum{font-weight:800;color:var(--blue);font-size:1rem;text-transform:uppercase;letter-spacing:.05em;}
 
   .feedback{margin-top:12px;padding:12px 14px;border-radius:12px;font-weight:700;display:none;}
   .feedback.show{display:block;}
   .feedback.ok{background:var(--green);color:#fff;}
   .feedback.no{background:var(--red);color:#fff;}
-  .feedback .corr{display:block;font-weight:600;margin-top:6px;font-size:.95rem;}
+  .feedback .corr{display:block;font-weight:600;margin-top:6px;font-size:1rem;}
 
   details.help{border:1px dashed var(--blue-line);border-radius:12px;padding:0;margin:12px 0 0;
-    background:#f1f7fe;overflow:hidden;}
+    background:#f6f8fb;overflow:hidden;}
   details.help>summary{list-style:none;cursor:pointer;padding:12px 14px;min-height:44px;
     font-weight:700;color:var(--blue-dark);display:flex;align-items:center;gap:8px;}
   details.help>summary::-webkit-details-marker{display:none;}
@@ -258,7 +495,7 @@
   .match .it.sel{border-color:var(--blue);background:var(--blue-soft);}
   .match .it.paired{border-color:var(--green);background:#e7f6ec;color:var(--green);}
   .match .it.lock{cursor:default;}
-  .pairtag{font-size:.78rem;font-weight:800;margin-left:6px;}
+  .pairtag{font-size:1rem;font-weight:800;margin-left:6px;}
 
   /* Wertetabelle */
   table.wt{border-collapse:collapse;margin-top:12px;}
@@ -269,11 +506,11 @@
   .graph-wrap{margin-top:14px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px;}
   svg.coord{max-width:380px;display:block;margin:0 auto;touch-action:none;}
 
-  .hint-line{font-size:.9rem;color:var(--ink-soft);margin-top:8px;}
+  .hint-line{font-size:1rem;color:var(--ink-soft);margin-top:8px;}
   .tooltip{border-bottom:2px dotted var(--blue);cursor:help;position:relative;color:var(--blue-dark);font-weight:700;}
   .tooltip .tip{visibility:hidden;opacity:0;transition:opacity .15s;position:absolute;left:50%;
     transform:translateX(-50%);bottom:130%;background:var(--ink);color:#fff;font-weight:500;
-    font-size:.85rem;padding:8px 10px;border-radius:8px;width:210px;z-index:5;line-height:1.35;}
+    font-size:1rem;padding:8px 10px;border-radius:8px;width:210px;z-index:5;line-height:1.35;}
   .tooltip.open .tip{visibility:visible;opacity:1;}
 
   /* Auswertung */
@@ -281,7 +518,7 @@
   .eval-row:last-child{border-bottom:none;}
   .eval-dot{width:14px;height:14px;border-radius:50%;flex:0 0 auto;background:#cbd5e1;}
   .eval-dot.ok{background:var(--green);}
-  .eval-dot.part{background:#e0a92e;}
+  .eval-dot.part{background:#b8860b;}
   .eval-name{font-weight:700;flex:1;}
   .eval-score{font-weight:800;color:var(--blue-dark);}
   .scorebig{font-size:2.4rem;font-weight:800;color:var(--blue);text-align:center;margin:6px 0;}
@@ -298,16 +535,16 @@
     box-shadow:0 6px 16px rgba(40,90,150,.3);text-decoration:none;display:flex;align-items:center;
     justify-content:center;gap:10px;}
   .weiter:active{transform:scale(.99);}
-  .progress-hint{font-size:.85rem;color:var(--ink-soft);text-align:center;}
+  .progress-hint{font-size:1rem;color:var(--ink-soft);text-align:center;}
 
   .trex{position:fixed;right:14px;bottom:78px;font-size:1.7rem;cursor:pointer;z-index:30;
     user-select:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.2));}
   .trex .made{position:absolute;right:0;bottom:120%;white-space:nowrap;background:var(--ink);color:#fff;
-    font-size:.78rem;font-weight:600;padding:6px 10px;border-radius:8px;opacity:0;visibility:hidden;transition:opacity .15s;}
+    font-size:1rem;font-weight:600;padding:6px 10px;border-radius:8px;opacity:0;visibility:hidden;transition:opacity .15s;}
   .trex.open .made{opacity:1;visibility:visible;}
 
   .done-badge{display:inline-flex;align-items:center;gap:6px;color:var(--green);font-weight:700;
-    margin-top:14px;font-size:.95rem;}
+    margin-top:14px;font-size:1rem;}
   .hidden{display:none;}
 </style>
 <style id="dino-stil">
@@ -347,6 +584,125 @@
     P.__dinoSperre=true;
   }catch(e){}
 })();
+
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
+(function(){
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
+
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
+    }
+    return null;
+  }
+
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
+          }
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
+        }
+      }
+      aus += t.charAt(i); i++;
+    }
+    return aus;
+  }
+
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
+  }
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
+})();
 </script>
 <style>input.zu{cursor:default}</style>
 <!-- ===== ENDE BAUSTEIN iPad-Feldsperre ===== -->
@@ -355,50 +711,50 @@
 
 <header class="page">
   <div class="wrap">
-    <p class="eyebrow">Mathematik · Klasse 8 · Übung</p>
-    <h1>Lineare Funktionen – üben</h1>
-    <p>Vier Themenkarten plus eine Wiederholung. Auf den Übungskarten kannst du die Niveaustufe selbst wählen. Am Ende gibt es eine Auswertung.</p>
+    <p class="eyebrow"><span data-sp="de">Mathematik · Klasse 8 · Übung</span><span data-sp="en">Mathematics · Year 8 · Practice</span></p>
+    <h1><span data-sp="de">Lineare Funktionen – üben</span><span data-sp="en">Linear functions – practice</span></h1>
+    <p><span data-sp="de">Vier Themenkarten plus eine Wiederholung. Auf den Übungskarten kannst du die Niveaustufe selbst wählen. Am Ende gibt es eine Auswertung.</span><span data-sp="en">Four topic cards plus one revision card. On the practice cards you can choose the difficulty level yourself. At the end there is an evaluation.</span></p>
   </div>
 </header>
 
 <div class="wrap">
 
-  <div class="tabs" role="tablist" aria-label="Übungskarten">
-    <button class="tab" role="tab" aria-selected="true"  data-tab="0"><span class="num">1</span>Ablesen</button>
-    <button class="tab" role="tab" aria-selected="false" data-tab="1"><span class="num">2</span>Wertetabelle</button>
-    <button class="tab" role="tab" aria-selected="false" data-tab="2"><span class="num">3</span>Sachaufgabe</button>
-    <button class="tab" role="tab" aria-selected="false" data-tab="3"><span class="num">4</span>Punkt setzen</button>
-    <button class="tab" role="tab" aria-selected="false" data-rep="1" data-tab="4"><span class="num">↺</span>Wiederholung</button>
-    <button class="tab" role="tab" aria-selected="false" data-eval="1" data-tab="5"><span class="num">✓</span>Auswertung</button>
+  <div data-sp-attr='{"aria-label": "Practice cards"}' class="tabs" role="tablist" aria-label="Übungskarten">
+    <button class="tab" role="tab" aria-selected="true"  data-tab="0"><span data-sp="de"><span class="num">1</span>Ablesen</span><span data-sp="en"><span class="num">1</span>Reading off</span></button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="1"><span data-sp="de"><span class="num">2</span>Wertetabelle</span><span data-sp="en"><span class="num">2</span>Table of values</span></button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="2"><span data-sp="de"><span class="num">3</span>Sachaufgabe</span><span data-sp="en"><span class="num">3</span>Word problem</span></button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="3"><span data-sp="de"><span class="num">4</span>Punkt setzen</span><span data-sp="en"><span class="num">4</span>Plotting a point</span></button>
+    <button class="tab" role="tab" aria-selected="false" data-rep="1" data-tab="4"><span data-sp="de"><span class="num">↺</span>Wiederholung</span><span data-sp="en"><span class="num">↺</span>Revision</span></button>
+    <button class="tab" role="tab" aria-selected="false" data-eval="1" data-tab="5"><span data-sp="de"><span class="num">✓</span>Auswertung</span><span data-sp="en"><span class="num">✓</span>Evaluation</span></button>
   </div>
 
   <!-- ============ KARTE 1: Ablesen ============ -->
   <section class="panel active" data-panel="0" role="tabpanel">
     <div class="card">
-      <span class="tag">Aufgabe 1</span>
-      <h2>Steigung &amp; y-Achsenabschnitt ablesen</h2>
+      <span class="tag"><span data-sp="de">Aufgabe 1</span><span data-sp="en">Task 1</span></span>
+      <h2><span data-sp="de">Steigung &amp; y-Achsenabschnitt ablesen</span><span data-sp="en">Reading off the gradient &amp; y-intercept</span></h2>
 
       <div class="level-card" data-levelcard="0">
         <div class="row1">
-          <span><span class="cur" data-curlabel>Grundlagen</span></span>
-          <span class="hint">Stufe wechseln ▾</span>
+          <span><span class="cur" data-curlabel><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></span></span>
+          <span class="hint"><span data-sp="de">Stufe wechseln ▾</span><span data-sp="en">Change level ▾</span></span>
         </div>
         <div class="level-opts">
-          <button data-lvl="0" aria-pressed="true">Grundlagen</button>
-          <button data-lvl="1" aria-pressed="false">Fortgeschritten</button>
-          <button data-lvl="2" aria-pressed="false">Profi</button>
+          <button data-lvl="0" aria-pressed="true"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+          <button data-lvl="1" aria-pressed="false"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+          <button data-lvl="2" aria-pressed="false"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
         </div>
       </div>
 
       <div class="graph-wrap">
-        <svg class="coord" id="g0" viewBox="0 0 320 320" width="100%" aria-label="Gerade zum Ablesen"></svg>
+        <svg data-sp-attr='{"aria-label": "Line for reading off"}' role="img" aria-label="Abbildung" class="coord" id="g0" viewBox="0 0 320 320" width="100%" aria-label="Gerade zum Ablesen"></svg>
       </div>
 
       <!-- Stufe 0: Grundlagen -> nur b ablesen (MC) + m positiv? -->
       <div class="level-body active" data-lvlbody="0-0">
         <div class="qblock">
-          <span class="qnum">a) y-Achsenabschnitt</span>
-          <p style="margin:.3rem 0;">Bei welcher Höhe schneidet die Gerade die y-Achse?</p>
+          <span class="qnum"><span data-sp="de">a) y-Achsenabschnitt</span><span data-sp="en">a) y-intercept</span></span>
+          <p style="margin:.3rem 0;"><span data-sp="de">Bei welcher Höhe schneidet die Gerade die y-Achse?</span><span data-sp="en">At what height does the line cross the y-axis?</span></p>
           <div class="mc" data-mc="k0a" data-correct="2">
             <button data-i="0">$b = -1$</button>
             <button data-i="1">$b = 1$</button>
@@ -407,16 +763,16 @@
           </div>
         </div>
         <div class="qblock">
-          <span class="qnum">b) Verlauf</span>
-          <p style="margin:.3rem 0;">Die Gerade steigt von links nach rechts an.</p>
+          <span class="qnum"><span data-sp="de">b) Verlauf</span><span data-sp="en">b) Direction</span></span>
+          <p style="margin:.3rem 0;"><span data-sp="de">Die Gerade steigt von links nach rechts an.</span><span data-sp="en">The line rises from left to right.</span></p>
           <div class="tf" data-tf="k0b" data-correct="1">
-            <button data-i="1">Wahr</button>
-            <button data-i="0">Falsch</button>
+            <button data-i="1"><span data-sp="de">Wahr</span><span data-sp="en">True</span></button>
+            <button data-i="0"><span data-sp="de">Falsch</span><span data-sp="en">False</span></button>
           </div>
         </div>
         <div class="row">
-          <button class="btn btn-check" data-checkcard="0-0">Prüfen</button>
-          <button class="btn btn-clear hidden" data-clearcard="0-0">Leeren</button>
+          <button class="btn btn-check" data-checkcard="0-0"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-clear hidden" data-clearcard="0-0"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="fb-0-0"></div>
       </div>
@@ -424,32 +780,32 @@
       <!-- Stufe 1: Fortgeschritten -> b und m als Eingabe (Gerade y = 3x - 1) -->
       <div class="level-body" data-lvlbody="0-1">
         <div class="qblock">
-          <span class="qnum">a) y-Achsenabschnitt b</span>
-          <p class="hint-line">Achtung: Der Schnittpunkt kann auch unter der x-Achse liegen.</p>
+          <span class="qnum"><span data-sp="de">a) y-Achsenabschnitt b</span><span data-sp="en">a) y-intercept b</span></span>
+          <p class="hint-line"><span data-sp="de">Achtung: Der Schnittpunkt kann auch unter der x-Achse liegen.</span><span data-sp="en">Careful: the point of intersection can also lie below the x-axis.</span></p>
           <div class="row">
             <input type="text" inputmode="numeric" data-inp="k0c" placeholder="b = ?">
           </div>
         </div>
         <div class="qblock">
-          <span class="qnum">b) Steigung m</span>
-          <p class="hint-line">Tipp: 1 nach rechts – wie viele Kästchen nach oben?</p>
+          <span class="qnum"><span data-sp="de">b) Steigung m</span><span data-sp="en">b) Gradient m</span></span>
+          <p class="hint-line"><span data-sp="de">Tipp: 1 nach rechts – wie viele Kästchen nach oben?</span><span data-sp="en">Tip: 1 to the right – how many squares up?</span></p>
           <div class="row">
             <input type="text" inputmode="decimal" data-inp="k0d" placeholder="m = ?">
           </div>
         </div>
         <div class="row">
-          <button class="btn btn-check" data-checkcard="0-1">Prüfen</button>
-          <button class="btn btn-clear hidden" data-clearcard="0-1">Leeren</button>
+          <button class="btn btn-check" data-checkcard="0-1"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-clear hidden" data-clearcard="0-1"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="fb-0-1"></div>
-        <details class="help" data-helpcard="0-1" hidden><summary>Tipp anzeigen</summary><div class="body" data-helpbody="0-1"></div></details>
+        <details class="help" data-helpcard="0-1" hidden><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="body" data-helpbody="0-1"></div></details>
       </div>
 
       <!-- Stufe 2: Profi -> volle Gleichung als MC (Gerade y = -2x + 1) -->
       <div class="level-body" data-lvlbody="0-2">
         <div class="qblock">
-          <span class="qnum">Funktionsgleichung</span>
-          <p style="margin:.3rem 0;">Bestimme $m$ und $b$ und wähle die passende Gleichung.</p>
+          <span class="qnum"><span data-sp="de">Funktionsgleichung</span><span data-sp="en">Equation of the function</span></span>
+          <p style="margin:.3rem 0;"><span data-sp="de">Bestimme $m$ und $b$ und wähle die passende Gleichung.</span><span data-sp="en">Find $m$ and $b$ and choose the matching equation.</span></p>
           <div class="mc" data-mc="k0e" data-correct="1">
             <button data-i="0">$y = 2\cdot x + 1$</button>
             <button data-i="1">$y = -2\cdot x + 1$</button>
@@ -458,108 +814,108 @@
           </div>
         </div>
         <div class="qblock">
-          <span class="qnum">Funktionswert</span>
-          <p style="margin:.3rem 0;">Welcher $y$-Wert gehört zu $x = 2$?</p>
+          <span class="qnum"><span data-sp="de">Funktionswert</span><span data-sp="en">Function value</span></span>
+          <p style="margin:.3rem 0;"><span data-sp="de">Welcher $y$-Wert gehört zu $x = 2$?</span><span data-sp="en">Which $y$-value belongs to $x = 2$?</span></p>
           <div class="row">
             <input type="text" inputmode="numeric" data-inp="k0f" placeholder="y = ?">
           </div>
         </div>
         <div class="row">
-          <button class="btn btn-check" data-checkcard="0-2">Prüfen</button>
-          <button class="btn btn-clear hidden" data-clearcard="0-2">Leeren</button>
+          <button class="btn btn-check" data-checkcard="0-2"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-clear hidden" data-clearcard="0-2"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="fb-0-2"></div>
-        <details class="help" data-helpcard="0-2" hidden><summary>Tipp anzeigen</summary><div class="body" data-helpbody="0-2"></div></details>
+        <details class="help" data-helpcard="0-2" hidden><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="body" data-helpbody="0-2"></div></details>
       </div>
 
-      <div class="done-badge hidden" data-cardbadge="0">✓ Aufgabe bearbeitet</div>
+      <div class="done-badge hidden" data-cardbadge="0"><span data-sp="de">✓ Aufgabe bearbeitet</span><span data-sp="en">✓ Task done</span></div>
     </div>
   </section>
 
   <!-- ============ KARTE 2: Wertetabelle ============ -->
   <section class="panel" data-panel="1" role="tabpanel">
     <div class="card">
-      <span class="tag">Aufgabe 2</span>
-      <h2>Wertetabelle &amp; Gleichung</h2>
+      <span class="tag"><span data-sp="de">Aufgabe 2</span><span data-sp="en">Task 2</span></span>
+      <h2><span data-sp="de">Wertetabelle &amp; Gleichung</span><span data-sp="en">Table of values &amp; equation</span></h2>
 
       <div class="level-card" data-levelcard="1">
         <div class="row1">
-          <span><span class="cur" data-curlabel>Grundlagen</span></span>
-          <span class="hint">Stufe wechseln ▾</span>
+          <span><span class="cur" data-curlabel><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></span></span>
+          <span class="hint"><span data-sp="de">Stufe wechseln ▾</span><span data-sp="en">Change level ▾</span></span>
         </div>
         <div class="level-opts">
-          <button data-lvl="0" aria-pressed="true">Grundlagen</button>
-          <button data-lvl="1" aria-pressed="false">Fortgeschritten</button>
-          <button data-lvl="2" aria-pressed="false">Profi</button>
+          <button data-lvl="0" aria-pressed="true"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+          <button data-lvl="1" aria-pressed="false"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+          <button data-lvl="2" aria-pressed="false"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
         </div>
       </div>
 
       <!-- Grundlagen: b und m aus einfacher Tabelle (x ab 0, +Schritt) -->
       <div class="level-body active" data-lvlbody="1-0">
-        <p class="lead">Eine lineare Funktion hat folgende Werte:</p>
+        <p class="lead"><span data-sp="de">Eine lineare Funktion hat folgende Werte:</span><span data-sp="en">A linear function has the following values:</span></p>
         <table class="wt">
           <tr><th>$x$</th><td>0</td><td>1</td><td>2</td><td>3</td></tr>
           <tr><th>$y$</th><td>2</td><td>5</td><td>8</td><td>11</td></tr>
         </table>
         <div class="qblock">
-          <span class="qnum">a) y-Achsenabschnitt b</span>
+          <span class="qnum"><span data-sp="de">a) y-Achsenabschnitt b</span><span data-sp="en">a) y-intercept b</span></span>
           <div class="row"><input type="text" inputmode="numeric" data-inp="k1a" placeholder="b = ?"></div>
         </div>
         <div class="qblock">
-          <span class="qnum">b) Steigung m</span>
+          <span class="qnum"><span data-sp="de">b) Steigung m</span><span data-sp="en">b) Gradient m</span></span>
           <div class="row"><input type="text" inputmode="numeric" data-inp="k1b" placeholder="m = ?"></div>
         </div>
         <div class="row">
-          <button class="btn btn-check" data-checkcard="1-0">Prüfen</button>
-          <button class="btn btn-clear hidden" data-clearcard="1-0">Leeren</button>
+          <button class="btn btn-check" data-checkcard="1-0"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-clear hidden" data-clearcard="1-0"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="fb-1-0"></div>
-        <details class="help" data-helpcard="1-0" hidden><summary>Tipp anzeigen</summary><div class="body" data-helpbody="1-0"></div></details>
+        <details class="help" data-helpcard="1-0" hidden><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="body" data-helpbody="1-0"></div></details>
       </div>
 
       <!-- Fortgeschritten: x startet nicht bei 0 -> erst Schrittweite, dann b -->
       <div class="level-body" data-lvlbody="1-1">
-        <p class="lead">Diese Tabelle beginnt nicht bei $x=0$:</p>
+        <p class="lead"><span data-sp="de">Diese Tabelle beginnt nicht bei $x=0$:</span><span data-sp="en">This table does not start at $x=0$:</span></p>
         <table class="wt">
           <tr><th>$x$</th><td>1</td><td>2</td><td>3</td><td>4</td></tr>
           <tr><th>$y$</th><td>1</td><td>3</td><td>5</td><td>7</td></tr>
         </table>
         <div class="qblock">
-          <span class="qnum">a) Steigung m</span>
-          <p class="hint-line">Wie ändert sich $y$ pro Schritt nach rechts?</p>
+          <span class="qnum"><span data-sp="de">a) Steigung m</span><span data-sp="en">a) Gradient m</span></span>
+          <p class="hint-line"><span data-sp="de">Wie ändert sich $y$ pro Schritt nach rechts?</span><span data-sp="en">How does $y$ change for each step to the right?</span></p>
           <div class="row"><input type="text" inputmode="numeric" data-inp="k1c" placeholder="m = ?"></div>
         </div>
         <div class="qblock">
-          <span class="qnum">b) y-Achsenabschnitt b</span>
-          <p class="hint-line">Rechne von $x=1$ einen Schritt zurück zu $x=0$.</p>
+          <span class="qnum"><span data-sp="de">b) y-Achsenabschnitt b</span><span data-sp="en">b) y-intercept b</span></span>
+          <p class="hint-line"><span data-sp="de">Rechne von $x=1$ einen Schritt zurück zu $x=0$.</span><span data-sp="en">Calculate one step back from $x=1$ to $x=0$.</span></p>
           <div class="row"><input type="text" inputmode="numeric" data-inp="k1d" placeholder="b = ?"></div>
         </div>
         <div class="row">
-          <button class="btn btn-check" data-checkcard="1-1">Prüfen</button>
-          <button class="btn btn-clear hidden" data-clearcard="1-1">Leeren</button>
+          <button class="btn btn-check" data-checkcard="1-1"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-clear hidden" data-clearcard="1-1"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="fb-1-1"></div>
-        <details class="help" data-helpcard="1-1" hidden><summary>Tipp anzeigen</summary><div class="body" data-helpbody="1-1"></div></details>
+        <details class="help" data-helpcard="1-1" hidden><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="body" data-helpbody="1-1"></div></details>
       </div>
 
       <!-- Profi: Bruch-Steigung, fehlenden Tabellenwert ergänzen (y = 1/2 x + 1) -->
       <div class="level-body" data-lvlbody="1-2">
-        <p class="lead">Hier wächst $y$ langsamer als $x$. Ergänze den fehlenden Wert und bestimme die Gleichung:</p>
+        <p class="lead"><span data-sp="de">Hier wächst $y$ langsamer als $x$. Ergänze den fehlenden Wert und bestimme die Gleichung:</span><span data-sp="en">Here $y$ grows more slowly than $x$. Fill in the missing value and find the equation:</span></p>
         <table class="wt">
           <tr><th>$x$</th><td>0</td><td>2</td><td>4</td><td>6</td></tr>
           <tr><th>$y$</th><td>1</td><td>2</td><td id="cellfill">?</td><td>4</td></tr>
         </table>
         <div class="qblock">
-          <span class="qnum">a) fehlender y-Wert (bei x = 4)</span>
+          <span class="qnum"><span data-sp="de">a) fehlender y-Wert (bei x = 4)</span><span data-sp="en">a) missing y-value (at x = 4)</span></span>
           <div class="row"><input type="text" inputmode="numeric" data-inp="k1e" placeholder="y = ?"></div>
         </div>
         <div class="qblock">
-          <span class="qnum">b) Steigung m</span>
-          <p class="hint-line">2 Schritte nach rechts, nur 1 nach oben. Schreibe m als Bruch (z. B. <span class="frac"><span>1</span><span>2</span></span>) oder als Dezimalzahl.</p>
+          <span class="qnum"><span data-sp="de">b) Steigung m</span><span data-sp="en">b) Gradient m</span></span>
+          <p class="hint-line"><span data-sp="de">2 Schritte nach rechts, nur 1 nach oben. Schreibe m als Bruch (z. B. <span class="frac"><span>1</span><span>2</span></span>) oder als Dezimalzahl.</span><span data-sp="en">2 steps to the right, only 1 up. Write m as a fraction (e.g. <span class="frac"><span>1</span><span>2</span></span>) or as a decimal.</span></p>
           <div class="row"><input type="text" inputmode="text" data-inp="k1f" placeholder="m = ?"></div>
         </div>
         <div class="qblock">
-          <span class="qnum">c) Gleichung</span>
+          <span class="qnum"><span data-sp="de">c) Gleichung</span><span data-sp="en">c) Equation</span></span>
           <div class="mc" data-mc="k1g" data-correct="2">
             <button data-i="0">$y = 2\cdot x + 1$</button>
             <button data-i="1">$y = \frac{1}{2}\cdot x + 2$</button>
@@ -568,52 +924,52 @@
           </div>
         </div>
         <div class="row">
-          <button class="btn btn-check" data-checkcard="1-2">Prüfen</button>
-          <button class="btn btn-clear hidden" data-clearcard="1-2">Leeren</button>
+          <button class="btn btn-check" data-checkcard="1-2"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-clear hidden" data-clearcard="1-2"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="fb-1-2"></div>
-        <details class="help" data-helpcard="1-2" hidden><summary>Tipp anzeigen</summary><div class="body" data-helpbody="1-2"></div></details>
+        <details class="help" data-helpcard="1-2" hidden><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="body" data-helpbody="1-2"></div></details>
       </div>
 
-      <div class="done-badge hidden" data-cardbadge="1">✓ Aufgabe bearbeitet</div>
+      <div class="done-badge hidden" data-cardbadge="1"><span data-sp="de">✓ Aufgabe bearbeitet</span><span data-sp="en">✓ Task done</span></div>
     </div>
   </section>
 
   <!-- ============ KARTE 3: Sachaufgabe ============ -->
   <section class="panel" data-panel="2" role="tabpanel">
     <div class="card">
-      <span class="tag">Aufgabe 3</span>
-      <h2>Sachaufgabe: Tarife</h2>
+      <span class="tag"><span data-sp="de">Aufgabe 3</span><span data-sp="en">Task 3</span></span>
+      <h2><span data-sp="de">Sachaufgabe: Tarife</span><span data-sp="en">Word problem: tariffs</span></h2>
 
       <div class="level-card" data-levelcard="2">
         <div class="row1">
-          <span><span class="cur" data-curlabel>Grundlagen</span></span>
-          <span class="hint">Stufe wechseln ▾</span>
+          <span><span class="cur" data-curlabel><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></span></span>
+          <span class="hint"><span data-sp="de">Stufe wechseln ▾</span><span data-sp="en">Change level ▾</span></span>
         </div>
         <div class="level-opts">
-          <button data-lvl="0" aria-pressed="true">Grundlagen</button>
-          <button data-lvl="1" aria-pressed="false">Fortgeschritten</button>
-          <button data-lvl="2" aria-pressed="false">Profi</button>
+          <button data-lvl="0" aria-pressed="true"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+          <button data-lvl="1" aria-pressed="false"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+          <button data-lvl="2" aria-pressed="false"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
         </div>
       </div>
 
       <!-- Grundlagen: Grundgebühr & Preis pro Einheit zuordnen -->
       <div class="level-body active" data-lvlbody="2-0">
-        <p class="lead">Ein Fahrradverleih kostet <b>5 €</b> Grundgebühr plus <b>2 €</b> pro Stunde. Der Preis: $y = 2\cdot x + 5$.</p>
+        <p class="lead"><span data-sp="de">Ein Fahrradverleih kostet <b>5 €</b> Grundgebühr plus <b>2 €</b> pro Stunde. Der Preis: $y = 2\cdot x + 5$.</span><span data-sp="en">A bike hire costs a basic fee of <b>€5</b> plus <b>€2</b> per hour. The price: $y = 2\cdot x + 5$.</span></p>
         <div class="qblock">
-          <span class="qnum">a) Was ist die Steigung?</span>
+          <span class="qnum"><span data-sp="de">a) Was ist die Steigung?</span><span data-sp="en">a) What is the gradient?</span></span>
           <div class="mc" data-mc="k2a" data-correct="1">
-            <button data-i="0">Die 5 (Grundgebühr)</button>
-            <button data-i="1">Die 2 (Preis pro Stunde)</button>
-            <button data-i="2">Die Stundenzahl x</button>
+            <button data-i="0"><span data-sp="de">Die 5 (Grundgebühr)</span><span data-sp="en">The 5 (basic fee)</span></button>
+            <button data-i="1"><span data-sp="de">Die 2 (Preis pro Stunde)</span><span data-sp="en">The 2 (price per hour)</span></button>
+            <button data-i="2"><span data-sp="de">Die Stundenzahl x</span><span data-sp="en">The number of hours x</span></button>
           </div>
         </div>
         <div class="qblock">
-          <span class="qnum">b) Preis für 3 Stunden</span>
+          <span class="qnum"><span data-sp="de">b) Preis für 3 Stunden</span><span data-sp="en">b) Price for 3 hours</span></span>
           <div class="row">
-            <input type="text" inputmode="numeric" data-inp="k2b" placeholder="Zahl">
-            <select data-unit="k2b" aria-label="Einheit wählen">
-              <option value="">Einheit…</option>
+            <input data-sp-attr='{"placeholder": "Number"}' type="text" inputmode="numeric" data-inp="k2b" placeholder="Zahl">
+            <select data-sp-attr='{"aria-label": "Choosing the unit"}' data-unit="k2b" aria-label="Einheit wählen">
+              <option data-sp-attr='{"#text": "Unit…"}' value="">Einheit…</option>
               <option value="eur">€</option>
               <option value="eurph">€/h</option>
               <option value="h">h</option>
@@ -621,30 +977,30 @@
           </div>
         </div>
         <div class="row">
-          <button class="btn btn-check" data-checkcard="2-0">Prüfen</button>
-          <button class="btn btn-clear hidden" data-clearcard="2-0">Leeren</button>
+          <button class="btn btn-check" data-checkcard="2-0"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-clear hidden" data-clearcard="2-0"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="fb-2-0"></div>
-        <details class="help" data-helpcard="2-0" hidden><summary>Tipp anzeigen</summary><div class="body" data-helpbody="2-0"></div></details>
+        <details class="help" data-helpcard="2-0" hidden><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="body" data-helpbody="2-0"></div></details>
       </div>
 
       <!-- Fortgeschritten: Gleichung selbst aufstellen aus Worttext -->
       <div class="level-body" data-lvlbody="2-1">
-        <p class="lead">Ein Handytarif kostet <b>8 €</b> Grundgebühr im Monat plus <b>4 €</b> pro GB Datenvolumen.</p>
+        <p class="lead"><span data-sp="de">Ein Handytarif kostet <b>8 €</b> Grundgebühr im Monat plus <b>4 €</b> pro GB Datenvolumen.</span><span data-sp="en">A mobile phone tariff costs a basic fee of <b>€8</b> a month plus <b>€4</b> per GB of data.</span></p>
         <div class="qblock">
-          <span class="qnum">a) y-Achsenabschnitt b</span>
+          <span class="qnum"><span data-sp="de">a) y-Achsenabschnitt b</span><span data-sp="en">a) y-intercept b</span></span>
           <div class="row"><input type="text" inputmode="numeric" data-inp="k2c" placeholder="b = ?"></div>
         </div>
         <div class="qblock">
-          <span class="qnum">b) Steigung m</span>
+          <span class="qnum"><span data-sp="de">b) Steigung m</span><span data-sp="en">b) Gradient m</span></span>
           <div class="row"><input type="text" inputmode="numeric" data-inp="k2d" placeholder="m = ?"></div>
         </div>
         <div class="qblock">
-          <span class="qnum">c) Kosten bei 5 GB</span>
+          <span class="qnum"><span data-sp="de">c) Kosten bei 5 GB</span><span data-sp="en">c) Cost for 5 GB</span></span>
           <div class="row">
-            <input type="text" inputmode="numeric" data-inp="k2e" placeholder="Zahl">
-            <select data-unit="k2e" aria-label="Einheit wählen">
-              <option value="">Einheit…</option>
+            <input data-sp-attr='{"placeholder": "Number"}' type="text" inputmode="numeric" data-inp="k2e" placeholder="Zahl">
+            <select data-sp-attr='{"aria-label": "Choosing the unit"}' data-unit="k2e" aria-label="Einheit wählen">
+              <option data-sp-attr='{"#text": "Unit…"}' value="">Einheit…</option>
               <option value="eur">€</option>
               <option value="gb">GB</option>
               <option value="eurpgb">€/GB</option>
@@ -652,76 +1008,78 @@
           </div>
         </div>
         <div class="row">
-          <button class="btn btn-check" data-checkcard="2-1">Prüfen</button>
-          <button class="btn btn-clear hidden" data-clearcard="2-1">Leeren</button>
+          <button class="btn btn-check" data-checkcard="2-1"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-clear hidden" data-clearcard="2-1"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="fb-2-1"></div>
-        <details class="help" data-helpcard="2-1" hidden><summary>Tipp anzeigen</summary><div class="body" data-helpbody="2-1"></div></details>
+        <details class="help" data-helpcard="2-1" hidden><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="body" data-helpbody="2-1"></div></details>
       </div>
 
       <!-- Profi: zwei Tarife vergleichen, ab wann gleich teuer -->
       <div class="level-body" data-lvlbody="2-2">
-        <p class="lead">Zwei Anbieter:<br>
+        <p class="lead"><span data-sp="de">Zwei Anbieter:<br>
           Anbieter A: $y = 3\cdot x + 10$ &nbsp;&nbsp; Anbieter B: $y = 5\cdot x + 4$<br>
-          ($x$ = Anzahl Einheiten, $y$ = Preis in €)</p>
+          ($x$ = Anzahl Einheiten, $y$ = Preis in €)</span><span data-sp="en">Two providers:<br>
+          Provider A: $y = 3\cdot x + 10$ &nbsp;&nbsp; Provider B: $y = 5\cdot x + 4$<br>
+          ($x$ = number of units, $y$ = price in €)</span></p>
         <div class="qblock">
-          <span class="qnum">a) Bei welcher Anzahl x sind beide gleich teuer?</span>
-          <p class="hint-line">Setze beide Terme gleich: $3x + 10 = 5x + 4$.</p>
+          <span class="qnum"><span data-sp="de">a) Bei welcher Anzahl x sind beide gleich teuer?</span><span data-sp="en">a) For which number x do both cost the same?</span></span>
+          <p class="hint-line"><span data-sp="de">Setze beide Terme gleich: $3x + 10 = 5x + 4$.</span><span data-sp="en">Set the two expressions equal: $3x + 10 = 5x + 4$.</span></p>
           <div class="row"><input type="text" inputmode="numeric" data-inp="k2f" placeholder="x = ?"></div>
         </div>
         <div class="qblock">
-          <span class="qnum">b) Wer ist bei wenigen Einheiten (z. B. x = 1) günstiger?</span>
+          <span class="qnum"><span data-sp="de">b) Wer ist bei wenigen Einheiten (z. B. x = 1) günstiger?</span><span data-sp="en">b) Who is cheaper for a few units (e.g. x = 1)?</span></span>
           <div class="mc" data-mc="k2g" data-correct="1">
-            <button data-i="0">Anbieter A</button>
-            <button data-i="1">Anbieter B</button>
-            <button data-i="2">Beide gleich</button>
+            <button data-i="0"><span data-sp="de">Anbieter A</span><span data-sp="en">Provider A</span></button>
+            <button data-i="1"><span data-sp="de">Anbieter B</span><span data-sp="en">Provider B</span></button>
+            <button data-i="2"><span data-sp="de">Beide gleich</span><span data-sp="en">Both the same</span></button>
           </div>
         </div>
         <div class="row">
-          <button class="btn btn-check" data-checkcard="2-2">Prüfen</button>
-          <button class="btn btn-clear hidden" data-clearcard="2-2">Leeren</button>
+          <button class="btn btn-check" data-checkcard="2-2"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-clear hidden" data-clearcard="2-2"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="fb-2-2"></div>
-        <details class="help" data-helpcard="2-2" hidden><summary>Tipp anzeigen</summary><div class="body" data-helpbody="2-2"></div></details>
+        <details class="help" data-helpcard="2-2" hidden><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="body" data-helpbody="2-2"></div></details>
       </div>
 
-      <div class="done-badge hidden" data-cardbadge="2">✓ Aufgabe bearbeitet</div>
+      <div class="done-badge hidden" data-cardbadge="2"><span data-sp="de">✓ Aufgabe bearbeitet</span><span data-sp="en">✓ Task done</span></div>
     </div>
   </section>
 
   <!-- ============ KARTE 4: Punkt setzen ============ -->
   <section class="panel" data-panel="3" role="tabpanel">
     <div class="card">
-      <span class="tag">Aufgabe 4</span>
-      <h2>Punkte im Koordinatensystem</h2>
+      <span class="tag"><span data-sp="de">Aufgabe 4</span><span data-sp="en">Task 4</span></span>
+      <h2><span data-sp="de">Punkte im Koordinatensystem</span><span data-sp="en">Points in a coordinate system</span></h2>
 
       <div class="level-card" data-levelcard="3">
         <div class="row1">
-          <span><span class="cur" data-curlabel>Grundlagen</span></span>
-          <span class="hint">Stufe wechseln ▾</span>
+          <span><span class="cur" data-curlabel><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></span></span>
+          <span class="hint"><span data-sp="de">Stufe wechseln ▾</span><span data-sp="en">Change level ▾</span></span>
         </div>
         <div class="level-opts">
-          <button data-lvl="0" aria-pressed="true">Grundlagen</button>
-          <button data-lvl="1" aria-pressed="false">Fortgeschritten</button>
-          <button data-lvl="2" aria-pressed="false">Profi</button>
+          <button data-lvl="0" aria-pressed="true"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+          <button data-lvl="1" aria-pressed="false"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+          <button data-lvl="2" aria-pressed="false"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
         </div>
       </div>
 
-      <p class="lead">Tippe in das Gitter, um einen Punkt zu setzen. Erneutes Tippen verschiebt ihn.</p>
+      <p class="lead"><span data-sp="de">Tippe in das Gitter, um einen Punkt zu setzen. Erneutes Tippen verschiebt ihn.</span><span data-sp="en">Tap in the grid to plot a point. Tapping again moves it.</span></p>
       <div class="graph-wrap">
-        <svg class="coord" id="gset" viewBox="0 0 320 320" width="100%" aria-label="Punkt setzen"></svg>
+        <svg data-sp-attr='{"aria-label": "Plot a point"}' role="img" aria-label="Abbildung" class="coord" id="gset" viewBox="0 0 320 320" width="100%" aria-label="Punkt setzen"></svg>
       </div>
-      <p class="hint-line" id="setReadout">Noch kein Punkt gesetzt.</p>
+      <p class="hint-line" id="setReadout"><span data-sp="de">Noch kein Punkt gesetzt.</span><span data-sp="en">No point plotted yet.</span></p>
 
       <!-- Grundlagen: festen Punkt setzen -->
       <div class="level-body active" data-lvlbody="3-0">
         <div class="qblock">
-          <span class="qnum">Setze den Punkt $P(2|3)$</span>
-          <p class="hint-line">2 nach rechts, 3 nach oben.</p>
+          <span class="qnum"><span data-sp="de">Setze den Punkt $P(2|3)$</span><span data-sp="en">Plot the point $P(2|3)$</span></span>
+          <p class="hint-line"><span data-sp="de">2 nach rechts, 3 nach oben.</span><span data-sp="en">2 to the right, 3 up.</span></p>
         </div>
         <div class="row">
-          <button class="btn btn-check" data-checkcard="3-0">Prüfen</button>
-          <button class="btn btn-clear hidden" data-clearcard="3-0">Leeren</button>
+          <button class="btn btn-check" data-checkcard="3-0"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-clear hidden" data-clearcard="3-0"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="fb-3-0"></div>
       </div>
@@ -729,128 +1087,128 @@
       <!-- Fortgeschritten: Punkt auf der Geraden y=x+1 mit x=2 -->
       <div class="level-body" data-lvlbody="3-1">
         <div class="qblock">
-          <span class="qnum">Punkt auf der Geraden</span>
-          <p style="margin:.3rem 0;">Setze den Punkt der Geraden $y = x + 1$, der zu $x = 2$ gehört.</p>
-          <p class="hint-line">Berechne zuerst den passenden $y$-Wert.</p>
+          <span class="qnum"><span data-sp="de">Punkt auf der Geraden</span><span data-sp="en">Point on the line</span></span>
+          <p style="margin:.3rem 0;"><span data-sp="de">Setze den Punkt der Geraden $y = x + 1$, der zu $x = 2$ gehört.</span><span data-sp="en">Plot the point on the line $y = x + 1$ that belongs to $x = 2$.</span></p>
+          <p class="hint-line"><span data-sp="de">Berechne zuerst den passenden $y$-Wert.</span><span data-sp="en">First calculate the matching $y$-value.</span></p>
         </div>
         <div class="row">
-          <button class="btn btn-check" data-checkcard="3-1">Prüfen</button>
-          <button class="btn btn-clear hidden" data-clearcard="3-1">Leeren</button>
+          <button class="btn btn-check" data-checkcard="3-1"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-clear hidden" data-clearcard="3-1"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="fb-3-1"></div>
-        <details class="help" data-helpcard="3-1" hidden><summary>Tipp anzeigen</summary><div class="body" data-helpbody="3-1"></div></details>
+        <details class="help" data-helpcard="3-1" hidden><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="body" data-helpbody="3-1"></div></details>
       </div>
 
       <!-- Profi: Nullstelle von y = 2x - 4 setzen -->
       <div class="level-body" data-lvlbody="3-2">
         <div class="qblock">
-          <span class="qnum">Nullstelle setzen</span>
-          <p style="margin:.3rem 0;">Setze die <span class="tooltip" tabindex="0" data-tip="Die Stelle, an der der Graph die x-Achse schneidet – dort ist y = 0.">Nullstelle<span class="tip"></span></span> der Funktion $y = 2\cdot x - 4$.</p>
-          <p class="hint-line">An der Nullstelle ist $y = 0$. Setze $2x - 4 = 0$.</p>
+          <span class="qnum"><span data-sp="de">Nullstelle setzen</span><span data-sp="en">Plotting the zero</span></span>
+          <p style="margin:.3rem 0;"><span data-sp="de">Setze die</span><span data-sp="en">Plot the</span> <span class="tooltip" tabindex="0" data-tip="Die Stelle, an der der Graph die x-Achse schneidet – dort ist y = 0." data-tip-en="The place where the graph crosses the x-axis – there y = 0."><span data-sp="de">Nullstelle</span><span data-sp="en">zero</span><span class="tip"></span></span> <span data-sp="de">der Funktion $y = 2\cdot x - 4$.</span><span data-sp="en">of the function $y = 2\cdot x - 4$.</span></p>
+          <p class="hint-line"><span data-sp="de">An der Nullstelle ist $y = 0$. Setze $2x - 4 = 0$.</span><span data-sp="en">At the zero $y = 0$. Set $2x - 4 = 0$.</span></p>
         </div>
         <div class="row">
-          <button class="btn btn-check" data-checkcard="3-2">Prüfen</button>
-          <button class="btn btn-clear hidden" data-clearcard="3-2">Leeren</button>
+          <button class="btn btn-check" data-checkcard="3-2"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-clear hidden" data-clearcard="3-2"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="fb-3-2"></div>
-        <details class="help" data-helpcard="3-2" hidden><summary>Tipp anzeigen</summary><div class="body" data-helpbody="3-2"></div></details>
+        <details class="help" data-helpcard="3-2" hidden><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="body" data-helpbody="3-2"></div></details>
       </div>
 
-      <div class="done-badge hidden" data-cardbadge="3">✓ Aufgabe bearbeitet</div>
+      <div class="done-badge hidden" data-cardbadge="3"><span data-sp="de">✓ Aufgabe bearbeitet</span><span data-sp="en">✓ Task done</span></div>
     </div>
   </section>
 
   <!-- ============ KARTE 5: Wiederholung (früheres Thema: Terme/Klammern, Kl.7) ============ -->
   <section class="panel" data-panel="4" role="tabpanel">
     <div class="card">
-      <span class="tag rep">Wiederholung · früheres Thema</span>
-      <h2>Terme zusammenfassen &amp; ausmultiplizieren</h2>
-      <p class="lead">Diese Grundlagen brauchst du, um später Funktionsterme umzuformen. (Thema aus Klasse 7)</p>
+      <span class="tag rep"><span data-sp="de">Wiederholung · früheres Thema</span><span data-sp="en">Revision · earlier topic</span></span>
+      <h2><span data-sp="de">Terme zusammenfassen &amp; ausmultiplizieren</span><span data-sp="en">Simplifying &amp; expanding expressions</span></h2>
+      <p class="lead"><span data-sp="de">Diese Grundlagen brauchst du, um später Funktionsterme umzuformen. (Thema aus Klasse 7)</span><span data-sp="en">You need these basics to rearrange function expressions later. (Topic from Year 7)</span></p>
 
       <div class="level-card" data-levelcard="4">
         <div class="row1">
-          <span><span class="cur" data-curlabel>Grundlagen</span></span>
-          <span class="hint">Stufe wechseln ▾</span>
+          <span><span class="cur" data-curlabel><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></span></span>
+          <span class="hint"><span data-sp="de">Stufe wechseln ▾</span><span data-sp="en">Change level ▾</span></span>
         </div>
         <div class="level-opts">
-          <button data-lvl="0" aria-pressed="true">Grundlagen</button>
-          <button data-lvl="1" aria-pressed="false">Fortgeschritten</button>
-          <button data-lvl="2" aria-pressed="false">Profi</button>
+          <button data-lvl="0" aria-pressed="true"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+          <button data-lvl="1" aria-pressed="false"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+          <button data-lvl="2" aria-pressed="false"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
         </div>
       </div>
 
       <!-- Grundlagen: gleichartige Terme zusammenfassen -->
       <div class="level-body active" data-lvlbody="4-0">
         <div class="qblock">
-          <span class="qnum">Fasse zusammen</span>
-          <p style="margin:.3rem 0;">$3\cdot x + 5\cdot x = \;?$ &nbsp; (gib in der Form <b>8·x</b> ein)</p>
+          <span class="qnum"><span data-sp="de">Fasse zusammen</span><span data-sp="en">Simplify</span></span>
+          <p style="margin:.3rem 0;"><span data-sp="de">$3\cdot x + 5\cdot x = \;?$ &nbsp; (gib in der Form <b>8·x</b> ein)</span><span data-sp="en">$3\cdot x + 5\cdot x = \;?$ &nbsp; (enter in the form <b>8·x</b>)</span></p>
           <div class="row"><input type="text" inputmode="text" data-inp="k4a" placeholder="z. B. 8·x"></div>
         </div>
         <div class="qblock">
-          <span class="qnum">Und noch eins</span>
+          <span class="qnum"><span data-sp="de">Und noch eins</span><span data-sp="en">And one more</span></span>
           <p style="margin:.3rem 0;">$7\cdot x - 2\cdot x = \;?$</p>
           <div class="row"><input type="text" inputmode="text" data-inp="k4b" placeholder="z. B. 8·x"></div>
         </div>
         <div class="row">
-          <button class="btn btn-check" data-checkcard="4-0">Prüfen</button>
-          <button class="btn btn-clear hidden" data-clearcard="4-0">Leeren</button>
+          <button class="btn btn-check" data-checkcard="4-0"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-clear hidden" data-clearcard="4-0"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="fb-4-0"></div>
-        <details class="help" data-helpcard="4-0" hidden><summary>Tipp anzeigen</summary><div class="body" data-helpbody="4-0"></div></details>
+        <details class="help" data-helpcard="4-0" hidden><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="body" data-helpbody="4-0"></div></details>
       </div>
 
       <!-- Fortgeschritten: Klammer ausmultiplizieren -->
       <div class="level-body" data-lvlbody="4-1">
         <div class="qblock">
-          <span class="qnum">Klammer auflösen</span>
-          <p style="margin:.3rem 0;">$3\cdot(x + 4) = \;?$ &nbsp; (Form: <b>3·x+12</b>)</p>
+          <span class="qnum"><span data-sp="de">Klammer auflösen</span><span data-sp="en">Removing the brackets</span></span>
+          <p style="margin:.3rem 0;"><span data-sp="de">$3\cdot(x + 4) = \;?$ &nbsp; (Form: <b>3·x+12</b>)</span><span data-sp="en">$3\cdot(x + 4) = \;?$ &nbsp; (form: <b>3·x+12</b>)</span></p>
           <div class="row"><input type="text" inputmode="text" data-inp="k4c" placeholder="z. B. 3·x+12"></div>
         </div>
         <div class="qblock">
-          <span class="qnum">Noch eine Klammer</span>
+          <span class="qnum"><span data-sp="de">Noch eine Klammer</span><span data-sp="en">Another bracket</span></span>
           <p style="margin:.3rem 0;">$2\cdot(3\cdot x - 1) = \;?$</p>
           <div class="row"><input type="text" inputmode="text" data-inp="k4d" placeholder="z. B. 6·x-2"></div>
         </div>
         <div class="row">
-          <button class="btn btn-check" data-checkcard="4-1">Prüfen</button>
-          <button class="btn btn-clear hidden" data-clearcard="4-1">Leeren</button>
+          <button class="btn btn-check" data-checkcard="4-1"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-clear hidden" data-clearcard="4-1"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="fb-4-1"></div>
-        <details class="help" data-helpcard="4-1" hidden><summary>Tipp anzeigen</summary><div class="body" data-helpbody="4-1"></div></details>
+        <details class="help" data-helpcard="4-1" hidden><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="body" data-helpbody="4-1"></div></details>
       </div>
 
       <!-- Profi: zusammenfassen mit Klammer + konstante Glieder -->
       <div class="level-body" data-lvlbody="4-2">
         <div class="qblock">
-          <span class="qnum">Vereinfache vollständig</span>
-          <p style="margin:.3rem 0;">$2\cdot(x + 3) + 4\cdot x = \;?$ &nbsp; (Form: <b>6·x+6</b>)</p>
+          <span class="qnum"><span data-sp="de">Vereinfache vollständig</span><span data-sp="en">Simplify completely</span></span>
+          <p style="margin:.3rem 0;"><span data-sp="de">$2\cdot(x + 3) + 4\cdot x = \;?$ &nbsp; (Form: <b>6·x+6</b>)</span><span data-sp="en">$2\cdot(x + 3) + 4\cdot x = \;?$ &nbsp; (form: <b>6·x+6</b>)</span></p>
           <div class="row"><input type="text" inputmode="text" data-inp="k4e" placeholder="z. B. 6·x+6"></div>
         </div>
         <div class="qblock">
-          <span class="qnum">Und das hier</span>
+          <span class="qnum"><span data-sp="de">Und das hier</span><span data-sp="en">And this one</span></span>
           <p style="margin:.3rem 0;">$5\cdot x + 3 - 2\cdot x - 8 = \;?$</p>
           <div class="row"><input type="text" inputmode="text" data-inp="k4f" placeholder="z. B. 3·x-5"></div>
         </div>
         <div class="row">
-          <button class="btn btn-check" data-checkcard="4-2">Prüfen</button>
-          <button class="btn btn-clear hidden" data-clearcard="4-2">Leeren</button>
+          <button class="btn btn-check" data-checkcard="4-2"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+          <button class="btn btn-clear hidden" data-clearcard="4-2"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
         </div>
         <div class="feedback" id="fb-4-2"></div>
-        <details class="help" data-helpcard="4-2" hidden><summary>Tipp anzeigen</summary><div class="body" data-helpbody="4-2"></div></details>
+        <details class="help" data-helpcard="4-2" hidden><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="body" data-helpbody="4-2"></div></details>
       </div>
 
-      <div class="done-badge hidden" data-cardbadge="4">✓ Wiederholung bearbeitet</div>
+      <div class="done-badge hidden" data-cardbadge="4"><span data-sp="de">✓ Wiederholung bearbeitet</span><span data-sp="en">✓ Revision done</span></div>
     </div>
   </section>
 
   <!-- ============ KARTE 6: Auswertung ============ -->
   <section class="panel" data-panel="5" role="tabpanel">
     <div class="card">
-      <span class="tag">Auswertung</span>
-      <h2>Deine Übersicht</h2>
-      <p class="lead">So weit bist du. Du kannst jederzeit zu einer Karte zurück und die Stufe wechseln.</p>
+      <span class="tag"><span data-sp="de">Auswertung</span><span data-sp="en">Results</span></span>
+      <h2><span data-sp="de">Deine Übersicht</span><span data-sp="en">Your overview</span></h2>
+      <p class="lead"><span data-sp="de">So weit bist du. Du kannst jederzeit zu einer Karte zurück und die Stufe wechseln.</span><span data-sp="en">This is how far you are. You can go back to a card and change the level at any time.</span></p>
 
-      <div class="scorebig" id="scoreBig">0 / 5</div>
+      <div class="scorebig" id="scoreBig">–</div>
       <div class="scorebar"><span id="scoreFill"></span></div>
 
       <div id="evalList" style="margin-top:16px;"></div>
@@ -863,126 +1221,122 @@
 
 <!-- Weiter -->
 <div class="weiter-wrap" id="weiterWrap">
-  <a class="weiter" href="#" id="weiterBtn">Weiter →</a>
+  <a class="weiter" href="https://szymczak75.github.io/Schule/dino_hub.html?klasse=8" id="weiterBtn"><span data-sp="de">Weiter →</span><span data-sp="en">Next →</span></a>
 </div>
-<p class="progress-hint" id="progressHint" style="position:fixed;bottom:4px;left:0;right:0;">Bearbeite alle 5 Aufgabenkarten – dann erscheint der Weiter-Button.</p>
+<p class="progress-hint" id="progressHint" style="position:fixed;bottom:4px;left:0;right:0;"><span data-sp="de">Bearbeite alle 5 Aufgabenkarten – dann erscheint der Weiter-Button.</span><span data-sp="en">Work through all 5 task cards – then the Next button appears.</span></p>
 
 <!-- T-Rex -->
 <!-- ============================================================
-     BAUSTEIN: Neulade-Schutz Stufe 1  (v1, 16.10.2026)
-     Lernseiten-Anweisung TEIL 6 (sessionStorage).
-     Für bestehende Seiten, die NICHT mit dem Baukasten (helfer.js)
-     gebaut wurden und noch keinen eigenen sessionStorage-Schutz haben.
-     Einfügen: UNVERÄNDERT vor dem Navigations-Baustein bzw. vor dem T-Rex.
-     Wird vom Nachrüst-Skript am Marker BAUSTEIN/ENDE BAUSTEIN erkannt.
+     BAUSTEIN: Niveauwahl-Nachrüstung  (v1.3, 12.12.2026)
+     - v1.3: folgt nach der Stufenleiste nur Beiwerk ohne Aufgaben (z. B. „Aktuell: …“), zählt die
+       nächsthöhere Ebene als Leiste – sonst blieben die Aufgaben vor der Wahl sichtbar.
+     - v1.2: gewählte Stufenleisten bleiben nach dem Neuladen gewählt (sessionStorage 'aszym:<Datei>:nv'),
+       nur auf Seiten ohne Neulade-Schutz Stufe 2 (dort spielt der Klick-Baustein die Wahl nach).
+     - v1.1: klappt nichts mehr eigenmächtig auf (Seiten blenden Stufenleiste oder Karten selbst aus).
+     Lernseiten-Anweisung TEIL 2.3 („erst wählen, dann Aufgaben“) für BESTANDSSEITEN, deren
+     Stufen-Logik nicht einzeln umgebaut wird. Neue Seiten setzen die Regel selbst um.
+     Einfügen: UNVERÄNDERT direkt vor der Navigationsleiste (nach allen Seitenskripten).
 
-     Leistet NUR Stufe 1: Feldwerte (input/textarea/select), Häkchen
-     (checkbox/radio) und die zuletzt offene Karte/Tab überstehen ein
-     Neuladen. Prüfergebnisse, MC-Markierungen und Zuordnungen kommen
-     NICHT zurück – dann erneut „Prüfen". Voller Schutz = Stufe 2 (Baukasten).
-
-     Eigenständig, greift nicht in die Seitenlogik ein:
-     - speichert bei jedem input/change/click (Leeren-Knöpfe inklusive),
-     - stellt beim Laden wieder her und per MutationObserver auch Felder,
-       die die Seite erst per JavaScript nachträglich erzeugt,
-     - Schlüssel pro Feld: id ODER name ODER data-k, sonst Positions-Index;
-       alle Zugriffe in try/catch; ausschließlich sessionStorage (TEIL 6).
+     Was er tut (nach dem load-Ereignis, vor dem Nachspielen des Neulade-Schutzes Stufe 2):
+       - findet die Stufen-Knöpfe (Text beginnt mit Grundlagen/Fortgeschritten/Profi/Experte,
+         auch mit Sternen oder Farbpunkt davor) und fasst sie nach ihrem Elternelement zu Gruppen,
+       - nimmt die Vorauswahl weg (Klassen active/aktiv/on/sel/selected/aG/aF/aP),
+       - setzt darüber „👇 Wähle die Schwierigkeitsstufe.“ (Oberstufe „Wählen Sie …“,
+         Englisch „Choose your level.“),
+       - blendet in der Karte alles aus, was nach der Stufenleiste kommt, bis eine Stufe getippt
+         wird; die Seite selbst zeigt dann wie bisher die gewählte Stufe,
+       - klappt eingeklappte Stufen-Menüs auf (Knöpfe müssen sichtbar sein).
+     Eine Leiste für die ganze Seite (nicht in einer Karte): dann warten alle Karten
+     (.card/.karte/.panel) auf die Wahl, die Reiter bleiben sichtbar.
      ============================================================ -->
+<style>.nv-zu{display:none !important}.nv-hinweis{margin:10px 0 4px;font-weight:700;flex-basis:100%}</style>
 <script>
 (function(){
   "use strict";
-  var SCHLUESSEL = 'aszym:' +
-    ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v1';
-
-  function lies(){
-    try { var r = sessionStorage.getItem(SCHLUESSEL); return r ? JSON.parse(r) : {}; }
-    catch (e) { return {}; }
-  }
-  function schreib(d){
-    try { sessionStorage.setItem(SCHLUESSEL, JSON.stringify(d)); } catch (e) {}
-  }
-
-  // Stabiler Schlüssel je Feld. Bevorzugt id/name/data-k; sonst Tag+Position.
-  function feldKey(el, idx){
-    if (el.id) return '#' + el.id;
-    if (el.name) return 'n:' + el.name + ':' + idx;
-    if (el.getAttribute('data-k')) return 'k:' + el.getAttribute('data-k') + ':' + idx;
-    return 't:' + el.tagName + ':' + idx;
-  }
-
-  function alleFelder(){
-    // Felder der Seite – ohne die der Navigationsleiste/Feedback-Box (dino-*).
-    var out = [];
-    var liste = document.querySelectorAll('input, textarea, select');
-    for (var i = 0; i < liste.length; i++){
-      var el = liste[i];
-      if (el.closest && el.closest('.dino-nav, .dino-fb, .dino-home')) continue;
-      if (el.type === 'button' || el.type === 'submit' || el.type === 'file'
-          || el.type === 'hidden') continue;
-      out.push(el);
+  var RE = /^[\s⭐🌟★☆🟢🟡🟠🔴🟣🔵●○·\-–]*(Grundlagen?|Basis|Fortgeschritten|Profi|Experte|Basics|Advanced|Expert)(?![a-zäöüß])/;
+  var AKTIV = /^(active|aktiv|on|sel|selected|is-active|current|a[GFPgfp])$/;
+  var KARTE = /(^|\s)(card|karte|panel|level-card|aufgabe|tab-content|tabpanel)(\s|$)/i;
+  /* v1.3: nach der Leiste kommt nur noch Beiwerk (z. B. „Aktuell: Grundlagen“) – dann eine Ebene höher suchen */
+  var AUFG = 'input,textarea,select,button,[onclick],[contenteditable],.aufgabe,svg,canvas,iframe';
+  function nichtsDanach(el){
+    for (var n = el.nextElementSibling; n; n = n.nextElementSibling) {
+      if (/^(SCRIPT|STYLE)$/.test(n.tagName)) continue;
+      if (n.matches && n.matches(AUFG)) return false;
+      if (n.querySelector && n.querySelector(AUFG)) return false;
     }
-    return out;
+    return true;
   }
-
-  function sichern(){
-    var d = lies();
-    d.__f = d.__f || {};
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], key = feldKey(el, i);
-      if (el.type === 'checkbox' || el.type === 'radio') d.__f[key] = { c: !!el.checked };
-      else d.__f[key] = { v: el.value };
-    }
-    var aktiv = document.querySelector('.tab.aktiv, [data-ziel].aktiv, .karte.aktiv[id]');
-    if (aktiv) d.__karte = aktiv.id || aktiv.getAttribute('data-ziel') || null;
-    schreib(d);
+  function txt(b){ var t = ''; try { t = b.innerText || b.textContent || ''; } catch (e) {} return t.trim(); }
+  function los(){
+    var alle = [].slice.call(document.querySelectorAll('button,[role="button"],a.pill,span.pill,div.pill'))
+      .filter(function(b){ return !b.closest('[class*="dino"],[id^="dino"]') && RE.test(txt(b) || (b.textContent || '').trim()); });
+    var gruppen = [];
+    alle.forEach(function(b){ var g = b.parentElement; if (gruppen.indexOf(g) < 0) gruppen.push(g); });
+    var en = !!(window.SPRACHE && window.SPRACHE.en), SIE = false;
+    try { var m = document.querySelector('meta[name="klasse"]'); SIE = !!m && /^(EF|Q1|Q2)$/.test(m.content); } catch (e) {}
+    var text = '👇 ' + (en ? 'Choose your level.' : (SIE ? 'Wählen Sie die Schwierigkeitsstufe.' : 'Wähle die Schwierigkeitsstufe.'));
+    /* v1.2: einmal gewählte Leisten merken – Seiten mit eigenem Stand stellen die Stufe selbst wieder her */
+    var NVK = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':nv', gew = [];
+    try { gew = JSON.parse(sessionStorage.getItem(NVK) || '[]') || []; } catch (e) { gew = []; }
+    gruppen.forEach(function(g){
+      var ks = alle.filter(function(b){ return b.parentElement === g; });
+      if (ks.length < 2) return;
+      var hk = g.closest('[id]'), sch = (hk ? hk.id : '') + '|' + ks.map(function(b){ return (b.textContent || '').replace(/\s+/g, ' ').trim(); }).join('/');
+      if (!window.NEULADESCHUTZ2 && gew.indexOf(sch) >= 0) {   /* mit Stufe 2 spielt der Klick-Baustein die Wahl selbst nach */   /* schon gewählt: Hinweis nur verborgen einsetzen, nichts zurücksetzen */
+        var bl = g;
+        while (bl.parentElement && nichtsDanach(bl) && !KARTE.test(bl.parentElement.className || '')) bl = bl.parentElement;
+        var h0 = document.createElement('p'); h0.className = 'nv-hinweis'; h0.textContent = text; h0.style.display = 'none';
+        bl.parentElement.insertBefore(h0, bl);
+        return;
+      }
+      ks.forEach(function(b){
+        [].slice.call(b.classList).forEach(function(c){ if (AKTIV.test(c)) b.classList.remove(c); });
+        if (b.getAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false');
+        if (b.getAttribute('aria-selected')) b.setAttribute('aria-selected', 'false');
+      });
+      /* Block = Stufenleiste samt Titel; was danach in der Karte kommt, wartet auf die Wahl */
+      var block = g;
+      while (block.parentElement && nichtsDanach(block) && !KARTE.test(block.parentElement.className || '')) block = block.parentElement;
+      var hw = document.createElement('p'); hw.className = 'nv-hinweis'; hw.textContent = text;
+      block.parentElement.insertBefore(hw, block);
+      var karte = block.parentElement, zu = [];
+      var global = karte === document.body || /^(MAIN|BODY)$/.test(karte.tagName) || !karte.closest || !(KARTE.test(karte.className || '') || karte.closest('.card,.karte,.panel,section,article'));
+      if (!global) for (var n = block.nextElementSibling; n; n = n.nextElementSibling) {
+        if (/^(SCRIPT|STYLE)$/.test(n.tagName) || n.querySelector && n.querySelector('.nv-hinweis')) continue;
+        n.classList.add('nv-zu'); zu.push(n);
+      }
+      else [].slice.call(document.querySelectorAll('.card,.karte,.panel')).forEach(function(k){   /* eine Leiste für die Seite */
+        if (k.contains(g) || k.parentElement.closest('.card,.karte,.panel') || k.closest('[class*="dino"]')) return;
+        k.classList.add('nv-zu'); zu.push(k);
+      });
+      ks.forEach(function(b){
+        b.addEventListener('click', function(){
+          if (gew.indexOf(sch) < 0) { gew.push(sch); try { sessionStorage.setItem(NVK, JSON.stringify(gew)); } catch (e) {} }
+          hw.style.display = 'none';
+          zu.forEach(function(n){ n.classList.remove('nv-zu'); });
+        });
+      });
+    });
   }
-
-  function herstellen(){
-    var d = lies();
-    if (!d.__f) return;
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], s = d.__f[feldKey(el, i)];
-      if (!s) continue;
-      try {
-        if (el.type === 'checkbox' || el.type === 'radio'){
-          if (typeof s.c === 'boolean' && el.checked !== s.c){
-            el.checked = s.c;
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-        } else if (typeof s.v === 'string' && el.value !== s.v){
-          el.value = s.v;
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      } catch (e) {}
-    }
-  }
-
-  // Laufendes Sichern – auch Klicks (Leeren-Knöpfe setzen nur value, feuern kein input).
-  document.addEventListener('input',  sichern, true);
-  document.addEventListener('change', sichern, true);
-  document.addEventListener('click',  function(){ setTimeout(sichern, 0); }, true);
-
-  function start(){
-    herstellen();
-    // Felder, die die Seite erst per JS nachträglich erzeugt, nachziehen.
-    try {
-      var mo = new MutationObserver(function(){ herstellen(); });
-      mo.observe(document.body, { childList: true, subtree: true });
-      // Beobachtung nach kurzer Einschwingzeit beenden (DOM ist dann aufgebaut).
-      setTimeout(function(){ try { mo.disconnect(); } catch (e) {} }, 4000);
-    } catch (e) {}
-  }
-  if (document.readyState === 'loading')
-    document.addEventListener('DOMContentLoaded', start);
-  else start();
+  window.addEventListener('load', los);
+  window.NIVEAUWAHL = { version: 1.3 };
 })();
 </script>
-<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 1 ============ -->
+<!-- ============ ENDE BAUSTEIN Niveauwahl-Nachrüstung ============ -->
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Navigationsleiste  (v8.2, 12.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
+     - v8.2: Fähnchen hängen am sichtbaren Dino-Bild (.dino-ikon, sonst #trex/.dino-ecke) –
+       auch auf Seiten ohne #trex und wenn der Dino nicht unten rechts steht; Lage und Größe
+       folgen dem Dino bei Scrollen, Größenänderung und Ein-/Ausblenden.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -1070,6 +1424,14 @@
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -1081,58 +1443,185 @@
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function dino(){
+      var l = document.querySelectorAll('.dino-ikon, #trex, .dino-ecke');
+      for (var i = 0; i < l.length; i++) { var r = l[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return l[i]; }
+      return l[0] || null;
+    }
+    function fahnen(){
+      if (!dino() || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+      var warte = false;
+      function lege(){
+        warte = false;
+        var z = dino(), r = z ? z.getBoundingClientRect() : null;
+        if (!r || r.width === 0 || r.height === 0) { d.style.display = 'none'; return; }
+        var g = Math.min(r.width, r.height);
+        d.style.display = ''; d.style.right = 'auto'; d.style.bottom = 'auto';
+        d.style.left = (r.left + (r.width - g) / 2) + 'px'; d.style.top = (r.top + r.height - g) + 'px';
+        d.style.width = d.style.height = g + 'px';
+        d.firstChild.style.width = d.firstChild.style.height = g + 'px';
+      }
+      function bald(){ if (!warte) { warte = true; requestAnimationFrame(lege); } }
+      lege();
+      window.addEventListener('resize', bald); window.addEventListener('scroll', bald, true);
+      try { new MutationObserver(bald).observe(document.body, { attributes: true, childList: true, subtree: true }); } catch (e) {}
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -1156,8 +1645,12 @@
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -1320,7 +1813,7 @@
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -1371,6 +1864,8 @@
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -1389,13 +1884,13 @@
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -1412,7 +1907,7 @@
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -1422,11 +1917,11 @@
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });
@@ -1435,6 +1930,7 @@
 <!-- ============ ENDE BAUSTEIN Navigationsleiste ============ -->
 <div class="trex dino-ecke" id="trex" role="button" tabindex="0" aria-label="Markenzeichen"><img class="dino-ikon" src="data:image/webp;base64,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" alt="Dino" width="72" height="72" draggable="false"><span class="made">Made by ASzym</span></div>
 
+<script>/* SPRACHE: Attribute (TEIL 3.9) */(function(){if(!window.SPRACHE||!SPRACHE.en)return;document.querySelectorAll('[data-sp-attr]').forEach(function(e){var m={};try{m=JSON.parse(e.getAttribute('data-sp-attr'));}catch(x){}Object.keys(m).forEach(function(k){if(k==='#text'){if(e.tagName==='TEXTAREA')e.value=m[k];else e.textContent=m[k];}else e.setAttribute(k,m[k]);});});})();</script>
 <script>
 (function(){
   "use strict";
@@ -1473,68 +1969,68 @@
     // Grundlagen: y = x + 2 | Fortgeschritten: y = 3x - 1 | Profi: y = -2x + 1
     "0-0":{ items:[
         {kind:'mc', id:'k0a', correct:2, corr:'b = 2'},
-        {kind:'tf', id:'k0b', correct:1, corr:'Wahr – die Steigung ist positiv.'}
-      ], tips:['Schau, wo die blaue Linie die senkrechte Achse trifft.','Der Schnittpunkt liegt 2 über dem Nullpunkt; die Linie geht nach rechts oben.','b = 2, und die Gerade steigt (Wahr).'] },
+        {kind:'tf', id:'k0b', correct:1, corr:SP('Wahr – die Steigung ist positiv.', 'True – the gradient is positive.')}
+      ], tips:[SP('Schau, wo die blaue Linie die senkrechte Achse trifft.', 'Look where the blue line meets the vertical axis.'),SP('Der Schnittpunkt liegt 2 über dem Nullpunkt; die Linie geht nach rechts oben.', 'The point of intersection is 2 above the origin; the line goes up to the right.'),SP('b = 2, und die Gerade steigt (Wahr).', 'b = 2, and the line rises (true).')] },
     "0-1":{ items:[
         {kind:'inp', id:'k0c', ok:v=>v===-1, corr:'b = -1'},
         {kind:'inp', id:'k0d', ok:v=>v===3, corr:'m = 3'}
-      ], tips:['b liest du am Schnittpunkt mit der y-Achse ab – hier unter der x-Achse.','Für m: 1 nach rechts, dann zählst du die Kästchen nach oben.','b = -1 und m = 3, also y = 3·x - 1.'] },
+      ], tips:[SP('b liest du am Schnittpunkt mit der y-Achse ab – hier unter der x-Achse.', 'You read off b at the point of intersection with the y-axis – here below the x-axis.'),SP('Für m: 1 nach rechts, dann zählst du die Kästchen nach oben.', 'For m: 1 to the right, then count the squares up.'),SP('b = -1 und m = 3, also y = 3·x - 1.', 'b = -1 and m = 3, so y = 3·x - 1.')] },
     "0-2":{ items:[
         {kind:'mc', id:'k0e', correct:1, corr:'y = -2·x + 1'},
         {kind:'inp', id:'k0f', ok:v=>v===-3, corr:'y = -3'}
-      ], tips:['Die Gerade fällt – also ist m negativ.','b liest du an der y-Achse ab; setze dann x = 2 in deine Gleichung ein.','y = -2·x + 1; bei x = 2 ist y = -2·2 + 1 = -3.'] },
+      ], tips:[SP('Die Gerade fällt – also ist m negativ.', 'The line falls – so m is negative.'),SP('b liest du an der y-Achse ab; setze dann x = 2 in deine Gleichung ein.', 'You read off b on the y-axis; then substitute x = 2 into your equation.'),SP('y = -2·x + 1; bei x = 2 ist y = -2·2 + 1 = -3.', 'y = -2·x + 1; at x = 2, y = -2·2 + 1 = -3.')] },
 
     // ---- Karte 1 / Wertetabelle ----
     "1-0":{ items:[
         {kind:'inp', id:'k1a', ok:v=>v===2, corr:'b = 2'},
         {kind:'inp', id:'k1b', ok:v=>v===3, corr:'m = 3'}
-      ], tips:['b ist der y-Wert bei x = 0 (erste Spalte).','Für m: Differenz zweier benachbarter y-Werte.','b = 2, m = 3 (von 2 auf 5 auf 8 …).'] },
+      ], tips:[SP('b ist der y-Wert bei x = 0 (erste Spalte).', 'b is the y-value at x = 0 (first column).'),SP('Für m: Differenz zweier benachbarter y-Werte.', 'For m: difference between two neighbouring y-values.'),SP('b = 2, m = 3 (von 2 auf 5 auf 8 …).', 'b = 2, m = 3 (from 2 to 5 to 8 …).')] },
     "1-1":{ items:[
         {kind:'inp', id:'k1c', ok:v=>v===2, corr:'m = 2'},
         {kind:'inp', id:'k1d', ok:v=>v===-1, corr:'b = -1'}
-      ], tips:['Pro Schritt nach rechts wächst y um denselben Betrag.','Bei x = 1 ist y = 1. Gehe einen Schritt (also -m) zurück auf x = 0.','m = 2; bei x = 0 wäre y = 1 - 2 = -1, also b = -1.'] },
+      ], tips:[SP('Pro Schritt nach rechts wächst y um denselben Betrag.', 'For each step to the right y grows by the same amount.'),SP('Bei x = 1 ist y = 1. Gehe einen Schritt (also -m) zurück auf x = 0.', 'At x = 1, y = 1. Go one step (i.e. -m) back to x = 0.'),SP('m = 2; bei x = 0 wäre y = 1 - 2 = -1, also b = -1.', 'm = 2; at x = 0, y would be 1 - 2 = -1, so b = -1.')] },
     "1-2":{ items:[
         {kind:'inp', id:'k1e', ok:v=>v===3, corr:'y = 3'},
         {kind:'inp', id:'k1f', ok:v=>Math.abs(v-0.5)<1e-9, corr:'m = ½ = 0,5'},
         {kind:'mc', id:'k1g', correct:2, corr:'y = ½·x + 1'}
-      ], tips:['Die y-Werte wachsen gleichmäßig: 1, 2, …, 4 – aber x springt um 2.','2 nach rechts, 1 nach oben ergibt m = 1 geteilt durch 2.','Fehlender Wert 3; m = ½; b = 1 ⇒ y = ½·x + 1.'] },
+      ], tips:[SP('Die y-Werte wachsen gleichmäßig: 1, 2, …, 4 – aber x springt um 2.', 'The y-values grow evenly: 1, 2, …, 4 – but x jumps by 2.'),SP('2 nach rechts, 1 nach oben ergibt m = 1 geteilt durch 2.', '2 to the right, 1 up gives m = 1 divided by 2.'),SP('Fehlender Wert 3; m = ½; b = 1 ⇒ y = ½·x + 1.', 'Missing value 3; m = ½; b = 1 ⇒ y = ½·x + 1.')] },
 
     // ---- Karte 2 / Sachaufgabe ----
     "2-0":{ items:[
-        {kind:'mc', id:'k2a', correct:1, corr:'Die 2 (Preis pro Stunde) ist die Steigung.'},
+        {kind:'mc', id:'k2a', correct:1, corr:SP('Die 2 (Preis pro Stunde) ist die Steigung.', 'The 2 (price per hour) is the gradient.')},
         {kind:'inpU', id:'k2b', ok:v=>v===11, unit:'eur', corr:'11 € (2·3 + 5)'}
-      ], tips:['Die Steigung sagt, wie stark der Preis pro Stunde wächst.','Setze x = 3 ein: 2·3 + 5. Die Einheit ist Euro.','3 Stunden kosten 2·3 + 5 = 11 €.'] },
+      ], tips:[SP('Die Steigung sagt, wie stark der Preis pro Stunde wächst.', 'The gradient tells you how fast the price grows per hour.'),SP('Setze x = 3 ein: 2·3 + 5. Die Einheit ist Euro.', 'Substitute x = 3: 2·3 + 5. The unit is euros.'),SP('3 Stunden kosten 2·3 + 5 = 11 €.', '3 hours cost 2·3 + 5 = €11.')] },
     "2-1":{ items:[
         {kind:'inp', id:'k2c', ok:v=>v===8, corr:'b = 8'},
         {kind:'inp', id:'k2d', ok:v=>v===4, corr:'m = 4'},
         {kind:'inpU', id:'k2e', ok:v=>v===28, unit:'eur', corr:'28 € (4·5 + 8)'}
-      ], tips:['Die feste Grundgebühr ist b, der Preis pro GB ist m.','Gleichung: y = 4·x + 8. Setze x = 5 ein.','b = 8, m = 4; bei 5 GB: 4·5 + 8 = 28 €.'] },
+      ], tips:[SP('Die feste Grundgebühr ist b, der Preis pro GB ist m.', 'The fixed basic fee is b, the price per GB is m.'),SP('Gleichung: y = 4·x + 8. Setze x = 5 ein.', 'Equation: y = 4·x + 8. Substitute x = 5.'),SP('b = 8, m = 4; bei 5 GB: 4·5 + 8 = 28 €.', 'b = 8, m = 4; for 5 GB: 4·5 + 8 = €28.')] },
     "2-2":{ items:[
         {kind:'inp', id:'k2f', ok:v=>v===3, corr:'x = 3'},
-        {kind:'mc', id:'k2g', correct:1, corr:'Anbieter B: bei x = 1 zahlt man A = 3·1+10 = 13 €, B = 5·1+4 = 9 €.'}
-      ], tips:['Setze die rechten Seiten gleich und löse nach x.','3x + 10 = 5x + 4 ⇒ 6 = 2x.','x = 3. Bei kleinem x (z. B. x = 1) ist B günstiger: 9 € gegenüber 13 €.'] },
+        {kind:'mc', id:'k2g', correct:1, corr:SP('Anbieter B: bei x = 1 zahlt man A = 3·1+10 = 13 €, B = 5·1+4 = 9 €.', 'Provider B: at x = 1 you pay A = 3·1+10 = €13, B = 5·1+4 = €9.')}
+      ], tips:[SP('Setze die rechten Seiten gleich und löse nach x.', 'Set the right-hand sides equal and solve for x.'),'3x + 10 = 5x + 4 ⇒ 6 = 2x.',SP('x = 3. Bei kleinem x (z. B. x = 1) ist B günstiger: 9 € gegenüber 13 €.', 'x = 3. For small x (e.g. x = 1) B is cheaper: €9 compared with €13.')] },
 
     // ---- Karte 3 / Punkt setzen ----
-    "3-0":{ items:[ {kind:'point', target:{x:2,y:3}, corr:'P(2|3): 2 nach rechts, 3 nach oben.'} ],
-      tips:['Zähle vom Ursprung 2 nach rechts.','Dann 3 nach oben.','Der Punkt liegt bei P(2|3).'] },
+    "3-0":{ items:[ {kind:'point', target:{x:2,y:3}, corr:SP('P(2|3): 2 nach rechts, 3 nach oben.', 'P(2|3): 2 to the right, 3 up.')} ],
+      tips:[SP('Zähle vom Ursprung 2 nach rechts.', 'Count 2 to the right from the origin.'),SP('Dann 3 nach oben.', 'Then 3 up.'),SP('Der Punkt liegt bei P(2|3).', 'The point is at P(2|3).')] },
     "3-1":{ items:[ {kind:'point', target:{x:2,y:3}, corr:'P(2|3): y = 2 + 1 = 3.'} ],
-      tips:['Setze x = 2 in y = x + 1 ein.','y = 2 + 1 = 3.','Der gesuchte Punkt ist P(2|3).'] },
-    "3-2":{ items:[ {kind:'point', target:{x:2,y:0}, corr:'Nullstelle bei (2|0): 2·x - 4 = 0 ⇒ x = 2.'} ],
-      tips:['An der Nullstelle ist y = 0.','Löse 2·x - 4 = 0 nach x.','x = 2, also der Punkt (2|0) auf der x-Achse.'] },
+      tips:[SP('Setze x = 2 in y = x + 1 ein.', 'Substitute x = 2 into y = x + 1.'),'y = 2 + 1 = 3.',SP('Der gesuchte Punkt ist P(2|3).', 'The point you are looking for is P(2|3).')] },
+    "3-2":{ items:[ {kind:'point', target:{x:2,y:0}, corr:SP('Nullstelle bei (2|0): 2·x - 4 = 0 ⇒ x = 2.', 'Zero at (2|0): 2·x - 4 = 0 ⇒ x = 2.')} ],
+      tips:[SP('An der Nullstelle ist y = 0.', 'At the zero y = 0.'),SP('Löse 2·x - 4 = 0 nach x.', 'Solve 2·x - 4 = 0 for x.'),SP('x = 2, also der Punkt (2|0) auf der x-Achse.', 'x = 2, so the point (2|0) on the x-axis.')] },
 
     // ---- Karte 4 / Wiederholung Terme ----
     "4-0":{ items:[
         {kind:'term', id:'k4a', accept:['8·x','8x'], corr:'8·x'},
         {kind:'term', id:'k4b', accept:['5·x','5x'], corr:'5·x'}
-      ], tips:['Zähle die x-Bausteine zusammen.','3 plus 5 ergibt 8 Stück x; 7 minus 2 ergibt 5 Stück x.','3·x + 5·x = 8·x und 7·x - 2·x = 5·x.'] },
+      ], tips:[SP('Zähle die x-Bausteine zusammen.', 'Count the x terms together.'),SP('3 plus 5 ergibt 8 Stück x; 7 minus 2 ergibt 5 Stück x.', '3 plus 5 makes 8 x; 7 minus 2 makes 5 x.'),SP('3·x + 5·x = 8·x und 7·x - 2·x = 5·x.', '3·x + 5·x = 8·x and 7·x - 2·x = 5·x.')] },
     "4-1":{ items:[
         {kind:'term', id:'k4c', accept:['3·x+12','3x+12'], corr:'3·x + 12'},
         {kind:'term', id:'k4d', accept:['6·x-2','6x-2'], corr:'6·x - 2'}
-      ], tips:['Multipliziere die Zahl vor der Klammer mit jedem Glied.','3·(x+4) = 3·x + 3·4; 2·(3·x-1) = 2·3·x - 2·1.','3·x + 12 und 6·x - 2.'] },
+      ], tips:[SP('Multipliziere die Zahl vor der Klammer mit jedem Glied.', 'Multiply the number in front of the bracket by each term.'),'3·(x+4) = 3·x + 3·4; 2·(3·x-1) = 2·3·x - 2·1.',SP('3·x + 12 und 6·x - 2.', '3·x + 12 and 6·x - 2.')] },
     "4-2":{ items:[
         {kind:'term', id:'k4e', accept:['6·x+6','6x+6'], corr:'6·x + 6'},
         {kind:'term', id:'k4f', accept:['3·x-5','3x-5'], corr:'3·x - 5'}
-      ], tips:['Erst Klammer auflösen, dann gleichartige Glieder sammeln.','2·(x+3)+4·x = 2·x+6+4·x; sortiere x-Glieder und Zahlen getrennt.','6·x + 6 und 3·x - 5.'] }
+      ], tips:[SP('Erst Klammer auflösen, dann gleichartige Glieder sammeln.', 'First remove the bracket, then collect like terms.'),SP('2·(x+3)+4·x = 2·x+6+4·x; sortiere x-Glieder und Zahlen getrennt.', '2·(x+3)+4·x = 2·x+6+4·x; sort x terms and numbers separately.'),SP('6·x + 6 und 3·x - 5.', '6·x + 6 and 3·x - 5.')] }
   };
 
   /* =================== Tabs =================== */
@@ -1567,7 +2063,7 @@
     state.card[c].level=lvl;
     // Buttons & Label
     lc.querySelectorAll('.level-opts button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.lvl==String(lvl)));
-    const names=['Grundlagen','Fortgeschritten','Profi'];
+    const names=[SP('Grundlagen', 'Basics'),SP('Fortgeschritten', 'Advanced'),SP('Profi', 'Expert')];
     lc.querySelector('[data-curlabel]').textContent=names[lvl];
     // Bodies umschalten (nur ein-/ausblenden, NICHT neu initialisieren)
     document.querySelectorAll('[data-lvlbody^="'+c+'-"]').forEach(bd=>{
@@ -1692,11 +2188,11 @@
     });
 
     if(missing && !anyAnswered){
-      fb.className='feedback no show'; fb.textContent='Bitte bearbeite zuerst alle Teile dieser Aufgabe.';
+      fb.className='feedback no show'; fb.textContent=SP('Bitte bearbeite zuerst alle Teile dieser Aufgabe.', 'Please work on all parts of this task first.');
       return;
     }
     if(missing){
-      fb.className='feedback no show'; fb.textContent='Es fehlt noch eine Antwort – fülle alle Felder aus.';
+      fb.className='feedback no show'; fb.textContent=SP('Es fehlt noch eine Antwort – fülle alle Felder aus.', 'One answer is still missing – fill in all the fields.');
       return;
     }
 
@@ -1705,29 +2201,29 @@
 
     if(allOk){
       store.status='ok';
-      fb.className='feedback ok show'; fb.textContent='✓ Alles richtig! Stark.';
+      fb.className='feedback ok show'; fb.textContent=SP('✓ Alles richtig! Stark.', '✓ All correct! Great.');
       if(clearBtn) clearBtn.classList.add('hidden');
       lockInputs(c,l,true);
       markBadge(c);
     } else {
       store.status='no';
       // gestuftes Feedback + Korrektur
-      let html='✕ Noch nicht ganz. ';
+      let html=SP('✕ Noch nicht ganz. ', '✕ Not quite yet. ');
       const corrParts=[];
       cfg.items.forEach((it,idx)=>{
         if(!results[idx]){
           if(it.kind==='inpU' && it._unitChosen===false){
-            corrParts.push('Bei der Einheit: bitte eine Einheit auswählen. ('+it.corr+')');
+            corrParts.push(SP('Bei der Einheit: bitte eine Einheit auswählen. (', 'For the unit: please choose a unit. (')+it.corr+')');
           } else if(it.kind==='inpU' && it._numOk && !it._unitOk){
-            corrParts.push('Zahl stimmt, aber die Einheit passt nicht: '+it.corr);
+            corrParts.push(SP('Zahl stimmt, aber die Einheit passt nicht: ', 'The number is right, but the unit doesn\'t fit: ')+it.corr);
           } else if(it.kind==='inpU' && !it._numOk && it._unitOk){
-            corrParts.push('Einheit stimmt, aber die Zahl nicht: '+it.corr);
+            corrParts.push(SP('Einheit stimmt, aber die Zahl nicht: ', 'The unit is right, but the number isn\'t: ')+it.corr);
           } else {
             corrParts.push(it.corr);
           }
         }
       });
-      html+='<span class="corr">Richtig wäre: '+corrParts.join(' · ')+'</span>';
+      html+=SP('<span class="corr">Richtig wäre: ', '<span class="corr">Correct would be: ')+corrParts.join(' · ')+'</span>';
       fb.className='feedback no show'; fb.innerHTML=html;
       if(clearBtn) clearBtn.classList.remove('hidden');
       showCardTip(key,1);
@@ -1780,7 +2276,7 @@
       const help=body.querySelector('[data-helpcard]'); if(help){help.hidden=true;help.open=false;}
       document.getElementById('fb-'+key).className='feedback';
       btn.classList.add('hidden');
-      if(c===3){ pointStore.point=null; drawSet(); document.getElementById('setReadout').textContent='Noch kein Punkt gesetzt.'; }
+      if(c===3){ pointStore.point=null; drawSet(); document.getElementById('setReadout').textContent=SP('Noch kein Punkt gesetzt.', 'No point plotted yet.'); }
       updateEvalIfOpen();
     });
   });
@@ -1795,8 +2291,8 @@
     const shown=tips.slice(0,level);
     body.innerHTML=shown.map((t,i)=>{
       const last=(i===tips.length-1);
-      return '<p style="margin:'+(i?'.6rem':'0')+' 0 0;"><b>'+(last?'Lösung':'Tipp '+(i+1))+':</b> '+t+'</p>';
-    }).join('') + (level<tips.length ? '<button class="btn btn-ghost" data-moretip="'+key+'" style="margin-top:10px;">Nächsten Tipp zeigen</button>':'');
+      return '<p style="margin:'+(i?'.6rem':'0')+' 0 0;"><b>'+(last?SP('Lösung', 'Solution'):SP('Tipp ', 'Tip ')+(i+1))+':</b> '+t+'</p>';
+    }).join('') + (level<tips.length ? '<button class="btn btn-ghost" data-moretip="'+key+SP('" style="margin-top:10px;">Nächsten Tipp zeigen</button>', '" style="margin-top:10px;">Show next tip</button>'):'');
     const more=body.querySelector('[data-moretip]');
     if(more) more.addEventListener('click',()=>{
       const [c,l]=key.split('-').map(Number);
@@ -1844,7 +2340,7 @@
       const res=cfg.items.map(()=>true);
       applyMarks(c,l,cfg,res);
       lockInputs(c,l,true);
-      if(fb){fb.className='feedback ok show';fb.textContent='✓ Alles richtig! Stark.';}
+      if(fb){fb.className='feedback ok show';fb.textContent=SP('✓ Alles richtig! Stark.', '✓ All correct! Great.');}
     } else if(store.status==='no'){
       // Markierungen anhand gespeicherter Auswahl rekonstruieren
       const res=cfg.items.map(it=>{
@@ -1857,7 +2353,7 @@
         return false;
       });
       applyMarks(c,l,cfg,res);
-      if(fb){fb.className='feedback no show';fb.textContent='✕ Zuletzt war noch nicht alles richtig – korrigiere und prüfe erneut.';}
+      if(fb){fb.className='feedback no show';fb.textContent=SP('✕ Zuletzt war noch nicht alles richtig – korrigiere und prüfe erneut.', '✕ Last time not everything was right yet – correct it and check again.');}
       if(clearBtn) clearBtn.classList.remove('hidden');
     }
     // Punkt-Karte gesondert
@@ -1884,7 +2380,7 @@
 
   /* =================== Auswertung =================== */
   function renderEval(){
-    const names=['Ablesen','Wertetabelle','Sachaufgabe','Punkt setzen','Wiederholung'];
+    const names=[SP('Ablesen', 'Reading off'),SP('Wertetabelle', 'Table of values'),SP('Sachaufgabe', 'Word problem'),SP('Punkt setzen', 'Plot a point'),SP('Wiederholung', 'Revision')];
     const list=document.getElementById('evalList');
     let solved=0;
     list.innerHTML = names.map((nm,c)=>{
@@ -1892,9 +2388,9 @@
       const attempted=[0,1,2].some(l=>state.card[c].byLevel[l].status!==null);
       if(ok)solved++;
       const dot = ok?'ok':(attempted?'part':'');
-      const lvlNames=['Grundlagen','Fortgeschritten','Profi'];
+      const lvlNames=[SP('Grundlagen', 'Basics'),SP('Fortgeschritten', 'Advanced'),SP('Profi', 'Expert')];
       const okLvls=[0,1,2].filter(l=>state.card[c].byLevel[l].status==='ok').map(l=>lvlNames[l]);
-      const note = ok? ('gelöst – '+okLvls.join(', ')) : (attempted?'begonnen':'offen');
+      const note = ok? (SP('gelöst – ', 'solved – ')+okLvls.join(', ')) : (attempted?'begonnen':'offen');
       return '<div class="eval-row"><span class="eval-dot '+dot+'"></span>'
         +'<span class="eval-name">'+nm+'</span>'
         +'<span class="eval-score">'+note+'</span></div>';
@@ -1902,8 +2398,8 @@
     document.getElementById('scoreBig').textContent=solved+' / '+NCARDS;
     document.getElementById('scoreFill').style.width=(solved/NCARDS*100)+'%';
     const msg=document.getElementById('evalMsg');
-    if(solved===NCARDS) msg.textContent='Alle Karten gelöst – du kannst weitergehen. Probier ruhig auch die höheren Stufen aus!';
-    else msg.textContent='Noch '+(NCARDS-solved)+' Karte(n) offen. Tippe oben auf eine Karte, um weiterzuarbeiten.';
+    if(solved===NCARDS) msg.textContent=SP('Alle Karten gelöst – du kannst weitergehen. Probier ruhig auch die höheren Stufen aus!', 'All cards solved – you can move on. Feel free to try the higher levels too!');
+    else msg.textContent=SP('Noch ', 'Still ')+(NCARDS-solved)+SP(' Karte(n) offen. Tippe oben auf eine Karte, um weiterzuarbeiten.', ' card(s) open. Tap a card at the top to continue.');
   }
   function updateEvalIfOpen(){
     const evalPanel=document.querySelector('[data-panel="5"]');
@@ -1917,8 +2413,8 @@
   function py(y){return C.cy - y*C.unit;}
   function axes(){
     let o='';
-    for(let i=-3;i<=6;i++){o+=`<line x1="${px(i)}" y1="0" x2="${px(i)}" y2="320" stroke="#eef3f9" stroke-width="1"/>`;}
-    for(let j=-5;j<=4;j++){o+=`<line x1="0" y1="${py(j)}" x2="320" y2="${py(j)}" stroke="#eef3f9" stroke-width="1"/>`;}
+    for(let i=-3;i<=6;i++){o+=`<line x1="${px(i)}" y1="0" x2="${px(i)}" y2="320" stroke="#f6f8fb" stroke-width="1"/>`;}
+    for(let j=-5;j<=4;j++){o+=`<line x1="0" y1="${py(j)}" x2="320" y2="${py(j)}" stroke="#f6f8fb" stroke-width="1"/>`;}
     o+=`<line x1="0" y1="${C.cy}" x2="320" y2="${C.cy}" stroke="#aab6c4" stroke-width="2"/>`;
     o+=`<line x1="${C.cx}" y1="0" x2="${C.cx}" y2="320" stroke="#aab6c4" stroke-width="2"/>`;
     o+=`<text x="310" y="${C.cy-6}" font-size="11" fill="#7b8794">x</text>`;
@@ -1948,7 +2444,7 @@
     let o=axes();
     const [x1,x2]=clipLineX(m,b);
     const y1=m*x1+b, y2=m*x2+b;
-    o+=`<line x1="${px(x1)}" y1="${py(y1)}" x2="${px(x2)}" y2="${py(y2)}" stroke="#2f6db0" stroke-width="3"/>`;
+    o+=`<line x1="${px(x1)}" y1="${py(y1)}" x2="${px(x2)}" y2="${py(y2)}" stroke="#2f5fa6" stroke-width="3"/>`;
     // y-Achsenabschnitt-Punkt (rot)
     o+=`<circle cx="${px(0)}" cy="${py(b)}" r="5" fill="#c0392b"/>`;
     // markanter zweiter Gitterpunkt (grün) – ein Schritt nach rechts ab b
@@ -1969,7 +2465,7 @@
     let o=drawSetBase();
     const p=pointStore.point;
     if(p){
-      o+=`<circle cx="${px(p.x)}" cy="${py(p.y)}" r="7" fill="#2f6db0" stroke="#fff" stroke-width="2"/>`;
+      o+=`<circle cx="${px(p.x)}" cy="${py(p.y)}" r="7" fill="#2f5fa6" stroke="#fff" stroke-width="2"/>`;
     }
     setSvg.innerHTML=o;
   }
@@ -1990,19 +2486,19 @@
     const l=state.card[3].level;
     state.card[3].byLevel[l].point={x,y};
     drawSet();
-    document.getElementById('setReadout').textContent='Gesetzter Punkt: P('+x+'|'+y+')';
+    document.getElementById('setReadout').textContent=SP('Gesetzter Punkt: P(', 'Point plotted: P(')+x+'|'+y+')';
   });
   function syncPointToLevel(l){
     const p=state.card[3].byLevel[l].point;
     pointStore.point=p?{x:p.x,y:p.y}:null;
     drawSet();
-    document.getElementById('setReadout').textContent = p? ('Gesetzter Punkt: P('+p.x+'|'+p.y+')') : 'Noch kein Punkt gesetzt.';
+    document.getElementById('setReadout').textContent = p? (SP('Gesetzter Punkt: P(', 'Point plotted: P(')+p.x+'|'+p.y+')') : SP('Noch kein Punkt gesetzt.', 'No point plotted yet.');
   }
   drawSet();
 
   /* =================== Tooltips =================== */
   document.querySelectorAll('.tooltip').forEach(tt=>{
-    const span=tt.querySelector('.tip'); if(span) span.textContent=tt.dataset.tip;
+    const span=tt.querySelector('.tip'); if(span){ span.textContent=''; const d=document.createElement('span'); d.setAttribute('data-sp','de'); d.textContent=tt.dataset.tip; span.appendChild(d); if(tt.dataset.tipEn){ const e=document.createElement('span'); e.setAttribute('data-sp','en'); e.textContent=tt.dataset.tipEn; span.appendChild(e); } }
     tt.addEventListener('click',e=>{e.stopPropagation();tt.classList.toggle('open');});
     tt.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();tt.classList.toggle('open');}});
   });

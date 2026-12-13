@@ -89,15 +89,252 @@
 })();
 </script>
 <!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Flächeninhalte von Vielecken – Übung</title>
 <meta name="description" content="Übung zu Flächeninhalten von Parallelogramm, Dreieck, Trapez und Drachenviereck sowie zusammengesetzten Flächen in drei Niveaustufen – mit Rückwärtsaufgaben, gemischten Einheiten und einer Wiederholung zum Umrechnen von Flächeneinheiten.">
+<meta name="description-en" content="Practice on the areas of parallelograms, triangles, trapeziums and kites as well as composite shapes at three difficulty levels – with working-backwards tasks, mixed units and revision of converting units of area.">
 <meta name="keywords" content="Flächeninhalt, Parallelogramm, Dreieck, Trapez, Drachenviereck, zusammengesetzte Figuren, Flächeneinheiten, Übung">
 <meta name="typ" content="Übung">
 <meta name="klasse" content="8">
 <meta name="fach" content="mathe">
 <meta name="oberthema" content="Geometrie">
 <meta name="thema" content="Flächeninhalte von Dreiecken und Vierecken">
+<meta name="kernkompetenzen" content="K8-14, K5-7">
 <script>
   MathJax = {
     tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] },
@@ -116,7 +353,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none !important}
 html{font-size:16px}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:'Nunito',system-ui,-apple-system,sans-serif;font-size:1.0625rem;line-height:1.55}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:1.0625rem;line-height:1.55}
 p{margin:0 0 10px}
 mjx-container{max-width:100%;overflow-x:auto}
 
@@ -153,12 +390,12 @@ details.erinn p{margin:0 0 8px}
 
 /* Figuren (eigene SVGs, nur klassenbasiert) */
 .figur{margin:10px 0;text-align:center}
-.figur svg{width:100%;height:auto;display:inline-block}
+.figur svg:not(mjx-container svg){width:100%;height:auto;display:inline-block}
 .figur svg .f-shape{fill:var(--blue-light);stroke:var(--blue-dark);stroke-width:2.5;stroke-linejoin:round}
 .figur svg .f-cut{fill:var(--card);stroke:var(--blue-dark);stroke-width:2;stroke-dasharray:7 5;stroke-linejoin:round}
 .figur svg .f-dash{fill:none;stroke:var(--ink);stroke-width:2;stroke-dasharray:6 5}
 .figur svg .f-ra{fill:none;stroke:var(--ink);stroke-width:1.6}
-.figur svg text{font-family:'Nunito',system-ui,sans-serif;font-size:17px;font-weight:700;fill:var(--ink)}
+.figur svg text{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:17px;font-weight:700;fill:var(--ink)}
 
 .btn{min-height:44px;min-width:44px;padding:10px 18px;font:inherit;font-size:1rem;font-weight:800;border-radius:10px;border:2px solid transparent;cursor:pointer;text-decoration:none;display:inline-block;text-align:center}
 .btn:active{transform:scale(.97)}
@@ -268,33 +505,33 @@ details.ml summary{min-height:44px;padding:10px 0;font-weight:800;color:var(--am
 
 <header class="kopf">
   <div class="kopf-inner">
-    <h1>Flächeninhalte von Dreiecken und Vierecken</h1>
-    <p class="sub">Übung · Klasse 8 · Parallelogramm, Dreieck, Trapez, Drachen, zusammengesetzte Flächen</p>
+    <h1><span data-sp="de">Flächeninhalte von Dreiecken und Vierecken</span><span data-sp="en">Areas of triangles and quadrilaterals</span></h1>
+    <p class="sub"><span data-sp="de">Übung · Klasse 8 · Parallelogramm, Dreieck, Trapez, Drachen, zusammengesetzte Flächen</span><span data-sp="en">Practice · Year 8 · Parallelogram, triangle, trapezium, kite, composite shapes</span></p>
   </div>
 </header>
 
-<nav class="tabs" aria-label="Karten">
-  <button class="tab active" data-panel="p1">1 · Parallelogramm &amp; Dreieck</button>
-  <button class="tab" data-panel="p2">2 · Trapez &amp; Drachen</button>
-  <button class="tab" data-panel="p3">3 · Zusammengesetzt</button>
-  <button class="tab" data-panel="p4">4 · Wiederholung</button>
-  <button class="tab" data-panel="p5">5 · Auswertung</button>
+<nav data-sp-attr='{"aria-label": "Cards"}' class="tabs" aria-label="Karten">
+  <button class="tab active" data-panel="p1"><span data-sp="de">1 · Parallelogramm &amp; Dreieck</span><span data-sp="en">1 · Parallelogram &amp; triangle</span></button>
+  <button class="tab" data-panel="p2"><span data-sp="de">2 · Trapez &amp; Drachen</span><span data-sp="en">2 · Trapezium &amp; kite</span></button>
+  <button class="tab" data-panel="p3"><span data-sp="de">3 · Zusammengesetzt</span><span data-sp="en">3 · Composite</span></button>
+  <button class="tab" data-panel="p4"><span data-sp="de">4 · Wiederholung</span><span data-sp="en">4 · Revision</span></button>
+  <button class="tab" data-panel="p5"><span data-sp="de">5 · Auswertung</span><span data-sp="en">5 · Results</span></button>
 </nav>
 
 <div class="levels" id="levels">
-  <span class="lbl">Niveau:</span>
-  <button class="lvbtn active" data-lv="g">Grundlagen</button>
-  <button class="lvbtn" data-lv="f">Fortgeschritten</button>
-  <button class="lvbtn" data-lv="p">Profi</button>
+  <span class="lbl"><span data-sp="de">Niveau:</span><span data-sp="en">Level:</span></span>
+  <button class="lvbtn" data-lv="g"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+  <button class="lvbtn" data-lv="f"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+  <button class="lvbtn" data-lv="p"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
 </div>
 
 <main>
   <section class="panel active" id="p1">
     <div class="card">
-      <h2>Parallelogramm &amp; Dreieck</h2>
-      <p>Berechne die Flächeninhalte und wähle immer die passende Einheit aus. Im Profi-Niveau rechnest du rückwärts.</p>
-      <details class="erinn"><summary>💡 Formeln anzeigen</summary>
-        <p>Parallelogramm: \(A = g \cdot h\)</p><p>Dreieck: \(A = \frac{1}{2} \cdot g \cdot h\)</p>
+      <h2><span data-sp="de">Parallelogramm &amp; Dreieck</span><span data-sp="en">Parallelogram &amp; triangle</span></h2>
+      <p><span data-sp="de">Berechne die Flächeninhalte und wähle immer die passende Einheit aus. Im Profi-Niveau rechnest du rückwärts.</span><span data-sp="en">Calculate the areas and always choose the matching unit. At Expert level you work backwards.</span></p>
+      <details class="erinn"><summary><span data-sp="de">💡 Formeln anzeigen</span><span data-sp="en">💡 Show formulas</span></summary>
+        <p><span data-sp="de">Parallelogramm: \(A = g \cdot h\)</span><span data-sp="en">Parallelogram: \(A = g \cdot h\)</span></p><p><span data-sp="de">Dreieck: \(A = \frac{1}{2} \cdot g \cdot h\)</span><span data-sp="en">Triangle: \(A = \frac{1}{2} \cdot g \cdot h\)</span></p>
       </details>
     </div>
     <div class="lvl active" data-lv="g"><div class="grid2"></div></div>
@@ -304,10 +541,10 @@ details.ml summary{min-height:44px;padding:10px 0;font-weight:800;color:var(--am
 
   <section class="panel" id="p2">
     <div class="card">
-      <h2>Trapez &amp; Drachen</h2>
-      <p>Achte auf die parallelen Seiten beim Trapez und auf die Diagonalen beim Drachen.</p>
-      <details class="erinn"><summary>💡 Formeln anzeigen</summary>
-        <p>Trapez: \(A = \frac{1}{2} \cdot (a + c) \cdot h\)</p><p>Drachen und Raute: \(A = \frac{1}{2} \cdot e \cdot f\)</p>
+      <h2><span data-sp="de">Trapez &amp; Drachen</span><span data-sp="en">Trapezium &amp; kite</span></h2>
+      <p><span data-sp="de">Achte auf die parallelen Seiten beim Trapez und auf die Diagonalen beim Drachen.</span><span data-sp="en">Pay attention to the parallel sides of the trapezium and to the diagonals of the kite.</span></p>
+      <details class="erinn"><summary><span data-sp="de">💡 Formeln anzeigen</span><span data-sp="en">💡 Show formulas</span></summary>
+        <p><span data-sp="de">Trapez: \(A = \frac{1}{2} \cdot (a + c) \cdot h\)</span><span data-sp="en">Trapezium: \(A = \frac{1}{2} \cdot (a + c) \cdot h\)</span></p><p><span data-sp="de">Drachen und Raute: \(A = \frac{1}{2} \cdot e \cdot f\)</span><span data-sp="en">Kite and rhombus: \(A = \frac{1}{2} \cdot e \cdot f\)</span></p>
       </details>
     </div>
     <div class="lvl active" data-lv="g"><div class="grid2"></div></div>
@@ -317,10 +554,10 @@ details.ml summary{min-height:44px;padding:10px 0;font-weight:800;color:var(--am
 
   <section class="panel" id="p3">
     <div class="card">
-      <h2>Zusammengesetzte Flächen</h2>
-      <p>Zerlege die Figuren in bekannte Teilflächen oder ergänze sie zu einer größeren Figur.</p>
-      <details class="erinn"><summary>💡 Strategien anzeigen</summary>
-        <p><b>Zerlegen:</b> Teilflächen einzeln berechnen und addieren.</p><p><b>Ergänzen:</b> Zu einer größeren Figur ergänzen und das Zusatzstück abziehen.</p>
+      <h2><span data-sp="de">Zusammengesetzte Flächen</span><span data-sp="en">Composite shapes</span></h2>
+      <p><span data-sp="de">Zerlege die Figuren in bekannte Teilflächen oder ergänze sie zu einer größeren Figur.</span><span data-sp="en">Split the shapes into familiar parts or complete them to a bigger shape.</span></p>
+      <details class="erinn"><summary><span data-sp="de">💡 Strategien anzeigen</span><span data-sp="en">💡 Show strategies</span></summary>
+        <p><span data-sp="de"><b>Zerlegen:</b> Teilflächen einzeln berechnen und addieren.</span><span data-sp="en"><b>Splitting:</b> calculate the parts separately and add them.</span></p><p><span data-sp="de"><b>Ergänzen:</b> Zu einer größeren Figur ergänzen und das Zusatzstück abziehen.</span><span data-sp="en"><b>Completing:</b> complete to a bigger shape and subtract the extra piece.</span></p>
       </details>
     </div>
     <div class="lvl active" data-lv="g"><div class="grid2"></div></div>
@@ -330,10 +567,10 @@ details.ml summary{min-height:44px;padding:10px 0;font-weight:800;color:var(--am
 
   <section class="panel" id="p4">
     <div class="card">
-      <h2>Wiederholung: Flächeneinheiten umrechnen</h2>
-      <p>Aus Klasse 5: Wer Flächeninhalte berechnet, muss Flächeneinheiten sicher umrechnen können.</p>
-      <details class="erinn"><summary>💡 Einheitentreppe anzeigen</summary>
-        <p>1 m² = 100 dm², 1 dm² = 100 cm², 1 cm² = 100 mm²</p><p>Bei benachbarten Flächeneinheiten ist die Umrechnungszahl 100. Zur kleineren Einheit: mal 100. Zur größeren Einheit: durch 100.</p>
+      <h2><span data-sp="de">Wiederholung: Flächeneinheiten umrechnen</span><span data-sp="en">Revision: converting units of area</span></h2>
+      <p><span data-sp="de">Aus Klasse 5: Wer Flächeninhalte berechnet, muss Flächeneinheiten sicher umrechnen können.</span><span data-sp="en">From Year 5: anyone who calculates areas must be able to convert units of area confidently.</span></p>
+      <details class="erinn"><summary><span data-sp="de">💡 Einheitentreppe anzeigen</span><span data-sp="en">💡 Show the unit staircase</span></summary>
+        <p>1 m² = 100 dm², 1 dm² = 100 cm², 1 cm² = 100 mm²</p><p><span data-sp="de">Bei benachbarten Flächeneinheiten ist die Umrechnungszahl 100. Zur kleineren Einheit: mal 100. Zur größeren Einheit: durch 100.</span><span data-sp="en">For neighbouring units of area the conversion factor is 100. To the smaller unit: times 100. To the bigger unit: divided by 100.</span></p>
       </details>
     </div>
     <div class="lvl active" data-lv="g"><div class="grid2"></div></div>
@@ -343,15 +580,15 @@ details.ml summary{min-height:44px;padding:10px 0;font-weight:800;color:var(--am
 
   <section class="panel" id="p5">
     <div class="card">
-      <h2>Auswertung</h2>
+      <h2><span data-sp="de">Auswertung</span><span data-sp="en">Results</span></h2>
       <p class="ausw-sum" id="auswSum"></p>
-      <p>Falsche Aufgaben kannst du mit „Leeren“ zurücksetzen und noch einmal versuchen. Jedes Niveau wird getrennt gezählt.</p>
+      <p><span data-sp="de">Falsche Aufgaben kannst du mit „Leeren“ zurücksetzen und noch einmal versuchen. Jedes Niveau wird getrennt gezählt.</span><span data-sp="en">You can reset wrong tasks with "Clear" and try again. Each level is counted separately.</span></p>
       <div id="auswList"></div>
     </div>
     <div class="card">
-      <h3>Noch unsicher?</h3>
-      <p>Auf der Lernseite findest du die Herleitungen und Beispiele noch einmal. Sie öffnet sich in einem neuen Tab – diese Übung bleibt offen.</p>
-      <a class="btn btn-link" href="flaecheninhalte_vielecke_ls.html" target="_blank" rel="noopener">Zur Lernseite ↗</a>
+      <h3><span data-sp="de">Noch unsicher?</span><span data-sp="en">Still unsure?</span></h3>
+      <p><span data-sp="de">Auf der Lernseite findest du die Herleitungen und Beispiele noch einmal. Sie öffnet sich in einem neuen Tab – diese Übung bleibt offen.</span><span data-sp="en">On the learning page you find the derivations and examples again. It opens in a new tab – this practice stays open.</span></p>
+      <a class="btn btn-link" href="flaecheninhalte_vielecke_ls.html" target="_blank" rel="noopener"><span data-sp="de">Zur Lernseite ↗</span><span data-sp="en">To the learning page ↗</span></a>
     </div>
   </section>
 </main>
@@ -359,12 +596,13 @@ details.ml summary{min-height:44px;padding:10px 0;font-weight:800;color:var(--am
 <button class="trex dino-ecke" id="trex" title="Made by ASzym" aria-label="Made by ASzym"><img class="dino-ikon" src="data:image/webp;base64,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" alt="Dino" width="72" height="72" draggable="false"></button>
 <div class="trex-tip dino-tipp-fest" id="trexTip" hidden>Made by ASzym</div>
 
+<script>/* SPRACHE: Attribute (TEIL 3.9) */(function(){if(!window.SPRACHE||!SPRACHE.en)return;document.querySelectorAll('[data-sp-attr]').forEach(function(e){var m={};try{m=JSON.parse(e.getAttribute('data-sp-attr'));}catch(x){}Object.keys(m).forEach(function(k){if(k==='#text'){if(e.tagName==='TEXTAREA')e.value=m[k];else e.textContent=m[k];}else e.setAttribute(k,m[k]);});});})();</script>
 <script>
 /* ================= Hilfsfunktionen ================= */
 const R = String.raw;
 const $ = id => document.getElementById(id);
 function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
-function typeset(el){ if(window.MathJax && MathJax.typesetPromise){ MathJax.typesetPromise([el]).catch(()=>{}); } }
+function typeset(el){ if(window.MathJax&&MathJax.typesetPromise){ MathJax.typesetPromise([el]).catch(()=>{}); } }
 function setFb(el, cls, html){ el.className = 'fb ' + cls; el.innerHTML = html; typeset(el); }
 function hideFb(el){ el.className = 'fb'; el.innerHTML = ''; }
 function mark(el, ok){ el.classList.toggle('ok', ok); el.classList.toggle('bad', !ok); }
@@ -401,7 +639,7 @@ function figP(o, aria){
 function paraFig(g, h, off, lab){
   return figP({ polys:[{ pts:[[0,0],[g,0],[g+off,h],[off,h]] }], segs:[[[off,h],[off,0]]], ras:[[off,0,1,1]],
     labels:[{ x:g/2, y:0, dy:20, t:lab.g }, { x:off, y:h/2, dx:8, t:lab.h, a:'start' }].concat(lab.s ? [{ x:off/2, y:h/2, dx:-10, t:lab.s, a:'end' }] : []) },
-    `Parallelogramm mit ${lab.g}, ${lab.h}` + (lab.s ? `, schräge Seite ${lab.s}` : ''));
+    SP(`Parallelogramm mit ${lab.g}, ${lab.h}`, `Parallelogram with ${lab.g}, ${lab.h}`) + (lab.s ? SP(`, schräge Seite ${lab.s}`, `, slanted side ${lab.s}`) : ''));
 }
 function triFig(g, h, cx, lab){
   const segs = [[[cx,h],[cx,0]]];
@@ -409,23 +647,23 @@ function triFig(g, h, cx, lab){
   const right = cx <= g/2 || cx >= g;
   const labels = [{ x:g/2, y:0, dy:20, t:lab.g }, { x:cx, y:h/2, dx: right ? 8 : -8, t:lab.h, a: right ? 'start' : 'end' }];
   if(lab.s) labels.push(lab.s);
-  return figP({ polys:[{ pts:[[0,0],[g,0],[cx,h]] }], segs, ras:[[cx,0, cx < g/2 ? 1 : -1, 1]], labels }, `Dreieck mit ${lab.g} und ${lab.h}`);
+  return figP({ polys:[{ pts:[[0,0],[g,0],[cx,h]] }], segs, ras:[[cx,0, cx < g/2 ? 1 : -1, 1]], labels }, SP(`Dreieck mit ${lab.g} und ${lab.h}`, `Triangle with ${lab.g} and ${lab.h}`));
 }
 function trapFig(a, c, h, dx, lab){
   const labels = [{ x:a/2, y:0, dy:20, t:lab.a }, { x:dx + c/2, y:h, dy:-16, t:lab.c }, { x:dx, y:h/2, dx:8, t:lab.h, a:'start' }];
   if(lab.b) labels.push({ x:(a + dx + c)/2, y:h/2, dx:10, t:lab.b, a:'start' });
-  return figP({ polys:[{ pts:[[0,0],[a,0],[dx+c,h],[dx,h]] }], segs:[[[dx,h],[dx,0]]], ras:[[dx,0,1,1]], labels }, `Trapez mit ${lab.a}, ${lab.c} und ${lab.h}`);
+  return figP({ polys:[{ pts:[[0,0],[a,0],[dx+c,h],[dx,h]] }], segs:[[[dx,h],[dx,0]]], ras:[[dx,0,1,1]], labels }, SP(`Trapez mit ${lab.a}, ${lab.c} und ${lab.h}`, `Trapezium with ${lab.a}, ${lab.c} and ${lab.h}`));
 }
 
 /* ================= Aufgaben-Bausteine ================= */
 function helpHTML(tips, ml){
-  let h = '<div class="help" style="display:none"><div class="help-title">💡 Hilfe</div>';
-  tips.forEach((t, i) => { h += `<div class="tip" hidden><b>Tipp ${i+1}:</b> ${t}</div>`; });
-  if(tips.length) h += '<button type="button" class="btn btn-tip">Tipp 1 anzeigen</button>';
-  if(ml) h += `<details class="ml"><summary>Musterlösung mit Lösungsweg</summary><div class="ml-body">${ml}</div></details>`;
+  let h = SP('<div class="help" style="display:none"><div class="help-title">💡 Hilfe</div>', '<div class="help" style="display:none"><div class="help-title">💡 Help</div>');
+  tips.forEach((t, i) => { h += SP(`<div class="tip" hidden><b>Tipp ${i+1}:</b> ${t}</div>`, `<div class="tip" hidden><b>Hint ${i+1}:</b> ${t}</div>`); });
+  if(tips.length) h += SP('<button type="button" class="btn btn-tip">Tipp 1 anzeigen</button>', '<button type="button" class="btn btn-tip">Show hint 1</button>');
+  if(ml) h += SP(`<details class="ml"><summary>Musterlösung mit Lösungsweg</summary><div class="ml-body">${ml}</div></details>`, `<details class="ml"><summary>Model solution with working</summary><div class="ml-body">${ml}</div></details>`);
   return h + '</div>';
 }
-const BTNS = '<div class="btn-row"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear" style="display:none">Leeren</button></div><div class="fb"></div>';
+const BTNS = SP('<div class="btn-row"><button type="button" class="btn btn-check">Prüfen</button><button type="button" class="btn btn-clear" style="display:none">Leeren</button></div><div class="fb"></div>', '<div class="btn-row"><button type="button" class="btn btn-check">Check</button><button type="button" class="btn btn-clear" style="display:none">Clear</button></div><div class="fb"></div>');
 
 function mountTask(el, o){
   const bc = el.querySelector('.btn-check'), bl = el.querySelector('.btn-clear');
@@ -438,7 +676,7 @@ function mountTask(el, o){
       const next = tips.find(t => t.hidden);
       if(next){ next.hidden = false; typeset(next); }
       const rest = tips.filter(t => t.hidden).length;
-      if(rest) bt.textContent = `Tipp ${tips.length - rest + 1} anzeigen`; else bt.style.display = 'none';
+      if(rest) bt.textContent = SP(`Tipp ${tips.length - rest + 1} anzeigen`, `Show hint ${tips.length - rest + 1}`); else bt.style.display = 'none';
     });
   }
   bc.addEventListener('click', () => {
@@ -476,7 +714,7 @@ function parseNum(s){
 const near = (a, b) => Math.abs(a - b) < 1e-9;
 function unitTask(C, o){
   const opts = o.fixed ? '' : shuffle(o.units.slice()).map(u => `<option value="${u}">${u}</option>`).join('');
-  const unitHTML = o.fixed ? `<span class="unit-fix">${o.fixed}</span>` : `<select class="unit-sel" aria-label="Einheit"><option value="">Einheit …</option>${opts}</select>`;
+  const unitHTML = o.fixed ? `<span class="unit-fix">${o.fixed}</span>` : SP(`<select class="unit-sel" aria-label="Einheit"><option value="">Einheit …</option>${opts}</select>`, `<select class="unit-sel" aria-label="Unit"><option value="">Unit …</option>${opts}</select>`);
   const el = taskEl(C, `<p class="task-title">${o.title}</p>${o.fig || ''}<p>${o.text}</p>
     <div class="answer-row"><span class="lbl">${o.lbl || R`\(A =\)`}</span><span class="ans"><input class="num" inputmode="decimal" autocomplete="off" aria-label="Zahl">${unitHTML}</span></div>${BTNS}${helpHTML(o.tips, o.ml)}`, o.title);
   const inp = el.querySelector('input.num'), sel = el.querySelector('select');
@@ -485,24 +723,24 @@ function unitTask(C, o){
   mountTask(el, {
     check(){
       const r = parseNum(inp.value), u = sel ? sel.value : o.fixed;
-      if(r.st === 'empty') return { status:'incomplete', msg:'Trage zuerst eine Zahl ein.' };
-      if(r.st === 'invalid') return { status:'incomplete', msg:'Bitte nur eine Zahl eintragen (Dezimalzahlen mit Komma).' };
-      if(!u) return { status:'incomplete', msg:'Wähle noch eine Einheit aus.' };
+      if(r.st === 'empty') return { status:'incomplete', msg:SP('Trage zuerst eine Zahl ein.', 'First enter a number.') };
+      if(r.st === 'invalid') return { status:'incomplete', msg:SP('Bitte nur eine Zahl eintragen (Dezimalzahlen mit Komma).', 'Please enter only a number (decimals with a decimal point).') };
+      if(!u) return { status:'incomplete', msg:SP('Wähle noch eine Einheit aus.', 'Also choose a unit.') };
       if(o.fixed){
         const ok = near(r.v, o.exp); mark(inp, ok);
-        return ok ? { status:'ok', msg:'Richtig umgerechnet!' } : { status:'bad', msg: errs[String(r.v)] || o.hint };
+        return ok ? { status:'ok', msg:SP('Richtig umgerechnet!', 'Converted correctly!') } : { status:'bad', msg: errs[String(r.v)] || o.hint };
       }
-      if(good.some(([v, gu]) => near(r.v, v) && u === gu)){ mark(inp, true); mark(sel, true); return { status:'ok', msg: o.okMsg || 'Richtig – Zahl und Einheit stimmen!' }; }
+      if(good.some(([v, gu]) => near(r.v, v) && u === gu)){ mark(inp, true); mark(sel, true); return { status:'ok', msg: o.okMsg || SP('Richtig – Zahl und Einheit stimmen!', 'Correct – number and unit are both right!') }; }
       const unitOk = good.some(([, gu]) => gu === u);
       const numOk = unitOk ? good.some(([v, gu]) => gu === u && near(r.v, v)) : near(r.v, o.exp);
       mark(inp, numOk); mark(sel, unitOk);
       const numMsg = errs[String(r.v)] || o.hint;
       let unitMsg;
-      if(KIND[u] !== KIND[o.unit]) unitMsg = KIND[o.unit] === 'A' ? 'Ein Flächeninhalt braucht eine Flächeneinheit.' : 'Gesucht ist eine Länge, keine Fläche – wähle eine Längeneinheit.';
-      else unitMsg = 'Die Einheit passt nicht zu den gegebenen Längen.';
-      if(numOk) return { status:'bad', msg:'Die Zahl stimmt, aber die Einheit nicht. ' + unitMsg };
+      if(KIND[u] !== KIND[o.unit]) unitMsg = KIND[o.unit] === 'A' ? SP('Ein Flächeninhalt braucht eine Flächeneinheit.', 'An area needs a unit of area.') : SP('Gesucht ist eine Länge, keine Fläche – wähle eine Längeneinheit.', 'You are looking for a length, not an area – choose a unit of length.');
+      else unitMsg = SP('Die Einheit passt nicht zu den gegebenen Längen.', 'The unit doesn\'t fit the given lengths.');
+      if(numOk) return { status:'bad', msg:SP('Die Zahl stimmt, aber die Einheit nicht. ', 'The number is right, but the unit isn\'t. ') + unitMsg };
       if(unitOk) return { status:'bad', msg: numMsg };
-      return { status:'bad', msg:'Zahl und Einheit stimmen noch nicht. ' + numMsg + ' ' + unitMsg };
+      return { status:'bad', msg:SP('Zahl und Einheit stimmen noch nicht. ', 'Number and unit are not right yet. ') + numMsg + ' ' + unitMsg };
     },
     lock(on){ inp.disabled = on; if(sel) sel.disabled = on; },
     clear(){ inp.value = ''; inp.classList.remove('ok','bad'); if(sel){ sel.value = ''; sel.classList.remove('ok','bad'); } }
@@ -522,9 +760,9 @@ function mcTask(C, o){
   mountTask(el, {
     check(){
       const s = bs.find(b => b.classList.contains('sel'));
-      if(!s) return { status:'incomplete', msg:'Wähle zuerst eine Antwort aus.' };
+      if(!s) return { status:'incomplete', msg:SP('Wähle zuerst eine Antwort aus.', 'First choose an answer.') };
       const ok = s.dataset.ok === '1'; s.classList.add(ok ? 'ok' : 'bad');
-      return ok ? { status:'ok', msg: o.okMsg || 'Richtig!' } : { status:'bad', msg: o.wrong };
+      return ok ? { status:'ok', msg: o.okMsg || SP('Richtig!', 'Correct!') } : { status:'bad', msg: o.wrong };
     },
     lock(on){ bs.forEach(b => b.disabled = on); },
     clear(){ bs.forEach(b => b.classList.remove('sel','ok','bad')); }
@@ -537,7 +775,7 @@ function jnTask(C, o){
   const box = el.querySelector('.jn-list');
   shuffle(o.items.slice()).forEach(([t, ok]) => {
     const d = document.createElement('div'); d.className = 'jn-item'; d.dataset.ans = ok ? 'ja' : 'nein';
-    d.innerHTML = `<p>${t}</p><div class="btn-row"><button type="button" class="opt jn" data-v="ja">Stimmt</button><button type="button" class="opt jn" data-v="nein">Stimmt nicht</button></div>`;
+    d.innerHTML = SP(`<p>${t}</p><div class="btn-row"><button type="button" class="opt jn" data-v="ja">Stimmt</button><button type="button" class="opt jn" data-v="nein">Stimmt nicht</button></div>`, `<p>${t}</p><div class="btn-row"><button type="button" class="opt jn" data-v="ja">True</button><button type="button" class="opt jn" data-v="nein">False</button></div>`);
     box.appendChild(d);
   });
   const items = [...box.children];
@@ -546,10 +784,10 @@ function jnTask(C, o){
   })));
   mountTask(el, {
     check(){
-      if(items.some(it => !it.querySelector('.jn.sel'))) return { status:'incomplete', msg:'Entscheide bei jeder Aussage.' };
+      if(items.some(it => !it.querySelector('.jn.sel'))) return { status:'incomplete', msg:SP('Entscheide bei jeder Aussage.', 'Decide for each statement.') };
       let bad = 0;
       items.forEach(it => { const s = it.querySelector('.jn.sel'); const ok = s.dataset.v === it.dataset.ans; s.classList.add(ok ? 'ok' : 'bad'); if(!ok) bad++; });
-      return bad ? { status:'bad', msg:`${bad === 1 ? 'Eine Entscheidung ist' : bad + ' Entscheidungen sind'} noch falsch. Mit „Leeren“ werden nur die falschen gelöscht.` } : { status:'ok', msg:'Alles richtig entschieden!' };
+      return bad ? { status:'bad', msg:(bad === 1 ? SP('Eine Entscheidung ist noch falsch.', 'One decision is still wrong.') : bad + SP(' Entscheidungen sind noch falsch.', ' decisions are still wrong.')) + SP(' Mit „Leeren“ werden nur die falschen gelöscht.', ' "Clear" only deletes the wrong ones.') } : { status:'ok', msg:SP('Alles richtig entschieden!', 'All decided correctly!') };
     },
     lock(on){ items.forEach(it => it.querySelectorAll('.jn').forEach(b => b.disabled = on)); },
     clear(){ items.forEach(it => { const s = it.querySelector('.jn.sel'); if(!s) return; if(s.classList.contains('bad')) s.classList.remove('sel'); s.classList.remove('ok','bad'); }); }
@@ -563,277 +801,277 @@ const HALF = R`\(\frac{1}{2}\)`;
 /* ================= Karte 1: Parallelogramm & Dreieck ================= */
 /* --- Grundlagen --- */
 unitTask(box('p1','g'), {
-  title:'a) Parallelogramm', fig: paraFig(9, 4, 3, { g:'g = 9 cm', h:'h = 4 cm', s:'5 cm' }),
-  text:'Berechne den Flächeninhalt des Parallelogramms.',
+  title:SP('a) Parallelogramm', 'a) Parallelogram'), fig: paraFig(9, 4, 3, { g:'g = 9 cm', h:'h = 4 cm', s:'5 cm' }),
+  text:SP('Berechne den Flächeninhalt des Parallelogramms.', 'Calculate the area of the parallelogram.'),
   exp:36, unit:'cm²', units:AU,
-  errs:{ '45':'Du hast mit der schrägen Seite gerechnet. Welche Länge gehört in die Formel?', '18':'Beim Parallelogramm wird nicht halbiert.', '20':'Du hast die schräge Seite statt der Grundseite verwendet.', '13':'Du hast addiert statt multipliziert.' },
-  hint:'Prüfe, welche zwei Längen in die Formel gehören.',
-  tips:['Eine der drei Längen brauchst du nicht – die schräge Seite.', R`Setze in \(A = g \cdot h\) ein.`],
-  ml:R`<p>\(A = g \cdot h = 9 \cdot 4 = 36\)</p><p>Die schräge Seite (5 cm) wird nicht gebraucht. Der Flächeninhalt beträgt 36 cm².</p>`
+  errs:{ '45':SP('Du hast mit der schrägen Seite gerechnet. Welche Länge gehört in die Formel?', 'You calculated with the slanted side. Which length belongs in the formula?'), '18':SP('Beim Parallelogramm wird nicht halbiert.', 'For a parallelogram you don\'t halve.'), '20':SP('Du hast die schräge Seite statt der Grundseite verwendet.', 'You used the slanted side instead of the base.'), '13':SP('Du hast addiert statt multipliziert.', 'You added instead of multiplying.') },
+  hint:SP('Prüfe, welche zwei Längen in die Formel gehören.', 'Check which two lengths belong in the formula.'),
+  tips:[SP('Eine der drei Längen brauchst du nicht – die schräge Seite.', 'You don\'t need one of the three lengths – the slanted side.'), SP(R`Setze in \(A = g \cdot h\) ein.`, R`Substitute into \(A = g \cdot h\).`)],
+  ml:SP(R`<p>\(A = g \cdot h = 9 \cdot 4 = 36\)</p><p>Die schräge Seite (5 cm) wird nicht gebraucht. Der Flächeninhalt beträgt 36 cm².</p>`, R`<p>\(A = g \cdot h = 9 \cdot 4 = 36\)</p><p>The slanted side (5 cm) is not needed. The area is 36 cm².</p>`)
 });
 unitTask(box('p1','g'), {
-  title:'b) Dreieck', fig: triFig(10, 6, 3, { g:'g = 10 cm', h:'h = 6 cm' }),
-  text:'Berechne den Flächeninhalt des Dreiecks.',
+  title:SP('b) Dreieck', 'b) Triangle'), fig: triFig(10, 6, 3, { g:'g = 10 cm', h:'h = 6 cm' }),
+  text:SP('Berechne den Flächeninhalt des Dreiecks.', 'Calculate the area of the triangle.'),
   exp:30, unit:'cm²', units:['cm','cm²','dm²','m²'],
-  errs:{ '60':'Das wäre das Parallelogramm. Was fehlt beim Dreieck noch?', '16':'Du hast addiert statt multipliziert.', '8':'Grundseite und Höhe werden multipliziert, nicht addiert.' },
-  hint:'Prüfe die Formel für das Dreieck.',
-  tips:['Das Dreieck ist die Hälfte eines Parallelogramms mit gleicher Grundseite und Höhe.'],
-  ml:R`<p>\(A = \frac{1}{2} \cdot g \cdot h = \frac{1}{2} \cdot 10 \cdot 6\)</p><p>\(10 \cdot 6 = 60\) und \(\frac{1}{2} \cdot 60 = 30\)</p><p>Der Flächeninhalt beträgt 30 cm².</p>`
+  errs:{ '60':SP('Das wäre das Parallelogramm. Was fehlt beim Dreieck noch?', 'That would be the parallelogram. What is still missing for the triangle?'), '16':SP('Du hast addiert statt multipliziert.', 'You added instead of multiplying.'), '8':SP('Grundseite und Höhe werden multipliziert, nicht addiert.', 'Base and height are multiplied, not added.') },
+  hint:SP('Prüfe die Formel für das Dreieck.', 'Check the formula for the triangle.'),
+  tips:[SP('Das Dreieck ist die Hälfte eines Parallelogramms mit gleicher Grundseite und Höhe.', 'The triangle is half of a parallelogram with the same base and height.')],
+  ml:SP(R`<p>\(A = \frac{1}{2} \cdot g \cdot h = \frac{1}{2} \cdot 10 \cdot 6\)</p><p>\(10 \cdot 6 = 60\) und \(\frac{1}{2} \cdot 60 = 30\)</p><p>Der Flächeninhalt beträgt 30 cm².</p>`, R`<p>\(A = \frac{1}{2} \cdot g \cdot h = \frac{1}{2} \cdot 10 \cdot 6\)</p><p>\(10 \cdot 6 = 60\) and \(\frac{1}{2} \cdot 60 = 30\)</p><p>The area is 30 cm².</p>`)
 });
 mcTask(box('p1','g'), {
-  title:'c) Welche Rechnung passt zum Dreieck?',
-  fig: triFig(8, 5, 6, { g:'g = 8 cm', h:'h = 5 cm', s:{ x:3, y:2.5, dx:-12, t:'6,4 cm', a:'end' } }),
-  opts:[ { html:R`\(\frac{1}{2} \cdot 8 \cdot 5\)`, ok:true }, { html:R`\(8 \cdot 5\)`, ok:false }, { html:R`\(\frac{1}{2} \cdot 8 \cdot 6{,}4\)`, ok:false }, { html:R`\(\frac{1}{2} \cdot 6{,}4 \cdot 5\)`, ok:false } ],
-  wrong:'Noch nicht. Welche zwei Längen gehören beim Dreieck zusammen in die Formel?',
-  tips:['Die Höhe steht senkrecht auf der Grundseite. Die schräge Seite ist keine Höhe.', 'Beim Dreieck kommt der Faktor ein Halb dazu.'],
-  ml:R`<p>Grundseite \(g = 8\) cm, zugehörige Höhe \(h = 5\) cm. Die Seite mit 6,4 cm ist schräg und keine Höhe.</p><p>\(A = \frac{1}{2} \cdot 8 \cdot 5 = 20\), also 20 cm².</p>`
+  title:SP('c) Welche Rechnung passt zum Dreieck?', 'c) Which calculation fits the triangle?'),
+  fig: triFig(8, 5, 6, { g:'g = 8 cm', h:'h = 5 cm', s:{ x:3, y:2.5, dx:-12, t:SP('6,4 cm', '6.4 cm'), a:'end' } }),
+  opts:[ { html:R`\(\frac{1}{2} \cdot 8 \cdot 5\)`, ok:true }, { html:R`\(8 \cdot 5\)`, ok:false }, { html:SP(R`\(\frac{1}{2} \cdot 8 \cdot 6{,}4\)`, R`\(\frac{1}{2} \cdot 8 \cdot 6.4\)`), ok:false }, { html:SP(R`\(\frac{1}{2} \cdot 6{,}4 \cdot 5\)`, R`\(\frac{1}{2} \cdot 6.4 \cdot 5\)`), ok:false } ],
+  wrong:SP('Noch nicht. Welche zwei Längen gehören beim Dreieck zusammen in die Formel?', 'Not yet. Which two lengths belong together in the formula for a triangle?'),
+  tips:[SP('Die Höhe steht senkrecht auf der Grundseite. Die schräge Seite ist keine Höhe.', 'The height is perpendicular to the base. The slanted side is not a height.'), SP('Beim Dreieck kommt der Faktor ein Halb dazu.', 'For a triangle the factor one half is added.')],
+  ml:SP(R`<p>Grundseite \(g = 8\) cm, zugehörige Höhe \(h = 5\) cm. Die Seite mit 6,4 cm ist schräg und keine Höhe.</p><p>\(A = \frac{1}{2} \cdot 8 \cdot 5 = 20\), also 20 cm².</p>`, R`<p>Base \(g = 8\) cm, corresponding height \(h = 5\) cm. The side of 6.4 cm is slanted and not a height.</p><p>\(A = \frac{1}{2} \cdot 8 \cdot 5 = 20\), so 20 cm².</p>`)
 });
 /* --- Fortgeschritten --- */
 unitTask(box('p1','f'), {
-  title:'a) Höhe außerhalb', fig: triFig(5, 7, 8, { g:'g = 5 m', h:'h = 7 m', s:{ x:6.5, y:3.5, dx:-12, t:'7,6 m', a:'end' } }),
-  text:'Berechne den Flächeninhalt des Dreiecks.',
+  title:SP('a) Höhe außerhalb', 'a) Height outside'), fig: triFig(5, 7, 8, { g:'g = 5 m', h:'h = 7 m', s:{ x:6.5, y:3.5, dx:-12, t:SP('7,6 m', '7.6 m'), a:'end' } }),
+  text:SP('Berechne den Flächeninhalt des Dreiecks.', 'Calculate the area of the triangle.'),
   exp:17.5, unit:'m²', units:['m','m²','dm²','cm²'],
-  errs:{ '35':'Was fehlt beim Dreieck noch?', '19':'Du hast eine schräge Seite statt der Höhe verwendet.', '38':'Du hast eine schräge Seite statt der Höhe verwendet.' },
-  hint:'Prüfe, welche Längen in die Dreiecksformel gehören.',
-  tips:['Die Höhe darf außerhalb des Dreiecks liegen – sie gehört trotzdem zur Grundseite g.', 'Die schräge Seite brauchst du nicht.'],
-  ml:R`<p>\(A = \frac{1}{2} \cdot g \cdot h = \frac{1}{2} \cdot 5 \cdot 7\)</p><p>\(5 \cdot 7 = 35\) und \(\frac{1}{2} \cdot 35 = 17{,}5\)</p><p>Der Flächeninhalt beträgt 17,5 m².</p>`
+  errs:{ '35':SP('Was fehlt beim Dreieck noch?', 'What is still missing for the triangle?'), '19':SP('Du hast eine schräge Seite statt der Höhe verwendet.', 'You used a slanted side instead of the height.'), '38':SP('Du hast eine schräge Seite statt der Höhe verwendet.', 'You used a slanted side instead of the height.') },
+  hint:SP('Prüfe, welche Längen in die Dreiecksformel gehören.', 'Check which lengths belong in the triangle formula.'),
+  tips:[SP('Die Höhe darf außerhalb des Dreiecks liegen – sie gehört trotzdem zur Grundseite g.', 'The height may lie outside the triangle – it still belongs to the base g.'), SP('Die schräge Seite brauchst du nicht.', 'You don\'t need the slanted side.')],
+  ml:SP(R`<p>\(A = \frac{1}{2} \cdot g \cdot h = \frac{1}{2} \cdot 5 \cdot 7\)</p><p>\(5 \cdot 7 = 35\) und \(\frac{1}{2} \cdot 35 = 17{,}5\)</p><p>Der Flächeninhalt beträgt 17,5 m².</p>`, R`<p>\(A = \frac{1}{2} \cdot g \cdot h = \frac{1}{2} \cdot 5 \cdot 7\)</p><p>\(5 \cdot 7 = 35\) and \(\frac{1}{2} \cdot 35 = 17.5\)</p><p>The area is 17.5 m².</p>`)
 });
 unitTask(box('p1','f'), {
-  title:'b) Verschiedene Einheiten', fig: paraFig(6, 4.5, 2, { g:'g = 6 cm', h:'h = 45 mm' }),
-  text:'Berechne den Flächeninhalt. Achte auf die Einheiten!',
+  title:SP('b) Verschiedene Einheiten', 'b) Different units'), fig: paraFig(6, 4.5, 2, { g:'g = 6 cm', h:'h = 45 mm' }),
+  text:SP('Berechne den Flächeninhalt. Achte auf die Einheiten!', 'Calculate the area. Watch the units!'),
   exp:27, unit:'cm²', units:['cm²','mm²','cm','m²'], alts:[[2700, 'mm²']],
-  errs:{ '270':'Du hast cm und mm direkt multipliziert. Rechne zuerst beide Längen in dieselbe Einheit um.', '13.5':'Beim Parallelogramm wird nicht halbiert.', '135':'Rechne beide Längen zuerst in dieselbe Einheit um. Beim Parallelogramm wird außerdem nicht halbiert.' },
-  hint:'Prüfe die Umrechnung der Längen.',
-  tips:['Beide Längen müssen in derselben Einheit stehen, bevor du multiplizierst.', '1 cm = 10 mm. Rechne die Höhe in cm um.'],
-  ml:R`<p>Umrechnen: \(45\) mm \(= 4{,}5\) cm</p><p>\(A = g \cdot h = 6 \cdot 4{,}5 = 27\)</p><p>Der Flächeninhalt beträgt 27 cm² (das sind 2700 mm²).</p>`
+  errs:{ '270':SP('Du hast cm und mm direkt multipliziert. Rechne zuerst beide Längen in dieselbe Einheit um.', 'You multiplied cm and mm directly. First convert both lengths into the same unit.'), '13.5':SP('Beim Parallelogramm wird nicht halbiert.', 'For a parallelogram you don\'t halve.'), '135':SP('Rechne beide Längen zuerst in dieselbe Einheit um. Beim Parallelogramm wird außerdem nicht halbiert.', 'First convert both lengths into the same unit. Also, for a parallelogram you don\'t halve.') },
+  hint:SP('Prüfe die Umrechnung der Längen.', 'Check how you converted the lengths.'),
+  tips:[SP('Beide Längen müssen in derselben Einheit stehen, bevor du multiplizierst.', 'Both lengths must be in the same unit before you multiply.'), SP('1 cm = 10 mm. Rechne die Höhe in cm um.', '1 cm = 10 mm. Convert the height into cm.')],
+  ml:SP(R`<p>Umrechnen: \(45\) mm \(= 4{,}5\) cm</p><p>\(A = g \cdot h = 6 \cdot 4{,}5 = 27\)</p><p>Der Flächeninhalt beträgt 27 cm² (das sind 2700 mm²).</p>`, R`<p>Converting: \(45\) mm \(= 4.5\) cm</p><p>\(A = g \cdot h = 6 \cdot 4.5 = 27\)</p><p>The area is 27 cm² (that is 2700 mm²).</p>`)
 });
 jnTask(box('p1','f'), {
-  title:'c) Stimmt das?',
+  title:SP('c) Stimmt das?', 'c) True or false?'),
   items:[
-    ['Ein Parallelogramm und ein Dreieck mit gleicher Grundseite und gleicher Höhe haben denselben Flächeninhalt.', 0],
-    ['Wird beim Parallelogramm die Höhe verdoppelt, verdoppelt sich der Flächeninhalt.', 1],
-    ['Ein Parallelogramm mit g = 6 cm und h = 4 cm hat denselben Flächeninhalt wie eines mit g = 8 cm und h = 3 cm.', 1],
-    ['Je schräger ein Parallelogramm bei gleicher Grundseite und gleicher Höhe ist, desto größer ist sein Flächeninhalt.', 0]
+    [SP('Ein Parallelogramm und ein Dreieck mit gleicher Grundseite und gleicher Höhe haben denselben Flächeninhalt.', 'A parallelogram and a triangle with the same base and the same height have the same area.'), 0],
+    [SP('Wird beim Parallelogramm die Höhe verdoppelt, verdoppelt sich der Flächeninhalt.', 'If the height of a parallelogram is doubled, the area doubles.'), 1],
+    [SP('Ein Parallelogramm mit g = 6 cm und h = 4 cm hat denselben Flächeninhalt wie eines mit g = 8 cm und h = 3 cm.', 'A parallelogram with g = 6 cm and h = 4 cm has the same area as one with g = 8 cm and h = 3 cm.'), 1],
+    [SP('Je schräger ein Parallelogramm bei gleicher Grundseite und gleicher Höhe ist, desto größer ist sein Flächeninhalt.', 'The more slanted a parallelogram is with the same base and the same height, the bigger its area.'), 0]
   ],
-  tips:['Denke an die beweglichen Figuren auf der Lernseite: Was blieb beim Ziehen gleich?', 'Rechne bei Zahlenbeispielen beide Seiten aus.'],
-  ml:R`<p><b>Gleiche Fläche wie das Dreieck</b> – stimmt nicht: Das Dreieck hat nur die Hälfte.</p><p><b>Höhe verdoppelt</b> – stimmt: \(A = g \cdot h\), also verdoppelt sich auch \(A\).</p><p><b>6 · 4 und 8 · 3</b> – stimmt: beide ergeben 24 cm².</p><p><b>Je schräger, desto größer</b> – stimmt nicht: Es kommt nur auf \(g\) und \(h\) an.</p>`
+  tips:[SP('Denke an die beweglichen Figuren auf der Lernseite: Was blieb beim Ziehen gleich?', 'Think of the moving shapes on the learning page: what stayed the same when you dragged?'), SP('Rechne bei Zahlenbeispielen beide Seiten aus.', 'Work out both sides for number examples.')],
+  ml:SP(R`<p><b>Gleiche Fläche wie das Dreieck</b> – stimmt nicht: Das Dreieck hat nur die Hälfte.</p><p><b>Höhe verdoppelt</b> – stimmt: \(A = g \cdot h\), also verdoppelt sich auch \(A\).</p><p><b>6 · 4 und 8 · 3</b> – stimmt: beide ergeben 24 cm².</p><p><b>Je schräger, desto größer</b> – stimmt nicht: Es kommt nur auf \(g\) und \(h\) an.</p>`, R`<p><b>Same area as the triangle</b> – false: the triangle only has half.</p><p><b>Height doubled</b> – true: \(A = g \cdot h\), so \(A\) doubles too.</p><p><b>6 · 4 and 8 · 3</b> – true: both give 24 cm².</p><p><b>The more slanted, the bigger</b> – false: only \(g\) and \(h\) matter.</p>`)
 });
 /* --- Profi --- */
 unitTask(box('p1','p'), {
-  title:'a) Höhe gesucht',
-  text:R`Ein Dreieck hat den Flächeninhalt 42 cm² und die Grundseite \(g = 12\) cm. Bestimme die zugehörige Höhe \(h\).`,
+  title:SP('a) Höhe gesucht', 'a) Height wanted'),
+  text:SP(R`Ein Dreieck hat den Flächeninhalt 42 cm² und die Grundseite \(g = 12\) cm. Bestimme die zugehörige Höhe \(h\).`, R`A triangle has the area 42 cm² and the base \(g = 12\) cm. Find the corresponding height \(h\).`),
   lbl:R`\(h =\)`, exp:7, unit:'cm', units:['cm','cm²','mm','dm'],
-  errs:{ '3.5':'Du hast den Faktor ein Halb nicht berücksichtigt.', '30':'Du hast subtrahiert. Stelle eine Gleichung mit der Formel auf.', '504':'Du hast multipliziert. Löse die Gleichung nach h auf.' },
-  hint:'Setze die bekannten Werte in die Formel ein und löse nach h auf.',
-  tips:[R`Schreibe \(A = \frac{1}{2} \cdot g \cdot h\) auf und setze \(A\) und \(g\) ein.`, 'Fasse die bekannten Faktoren auf der rechten Seite zusammen und teile dann beide Seiten durch diese Zahl.'],
-  ml:R`<p>\(42 = \frac{1}{2} \cdot 12 \cdot h\)</p><p>\(\frac{1}{2} \cdot 12 = 6\), also \(42 = 6 \cdot h\)</p><p>\(h = 42 : 6 = 7\)</p><p>Die Höhe ist 7 cm lang.</p>`
+  errs:{ '3.5':SP('Du hast den Faktor ein Halb nicht berücksichtigt.', 'You didn\'t take the factor one half into account.'), '30':SP('Du hast subtrahiert. Stelle eine Gleichung mit der Formel auf.', 'You subtracted. Set up an equation with the formula.'), '504':SP('Du hast multipliziert. Löse die Gleichung nach h auf.', 'You multiplied. Solve the equation for h.') },
+  hint:SP('Setze die bekannten Werte in die Formel ein und löse nach h auf.', 'Substitute the known values into the formula and solve for h.'),
+  tips:[SP(R`Schreibe \(A = \frac{1}{2} \cdot g \cdot h\) auf und setze \(A\) und \(g\) ein.`, R`Write down \(A = \frac{1}{2} \cdot g \cdot h\) and substitute \(A\) and \(g\).`), SP('Fasse die bekannten Faktoren auf der rechten Seite zusammen und teile dann beide Seiten durch diese Zahl.', 'Combine the known factors on the right-hand side and then divide both sides by this number.')],
+  ml:SP(R`<p>\(42 = \frac{1}{2} \cdot 12 \cdot h\)</p><p>\(\frac{1}{2} \cdot 12 = 6\), also \(42 = 6 \cdot h\)</p><p>\(h = 42 : 6 = 7\)</p><p>Die Höhe ist 7 cm lang.</p>`, R`<p>\(42 = \frac{1}{2} \cdot 12 \cdot h\)</p><p>\(\frac{1}{2} \cdot 12 = 6\), so \(42 = 6 \cdot h\)</p><p>\(h = 42 : 6 = 7\)</p><p>The height is 7 cm long.</p>`)
 });
 unitTask(box('p1','p'), {
-  title:'b) Gleich groß machen',
-  text:R`Ein Parallelogramm hat \(g = 8\) cm und \(h = 6\) cm. Ein Dreieck mit derselben Grundseite \(g = 8\) cm soll denselben Flächeninhalt haben. Wie hoch muss das Dreieck sein?`,
+  title:SP('b) Gleich groß machen', 'b) Making them equal'),
+  text:SP(R`Ein Parallelogramm hat \(g = 8\) cm und \(h = 6\) cm. Ein Dreieck mit derselben Grundseite \(g = 8\) cm soll denselben Flächeninhalt haben. Wie hoch muss das Dreieck sein?`, R`A parallelogram has \(g = 8\) cm and \(h = 6\) cm. A triangle with the same base \(g = 8\) cm should have the same area. How high must the triangle be?`),
   lbl:R`\(h =\)`, exp:12, unit:'cm', units:['cm','cm²','dm','mm'],
-  errs:{ '3':'Das Dreieck braucht bei gleicher Grundseite eine größere Höhe, nicht eine kleinere.', '6':'Mit dieser Höhe hätte das Dreieck nur die Hälfte des Flächeninhalts.', '48':'Das ist der Flächeninhalt, nicht die Höhe.' },
-  hint:'Berechne zuerst den Flächeninhalt des Parallelogramms und stelle dann eine Gleichung für das Dreieck auf.',
-  tips:['Berechne zuerst den Flächeninhalt des Parallelogramms.', 'Das Dreieck soll genauso groß sein: Setze diesen Flächeninhalt und g in die Dreiecksformel ein und löse nach h auf.'],
-  ml:R`<p>Parallelogramm: \(A = 8 \cdot 6 = 48\), also 48 cm²</p><p>Dreieck: \(48 = \frac{1}{2} \cdot 8 \cdot h = 4 \cdot h\)</p><p>\(h = 48 : 4 = 12\)</p><p>Das Dreieck muss 12 cm hoch sein – doppelt so hoch wie das Parallelogramm.</p>`
+  errs:{ '3':SP('Das Dreieck braucht bei gleicher Grundseite eine größere Höhe, nicht eine kleinere.', 'With the same base the triangle needs a bigger height, not a smaller one.'), '6':SP('Mit dieser Höhe hätte das Dreieck nur die Hälfte des Flächeninhalts.', 'With this height the triangle would only have half the area.'), '48':SP('Das ist der Flächeninhalt, nicht die Höhe.', 'That is the area, not the height.') },
+  hint:SP('Berechne zuerst den Flächeninhalt des Parallelogramms und stelle dann eine Gleichung für das Dreieck auf.', 'First calculate the area of the parallelogram and then set up an equation for the triangle.'),
+  tips:[SP('Berechne zuerst den Flächeninhalt des Parallelogramms.', 'First calculate the area of the parallelogram.'), SP('Das Dreieck soll genauso groß sein: Setze diesen Flächeninhalt und g in die Dreiecksformel ein und löse nach h auf.', 'The triangle should be just as big: substitute this area and g into the triangle formula and solve for h.')],
+  ml:SP(R`<p>Parallelogramm: \(A = 8 \cdot 6 = 48\), also 48 cm²</p><p>Dreieck: \(48 = \frac{1}{2} \cdot 8 \cdot h = 4 \cdot h\)</p><p>\(h = 48 : 4 = 12\)</p><p>Das Dreieck muss 12 cm hoch sein – doppelt so hoch wie das Parallelogramm.</p>`, R`<p>Parallelogram: \(A = 8 \cdot 6 = 48\), so 48 cm²</p><p>Triangle: \(48 = \frac{1}{2} \cdot 8 \cdot h = 4 \cdot h\)</p><p>\(h = 48 : 4 = 12\)</p><p>The triangle must be 12 cm high – twice as high as the parallelogram.</p>`)
 });
 unitTask(box('p1','p'), {
-  title:'c) Grundseite gesucht', fig: paraFig(5, 3.5, 2, { g:'g = ?', h:'h = 3,5 m' }),
-  text:'Das Parallelogramm hat einen Flächeninhalt von 28 m². Bestimme die Grundseite g.',
+  title:SP('c) Grundseite gesucht', 'c) Base wanted'), fig: paraFig(5, 3.5, 2, { g:'g = ?', h:SP('h = 3,5 m', 'h = 3.5 m') }),
+  text:SP('Das Parallelogramm hat einen Flächeninhalt von 28 m². Bestimme die Grundseite g.', 'The parallelogram has an area of 28 m². Find the base g.'),
   lbl:R`\(g =\)`, exp:8, unit:'m', units:['m','m²','dm','cm'],
-  errs:{ '16':'Beim Parallelogramm gibt es keinen Faktor ein Halb.', '98':'Du hast multipliziert. Löse die Gleichung nach g auf.', '24.5':'Du hast subtrahiert. Stelle eine Gleichung mit der Formel auf.' },
-  hint:'Stelle mit der Formel eine Gleichung auf und löse nach g auf.',
-  tips:[R`Setze in \(A = g \cdot h\) die bekannten Werte ein.`, 'Teile beide Seiten durch die Höhe.'],
-  ml:R`<p>\(28 = g \cdot 3{,}5\)</p><p>\(g = 28 : 3{,}5 = 8\)</p><p>Die Grundseite ist 8 m lang.</p>`
+  errs:{ '16':SP('Beim Parallelogramm gibt es keinen Faktor ein Halb.', 'For a parallelogram there is no factor one half.'), '98':SP('Du hast multipliziert. Löse die Gleichung nach g auf.', 'You multiplied. Solve the equation for g.'), '24.5':SP('Du hast subtrahiert. Stelle eine Gleichung mit der Formel auf.', 'You subtracted. Set up an equation with the formula.') },
+  hint:SP('Stelle mit der Formel eine Gleichung auf und löse nach g auf.', 'Set up an equation with the formula and solve for g.'),
+  tips:[SP(R`Setze in \(A = g \cdot h\) die bekannten Werte ein.`, R`Substitute the known values into \(A = g \cdot h\).`), SP('Teile beide Seiten durch die Höhe.', 'Divide both sides by the height.')],
+  ml:SP(R`<p>\(28 = g \cdot 3{,}5\)</p><p>\(g = 28 : 3{,}5 = 8\)</p><p>Die Grundseite ist 8 m lang.</p>`, R`<p>\(28 = g \cdot 3.5\)</p><p>\(g = 28 : 3.5 = 8\)</p><p>The base is 8 m long.</p>`)
 });
 
 /* ================= Karte 2: Trapez & Drachen ================= */
 /* --- Grundlagen --- */
 unitTask(box('p2','g'), {
-  title:'a) Trapez', fig: trapFig(12, 8, 5, 2, { a:'a = 12 cm', c:'c = 8 cm', h:'h = 5 cm', b:'5,4 cm' }),
-  text:'Berechne den Flächeninhalt des Trapezes.',
+  title:SP('a) Trapez', 'a) Trapezium'), fig: trapFig(12, 8, 5, 2, { a:'a = 12 cm', c:'c = 8 cm', h:'h = 5 cm', b:SP('5,4 cm', '5.4 cm') }),
+  text:SP('Berechne den Flächeninhalt des Trapezes.', 'Calculate the area of the trapezium.'),
   exp:50, unit:'cm²', units:['cm','cm²','dm²','m²'],
-  errs:{ '100':'Fast – was fehlt in deiner Rechnung noch?', '240':'Die parallelen Seiten werden addiert, nicht multipliziert.', '480':'Die parallelen Seiten werden addiert, nicht multipliziert.', '54':'Du hast die schräge Seite statt der Höhe verwendet.' },
-  hint:'Prüfe die Trapezformel.',
-  tips:['Addiere die beiden parallelen Seiten. Die schräge Seite brauchst du nicht.', R`Setze in \(A = \frac{1}{2} \cdot (a + c) \cdot h\) ein und rechne zuerst die Klammer.`],
-  ml:R`<p>\(A = \frac{1}{2} \cdot (12 + 8) \cdot 5\)</p><p>Klammer: \(12 + 8 = 20\)</p><p>\(20 \cdot 5 = 100\) und \(\frac{1}{2} \cdot 100 = 50\)</p><p>Der Flächeninhalt beträgt 50 cm².</p>`
+  errs:{ '100':SP('Fast – was fehlt in deiner Rechnung noch?', 'Almost – what is still missing in your calculation?'), '240':SP('Die parallelen Seiten werden addiert, nicht multipliziert.', 'The parallel sides are added, not multiplied.'), '480':SP('Die parallelen Seiten werden addiert, nicht multipliziert.', 'The parallel sides are added, not multiplied.'), '54':SP('Du hast die schräge Seite statt der Höhe verwendet.', 'You used the slanted side instead of the height.') },
+  hint:SP('Prüfe die Trapezformel.', 'Check the trapezium formula.'),
+  tips:[SP('Addiere die beiden parallelen Seiten. Die schräge Seite brauchst du nicht.', 'Add the two parallel sides. You don\'t need the slanted side.'), SP(R`Setze in \(A = \frac{1}{2} \cdot (a + c) \cdot h\) ein und rechne zuerst die Klammer.`, R`Substitute into \(A = \frac{1}{2} \cdot (a + c) \cdot h\) and work out the bracket first.`)],
+  ml:SP(R`<p>\(A = \frac{1}{2} \cdot (12 + 8) \cdot 5\)</p><p>Klammer: \(12 + 8 = 20\)</p><p>\(20 \cdot 5 = 100\) und \(\frac{1}{2} \cdot 100 = 50\)</p><p>Der Flächeninhalt beträgt 50 cm².</p>`, R`<p>\(A = \frac{1}{2} \cdot (12 + 8) \cdot 5\)</p><p>Bracket: \(12 + 8 = 20\)</p><p>\(20 \cdot 5 = 100\) and \(\frac{1}{2} \cdot 100 = 50\)</p><p>The area is 50 cm².</p>`)
 });
 unitTask(box('p2','g'), {
-  title:'b) Drachen',
-  text:R`Ein Drachen hat die Diagonalen \(e = 9\) cm und \(f = 6\) cm. Berechne seinen Flächeninhalt.`,
+  title:SP('b) Drachen', 'b) Kite'),
+  text:SP(R`Ein Drachen hat die Diagonalen \(e = 9\) cm und \(f = 6\) cm. Berechne seinen Flächeninhalt.`, R`A kite has the diagonals \(e = 9\) cm and \(f = 6\) cm. Calculate its area.`),
   exp:27, unit:'cm²', units:['cm','cm²','mm²','m²'],
-  errs:{ '54':'Das ist das umschließende Rechteck. Welcher Teil davon ist der Drachen?', '15':'Du hast die Diagonalen addiert.', '7.5':'Die Diagonalen werden multipliziert, nicht addiert.' },
-  hint:'Prüfe die Drachenformel.',
-  tips:['Der Drachen ist die Hälfte des Rechtecks mit den Seiten e und f.'],
-  ml:R`<p>\(A = \frac{1}{2} \cdot e \cdot f = \frac{1}{2} \cdot 9 \cdot 6\)</p><p>\(9 \cdot 6 = 54\) und \(\frac{1}{2} \cdot 54 = 27\)</p><p>Der Flächeninhalt beträgt 27 cm².</p>`
+  errs:{ '54':SP('Das ist das umschließende Rechteck. Welcher Teil davon ist der Drachen?', 'That is the surrounding rectangle. Which part of it is the kite?'), '15':SP('Du hast die Diagonalen addiert.', 'You added the diagonals.'), '7.5':SP('Die Diagonalen werden multipliziert, nicht addiert.', 'The diagonals are multiplied, not added.') },
+  hint:SP('Prüfe die Drachenformel.', 'Check the kite formula.'),
+  tips:[SP('Der Drachen ist die Hälfte des Rechtecks mit den Seiten e und f.', 'The kite is half of the rectangle with the sides e and f.')],
+  ml:SP(R`<p>\(A = \frac{1}{2} \cdot e \cdot f = \frac{1}{2} \cdot 9 \cdot 6\)</p><p>\(9 \cdot 6 = 54\) und \(\frac{1}{2} \cdot 54 = 27\)</p><p>Der Flächeninhalt beträgt 27 cm².</p>`, R`<p>\(A = \frac{1}{2} \cdot e \cdot f = \frac{1}{2} \cdot 9 \cdot 6\)</p><p>\(9 \cdot 6 = 54\) and \(\frac{1}{2} \cdot 54 = 27\)</p><p>The area is 27 cm².</p>`)
 });
 mcTask(box('p2','g'), {
-  title:'c) Welcher Term passt?',
-  text:'Eine Raute hat die Diagonalen 7 dm und 4 dm. Mit welchem Term berechnest du ihren Flächeninhalt?',
+  title:SP('c) Welcher Term passt?', 'c) Which expression fits?'),
+  text:SP('Eine Raute hat die Diagonalen 7 dm und 4 dm. Mit welchem Term berechnest du ihren Flächeninhalt?', 'A rhombus has the diagonals 7 dm and 4 dm. Which expression do you use to calculate its area?'),
   opts:[ { html:R`\(\frac{1}{2} \cdot 7 \cdot 4\)`, ok:true }, { html:R`\(7 \cdot 4\)`, ok:false }, { html:R`\(\frac{1}{2} \cdot (7 + 4)\)`, ok:false }, { html:R`\(\frac{1}{2} \cdot (7 + 4) \cdot 4\)`, ok:false } ],
-  wrong:'Noch nicht. Die Raute ist ein besonderer Drachen – welche Formel gilt also?',
-  tips:['Für die Raute gilt dieselbe Formel wie für den Drachen.'],
-  ml:R`<p>Raute = besonderer Drachen: \(A = \frac{1}{2} \cdot e \cdot f = \frac{1}{2} \cdot 7 \cdot 4 = 14\), also 14 dm².</p>`
+  wrong:SP('Noch nicht. Die Raute ist ein besonderer Drachen – welche Formel gilt also?', 'Not yet. A rhombus is a special kite – so which formula applies?'),
+  tips:[SP('Für die Raute gilt dieselbe Formel wie für den Drachen.', 'The same formula applies to a rhombus as to a kite.')],
+  ml:SP(R`<p>Raute = besonderer Drachen: \(A = \frac{1}{2} \cdot e \cdot f = \frac{1}{2} \cdot 7 \cdot 4 = 14\), also 14 dm².</p>`, R`<p>Rhombus = special kite: \(A = \frac{1}{2} \cdot e \cdot f = \frac{1}{2} \cdot 7 \cdot 4 = 14\), so 14 dm².</p>`)
 });
 /* --- Fortgeschritten --- */
 unitTask(box('p2','f'), {
-  title:'a) Trapez mit Kommazahlen', fig: trapFig(7.5, 4.5, 3, 1.5, { a:'a = 7,5 m', c:'c = 4,5 m', h:'h = 3 m' }),
-  text:'Berechne den Flächeninhalt des Trapezes.',
+  title:SP('a) Trapez mit Kommazahlen', 'a) Trapezium with decimals'), fig: trapFig(7.5, 4.5, 3, 1.5, { a:SP('a = 7,5 m', 'a = 7.5 m'), c:SP('c = 4,5 m', 'c = 4.5 m'), h:'h = 3 m' }),
+  text:SP('Berechne den Flächeninhalt des Trapezes.', 'Calculate the area of the trapezium.'),
   exp:18, unit:'m²', units:['m','m²','dm²','cm²'],
-  errs:{ '36':'Fast – was fehlt in deiner Rechnung noch?', '50.625':'Die parallelen Seiten werden addiert, nicht multipliziert.', '16.875':'Die parallelen Seiten werden addiert, nicht multipliziert.' },
-  hint:'Prüfe die Trapezformel.',
-  tips:['Rechne zuerst die Summe der parallelen Seiten.', 'Vergiss den Faktor ein Halb nicht.'],
-  ml:R`<p>\(A = \frac{1}{2} \cdot (7{,}5 + 4{,}5) \cdot 3\)</p><p>Klammer: \(7{,}5 + 4{,}5 = 12\)</p><p>\(12 \cdot 3 = 36\) und \(\frac{1}{2} \cdot 36 = 18\)</p><p>Der Flächeninhalt beträgt 18 m².</p>`
+  errs:{ '36':SP('Fast – was fehlt in deiner Rechnung noch?', 'Almost – what is still missing in your calculation?'), '50.625':SP('Die parallelen Seiten werden addiert, nicht multipliziert.', 'The parallel sides are added, not multiplied.'), '16.875':SP('Die parallelen Seiten werden addiert, nicht multipliziert.', 'The parallel sides are added, not multiplied.') },
+  hint:SP('Prüfe die Trapezformel.', 'Check the trapezium formula.'),
+  tips:[SP('Rechne zuerst die Summe der parallelen Seiten.', 'First work out the sum of the parallel sides.'), SP('Vergiss den Faktor ein Halb nicht.', 'Don\'t forget the factor one half.')],
+  ml:SP(R`<p>\(A = \frac{1}{2} \cdot (7{,}5 + 4{,}5) \cdot 3\)</p><p>Klammer: \(7{,}5 + 4{,}5 = 12\)</p><p>\(12 \cdot 3 = 36\) und \(\frac{1}{2} \cdot 36 = 18\)</p><p>Der Flächeninhalt beträgt 18 m².</p>`, R`<p>\(A = \frac{1}{2} \cdot (7.5 + 4.5) \cdot 3\)</p><p>Bracket: \(7.5 + 4.5 = 12\)</p><p>\(12 \cdot 3 = 36\) and \(\frac{1}{2} \cdot 36 = 18\)</p><p>The area is 18 m².</p>`)
 });
 unitTask(box('p2','f'), {
-  title:'b) Drachen mit gemischten Einheiten',
-  text:R`Ein Drachen aus Papier hat die Diagonalen \(e = 1{,}2\) m und \(f = 80\) cm. Berechne seinen Flächeninhalt.`,
+  title:SP('b) Drachen mit gemischten Einheiten', 'b) Kite with mixed units'),
+  text:SP(R`Ein Drachen aus Papier hat die Diagonalen \(e = 1{,}2\) m und \(f = 80\) cm. Berechne seinen Flächeninhalt.`, R`A paper kite has the diagonals \(e = 1.2\) m and \(f = 80\) cm. Calculate its area.`),
   exp:0.48, unit:'m²', units:['m²','cm²','m','dm²'], alts:[[4800, 'cm²'], [48, 'dm²']],
-  errs:{ '48':'Rechne beide Längen zuerst in dieselbe Einheit um.', '0.96':'Fast – was fehlt in deiner Rechnung noch?', '9600':'Fast – was fehlt in deiner Rechnung noch?', '96':'Rechne beide Längen zuerst in dieselbe Einheit um und denke an den Faktor ein Halb.' },
-  hint:'Prüfe die Umrechnung und die Formel.',
-  tips:['Beide Diagonalen müssen in derselben Einheit stehen. Du kannst in m oder in cm rechnen.', '1 m = 100 cm.'],
-  ml:R`<p>In cm: \(e = 120\) cm, \(f = 80\) cm</p><p>\(A = \frac{1}{2} \cdot 120 \cdot 80 = \frac{1}{2} \cdot 9600 = 4800\), also 4800 cm²</p><p>Das sind 48 dm² oder 0,48 m² – alle drei Angaben sind richtig.</p>`
+  errs:{ '48':SP('Rechne beide Längen zuerst in dieselbe Einheit um.', 'First convert both lengths into the same unit.'), '0.96':SP('Fast – was fehlt in deiner Rechnung noch?', 'Almost – what is still missing in your calculation?'), '9600':SP('Fast – was fehlt in deiner Rechnung noch?', 'Almost – what is still missing in your calculation?'), '96':SP('Rechne beide Längen zuerst in dieselbe Einheit um und denke an den Faktor ein Halb.', 'First convert both lengths into the same unit and remember the factor one half.') },
+  hint:SP('Prüfe die Umrechnung und die Formel.', 'Check the conversion and the formula.'),
+  tips:[SP('Beide Diagonalen müssen in derselben Einheit stehen. Du kannst in m oder in cm rechnen.', 'Both diagonals must be in the same unit. You can calculate in m or in cm.'), '1 m = 100 cm.'],
+  ml:SP(R`<p>In cm: \(e = 120\) cm, \(f = 80\) cm</p><p>\(A = \frac{1}{2} \cdot 120 \cdot 80 = \frac{1}{2} \cdot 9600 = 4800\), also 4800 cm²</p><p>Das sind 48 dm² oder 0,48 m² – alle drei Angaben sind richtig.</p>`, R`<p>In cm: \(e = 120\) cm, \(f = 80\) cm</p><p>\(A = \frac{1}{2} \cdot 120 \cdot 80 = \frac{1}{2} \cdot 9600 = 4800\), so 4800 cm²</p><p>That is 48 dm² or 0.48 m² – all three answers are correct.</p>`)
 });
 unitTask(box('p2','f'), {
-  title:'c) Trapez in zwei Dreiecke zerlegt',
+  title:SP('c) Trapez in zwei Dreiecke zerlegt', 'c) Trapezium split into two triangles'),
   fig: figP({ polys:[{ pts:[[0,0],[10,0],[8,4]] }, { pts:[[0,0],[8,4],[2,4]], cls:'f-cut' }], segs:[[[8,4],[8,0]]], ras:[[8,0,-1,1]],
-    labels:[{ x:5, y:0, dy:20, t:'a = 10 cm' }, { x:5, y:4, dy:-16, t:'c = 6 cm' }, { x:8, y:1.8, dx:-8, t:'h = 4 cm', a:'end' }, { x:4.2, y:0.7, t:'①' }, { x:3.3, y:3, t:'②' }] }, 'Trapez mit Diagonale, Dreieck 1 mit Grundseite a, Dreieck 2 mit Grundseite c'),
-  text:'Die Diagonale zerlegt das Trapez in die Dreiecke ① und ②. Berechne den Flächeninhalt von Dreieck ②.',
+    labels:[{ x:5, y:0, dy:20, t:'a = 10 cm' }, { x:5, y:4, dy:-16, t:'c = 6 cm' }, { x:8, y:1.8, dx:-8, t:'h = 4 cm', a:'end' }, { x:4.2, y:0.7, t:'①' }, { x:3.3, y:3, t:'②' }] }, SP('Trapez mit Diagonale, Dreieck 1 mit Grundseite a, Dreieck 2 mit Grundseite c', 'Trapezium with diagonal, triangle 1 with base a, triangle 2 with base c')),
+  text:SP('Die Diagonale zerlegt das Trapez in die Dreiecke ① und ②. Berechne den Flächeninhalt von Dreieck ②.', 'The diagonal splits the trapezium into the triangles ① and ②. Calculate the area of triangle ②.'),
   exp:12, unit:'cm²', units:['cm','cm²','dm²','mm²'],
-  errs:{ '20':'Das ist Dreieck ①. Welche Grundseite hat Dreieck ②?', '24':'Was fehlt beim Dreieck noch?', '32':'Das ist das ganze Trapez.' },
-  hint:'Prüfe, welche Grundseite zu Dreieck ② gehört.',
-  tips:['Dreieck ② hat die obere parallele Seite als Grundseite.', 'Die Höhe von Dreieck ② ist ebenfalls der Abstand der parallelen Seiten.'],
-  ml:R`<p>Dreieck ② hat die Grundseite \(c = 6\) cm und die Höhe \(h = 4\) cm.</p><p>\(A_2 = \frac{1}{2} \cdot 6 \cdot 4 = 12\), also 12 cm².</p><p>Probe: Dreieck ① hat \(\frac{1}{2} \cdot 10 \cdot 4 = 20\) cm², zusammen 32 cm² – genau wie \(\frac{1}{2} \cdot (10 + 6) \cdot 4\).</p>`
+  errs:{ '20':SP('Das ist Dreieck ①. Welche Grundseite hat Dreieck ②?', 'That is triangle ①. Which base does triangle ② have?'), '24':SP('Was fehlt beim Dreieck noch?', 'What is still missing for the triangle?'), '32':SP('Das ist das ganze Trapez.', 'That is the whole trapezium.') },
+  hint:SP('Prüfe, welche Grundseite zu Dreieck ② gehört.', 'Check which base belongs to triangle ②.'),
+  tips:[SP('Dreieck ② hat die obere parallele Seite als Grundseite.', 'Triangle ② has the upper parallel side as its base.'), SP('Die Höhe von Dreieck ② ist ebenfalls der Abstand der parallelen Seiten.', 'The height of triangle ② is also the distance between the parallel sides.')],
+  ml:SP(R`<p>Dreieck ② hat die Grundseite \(c = 6\) cm und die Höhe \(h = 4\) cm.</p><p>\(A_2 = \frac{1}{2} \cdot 6 \cdot 4 = 12\), also 12 cm².</p><p>Probe: Dreieck ① hat \(\frac{1}{2} \cdot 10 \cdot 4 = 20\) cm², zusammen 32 cm² – genau wie \(\frac{1}{2} \cdot (10 + 6) \cdot 4\).</p>`, R`<p>Triangle ② has the base \(c = 6\) cm and the height \(h = 4\) cm.</p><p>\(A_2 = \frac{1}{2} \cdot 6 \cdot 4 = 12\), so 12 cm².</p><p>Check: triangle ① has \(\frac{1}{2} \cdot 10 \cdot 4 = 20\) cm², together 32 cm² – exactly like \(\frac{1}{2} \cdot (10 + 6) \cdot 4\).</p>`)
 });
 /* --- Profi --- */
 unitTask(box('p2','p'), {
-  title:'a) Höhe des Trapezes',
-  text:R`Ein Trapez hat den Flächeninhalt 60 cm² und die parallelen Seiten \(a = 14\) cm und \(c = 10\) cm. Bestimme die Höhe \(h\).`,
+  title:SP('a) Höhe des Trapezes', 'a) Height of the trapezium'),
+  text:SP(R`Ein Trapez hat den Flächeninhalt 60 cm² und die parallelen Seiten \(a = 14\) cm und \(c = 10\) cm. Bestimme die Höhe \(h\).`, R`A trapezium has the area 60 cm² and the parallel sides \(a = 14\) cm and \(c = 10\) cm. Find the height \(h\).`),
   lbl:R`\(h =\)`, exp:5, unit:'cm', units:['cm','cm²','mm','dm'],
-  errs:{ '2.5':'Du hast den Faktor ein Halb nicht berücksichtigt.', '10':'Prüfe den Schritt, in dem du durch die Summe der Seiten teilst.' },
-  hint:'Setze die bekannten Werte in die Trapezformel ein und löse nach h auf.',
-  tips:[R`Schreibe \(60 = \frac{1}{2} \cdot (14 + 10) \cdot h\) auf.`, 'Fasse rechts alles außer h zu einer Zahl zusammen und teile dann.'],
-  ml:R`<p>\(60 = \frac{1}{2} \cdot (14 + 10) \cdot h\)</p><p>\(\frac{1}{2} \cdot 24 = 12\), also \(60 = 12 \cdot h\)</p><p>\(h = 60 : 12 = 5\)</p><p>Die Höhe ist 5 cm.</p>`
+  errs:{ '2.5':SP('Du hast den Faktor ein Halb nicht berücksichtigt.', 'You didn\'t take the factor one half into account.'), '10':SP('Prüfe den Schritt, in dem du durch die Summe der Seiten teilst.', 'Check the step where you divide by the sum of the sides.') },
+  hint:SP('Setze die bekannten Werte in die Trapezformel ein und löse nach h auf.', 'Substitute the known values into the trapezium formula and solve for h.'),
+  tips:[SP(R`Schreibe \(60 = \frac{1}{2} \cdot (14 + 10) \cdot h\) auf.`, R`Write down \(60 = \frac{1}{2} \cdot (14 + 10) \cdot h\).`), SP('Fasse rechts alles außer h zu einer Zahl zusammen und teile dann.', 'On the right combine everything except h into one number and then divide.')],
+  ml:SP(R`<p>\(60 = \frac{1}{2} \cdot (14 + 10) \cdot h\)</p><p>\(\frac{1}{2} \cdot 24 = 12\), also \(60 = 12 \cdot h\)</p><p>\(h = 60 : 12 = 5\)</p><p>Die Höhe ist 5 cm.</p>`, R`<p>\(60 = \frac{1}{2} \cdot (14 + 10) \cdot h\)</p><p>\(\frac{1}{2} \cdot 24 = 12\), so \(60 = 12 \cdot h\)</p><p>\(h = 60 : 12 = 5\)</p><p>The height is 5 cm.</p>`)
 });
 unitTask(box('p2','p'), {
-  title:'b) Fehlende Seite c',
-  text:R`Ein Trapez hat den Flächeninhalt 45 cm², die Höhe \(h = 5\) cm und die Seite \(a = 11\) cm. Bestimme die parallele Seite \(c\).`,
+  title:SP('b) Fehlende Seite c', 'b) Missing side c'),
+  text:SP(R`Ein Trapez hat den Flächeninhalt 45 cm², die Höhe \(h = 5\) cm und die Seite \(a = 11\) cm. Bestimme die parallele Seite \(c\).`, R`A trapezium has the area 45 cm², the height \(h = 5\) cm and the side \(a = 11\) cm. Find the parallel side \(c\).`),
   lbl:R`\(c =\)`, exp:7, unit:'cm', units:['cm','cm²','dm','mm'],
-  errs:{ '18':'Das ist die Summe a + c. Du bist fast fertig.', '-2':'Prüfe deine Umformung.', '2':'Du hast den Faktor ein Halb nicht berücksichtigt.' },
-  hint:'Löse die Gleichung Schritt für Schritt nach c auf.',
-  tips:[R`Setze ein: \(45 = \frac{1}{2} \cdot (11 + c) \cdot 5\).`, 'Bestimme zuerst, wie groß die Klammer (11 + c) sein muss. Danach ziehst du 11 ab.'],
-  ml:R`<p>\(45 = \frac{1}{2} \cdot (11 + c) \cdot 5\)</p><p>\(\frac{1}{2} \cdot 5 = 2{,}5\), also \(45 = 2{,}5 \cdot (11 + c)\)</p><p>\(11 + c = 45 : 2{,}5 = 18\)</p><p>\(c = 18 - 11 = 7\)</p><p>Die Seite c ist 7 cm lang.</p>`
+  errs:{ '18':SP('Das ist die Summe a + c. Du bist fast fertig.', 'That is the sum a + c. You are almost done.'), '-2':SP('Prüfe deine Umformung.', 'Check your rearranging.'), '2':SP('Du hast den Faktor ein Halb nicht berücksichtigt.', 'You didn\'t take the factor one half into account.') },
+  hint:SP('Löse die Gleichung Schritt für Schritt nach c auf.', 'Solve the equation for c step by step.'),
+  tips:[SP(R`Setze ein: \(45 = \frac{1}{2} \cdot (11 + c) \cdot 5\).`, R`Substitute: \(45 = \frac{1}{2} \cdot (11 + c) \cdot 5\).`), SP('Bestimme zuerst, wie groß die Klammer (11 + c) sein muss. Danach ziehst du 11 ab.', 'First find how big the bracket (11 + c) must be. Then subtract 11.')],
+  ml:SP(R`<p>\(45 = \frac{1}{2} \cdot (11 + c) \cdot 5\)</p><p>\(\frac{1}{2} \cdot 5 = 2{,}5\), also \(45 = 2{,}5 \cdot (11 + c)\)</p><p>\(11 + c = 45 : 2{,}5 = 18\)</p><p>\(c = 18 - 11 = 7\)</p><p>Die Seite c ist 7 cm lang.</p>`, R`<p>\(45 = \frac{1}{2} \cdot (11 + c) \cdot 5\)</p><p>\(\frac{1}{2} \cdot 5 = 2.5\), so \(45 = 2.5 \cdot (11 + c)\)</p><p>\(11 + c = 45 : 2.5 = 18\)</p><p>\(c = 18 - 11 = 7\)</p><p>The side c is 7 cm long.</p>`)
 });
 unitTask(box('p2','p'), {
-  title:'c) Diagonale gesucht',
-  text:R`Ein Drachen hat den Flächeninhalt 35 cm². Die Diagonale \(e\) ist 10 cm lang. Bestimme die Länge von \(f\).`,
+  title:SP('c) Diagonale gesucht', 'c) Diagonal wanted'),
+  text:SP(R`Ein Drachen hat den Flächeninhalt 35 cm². Die Diagonale \(e\) ist 10 cm lang. Bestimme die Länge von \(f\).`, R`A kite has the area 35 cm². The diagonal \(e\) is 10 cm long. Find the length of \(f\).`),
   lbl:R`\(f =\)`, exp:7, unit:'cm', units:['cm','cm²','mm','dm'],
-  errs:{ '3.5':'Du hast den Faktor ein Halb nicht berücksichtigt.', '25':'Du hast subtrahiert. Stelle eine Gleichung mit der Formel auf.' },
-  hint:'Setze die bekannten Werte in die Drachenformel ein und löse nach f auf.',
-  tips:[R`Schreibe \(35 = \frac{1}{2} \cdot 10 \cdot f\) auf.`, 'Fasse die bekannten Faktoren zusammen und teile.'],
-  ml:R`<p>\(35 = \frac{1}{2} \cdot 10 \cdot f = 5 \cdot f\)</p><p>\(f = 35 : 5 = 7\)</p><p>Die Diagonale f ist 7 cm lang.</p>`
+  errs:{ '3.5':SP('Du hast den Faktor ein Halb nicht berücksichtigt.', 'You didn\'t take the factor one half into account.'), '25':SP('Du hast subtrahiert. Stelle eine Gleichung mit der Formel auf.', 'You subtracted. Set up an equation with the formula.') },
+  hint:SP('Setze die bekannten Werte in die Drachenformel ein und löse nach f auf.', 'Substitute the known values into the kite formula and solve for f.'),
+  tips:[SP(R`Schreibe \(35 = \frac{1}{2} \cdot 10 \cdot f\) auf.`, R`Write down \(35 = \frac{1}{2} \cdot 10 \cdot f\).`), SP('Fasse die bekannten Faktoren zusammen und teile.', 'Combine the known factors and divide.')],
+  ml:SP(R`<p>\(35 = \frac{1}{2} \cdot 10 \cdot f = 5 \cdot f\)</p><p>\(f = 35 : 5 = 7\)</p><p>Die Diagonale f ist 7 cm lang.</p>`, R`<p>\(35 = \frac{1}{2} \cdot 10 \cdot f = 5 \cdot f\)</p><p>\(f = 35 : 5 = 7\)</p><p>The diagonal f is 7 cm long.</p>`)
 });
 
 /* ================= Karte 3: Zusammengesetzt ================= */
 /* --- Grundlagen --- */
 unitTask(box('p3','g'), {
-  title:'a) Haus',
+  title:SP('a) Haus', 'a) House'),
   fig: figP({ polys:[{ pts:[[0,0],[8,0],[8,5],[4,8],[0,5]] }], segs:[[[4,5],[4,8]]],
-    labels:[{ x:4, y:0, dy:20, t:'8 cm' }, { x:0, y:2.5, dx:-10, t:'5 cm', a:'end' }, { x:4, y:6.5, dx:8, t:'3 cm', a:'start' }] }, 'Haus aus Rechteck 8 cm mal 5 cm und Dreieck mit Höhe 3 cm'),
-  text:'Berechne den Flächeninhalt der Hausfigur.',
+    labels:[{ x:4, y:0, dy:20, t:'8 cm' }, { x:0, y:2.5, dx:-10, t:'5 cm', a:'end' }, { x:4, y:6.5, dx:8, t:'3 cm', a:'start' }] }, SP('Haus aus Rechteck 8 cm mal 5 cm und Dreieck mit Höhe 3 cm', 'House made of a rectangle 8 cm by 5 cm and a triangle with height 3 cm')),
+  text:SP('Berechne den Flächeninhalt der Hausfigur.', 'Calculate the area of the house shape.'),
   exp:52, unit:'cm²', units:['cm','cm²','dm²','m²'],
-  errs:{ '64':'Prüfe das Dach noch einmal – welche Figur ist es?', '40':'Das ist nur das Rechteck. Das Dach fehlt noch.', '12':'Das ist nur das Dach. Das Rechteck fehlt noch.' },
-  hint:'Prüfe beide Teilflächen.',
-  tips:['Zerlege die Figur in ein Rechteck und ein Dreieck.', 'Das Dreieck hat dieselbe Grundseite wie das Rechteck.'],
-  ml:R`<p>Rechteck: \(8 \cdot 5 = 40\), also 40 cm²</p><p>Dreieck: \(\frac{1}{2} \cdot 8 \cdot 3 = 12\), also 12 cm²</p><p>\(A = 40 + 12 = 52\), also 52 cm²</p>`
+  errs:{ '64':SP('Prüfe das Dach noch einmal – welche Figur ist es?', 'Check the roof again – which shape is it?'), '40':SP('Das ist nur das Rechteck. Das Dach fehlt noch.', 'That is only the rectangle. The roof is still missing.'), '12':SP('Das ist nur das Dach. Das Rechteck fehlt noch.', 'That is only the roof. The rectangle is still missing.') },
+  hint:SP('Prüfe beide Teilflächen.', 'Check both parts.'),
+  tips:[SP('Zerlege die Figur in ein Rechteck und ein Dreieck.', 'Split the shape into a rectangle and a triangle.'), SP('Das Dreieck hat dieselbe Grundseite wie das Rechteck.', 'The triangle has the same base as the rectangle.')],
+  ml:SP(R`<p>Rechteck: \(8 \cdot 5 = 40\), also 40 cm²</p><p>Dreieck: \(\frac{1}{2} \cdot 8 \cdot 3 = 12\), also 12 cm²</p><p>\(A = 40 + 12 = 52\), also 52 cm²</p>`, R`<p>Rectangle: \(8 \cdot 5 = 40\), so 40 cm²</p><p>Triangle: \(\frac{1}{2} \cdot 8 \cdot 3 = 12\), so 12 cm²</p><p>\(A = 40 + 12 = 52\), so 52 cm²</p>`)
 });
 unitTask(box('p3','g'), {
-  title:'b) Ecke abgeschnitten',
+  title:SP('b) Ecke abgeschnitten', 'b) Corner cut off'),
   fig: figP({ polys:[{ pts:[[0,0],[9,0],[9,2],[5,6],[0,6]] }, { pts:[[5,6],[9,6],[9,2]], cls:'f-cut' }],
-    labels:[{ x:4.5, y:0, dy:20, t:'9 cm' }, { x:0, y:3, dx:-10, t:'6 cm', a:'end' }, { x:7, y:6, dy:-16, t:'4 cm' }, { x:9, y:4, dx:10, t:'4 cm', a:'start' }] }, 'Rechteck 9 cm mal 6 cm, rechts oben ist ein rechtwinkliges Dreieck mit 4 cm und 4 cm abgeschnitten'),
-  text:'Von einem Rechteck wurde die Ecke oben rechts abgeschnitten (gestrichelt). Berechne den Flächeninhalt der blauen Figur.',
+    labels:[{ x:4.5, y:0, dy:20, t:'9 cm' }, { x:0, y:3, dx:-10, t:'6 cm', a:'end' }, { x:7, y:6, dy:-16, t:'4 cm' }, { x:9, y:4, dx:10, t:'4 cm', a:'start' }] }, SP('Rechteck 9 cm mal 6 cm, rechts oben ist ein rechtwinkliges Dreieck mit 4 cm und 4 cm abgeschnitten', 'Rectangle 9 cm by 6 cm; at the top right a right-angled triangle with 4 cm and 4 cm is cut off')),
+  text:SP('Von einem Rechteck wurde die Ecke oben rechts abgeschnitten (gestrichelt). Berechne den Flächeninhalt der blauen Figur.', 'The top right corner has been cut off a rectangle (dashed). Calculate the area of the blue shape.'),
   exp:46, unit:'cm²', units:['cm','cm²','mm²','m²'],
-  errs:{ '54':'Das ist das ganze Rechteck. Die abgeschnittene Ecke gehört nicht mehr dazu.', '38':'Prüfe die Fläche der abgeschnittenen Ecke – was fehlt beim Dreieck?', '62':'Die Ecke fehlt in der Figur – musst du addieren oder abziehen?' },
-  hint:'Prüfe beide Teilflächen und ob du addieren oder abziehen musst.',
-  tips:['Ergänze zum ganzen Rechteck und ziehe die Ecke ab.', 'Die abgeschnittene Ecke ist ein rechtwinkliges Dreieck.'],
-  ml:R`<p>Rechteck: \(9 \cdot 6 = 54\), also 54 cm²</p><p>Abgeschnittenes Dreieck: \(\frac{1}{2} \cdot 4 \cdot 4 = 8\), also 8 cm²</p><p>\(A = 54 - 8 = 46\), also 46 cm²</p>`
+  errs:{ '54':SP('Das ist das ganze Rechteck. Die abgeschnittene Ecke gehört nicht mehr dazu.', 'That is the whole rectangle. The corner that was cut off no longer belongs to it.'), '38':SP('Prüfe die Fläche der abgeschnittenen Ecke – was fehlt beim Dreieck?', 'Check the area of the corner that was cut off – what is missing for the triangle?'), '62':SP('Die Ecke fehlt in der Figur – musst du addieren oder abziehen?', 'The corner is missing from the shape – do you have to add or subtract?') },
+  hint:SP('Prüfe beide Teilflächen und ob du addieren oder abziehen musst.', 'Check both parts and whether you have to add or subtract.'),
+  tips:[SP('Ergänze zum ganzen Rechteck und ziehe die Ecke ab.', 'Complete it to the whole rectangle and subtract the corner.'), SP('Die abgeschnittene Ecke ist ein rechtwinkliges Dreieck.', 'The corner that was cut off is a right-angled triangle.')],
+  ml:SP(R`<p>Rechteck: \(9 \cdot 6 = 54\), also 54 cm²</p><p>Abgeschnittenes Dreieck: \(\frac{1}{2} \cdot 4 \cdot 4 = 8\), also 8 cm²</p><p>\(A = 54 - 8 = 46\), also 46 cm²</p>`, R`<p>Rectangle: \(9 \cdot 6 = 54\), so 54 cm²</p><p>Triangle cut off: \(\frac{1}{2} \cdot 4 \cdot 4 = 8\), so 8 cm²</p><p>\(A = 54 - 8 = 46\), so 46 cm²</p>`)
 });
 /* --- Fortgeschritten --- */
 unitTask(box('p3','f'), {
-  title:'a) Pfeil',
+  title:SP('a) Pfeil', 'a) Arrow'),
   fig: figP({ polys:[{ pts:[[0,1],[6,1],[6,0],[9,2],[6,4],[6,3],[0,3]] }], segs:[[[6,1],[6,3]], [[6,-0.7],[9,-0.7]]],
-    labels:[{ x:3, y:1, dy:20, t:'6 cm' }, { x:0, y:2, dx:-10, t:'2 cm', a:'end' }, { x:6, y:2, dx:8, t:'4 cm', a:'start' }, { x:7.5, y:-0.7, dy:16, t:'3 cm' }] }, 'Pfeil aus einem Rechteck 6 cm mal 2 cm und einer dreieckigen Spitze mit Grundseite 4 cm und Höhe 3 cm'),
-  text:'Die Spitze des Pfeils ist ein Dreieck mit der Grundseite 4 cm (gestrichelt) und der Höhe 3 cm. Berechne den Flächeninhalt des Pfeils.',
+    labels:[{ x:3, y:1, dy:20, t:'6 cm' }, { x:0, y:2, dx:-10, t:'2 cm', a:'end' }, { x:6, y:2, dx:8, t:'4 cm', a:'start' }, { x:7.5, y:-0.7, dy:16, t:'3 cm' }] }, SP('Pfeil aus einem Rechteck 6 cm mal 2 cm und einer dreieckigen Spitze mit Grundseite 4 cm und Höhe 3 cm', 'Arrow made of a rectangle 6 cm by 2 cm and a triangular tip with base 4 cm and height 3 cm')),
+  text:SP('Die Spitze des Pfeils ist ein Dreieck mit der Grundseite 4 cm (gestrichelt) und der Höhe 3 cm. Berechne den Flächeninhalt des Pfeils.', 'The tip of the arrow is a triangle with the base 4 cm (dashed) and the height 3 cm. Calculate the area of the arrow.'),
   exp:18, unit:'cm²', units:['cm','cm²','dm²','mm²'],
-  errs:{ '24':'Prüfe die Fläche der Spitze – was fehlt beim Dreieck?', '12':'Das ist nur der Schaft. Die Spitze fehlt noch.', '6':'Das ist nur die Spitze.' },
-  hint:'Prüfe beide Teilflächen.',
-  tips:['Zerlege in Schaft (Rechteck) und Spitze (Dreieck).', 'Die Grundseite der Spitze ist die gestrichelte Linie.'],
-  ml:R`<p>Schaft: \(6 \cdot 2 = 12\), also 12 cm²</p><p>Spitze: \(\frac{1}{2} \cdot 4 \cdot 3 = 6\), also 6 cm²</p><p>\(A = 12 + 6 = 18\), also 18 cm²</p>`
+  errs:{ '24':SP('Prüfe die Fläche der Spitze – was fehlt beim Dreieck?', 'Check the area of the tip – what is missing for the triangle?'), '12':SP('Das ist nur der Schaft. Die Spitze fehlt noch.', 'That is only the shaft. The tip is still missing.'), '6':SP('Das ist nur die Spitze.', 'That is only the tip.') },
+  hint:SP('Prüfe beide Teilflächen.', 'Check both parts.'),
+  tips:[SP('Zerlege in Schaft (Rechteck) und Spitze (Dreieck).', 'Split into the shaft (rectangle) and the tip (triangle).'), SP('Die Grundseite der Spitze ist die gestrichelte Linie.', 'The base of the tip is the dashed line.')],
+  ml:SP(R`<p>Schaft: \(6 \cdot 2 = 12\), also 12 cm²</p><p>Spitze: \(\frac{1}{2} \cdot 4 \cdot 3 = 6\), also 6 cm²</p><p>\(A = 12 + 6 = 18\), also 18 cm²</p>`, R`<p>Shaft: \(6 \cdot 2 = 12\), so 12 cm²</p><p>Tip: \(\frac{1}{2} \cdot 4 \cdot 3 = 6\), so 6 cm²</p><p>\(A = 12 + 6 = 18\), so 18 cm²</p>`)
 });
 unitTask(box('p3','f'), {
-  title:'b) Grundstück',
+  title:SP('b) Grundstück', 'b) Plot of land'),
   fig: figP({ polys:[{ pts:[[0,0],[12,0],[9,5],[6,8],[3,5]] }], segs:[[[3,5],[9,5]], [[3,5],[3,0]], [[6,5],[6,8]]], ras:[[3,0,1,1]],
-    labels:[{ x:6, y:0, dy:20, t:'12 m' }, { x:6, y:5, dy:16, t:'6 m', dx:-30 }, { x:3, y:2.5, dx:8, t:'5 m', a:'start' }, { x:6, y:6.5, dx:8, t:'3 m', a:'start' }] }, 'Grundstück aus einem Trapez mit 12 m und 6 m und Höhe 5 m sowie einem Dreieck mit Grundseite 6 m und Höhe 3 m'),
-  text:'Ein Grundstück besteht aus einem Trapez und einem Dreieck (gestrichelt getrennt). Berechne seinen Flächeninhalt.',
+    labels:[{ x:6, y:0, dy:20, t:'12 m' }, { x:6, y:5, dy:16, t:'6 m', dx:-30 }, { x:3, y:2.5, dx:8, t:'5 m', a:'start' }, { x:6, y:6.5, dx:8, t:'3 m', a:'start' }] }, SP('Grundstück aus einem Trapez mit 12 m und 6 m und Höhe 5 m sowie einem Dreieck mit Grundseite 6 m und Höhe 3 m', 'Plot of land made of a trapezium with 12 m and 6 m and height 5 m and a triangle with base 6 m and height 3 m')),
+  text:SP('Ein Grundstück besteht aus einem Trapez und einem Dreieck (gestrichelt getrennt). Berechne seinen Flächeninhalt.', 'A plot of land consists of a trapezium and a triangle (separated by a dashed line). Calculate its area.'),
   exp:54, unit:'m²', units:['m','m²','dm²','cm²'],
-  errs:{ '45':'Das ist nur das Trapez. Das Dreieck fehlt noch.', '99':'Prüfe die Fläche des Trapezes – was fehlt in der Formel?', '63':'Prüfe die Fläche des Dreiecks – was fehlt in der Formel?', '108':'Prüfe beide Teilflächen – bei beiden fehlt etwas.' },
-  hint:'Prüfe die beiden Teilflächen.',
-  tips:['Unten: Trapez mit den parallelen Seiten 12 m und 6 m. Oben: Dreieck.', 'Bei beiden Formeln kommt der Faktor ein Halb vor.'],
-  ml:R`<p>Trapez: \(\frac{1}{2} \cdot (12 + 6) \cdot 5 = \frac{1}{2} \cdot 18 \cdot 5 = 45\), also 45 m²</p><p>Dreieck: \(\frac{1}{2} \cdot 6 \cdot 3 = 9\), also 9 m²</p><p>\(A = 45 + 9 = 54\), also 54 m²</p>`
+  errs:{ '45':SP('Das ist nur das Trapez. Das Dreieck fehlt noch.', 'That is only the trapezium. The triangle is still missing.'), '99':SP('Prüfe die Fläche des Trapezes – was fehlt in der Formel?', 'Check the area of the trapezium – what is missing in the formula?'), '63':SP('Prüfe die Fläche des Dreiecks – was fehlt in der Formel?', 'Check the area of the triangle – what is missing in the formula?'), '108':SP('Prüfe beide Teilflächen – bei beiden fehlt etwas.', 'Check both parts – something is missing in both.') },
+  hint:SP('Prüfe die beiden Teilflächen.', 'Check the two parts.'),
+  tips:[SP('Unten: Trapez mit den parallelen Seiten 12 m und 6 m. Oben: Dreieck.', 'Bottom: trapezium with the parallel sides 12 m and 6 m. Top: triangle.'), SP('Bei beiden Formeln kommt der Faktor ein Halb vor.', 'Both formulas contain the factor one half.')],
+  ml:SP(R`<p>Trapez: \(\frac{1}{2} \cdot (12 + 6) \cdot 5 = \frac{1}{2} \cdot 18 \cdot 5 = 45\), also 45 m²</p><p>Dreieck: \(\frac{1}{2} \cdot 6 \cdot 3 = 9\), also 9 m²</p><p>\(A = 45 + 9 = 54\), also 54 m²</p>`, R`<p>Trapezium: \(\frac{1}{2} \cdot (12 + 6) \cdot 5 = \frac{1}{2} \cdot 18 \cdot 5 = 45\), so 45 m²</p><p>Triangle: \(\frac{1}{2} \cdot 6 \cdot 3 = 9\), so 9 m²</p><p>\(A = 45 + 9 = 54\), so 54 m²</p>`)
 });
 /* --- Profi --- */
 unitTask(box('p3','p'), {
-  title:'a) Tuch mit Loch',
+  title:SP('a) Tuch mit Loch', 'a) Cloth with a hole'),
   fig: figP({ polys:[{ pts:[[0,0],[8,0],[8,8],[0,8]] }, { pts:[[4,7],[6,5],[4,1],[2,5]], cls:'f-cut' }], segs:[[[4,1],[4,7]], [[2,5],[6,5]]],
-    labels:[{ x:4, y:0, dy:20, t:'8 dm' }, { x:0, y:4, dx:-10, t:'8 dm', a:'end' }, { x:4, y:2.5, dx:8, t:'e', a:'start' }, { x:5, y:5, dy:-13, t:'f' }] }, 'Quadratisches Tuch 8 dm mal 8 dm mit einem ausgeschnittenen Drachen mit Diagonalen 6 dm und 4 dm'),
-  text:R`Aus einem quadratischen Tuch wird ein Drachen mit den Diagonalen \(e = 6\) dm und \(f = 4\) dm ausgeschnitten (gestrichelt). Berechne den Flächeninhalt des restlichen Tuchs.`,
+    labels:[{ x:4, y:0, dy:20, t:'8 dm' }, { x:0, y:4, dx:-10, t:'8 dm', a:'end' }, { x:4, y:2.5, dx:8, t:'e', a:'start' }, { x:5, y:5, dy:-13, t:'f' }] }, SP('Quadratisches Tuch 8 dm mal 8 dm mit einem ausgeschnittenen Drachen mit Diagonalen 6 dm und 4 dm', 'Square cloth 8 dm by 8 dm with a kite cut out with diagonals 6 dm and 4 dm')),
+  text:SP(R`Aus einem quadratischen Tuch wird ein Drachen mit den Diagonalen \(e = 6\) dm und \(f = 4\) dm ausgeschnitten (gestrichelt). Berechne den Flächeninhalt des restlichen Tuchs.`, R`A kite with the diagonals \(e = 6\) dm and \(f = 4\) dm is cut out of a square cloth (dashed). Calculate the area of the remaining cloth.`),
   exp:52, unit:'dm²', units:['dm','dm²','cm²','m²'],
-  errs:{ '40':'Prüfe die Fläche des Drachens – was fehlt in der Formel?', '76':'Der Drachen fehlt im Tuch – musst du addieren oder abziehen?', '12':'Das ist nur der ausgeschnittene Drachen.', '64':'Das ist das ganze Tuch. Der Drachen ist ausgeschnitten.' },
-  hint:'Prüfe beide Teilflächen und ob du addieren oder abziehen musst.',
-  tips:['Berechne das Quadrat und den Drachen einzeln.', 'Das Loch wird abgezogen.'],
-  ml:R`<p>Quadrat: \(8 \cdot 8 = 64\), also 64 dm²</p><p>Drachen: \(\frac{1}{2} \cdot 6 \cdot 4 = 12\), also 12 dm²</p><p>\(A = 64 - 12 = 52\), also 52 dm²</p>`
+  errs:{ '40':SP('Prüfe die Fläche des Drachens – was fehlt in der Formel?', 'Check the area of the kite – what is missing in the formula?'), '76':SP('Der Drachen fehlt im Tuch – musst du addieren oder abziehen?', 'The kite is missing from the cloth – do you have to add or subtract?'), '12':SP('Das ist nur der ausgeschnittene Drachen.', 'That is only the kite that was cut out.'), '64':SP('Das ist das ganze Tuch. Der Drachen ist ausgeschnitten.', 'That is the whole cloth. The kite has been cut out.') },
+  hint:SP('Prüfe beide Teilflächen und ob du addieren oder abziehen musst.', 'Check both parts and whether you have to add or subtract.'),
+  tips:[SP('Berechne das Quadrat und den Drachen einzeln.', 'Calculate the square and the kite separately.'), SP('Das Loch wird abgezogen.', 'The hole is subtracted.')],
+  ml:SP(R`<p>Quadrat: \(8 \cdot 8 = 64\), also 64 dm²</p><p>Drachen: \(\frac{1}{2} \cdot 6 \cdot 4 = 12\), also 12 dm²</p><p>\(A = 64 - 12 = 52\), also 52 dm²</p>`, R`<p>Square: \(8 \cdot 8 = 64\), so 64 dm²</p><p>Kite: \(\frac{1}{2} \cdot 6 \cdot 4 = 12\), so 12 dm²</p><p>\(A = 64 - 12 = 52\), so 52 dm²</p>`)
 });
 unitTask(box('p3','p'), {
-  title:'b) Wie hoch ist das Dach?',
+  title:SP('b) Wie hoch ist das Dach?', 'b) How high is the roof?'),
   fig: figP({ polys:[{ pts:[[0,0],[8,0],[8,6],[4,9],[0,6]] }], segs:[[[0,6],[8,6]], [[4,6],[4,9]]],
-    labels:[{ x:4, y:0, dy:20, t:'8 cm' }, { x:0, y:3, dx:-10, t:'6 cm', a:'end' }, { x:4, y:7.5, dx:8, t:'h = ?', a:'start' }] }, 'Haus aus Rechteck 8 cm mal 6 cm und dreieckigem Dach mit unbekannter Höhe'),
-  text:'Die Hausfigur hat insgesamt einen Flächeninhalt von 66 cm². Bestimme die Höhe h des Daches.',
+    labels:[{ x:4, y:0, dy:20, t:'8 cm' }, { x:0, y:3, dx:-10, t:'6 cm', a:'end' }, { x:4, y:7.5, dx:8, t:'h = ?', a:'start' }] }, SP('Haus aus Rechteck 8 cm mal 6 cm und dreieckigem Dach mit unbekannter Höhe', 'House made of a rectangle 8 cm by 6 cm and a triangular roof of unknown height')),
+  text:SP('Die Hausfigur hat insgesamt einen Flächeninhalt von 66 cm². Bestimme die Höhe h des Daches.', 'The house shape has a total area of 66 cm². Find the height h of the roof.'),
   lbl:R`\(h =\)`, exp:4.5, unit:'cm', units:['cm','cm²','mm','dm'],
-  errs:{ '18':'Das ist der Flächeninhalt des Daches, nicht seine Höhe.', '2.25':'Du hast den Faktor ein Halb nicht berücksichtigt.', '9':'Prüfe noch einmal die Dreiecksformel beim Auflösen.' },
-  hint:'Bestimme zuerst die Fläche des Daches und löse dann die Dreiecksformel nach h auf.',
-  tips:['Ziehe die Fläche des Rechtecks von der Gesamtfläche ab – dann kennst du die Fläche des Daches.', 'Setze diese Fläche und die Grundseite in die Dreiecksformel ein und löse nach h auf.'],
-  ml:R`<p>Rechteck: \(8 \cdot 6 = 48\), also 48 cm²</p><p>Dach: \(66 - 48 = 18\), also 18 cm²</p><p>\(18 = \frac{1}{2} \cdot 8 \cdot h = 4 \cdot h\)</p><p>\(h = 18 : 4 = 4{,}5\)</p><p>Das Dach ist 4,5 cm hoch.</p>`
+  errs:{ '18':SP('Das ist der Flächeninhalt des Daches, nicht seine Höhe.', 'That is the area of the roof, not its height.'), '2.25':SP('Du hast den Faktor ein Halb nicht berücksichtigt.', 'You didn\'t take the factor one half into account.'), '9':SP('Prüfe noch einmal die Dreiecksformel beim Auflösen.', 'Check the triangle formula again when rearranging.') },
+  hint:SP('Bestimme zuerst die Fläche des Daches und löse dann die Dreiecksformel nach h auf.', 'First find the area of the roof and then solve the triangle formula for h.'),
+  tips:[SP('Ziehe die Fläche des Rechtecks von der Gesamtfläche ab – dann kennst du die Fläche des Daches.', 'Subtract the area of the rectangle from the total area – then you know the area of the roof.'), SP('Setze diese Fläche und die Grundseite in die Dreiecksformel ein und löse nach h auf.', 'Substitute this area and the base into the triangle formula and solve for h.')],
+  ml:SP(R`<p>Rechteck: \(8 \cdot 6 = 48\), also 48 cm²</p><p>Dach: \(66 - 48 = 18\), also 18 cm²</p><p>\(18 = \frac{1}{2} \cdot 8 \cdot h = 4 \cdot h\)</p><p>\(h = 18 : 4 = 4{,}5\)</p><p>Das Dach ist 4,5 cm hoch.</p>`, R`<p>Rectangle: \(8 \cdot 6 = 48\), so 48 cm²</p><p>Roof: \(66 - 48 = 18\), so 18 cm²</p><p>\(18 = \frac{1}{2} \cdot 8 \cdot h = 4 \cdot h\)</p><p>\(h = 18 : 4 = 4.5\)</p><p>The roof is 4.5 cm high.</p>`)
 });
 
 /* ================= Karte 4: Wiederholung Flächeneinheiten ================= */
-const W = (C, title, text, exp, fixed, errs, hint, tips, ml) => unitTask(C, { title, text:'Rechne in die angegebene Einheit um.', lbl:text, exp, fixed, errs, hint, tips, ml });
-W(box('p4','g'), 'a) Umrechnen', '5 dm² = ?', 500, 'cm²', { '50':'Bei Flächeneinheiten ist die Umrechnungszahl nicht 10.', '5000':'Prüfe die Umrechnungszahl noch einmal.' }, 'Prüfe die Umrechnungszahl.', ['dm² und cm² sind benachbarte Flächeneinheiten.', 'Zur kleineren Einheit wird multipliziert.'], '<p>1 dm² = 100 cm², also 5 dm² = 5 · 100 cm² = 500 cm²</p>');
-W(box('p4','g'), 'b) Umrechnen', '700 cm² = ?', 7, 'dm²', { '70':'Bei Flächeneinheiten ist die Umrechnungszahl nicht 10.', '70000':'Zur größeren Einheit wird geteilt, nicht multipliziert.' }, 'Prüfe Umrechnungszahl und Rechenart.', ['Zur größeren Einheit wird geteilt.'], '<p>100 cm² = 1 dm², also 700 cm² = 700 : 100 dm² = 7 dm²</p>');
+const W = (C, title, text, exp, fixed, errs, hint, tips, ml) => unitTask(C, { title, text:SP('Rechne in die angegebene Einheit um.', 'Convert into the given unit.'), lbl:text, exp, fixed, errs, hint, tips, ml });
+W(box('p4','g'), SP('a) Umrechnen', 'a) Converting'), '5 dm² = ?', 500, 'cm²', { '50':SP('Bei Flächeneinheiten ist die Umrechnungszahl nicht 10.', 'For units of area the conversion factor is not 10.'), '5000':SP('Prüfe die Umrechnungszahl noch einmal.', 'Check the conversion factor again.') }, SP('Prüfe die Umrechnungszahl.', 'Check the conversion factor.'), [SP('dm² und cm² sind benachbarte Flächeneinheiten.', 'dm² and cm² are neighbouring units of area.'), SP('Zur kleineren Einheit wird multipliziert.', 'To the smaller unit you multiply.')], SP('<p>1 dm² = 100 cm², also 5 dm² = 5 · 100 cm² = 500 cm²</p>', '<p>1 dm² = 100 cm², so 5 dm² = 5 · 100 cm² = 500 cm²</p>'));
+W(box('p4','g'), SP('b) Umrechnen', 'b) Converting'), '700 cm² = ?', 7, 'dm²', { '70':SP('Bei Flächeneinheiten ist die Umrechnungszahl nicht 10.', 'For units of area the conversion factor is not 10.'), '70000':SP('Zur größeren Einheit wird geteilt, nicht multipliziert.', 'To the bigger unit you divide, not multiply.') }, SP('Prüfe Umrechnungszahl und Rechenart.', 'Check the conversion factor and the operation.'), [SP('Zur größeren Einheit wird geteilt.', 'To the bigger unit you divide.')], SP('<p>100 cm² = 1 dm², also 700 cm² = 700 : 100 dm² = 7 dm²</p>', '<p>100 cm² = 1 dm², so 700 cm² = 700 : 100 dm² = 7 dm²</p>'));
 mcTask(box('p4','g'), {
-  title:'c) Umrechnungszahl', text:'Welche Umrechnungszahl gilt zwischen benachbarten Flächeneinheiten (z. B. cm² und mm²)?',
+  title:SP('c) Umrechnungszahl', 'c) Conversion factor'), text:SP('Welche Umrechnungszahl gilt zwischen benachbarten Flächeneinheiten (z. B. cm² und mm²)?', 'What conversion factor applies between neighbouring units of area (e.g. cm² and mm²)?'),
   opts:[ { html:'100', ok:true }, { html:'10', ok:false }, { html:'1000', ok:false }, { html:'60', ok:false } ],
-  wrong:'Noch nicht. Denke an ein Quadrat mit 1 cm Seitenlänge, aufgeteilt in mm-Kästchen.',
-  tips:['Ein Quadrat mit 1 cm Seitenlänge: Wie viele mm-Kästchen passen in eine Reihe, wie viele Reihen gibt es?'],
-  ml:'<p>1 cm = 10 mm. Ein Quadrat mit 1 cm Seitenlänge enthält 10 · 10 = 100 Quadrate mit 1 mm Seitenlänge. Also 1 cm² = 100 mm².</p>'
+  wrong:SP('Noch nicht. Denke an ein Quadrat mit 1 cm Seitenlänge, aufgeteilt in mm-Kästchen.', 'Not yet. Think of a square with side 1 cm divided into mm squares.'),
+  tips:[SP('Ein Quadrat mit 1 cm Seitenlänge: Wie viele mm-Kästchen passen in eine Reihe, wie viele Reihen gibt es?', 'A square with side 1 cm: how many mm squares fit in a row, and how many rows are there?')],
+  ml:SP('<p>1 cm = 10 mm. Ein Quadrat mit 1 cm Seitenlänge enthält 10 · 10 = 100 Quadrate mit 1 mm Seitenlänge. Also 1 cm² = 100 mm².</p>', '<p>1 cm = 10 mm. A square with side 1 cm contains 10 · 10 = 100 squares with side 1 mm. So 1 cm² = 100 mm².</p>')
 });
-W(box('p4','f'), 'a) Mit Komma', '2,5 m² = ?', 250, 'dm²', { '25':'Bei Flächeneinheiten ist die Umrechnungszahl nicht 10.', '2500':'Prüfe die Umrechnungszahl noch einmal.' }, 'Prüfe die Umrechnungszahl.', ['m² und dm² sind benachbart.'], '<p>1 m² = 100 dm², also 2,5 m² = 2,5 · 100 dm² = 250 dm²</p>');
-W(box('p4','f'), 'b) In die größere Einheit', '450 mm² = ?', 4.5, 'cm²', { '45':'Bei Flächeneinheiten ist die Umrechnungszahl nicht 10.', '45000':'Zur größeren Einheit wird geteilt.' }, 'Prüfe Umrechnungszahl und Rechenart.', ['Zur größeren Einheit wird durch 100 geteilt – das Komma rückt zwei Stellen nach links.'], '<p>450 mm² = 450 : 100 cm² = 4,5 cm²</p>');
-W(box('p4','f'), 'c) Zwei Einheiten', '3 m² 20 dm² = ?', 320, 'dm²', { '50':'Rechne zuerst die m² in dm² um, dann addiere.', '23':'Rechne zuerst die m² in dm² um, dann addiere.', '3020':'Prüfe die Umrechnung der m².' }, 'Rechne zuerst alles in dm² um.', ['Rechne 3 m² in dm² um.', 'Addiere danach die 20 dm².'], '<p>3 m² = 300 dm², dazu 20 dm²: 300 + 20 = 320 dm²</p>');
-W(box('p4','p'), 'a) Über zwei Stufen', '0,04 m² = ?', 400, 'cm²', { '4':'Von m² zu cm² sind es zwei Stufen.', '40':'Von m² zu cm² sind es zwei Stufen mit je 100.' }, 'Zähle die Stufen der Einheitentreppe.', ['m² → dm² → cm²: zwei Stufen.', 'Bei jeder Stufe wird mit 100 multipliziert.'], '<p>0,04 m² = 4 dm² = 400 cm²</p>');
-W(box('p4','p'), 'b) Über zwei Stufen', '12 500 cm² = ?', 1.25, 'm²', { '125':'Das sind erst dm². Bis m² fehlt noch eine Stufe.', '12.5':'Von cm² zu m² sind es zwei Stufen mit je 100.' }, 'Zähle die Stufen der Einheitentreppe.', ['cm² → dm² → m²: zwei Stufen.', 'Bei jeder Stufe wird durch 100 geteilt.'], '<p>12 500 cm² = 125 dm² = 1,25 m²</p>');
+W(box('p4','f'), SP('a) Mit Komma', 'a) With decimals'), SP('2,5 m² = ?', '2.5 m² = ?'), 250, 'dm²', { '25':SP('Bei Flächeneinheiten ist die Umrechnungszahl nicht 10.', 'For units of area the conversion factor is not 10.'), '2500':SP('Prüfe die Umrechnungszahl noch einmal.', 'Check the conversion factor again.') }, SP('Prüfe die Umrechnungszahl.', 'Check the conversion factor.'), [SP('m² und dm² sind benachbart.', 'm² and dm² are neighbours.')], SP('<p>1 m² = 100 dm², also 2,5 m² = 2,5 · 100 dm² = 250 dm²</p>', '<p>1 m² = 100 dm², so 2.5 m² = 2.5 · 100 dm² = 250 dm²</p>'));
+W(box('p4','f'), SP('b) In die größere Einheit', 'b) Into the bigger unit'), '450 mm² = ?', 4.5, 'cm²', { '45':SP('Bei Flächeneinheiten ist die Umrechnungszahl nicht 10.', 'For units of area the conversion factor is not 10.'), '45000':SP('Zur größeren Einheit wird geteilt.', 'To the bigger unit you divide.') }, SP('Prüfe Umrechnungszahl und Rechenart.', 'Check the conversion factor and the operation.'), [SP('Zur größeren Einheit wird durch 100 geteilt – das Komma rückt zwei Stellen nach links.', 'To the bigger unit you divide by 100 – the decimal point moves two places to the left.')], SP('<p>450 mm² = 450 : 100 cm² = 4,5 cm²</p>', '<p>450 mm² = 450 : 100 cm² = 4.5 cm²</p>'));
+W(box('p4','f'), SP('c) Zwei Einheiten', 'c) Two units'), '3 m² 20 dm² = ?', 320, 'dm²', { '50':SP('Rechne zuerst die m² in dm² um, dann addiere.', 'First convert the m² into dm², then add.'), '23':SP('Rechne zuerst die m² in dm² um, dann addiere.', 'First convert the m² into dm², then add.'), '3020':SP('Prüfe die Umrechnung der m².', 'Check how you converted the m².') }, SP('Rechne zuerst alles in dm² um.', 'First convert everything into dm².'), [SP('Rechne 3 m² in dm² um.', 'Convert 3 m² into dm².'), SP('Addiere danach die 20 dm².', 'Then add the 20 dm².')], SP('<p>3 m² = 300 dm², dazu 20 dm²: 300 + 20 = 320 dm²</p>', '<p>3 m² = 300 dm², plus 20 dm²: 300 + 20 = 320 dm²</p>'));
+W(box('p4','p'), SP('a) Über zwei Stufen', 'a) Over two steps'), SP('0,04 m² = ?', '0.04 m² = ?'), 400, 'cm²', { '4':SP('Von m² zu cm² sind es zwei Stufen.', 'From m² to cm² there are two steps.'), '40':SP('Von m² zu cm² sind es zwei Stufen mit je 100.', 'From m² to cm² there are two steps of 100 each.') }, SP('Zähle die Stufen der Einheitentreppe.', 'Count the steps of the unit staircase.'), [SP('m² → dm² → cm²: zwei Stufen.', 'm² → dm² → cm²: two steps.'), SP('Bei jeder Stufe wird mit 100 multipliziert.', 'At each step you multiply by 100.')], SP('<p>0,04 m² = 4 dm² = 400 cm²</p>', '<p>0.04 m² = 4 dm² = 400 cm²</p>'));
+W(box('p4','p'), SP('b) Über zwei Stufen', 'b) Over two steps'), '12 500 cm² = ?', 1.25, 'm²', { '125':SP('Das sind erst dm². Bis m² fehlt noch eine Stufe.', 'That is only dm². One step to m² is still missing.'), '12.5':SP('Von cm² zu m² sind es zwei Stufen mit je 100.', 'From cm² to m² there are two steps of 100 each.') }, SP('Zähle die Stufen der Einheitentreppe.', 'Count the steps of the unit staircase.'), [SP('cm² → dm² → m²: zwei Stufen.', 'cm² → dm² → m²: two steps.'), SP('Bei jeder Stufe wird durch 100 geteilt.', 'At each step you divide by 100.')], SP('<p>12 500 cm² = 125 dm² = 1,25 m²</p>', '<p>12 500 cm² = 125 dm² = 1.25 m²</p>'));
 mcTask(box('p4','p'), {
-  title:'c) Vergleichen', text:'Welche Fläche ist am größten?',
-  opts:[ { html:'31 dm²', ok:true }, { html:'0,3 m²', ok:false }, { html:'2800 cm²', ok:false }, { html:'290 000 mm²', ok:false } ],
-  wrong:'Noch nicht. Rechne alle Angaben in dieselbe Einheit um, z. B. in dm².',
-  tips:['Rechne alle vier Angaben in dm² um.'],
-  ml:'<p>0,3 m² = 30 dm²</p><p>2800 cm² = 28 dm²</p><p>290 000 mm² = 2900 cm² = 29 dm²</p><p>31 dm² ist am größten.</p>'
+  title:SP('c) Vergleichen', 'c) Comparing'), text:SP('Welche Fläche ist am größten?', 'Which area is the biggest?'),
+  opts:[ { html:'31 dm²', ok:true }, { html:SP('0,3 m²', '0.3 m²'), ok:false }, { html:'2800 cm²', ok:false }, { html:'290 000 mm²', ok:false } ],
+  wrong:SP('Noch nicht. Rechne alle Angaben in dieselbe Einheit um, z. B. in dm².', 'Not yet. Convert all the values into the same unit, e.g. into dm².'),
+  tips:[SP('Rechne alle vier Angaben in dm² um.', 'Convert all four values into dm².')],
+  ml:SP('<p>0,3 m² = 30 dm²</p><p>2800 cm² = 28 dm²</p><p>290 000 mm² = 2900 cm² = 29 dm²</p><p>31 dm² ist am größten.</p>', '<p>0.3 m² = 30 dm²</p><p>2800 cm² = 28 dm²</p><p>290 000 mm² = 2900 cm² = 29 dm²</p><p>31 dm² is the biggest.</p>')
 });
 
 /* ================= Tabs, Niveaustufen, Auswertung ================= */
 const tabs = [...document.querySelectorAll('.tab')];
 const lvBtns = [...document.querySelectorAll('.lvbtn')];
-const LVN = { g:'Grundlagen', f:'Fortgeschritten', p:'Profi' };
-const CARDS = { p1:'Parallelogramm & Dreieck', p2:'Trapez & Drachen', p3:'Zusammengesetzt', p4:'Wiederholung' };
+const LVN = { g:SP('Grundlagen', 'Basics'), f:SP('Fortgeschritten', 'Advanced'), p:SP('Profi', 'Expert') };
+const CARDS = { p1:SP('Parallelogramm & Dreieck', 'Parallelogram &amp; triangle'), p2:SP('Trapez & Drachen', 'Trapezium &amp; kite'), p3:SP('Zusammengesetzt', 'Composite'), p4:SP('Wiederholung', 'Revision') };
 let curLv = 'g';
 function showTab(id){
   tabs.forEach(x => x.classList.toggle('active', x.dataset.panel === id));
@@ -854,10 +1092,10 @@ lvBtns.forEach(b => b.addEventListener('click', () => setLevel(b.dataset.lv)));
 function renderAusw(){
   const all = [...document.querySelectorAll('.task')];
   const ok = all.filter(t => t.dataset.status === 'ok').length, bad = all.filter(t => t.dataset.status === 'bad').length;
-  $('auswSum').textContent = `${ok} richtig · ${bad} falsch · ${all.length - ok - bad} noch offen (von ${all.length} Aufgaben)`;
+  $('auswSum').textContent = SP(`${ok} richtig · ${bad} falsch · ${all.length - ok - bad} noch offen (von ${all.length} Aufgaben)`, `${ok} correct · ${bad} wrong · ${all.length - ok - bad} not done yet (of ${all.length} tasks)`);
   let h = '';
   Object.keys(CARDS).forEach(p => {
-    h += `<h3>${CARDS[p]}</h3><table class="ausw-tab"><tr><th>Niveau</th><th>Aufgabe</th><th>Stand</th></tr>`;
+    h += SP(`<h3>${CARDS[p]}</h3><table class="ausw-tab"><tr><th>Niveau</th><th>Aufgabe</th><th>Stand</th></tr>`, `<h3>${CARDS[p]}</h3><table class="ausw-tab"><tr><th>Level</th><th>Task</th><th>Status</th></tr>`);
     ['g','f','p'].forEach(lv => {
       document.querySelectorAll(`#${p} .lvl[data-lv="${lv}"] .task`).forEach(t => {
         const st = t.dataset.status, cls = st === 'ok' ? 'ok' : st === 'bad' ? 'bad' : 'open';
@@ -880,122 +1118,237 @@ function refresh(){
 refresh();
 
 $('trex').addEventListener('click', () => { const t = $('trexTip'); t.hidden = !t.hidden; });
+
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
+(function(){
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
+
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
+    }
+    return null;
+  }
+
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
+          }
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
+        }
+      }
+      aus += t.charAt(i); i++;
+    }
+    return aus;
+  }
+
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
+  }
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
+})();
 </script>
 <!-- ============================================================
-     BAUSTEIN: Neulade-Schutz Stufe 1  (v1, 16.10.2026)
-     Lernseiten-Anweisung TEIL 6 (sessionStorage).
-     Für bestehende Seiten, die NICHT mit dem Baukasten (helfer.js)
-     gebaut wurden und noch keinen eigenen sessionStorage-Schutz haben.
-     Einfügen: UNVERÄNDERT vor dem Navigations-Baustein bzw. vor dem T-Rex.
-     Wird vom Nachrüst-Skript am Marker BAUSTEIN/ENDE BAUSTEIN erkannt.
+     BAUSTEIN: Niveauwahl-Nachrüstung  (v1.3, 12.12.2026)
+     - v1.3: folgt nach der Stufenleiste nur Beiwerk ohne Aufgaben (z. B. „Aktuell: …“), zählt die
+       nächsthöhere Ebene als Leiste – sonst blieben die Aufgaben vor der Wahl sichtbar.
+     - v1.2: gewählte Stufenleisten bleiben nach dem Neuladen gewählt (sessionStorage 'aszym:<Datei>:nv'),
+       nur auf Seiten ohne Neulade-Schutz Stufe 2 (dort spielt der Klick-Baustein die Wahl nach).
+     - v1.1: klappt nichts mehr eigenmächtig auf (Seiten blenden Stufenleiste oder Karten selbst aus).
+     Lernseiten-Anweisung TEIL 2.3 („erst wählen, dann Aufgaben“) für BESTANDSSEITEN, deren
+     Stufen-Logik nicht einzeln umgebaut wird. Neue Seiten setzen die Regel selbst um.
+     Einfügen: UNVERÄNDERT direkt vor der Navigationsleiste (nach allen Seitenskripten).
 
-     Leistet NUR Stufe 1: Feldwerte (input/textarea/select), Häkchen
-     (checkbox/radio) und die zuletzt offene Karte/Tab überstehen ein
-     Neuladen. Prüfergebnisse, MC-Markierungen und Zuordnungen kommen
-     NICHT zurück – dann erneut „Prüfen". Voller Schutz = Stufe 2 (Baukasten).
-
-     Eigenständig, greift nicht in die Seitenlogik ein:
-     - speichert bei jedem input/change/click (Leeren-Knöpfe inklusive),
-     - stellt beim Laden wieder her und per MutationObserver auch Felder,
-       die die Seite erst per JavaScript nachträglich erzeugt,
-     - Schlüssel pro Feld: id ODER name ODER data-k, sonst Positions-Index;
-       alle Zugriffe in try/catch; ausschließlich sessionStorage (TEIL 6).
+     Was er tut (nach dem load-Ereignis, vor dem Nachspielen des Neulade-Schutzes Stufe 2):
+       - findet die Stufen-Knöpfe (Text beginnt mit Grundlagen/Fortgeschritten/Profi/Experte,
+         auch mit Sternen oder Farbpunkt davor) und fasst sie nach ihrem Elternelement zu Gruppen,
+       - nimmt die Vorauswahl weg (Klassen active/aktiv/on/sel/selected/aG/aF/aP),
+       - setzt darüber „👇 Wähle die Schwierigkeitsstufe.“ (Oberstufe „Wählen Sie …“,
+         Englisch „Choose your level.“),
+       - blendet in der Karte alles aus, was nach der Stufenleiste kommt, bis eine Stufe getippt
+         wird; die Seite selbst zeigt dann wie bisher die gewählte Stufe,
+       - klappt eingeklappte Stufen-Menüs auf (Knöpfe müssen sichtbar sein).
+     Eine Leiste für die ganze Seite (nicht in einer Karte): dann warten alle Karten
+     (.card/.karte/.panel) auf die Wahl, die Reiter bleiben sichtbar.
      ============================================================ -->
+<style>.nv-zu{display:none !important}.nv-hinweis{margin:10px 0 4px;font-weight:700;flex-basis:100%}</style>
 <script>
 (function(){
   "use strict";
-  var SCHLUESSEL = 'aszym:' +
-    ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v1';
-
-  function lies(){
-    try { var r = sessionStorage.getItem(SCHLUESSEL); return r ? JSON.parse(r) : {}; }
-    catch (e) { return {}; }
-  }
-  function schreib(d){
-    try { sessionStorage.setItem(SCHLUESSEL, JSON.stringify(d)); } catch (e) {}
-  }
-
-  // Stabiler Schlüssel je Feld. Bevorzugt id/name/data-k; sonst Tag+Position.
-  function feldKey(el, idx){
-    if (el.id) return '#' + el.id;
-    if (el.name) return 'n:' + el.name + ':' + idx;
-    if (el.getAttribute('data-k')) return 'k:' + el.getAttribute('data-k') + ':' + idx;
-    return 't:' + el.tagName + ':' + idx;
-  }
-
-  function alleFelder(){
-    // Felder der Seite – ohne die der Navigationsleiste/Feedback-Box (dino-*).
-    var out = [];
-    var liste = document.querySelectorAll('input, textarea, select');
-    for (var i = 0; i < liste.length; i++){
-      var el = liste[i];
-      if (el.closest && el.closest('.dino-nav, .dino-fb, .dino-home')) continue;
-      if (el.type === 'button' || el.type === 'submit' || el.type === 'file'
-          || el.type === 'hidden') continue;
-      out.push(el);
+  var RE = /^[\s⭐🌟★☆🟢🟡🟠🔴🟣🔵●○·\-–]*(Grundlagen?|Basis|Fortgeschritten|Profi|Experte|Basics|Advanced|Expert)(?![a-zäöüß])/;
+  var AKTIV = /^(active|aktiv|on|sel|selected|is-active|current|a[GFPgfp])$/;
+  var KARTE = /(^|\s)(card|karte|panel|level-card|aufgabe|tab-content|tabpanel)(\s|$)/i;
+  /* v1.3: nach der Leiste kommt nur noch Beiwerk (z. B. „Aktuell: Grundlagen“) – dann eine Ebene höher suchen */
+  var AUFG = 'input,textarea,select,button,[onclick],[contenteditable],.aufgabe,svg,canvas,iframe';
+  function nichtsDanach(el){
+    for (var n = el.nextElementSibling; n; n = n.nextElementSibling) {
+      if (/^(SCRIPT|STYLE)$/.test(n.tagName)) continue;
+      if (n.matches && n.matches(AUFG)) return false;
+      if (n.querySelector && n.querySelector(AUFG)) return false;
     }
-    return out;
+    return true;
   }
-
-  function sichern(){
-    var d = lies();
-    d.__f = d.__f || {};
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], key = feldKey(el, i);
-      if (el.type === 'checkbox' || el.type === 'radio') d.__f[key] = { c: !!el.checked };
-      else d.__f[key] = { v: el.value };
-    }
-    var aktiv = document.querySelector('.tab.aktiv, [data-ziel].aktiv, .karte.aktiv[id]');
-    if (aktiv) d.__karte = aktiv.id || aktiv.getAttribute('data-ziel') || null;
-    schreib(d);
+  function txt(b){ var t = ''; try { t = b.innerText || b.textContent || ''; } catch (e) {} return t.trim(); }
+  function los(){
+    var alle = [].slice.call(document.querySelectorAll('button,[role="button"],a.pill,span.pill,div.pill'))
+      .filter(function(b){ return !b.closest('[class*="dino"],[id^="dino"]') && RE.test(txt(b) || (b.textContent || '').trim()); });
+    var gruppen = [];
+    alle.forEach(function(b){ var g = b.parentElement; if (gruppen.indexOf(g) < 0) gruppen.push(g); });
+    var en = !!(window.SPRACHE && window.SPRACHE.en), SIE = false;
+    try { var m = document.querySelector('meta[name="klasse"]'); SIE = !!m && /^(EF|Q1|Q2)$/.test(m.content); } catch (e) {}
+    var text = '👇 ' + (en ? 'Choose your level.' : (SIE ? 'Wählen Sie die Schwierigkeitsstufe.' : 'Wähle die Schwierigkeitsstufe.'));
+    /* v1.2: einmal gewählte Leisten merken – Seiten mit eigenem Stand stellen die Stufe selbst wieder her */
+    var NVK = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':nv', gew = [];
+    try { gew = JSON.parse(sessionStorage.getItem(NVK) || '[]') || []; } catch (e) { gew = []; }
+    gruppen.forEach(function(g){
+      var ks = alle.filter(function(b){ return b.parentElement === g; });
+      if (ks.length < 2) return;
+      var hk = g.closest('[id]'), sch = (hk ? hk.id : '') + '|' + ks.map(function(b){ return (b.textContent || '').replace(/\s+/g, ' ').trim(); }).join('/');
+      if (!window.NEULADESCHUTZ2 && gew.indexOf(sch) >= 0) {   /* mit Stufe 2 spielt der Klick-Baustein die Wahl selbst nach */   /* schon gewählt: Hinweis nur verborgen einsetzen, nichts zurücksetzen */
+        var bl = g;
+        while (bl.parentElement && nichtsDanach(bl) && !KARTE.test(bl.parentElement.className || '')) bl = bl.parentElement;
+        var h0 = document.createElement('p'); h0.className = 'nv-hinweis'; h0.textContent = text; h0.style.display = 'none';
+        bl.parentElement.insertBefore(h0, bl);
+        return;
+      }
+      ks.forEach(function(b){
+        [].slice.call(b.classList).forEach(function(c){ if (AKTIV.test(c)) b.classList.remove(c); });
+        if (b.getAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false');
+        if (b.getAttribute('aria-selected')) b.setAttribute('aria-selected', 'false');
+      });
+      /* Block = Stufenleiste samt Titel; was danach in der Karte kommt, wartet auf die Wahl */
+      var block = g;
+      while (block.parentElement && nichtsDanach(block) && !KARTE.test(block.parentElement.className || '')) block = block.parentElement;
+      var hw = document.createElement('p'); hw.className = 'nv-hinweis'; hw.textContent = text;
+      block.parentElement.insertBefore(hw, block);
+      var karte = block.parentElement, zu = [];
+      var global = karte === document.body || /^(MAIN|BODY)$/.test(karte.tagName) || !karte.closest || !(KARTE.test(karte.className || '') || karte.closest('.card,.karte,.panel,section,article'));
+      if (!global) for (var n = block.nextElementSibling; n; n = n.nextElementSibling) {
+        if (/^(SCRIPT|STYLE)$/.test(n.tagName) || n.querySelector && n.querySelector('.nv-hinweis')) continue;
+        n.classList.add('nv-zu'); zu.push(n);
+      }
+      else [].slice.call(document.querySelectorAll('.card,.karte,.panel')).forEach(function(k){   /* eine Leiste für die Seite */
+        if (k.contains(g) || k.parentElement.closest('.card,.karte,.panel') || k.closest('[class*="dino"]')) return;
+        k.classList.add('nv-zu'); zu.push(k);
+      });
+      ks.forEach(function(b){
+        b.addEventListener('click', function(){
+          if (gew.indexOf(sch) < 0) { gew.push(sch); try { sessionStorage.setItem(NVK, JSON.stringify(gew)); } catch (e) {} }
+          hw.style.display = 'none';
+          zu.forEach(function(n){ n.classList.remove('nv-zu'); });
+        });
+      });
+    });
   }
-
-  function herstellen(){
-    var d = lies();
-    if (!d.__f) return;
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], s = d.__f[feldKey(el, i)];
-      if (!s) continue;
-      try {
-        if (el.type === 'checkbox' || el.type === 'radio'){
-          if (typeof s.c === 'boolean' && el.checked !== s.c){
-            el.checked = s.c;
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-        } else if (typeof s.v === 'string' && el.value !== s.v){
-          el.value = s.v;
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      } catch (e) {}
-    }
-  }
-
-  // Laufendes Sichern – auch Klicks (Leeren-Knöpfe setzen nur value, feuern kein input).
-  document.addEventListener('input',  sichern, true);
-  document.addEventListener('change', sichern, true);
-  document.addEventListener('click',  function(){ setTimeout(sichern, 0); }, true);
-
-  function start(){
-    herstellen();
-    // Felder, die die Seite erst per JS nachträglich erzeugt, nachziehen.
-    try {
-      var mo = new MutationObserver(function(){ herstellen(); });
-      mo.observe(document.body, { childList: true, subtree: true });
-      // Beobachtung nach kurzer Einschwingzeit beenden (DOM ist dann aufgebaut).
-      setTimeout(function(){ try { mo.disconnect(); } catch (e) {} }, 4000);
-    } catch (e) {}
-  }
-  if (document.readyState === 'loading')
-    document.addEventListener('DOMContentLoaded', start);
-  else start();
+  window.addEventListener('load', los);
+  window.NIVEAUWAHL = { version: 1.3 };
 })();
 </script>
-<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 1 ============ -->
+<!-- ============ ENDE BAUSTEIN Niveauwahl-Nachrüstung ============ -->
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Navigationsleiste  (v8.2, 12.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
+     - v8.2: Fähnchen hängen am sichtbaren Dino-Bild (.dino-ikon, sonst #trex/.dino-ecke) –
+       auch auf Seiten ohne #trex und wenn der Dino nicht unten rechts steht; Lage und Größe
+       folgen dem Dino bei Scrollen, Größenänderung und Ein-/Ausblenden.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -1083,6 +1436,14 @@ $('trex').addEventListener('click', () => { const t = $('trexTip'); t.hidden = !
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -1094,58 +1455,185 @@ $('trex').addEventListener('click', () => { const t = $('trexTip'); t.hidden = !
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function dino(){
+      var l = document.querySelectorAll('.dino-ikon, #trex, .dino-ecke');
+      for (var i = 0; i < l.length; i++) { var r = l[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return l[i]; }
+      return l[0] || null;
+    }
+    function fahnen(){
+      if (!dino() || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+      var warte = false;
+      function lege(){
+        warte = false;
+        var z = dino(), r = z ? z.getBoundingClientRect() : null;
+        if (!r || r.width === 0 || r.height === 0) { d.style.display = 'none'; return; }
+        var g = Math.min(r.width, r.height);
+        d.style.display = ''; d.style.right = 'auto'; d.style.bottom = 'auto';
+        d.style.left = (r.left + (r.width - g) / 2) + 'px'; d.style.top = (r.top + r.height - g) + 'px';
+        d.style.width = d.style.height = g + 'px';
+        d.firstChild.style.width = d.firstChild.style.height = g + 'px';
+      }
+      function bald(){ if (!warte) { warte = true; requestAnimationFrame(lege); } }
+      lege();
+      window.addEventListener('resize', bald); window.addEventListener('scroll', bald, true);
+      try { new MutationObserver(bald).observe(document.body, { attributes: true, childList: true, subtree: true }); } catch (e) {}
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -1169,8 +1657,12 @@ $('trex').addEventListener('click', () => { const t = $('trexTip'); t.hidden = !
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -1333,7 +1825,7 @@ $('trex').addEventListener('click', () => { const t = $('trexTip'); t.hidden = !
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -1384,6 +1876,8 @@ $('trex').addEventListener('click', () => { const t = $('trexTip'); t.hidden = !
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -1402,13 +1896,13 @@ $('trex').addEventListener('click', () => { const t = $('trexTip'); t.hidden = !
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -1425,7 +1919,7 @@ $('trex').addEventListener('click', () => { const t = $('trexTip'); t.hidden = !
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -1435,11 +1929,11 @@ $('trex').addEventListener('click', () => { const t = $('trexTip'); t.hidden = !
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });
