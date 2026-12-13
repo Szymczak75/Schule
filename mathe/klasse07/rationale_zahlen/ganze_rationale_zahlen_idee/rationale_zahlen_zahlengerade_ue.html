@@ -2,9 +2,332 @@
 <html lang="de">
 <head>
 <meta charset="UTF-8">
+<!-- ============================================================
+     BAUSTEIN: Dauer-Speicher  (v1, 07.12.2026)
+     Lernseiten-Anweisung TEIL 6.2. Einfügen: UNVERÄNDERT direkt nach
+     <meta charset="UTF-8"> im <head> – vor jedem anderen Skript.
+     Nie in EXAM-Seiten (_exam) einsetzen.
+
+     Wozu: Das iPad beendet Safari im Hintergrund, wenn ein Kind länger
+     in anderen Apps ist. Dabei geht der sessionStorage verloren. Dieser
+     Baustein legt von jedem sessionStorage-Eintrag der Seite eine Kopie
+     im localStorage des Geräts ab (Schlüssel "aszym7|…", mit Zeitstempel)
+     und holt sie beim nächsten Öffnen in den sessionStorage zurück.
+
+     - Eine Kopie verfällt 7 Tage nach der letzten Änderung und wird beim
+       nächsten Seitenaufruf gelöscht. Nichts geht an einen Server.
+     - Die Seiten selbst arbeiten unverändert nur mit sessionStorage.
+       Der Leeren-Knopf (removeItem/setItem) wirkt auch auf die Kopie.
+     - Speicher voll: die ältesten Kopien weichen. Speicher blockiert:
+       die Seite läuft normal weiter (alles in try/catch).
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var P = 'aszym7|', DAUER = 7 * 24 * 3600 * 1000;
+  var ls, ss, proto, set0, rem0, clr0;
+  try {
+    ls = window.localStorage; ss = window.sessionStorage;
+    proto = window.Storage && Storage.prototype;
+    if (!ls || !ss || !proto) return;
+    set0 = proto.setItem; rem0 = proto.removeItem; clr0 = proto.clear;
+  } catch (e) { return; }
+
+  function kopien(){
+    var out = [];
+    try {
+      for (var i = 0; i < ls.length; i++){
+        var k = ls.key(i);
+        if (k && k.indexOf(P) === 0) out.push(k);
+      }
+    } catch (e) {}
+    return out;
+  }
+  function lies(k){
+    try { var e = JSON.parse(ls.getItem(k)); if (e && typeof e.t === 'number') return e; } catch (x) {}
+    return null;
+  }
+
+  /* 1. Beim Laden: Abgelaufenes löschen, Fehlendes zurückholen */
+  var jetzt = Date.now();
+  kopien().forEach(function(k){
+    var e = lies(k);
+    try {
+      if (!e || typeof e.v !== 'string' || jetzt - e.t > DAUER) { rem0.call(ls, k); return; }
+      var name = k.slice(P.length);
+      if (ss.getItem(name) === null) set0.call(ss, name, e.v);
+    } catch (x) {}
+  });
+
+  /* 2. Jede Änderung am sessionStorage mitschreiben */
+  function platz(){
+    var alt = kopien().map(function(k){ var e = lies(k); return { k: k, t: e ? e.t : 0 }; })
+                      .sort(function(a, b){ return a.t - b.t; });
+    for (var i = 0; i < Math.max(1, Math.ceil(alt.length / 4)); i++){
+      try { rem0.call(ls, alt[i].k); } catch (e) {}
+    }
+  }
+  function sichere(name, wert){
+    var roh = JSON.stringify({ t: Date.now(), v: wert });
+    try { set0.call(ls, P + name, roh); }
+    catch (e) { platz(); try { set0.call(ls, P + name, roh); } catch (x) {} }
+  }
+  try {
+    proto.setItem = function(k, v){
+      set0.call(this, k, v);
+      if (this === ss) sichere(String(k), String(v));
+    };
+    proto.removeItem = function(k){
+      rem0.call(this, k);
+      if (this === ss) { try { rem0.call(ls, P + String(k)); } catch (e) {} }
+    };
+    proto.clear = function(){
+      if (this === ss) kopien().forEach(function(k){ try { rem0.call(ls, k); } catch (e) {} });
+      clr0.call(this);
+    };
+  } catch (e) {}
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Zahlengerade & Vergleichen – Übung</title>
 <meta name="description" content="Übungsseite Klasse 7: rationale Zahlen auf der Zahlengeraden einordnen, ordnen und mit den Zeichen < = > vergleichen. Mit Niveaustufen und Wiederholung. Noch ohne Rechnen.">
+<meta name="description-en" content="Year 7 practice page: place rational numbers on the number line, put them in order and compare them with the signs < = >. With difficulty levels and revision. No calculating yet.">
 <meta name="keywords" content="rationale Zahlen, Zahlengerade, ordnen, vergleichen, kleiner, größer, Zeichen, Übung, Klasse 7">
 <meta name="typ" content="Übung">
 <meta name="klasse" content="7">
@@ -46,7 +369,7 @@
   }
   header .typ{
     display:inline-block;background:rgba(255,255,255,.25);padding:.2rem .7rem;
-    border-radius:1rem;font-size:.85rem;font-weight:700;letter-spacing:.04em;margin-bottom:.5rem;
+    border-radius:1rem;font-size:1rem;font-weight:700;letter-spacing:.04em;margin-bottom:.5rem;
   }
   header h1{margin:0;font-size:1.55rem;line-height:1.2;}
   header p{margin:.4rem 0 0;font-size:1rem;opacity:.95;}
@@ -54,7 +377,7 @@
   .tabs{display:flex;flex-wrap:wrap;gap:.5rem;padding:1rem 1rem 0;max-width:1024px;margin:0 auto;}
   .tab{
     flex:1 1 auto;min-width:7rem;min-height:44px;border:2px solid var(--line);
-    background:#fff;color:var(--ink);font-size:.98rem;font-weight:600;
+    background:#fff;color:var(--ink);font-size:1rem;font-weight:600;
     border-radius:.7rem .7rem 0 0;padding:.6rem .5rem;cursor:pointer;
     transition:background .15s,border-color .15s,transform .05s;
   }
@@ -77,14 +400,14 @@
   .wdh-badge{
     display:inline-block;background:var(--amber-light);color:var(--amber-dark);
     border:1px solid var(--amber-dark);border-radius:1rem;padding:.15rem .7rem;
-    font-size:.8rem;font-weight:700;margin-bottom:.4rem;
+    font-size:1rem;font-weight:700;margin-bottom:.4rem;
   }
 
   /* Niveaustufen */
   .stufen{display:flex;flex-wrap:wrap;gap:.5rem;margin:.2rem 0 1rem;}
   .stufe-btn{
     flex:1 1 auto;min-width:8rem;min-height:44px;border:2px solid var(--blue);
-    background:#fff;color:var(--blue-dark);font-weight:700;font-size:.95rem;
+    background:#fff;color:var(--blue-dark);font-weight:700;font-size:1rem;
     border-radius:.6rem;cursor:pointer;transition:transform .05s;
   }
   .stufe-btn:active{transform:scale(.97);}
@@ -139,18 +462,18 @@
   .ziele{display:flex;flex-direction:column;gap:.6rem;margin:.8rem 0;}
   .ziel{
     border:2px dashed var(--blue);border-radius:.6rem;padding:.6rem .8rem;min-height:52px;
-    background:#fbfdff;cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;
+    background:#f6f8fb;cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;
   }
   .ziel .zlabel{font-weight:700;color:var(--blue-dark);margin-right:.4rem;}
   .ziel .gelegt{
     background:var(--blue-light);border:1px solid var(--blue);border-radius:.5rem;
     padding:.35rem .6rem;font-weight:700;cursor:pointer;
   }
-  .ziel.gesperrt{border-style:solid;cursor:default;background:#f4f6fa;}
+  .ziel.gesperrt{border-style:solid;cursor:default;background:#f6f8fb;}
   .ziel.gesperrt .gelegt{cursor:default;}
   .gelegt.correct{background:var(--green);color:#fff;border-color:var(--green);}
   .gelegt.wrong{background:var(--red);color:#fff;border-color:var(--red);}
-  .ziel .richtighint{width:100%;font-size:.9rem;color:var(--green);font-weight:700;}
+  .ziel .richtighint{width:100%;font-size:1rem;color:var(--green);font-weight:700;}
 
   /* Feedback */
   .fb{margin-top:.7rem;padding:.7rem .9rem;border-radius:.5rem;font-weight:700;display:none;}
@@ -182,7 +505,7 @@
   .score{font-size:1.4rem;font-weight:800;text-align:center;margin:1rem 0;}
 
   .rex{position:fixed;right:.8rem;bottom:.8rem;font-size:1.6rem;cursor:pointer;filter:drop-shadow(0 1px 2px rgba(0,0,0,.25));z-index:50;}
-  .rex span{position:absolute;right:2rem;bottom:.2rem;white-space:nowrap;background:#fff;border:1px solid var(--line);border-radius:.5rem;padding:.2rem .5rem;font-size:.8rem;color:var(--ink);opacity:0;pointer-events:none;transition:opacity .15s;}
+  .rex span{position:absolute;right:2rem;bottom:.2rem;white-space:nowrap;background:#fff;border:1px solid var(--line);border-radius:.5rem;padding:.2rem .5rem;font-size:1rem;color:var(--ink);opacity:0;pointer-events:none;transition:opacity .15s;}
   .rex:hover span,.rex.zeig span{opacity:1;}
 
   .stufe-inhalt{display:none;}
@@ -193,7 +516,7 @@
   .zg-wrap svg.zahlengerade-svg{display:block;width:100%;height:auto;touch-action:none;overscroll-behavior:contain;}
   /* MathJax-SVGs im Hinweis nie aufblasen */
   .zg-wrap mjx-container{max-width:100%;}
-  .zg-wrap mjx-container svg{width:auto !important;height:auto !important;display:inline;}
+  .zg-wrap mjx-container svg{display:inline;}
   .zg-info{text-align:center;font-weight:700;margin-top:.3rem;color:var(--blue-dark);min-height:1.3rem;}
   /* Zeichen-Buttons < = > */
   .zeichenreihe{display:flex;gap:.5rem;justify-content:center;margin:.6rem 0;}
@@ -208,6 +531,7 @@
   .zbtn.wrong{background:var(--red);border-color:var(--red);color:#fff;}
   .zbtn[disabled]{cursor:default;}
   .vergleichszeile{display:flex;align-items:center;justify-content:center;gap:1rem;font-size:1.3rem;font-weight:700;margin:.5rem 0;}
+.nv-hinweis{margin:10px 0 4px;font-weight:700;}
 </style>
 <style id="dino-stil">
 /* Markenzeichen: feiernder Dino (Lernseiten-Anweisung 8.3) */
@@ -220,9 +544,9 @@
 </head>
 <body>
 <header>
-  <span class="typ">✏️ Übung · Doppelstunde 2</span>
-  <h1>Zahlengerade &amp; Vergleichen</h1>
-  <p>Punkte einordnen, Zahlen ordnen, Zeichen setzen. Sofort-Rückmeldung nach dem Prüfen.</p>
+  <span class="typ"><span data-sp="de">✏️ Übung · Doppelstunde 2</span><span data-sp="en">✏️ Practice · double lesson 2</span></span>
+  <h1><span data-sp="de">Zahlengerade &amp; Vergleichen</span><span data-sp="en">Number line &amp; comparing</span></h1>
+  <p><span data-sp="de">Punkte einordnen, Zahlen ordnen, Zeichen setzen. Sofort-Rückmeldung nach dem Prüfen.</span><span data-sp="en">Place points, order numbers, set signs. Instant feedback after checking.</span></p>
 </header>
 
 <nav class="tabs" id="tabs"></nav>
@@ -238,36 +562,36 @@
 
 const KARTEN = [
   {
-    id:'k1', titel:'1 · Punkt einordnen', wdh:false, einstufig:true,
+    id:'k1', titel:SP('1 · Punkt einordnen', '1 · Placing a point'), wdh:false, einstufig:true,
     stufen:{ grund:{ typ:'zahlengerade',
-      frage:'Setze den Punkt auf die genannte Zahl. Ziehe ihn mit dem Finger oder tippe auf die Linie.',
+      frage:SP('Setze den Punkt auf die genannte Zahl. Ziehe ihn mit dem Finger oder tippe auf die Linie.', 'Put the point on the given number. Drag it with your finger or tap the line.'),
       items:[
-        {ziel:2,   text:'Setze den Punkt auf \\(2\\).'},
-        {ziel:-3,  text:'Setze den Punkt auf \\(-3\\).'},
-        {ziel:-1.5,text:'Setze den Punkt auf \\(-1{,}5\\).'},
-        {ziel:0,   text:'Setze den Punkt genau auf die \\(0\\).'}
+        {ziel:2,   text:SP('Setze den Punkt auf \\(2\\).', 'Put the point on \\(2\\).')},
+        {ziel:-3,  text:SP('Setze den Punkt auf \\(-3\\).', 'Put the point on \\(-3\\).')},
+        {ziel:-1.5,text:SP('Setze den Punkt auf \\(-1{,}5\\).', 'Put the point on \\(-1.5\\).')},
+        {ziel:0,   text:SP('Setze den Punkt genau auf die \\(0\\).', 'Put the point exactly on \\(0\\).')}
       ], min:-4, max:4 }
     }
   },
   {
-    id:'k2', titel:'2 · Von klein nach groß', wdh:false,
+    id:'k2', titel:SP('2 · Von klein nach groß', '2 · From smallest to largest'), wdh:false,
     stufen:{
       grund:{ typ:'ordnen',
-        frage:'Ordne die Zahlen von der <b>kleinsten</b> (Platz 1) zur <b>größten</b>. Tippe eine Zahl an, dann einen freien Platz.',
+        frage:SP('Ordne die Zahlen von der <b>kleinsten</b> (Platz 1) zur <b>größten</b>. Tippe eine Zahl an, dann einen freien Platz.', 'Order the numbers from the <b>smallest</b> (place 1) to the <b>largest</b>. Tap a number, then a free place.'),
         zahlen:[{id:'a',t:'\\(2\\)',v:2},{id:'b',t:'\\(-1\\)',v:-1},{id:'c',t:'\\(0\\)',v:0}] },
       fort:{ typ:'ordnen',
-        frage:'Ordne von klein nach groß (Platz 1 = kleinste).',
+        frage:SP('Ordne von klein nach groß (Platz 1 = kleinste).', 'Order from smallest to largest (place 1 = smallest).'),
         zahlen:[{id:'a',t:'\\(-3\\)',v:-3},{id:'b',t:'\\(1\\)',v:1},{id:'c',t:'\\(-1\\)',v:-1},{id:'d',t:'\\(0\\)',v:0}] },
       profi:{ typ:'ordnen',
-        frage:'Ordne von klein nach groß. Achte auf die Kommazahlen!',
-        zahlen:[{id:'a',t:'\\(-2{,}5\\)',v:-2.5},{id:'b',t:'\\(-3\\)',v:-3},{id:'c',t:'\\(0{,}5\\)',v:0.5},{id:'d',t:'\\(-0{,}5\\)',v:-0.5},{id:'e',t:'\\(1\\)',v:1}] }
+        frage:SP('Ordne von klein nach groß. Achte auf die Kommazahlen!', 'Order from smallest to largest. Watch out for the decimals!'),
+        zahlen:[{id:'a',t:SP('\\(-2{,}5\\)', '\\(-2.5\\)'),v:-2.5},{id:'b',t:'\\(-3\\)',v:-3},{id:'c',t:SP('\\(0{,}5\\)', '\\(0.5\\)'),v:0.5},{id:'d',t:SP('\\(-0{,}5\\)', '\\(-0.5\\)'),v:-0.5},{id:'e',t:'\\(1\\)',v:1}] }
     }
   },
   {
-    id:'k3', titel:'3 · Zeichen setzen', wdh:false,
+    id:'k3', titel:SP('3 · Zeichen setzen', '3 · Setting signs'), wdh:false,
     stufen:{
       grund:{ typ:'zeichen',
-        frage:'Setze das richtige Zeichen zwischen die beiden Zahlen.',
+        frage:SP('Setze das richtige Zeichen zwischen die beiden Zahlen.', 'Put the correct sign between the two numbers.'),
         paare:[
           {l:'\\(3\\)',r:'\\(5\\)',a:'<'},
           {l:'\\(0\\)',r:'\\(-2\\)',a:'>'},
@@ -275,7 +599,7 @@ const KARTEN = [
           {l:'\\(-1\\)',r:'\\(2\\)',a:'<'}
         ]},
       fort:{ typ:'zeichen',
-        frage:'Setze \\(<\\), \\(=\\) oder \\(>\\). Denk an „links ist kleiner".',
+        frage:SP('Setze \\(<\\), \\(=\\) oder \\(>\\). Denk an „links ist kleiner".', 'Put \\(<\\), \\(=\\) or \\(>\\). Remember: "further left is smaller".'),
         paare:[
           {l:'\\(-3\\)',r:'\\(-1\\)',a:'<'},
           {l:'\\(-5\\)',r:'\\(-6\\)',a:'>'},
@@ -284,41 +608,41 @@ const KARTEN = [
           {l:'\\(-4\\)',r:'\\(0\\)',a:'<'}
         ]},
       profi:{ typ:'zeichen',
-        frage:'Setze das Zeichen. Vorsicht bei den Kommazahlen!',
+        frage:SP('Setze das Zeichen. Vorsicht bei den Kommazahlen!', 'Put the sign. Careful with the decimals!'),
         paare:[
-          {l:'\\(-2{,}5\\)',r:'\\(-2\\)',a:'<'},
-          {l:'\\(-0{,}5\\)',r:'\\(-1\\)',a:'>'},
-          {l:'\\(-3\\)',r:'\\(-3{,}5\\)',a:'>'},
-          {l:'\\(0{,}5\\)',r:'\\(-0{,}5\\)',a:'>'},
-          {l:'\\(-1{,}5\\)',r:'\\(-1{,}5\\)',a:'='}
+          {l:SP('\\(-2{,}5\\)', '\\(-2.5\\)'),r:'\\(-2\\)',a:'<'},
+          {l:SP('\\(-0{,}5\\)', '\\(-0.5\\)'),r:'\\(-1\\)',a:'>'},
+          {l:'\\(-3\\)',r:SP('\\(-3{,}5\\)', '\\(-3.5\\)'),a:'>'},
+          {l:SP('\\(0{,}5\\)', '\\(0.5\\)'),r:SP('\\(-0{,}5\\)', '\\(-0.5\\)'),a:'>'},
+          {l:SP('\\(-1{,}5\\)', '\\(-1.5\\)'),r:SP('\\(-1{,}5\\)', '\\(-1.5\\)'),a:'='}
         ]}
     }
   },
   {
-    id:'wdh', titel:'4 · 🔁 Wiederholung', wdh:true,
+    id:'wdh', titel:SP('4 · 🔁 Wiederholung', '4 · 🔁 Revision'), wdh:true,
     stufen:{
       grund:{ typ:'wf',
-        frage:'<b>Aus Doppelstunde 1:</b> Bekommt die Zahl ein positives \\(+\\) oder negatives \\(-\\) Vorzeichen?',
+        frage:SP('<b>Aus Doppelstunde 1:</b> Bekommt die Zahl ein positives \\(+\\) oder negatives \\(-\\) Vorzeichen?', '<b>From double lesson 1:</b> does the number get a positive \\(+\\) or a negative \\(-\\) sign?'),
         items:[
-          {text:'Ein Konto mit 60 € Guthaben.', a:'plus'},
-          {text:'5 Grad unter dem Gefrierpunkt.', a:'minus'},
-          {text:'Ein Keller 3 m unter dem Boden.', a:'minus'}
-        ], links:'negativ \\(-\\)', rechts:'positiv \\(+\\)'},
+          {text:SP('Ein Konto mit 60 € Guthaben.', 'An account with €60 in credit.'), a:'plus'},
+          {text:SP('5 Grad unter dem Gefrierpunkt.', '5 degrees below freezing.'), a:'minus'},
+          {text:SP('Ein Keller 3 m unter dem Boden.', 'A cellar 3 m below the ground.'), a:'minus'}
+        ], links:SP('negativ \\(-\\)', 'negative \\(-\\)'), rechts:SP('positiv \\(+\\)', 'positive \\(+\\)')},
       fort:{ typ:'zuordnung',
-        frage:'<b>Aus Doppelstunde 1:</b> Ordne jede Zahl der passenden Situation zu.',
+        frage:SP('<b>Aus Doppelstunde 1:</b> Ordne jede Zahl der passenden Situation zu.', '<b>From double lesson 1:</b> match each number to the right situation.'),
         chips:[{id:'a',t:'\\(-15\\) °C'},{id:'b',t:'\\(+120\\) m'},{id:'c',t:'\\(-40\\) €'}],
         ziele:[
-          {id:'z1',label:'Tiefkühltruhe',correct:'a'},
-          {id:'z2',label:'Berg über dem Meeresspiegel',correct:'b'},
-          {id:'z3',label:'Konto überzogen (Schulden)',correct:'c'}
+          {id:'z1',label:SP('Tiefkühltruhe', 'Freezer'),correct:'a'},
+          {id:'z2',label:SP('Berg über dem Meeresspiegel', 'Mountain above sea level'),correct:'b'},
+          {id:'z3',label:SP('Konto überzogen (Schulden)', 'Overdrawn account (debt)'),correct:'c'}
         ]},
       profi:{ typ:'mehr',
-        frage:'<b>Aus Doppelstunde 1:</b> Welche Aussagen stimmen?',
+        frage:SP('<b>Aus Doppelstunde 1:</b> Welche Aussagen stimmen?', '<b>From double lesson 1:</b> which statements are true?'),
         optionen:[
-          {t:'Das Vorzeichen gibt die Richtung ab der 0 an.',ok:true},
-          {t:'Die 0 ist weder positiv noch negativ.',ok:true},
-          {t:'Ein Minuszeichen bedeutet im Alltag immer etwas Schlechtes.',ok:false},
-          {t:'\\(-2\\) im Aufzug ist ein ganz normales Untergeschoss.',ok:true}
+          {t:SP('Das Vorzeichen gibt die Richtung ab der 0 an.', 'The sign gives the direction from 0.'),ok:true},
+          {t:SP('Die 0 ist weder positiv noch negativ.', '0 is neither positive nor negative.'),ok:true},
+          {t:SP('Ein Minuszeichen bedeutet im Alltag immer etwas Schlechtes.', 'In everyday life a minus sign always means something bad.'),ok:false},
+          {t:SP('\\(-2\\) im Aufzug ist ein ganz normales Untergeschoss.', '\\(-2\\) in a lift is a perfectly normal basement floor.'),ok:true}
         ]}
     }
   }
@@ -328,8 +652,10 @@ const KARTEN = [
    Zustand: state[kartenId][stufe] = {…}
    ============================================================ */
 const STUFEN=['grund','fort','profi'];
-const STUFEN_LABEL={grund:'Grundlagen',fort:'Fortgeschritten',profi:'Profi'};
+const STUFEN_LABEL={grund:SP('Grundlagen', 'Basics'),fort:SP('Fortgeschritten', 'Advanced'),profi:SP('Profi', 'Expert')};
 let aktuelleStufe='grund';
+const STUFE_JE={};
+function stufeKlasse(k,s){ return 'stufe-btn'+(s===STUFE_JE[k.id]?' aktiv':''); }   /* Stufe je Karte – erst nach der Wahl (TEIL 2.3), auf jeder Karte neu */
 const state={};
 KARTEN.forEach(k=>{ state[k.id]={}; STUFEN.forEach(s=>state[k.id][s]={init:false,geprueft:false,richtig:false,data:{}}); });
 
@@ -350,7 +676,7 @@ KARTEN.forEach((k,i)=>{
 });
 // Auswertungstab
 const bA=document.createElement('button');
-bA.className='tab'; bA.id='tab_erg'; bA.textContent='★ Auswertung';
+bA.className='tab'; bA.id='tab_erg'; bA.textContent=SP('★ Auswertung', '★ Results');
 bA.onclick=()=>{ renderAuswertung(); zeigeKarte(KARTEN.length); };
 tabs.appendChild(bA);
 
@@ -376,7 +702,7 @@ function zeigeKarte(i){
 function renderKarte(k){
   const sec=document.getElementById('karte_'+k.id);
   let html='';
-  if(k.wdh) html+='<span class="wdh-badge">🔁 Wiederholung – früheres Thema</span>';
+  if(k.wdh) html+=SP('<span class="wdh-badge">🔁 Wiederholung – früheres Thema</span>', '<span class="wdh-badge">🔁 Revision – earlier topic</span>');
   html+='<h2>'+k.titel.replace(/^\d+ · /,'')+'</h2>';
   if(k.einstufig){
     // nur eine Ausführung, kein Stufenumschalter
@@ -385,31 +711,30 @@ function renderKarte(k){
     // Stufenumschalter
     html+='<div class="stufen">';
     STUFEN.forEach(s=>{
-      if(k.stufen[s]) html+='<button class="stufe-btn'+(s===aktuelleStufe?' aktiv':'')+'" data-k="'+k.id+'" data-s="'+s+'">'+STUFEN_LABEL[s]+'</button>';
+      if(k.stufen[s]) html+='<button class="'+stufeKlasse(k,s)+'" data-k="'+k.id+'" data-s="'+s+'">'+STUFEN_LABEL[s]+'</button>';
     });
     html+='</div>';
+    if(!STUFE_JE[k.id]) html+='<p class="nv-hinweis" id="nvh_'+k.id+SP('">👇 Wähle die Schwierigkeitsstufe.</p>', '">👇 Choose your level.</p>');
     // Stufeninhalte
     STUFEN.forEach(s=>{
       if(!k.stufen[s])return;
-      html+='<div class="stufe-inhalt'+(s===aktuelleStufe?' aktiv':'')+'" id="si_'+k.id+'_'+s+'"></div>';
+      html+='<div class="stufe-inhalt'+(s===STUFE_JE[k.id]?' aktiv':'')+'" id="si_'+k.id+'_'+s+'"></div>';
     });
   }
   sec.innerHTML=html;
   sec.querySelectorAll('.stufe-btn').forEach(b=>{
-    b.onclick=()=>wechsleStufe(b.dataset.s);
+    b.onclick=()=>wechsleStufe(b.dataset.s, k.id);
   });
   if(k.einstufig){ renderStufe(k,'grund'); }
   else { STUFEN.forEach(s=>{ if(k.stufen[s]) renderStufe(k,s); }); }
 }
 
-function wechsleStufe(s){
-  aktuelleStufe=s;
-  KARTEN.forEach(k=>{
-    if(k.einstufig) return; // einstufige Karten nicht umschalten
-    const sec=document.getElementById('karte_'+k.id);
-    sec.querySelectorAll('.stufe-btn').forEach(b=>b.classList.toggle('aktiv',b.dataset.s===s));
-    sec.querySelectorAll('.stufe-inhalt').forEach(si=>si.classList.toggle('aktiv',si.id==='si_'+k.id+'_'+s));
-  });
+function wechsleStufe(s,kid){
+  aktuelleStufe=s; STUFE_JE[kid]=s;
+  const sec=document.getElementById('karte_'+kid);
+  sec.querySelectorAll('.stufe-btn').forEach(b=>b.classList.toggle('aktiv',b.dataset.s===s));
+  sec.querySelectorAll('.stufe-inhalt').forEach(si=>si.classList.toggle('aktiv',si.id==='si_'+kid+'_'+s));
+  const h=document.getElementById('nvh_'+kid); if(h) h.style.display='none';
 }
 
 /* ---------- Stufeninhalt rendern (aus Zustand!) ---------- */
@@ -543,7 +868,7 @@ function renderZuordnung(k,s,cont,cfg,st){
       h+='<span class="'+gcls+'" data-loesen="'+z.id+'">'+chip.t+'</span>';
       if(st.geprueft && gelegt!==z.correct){
         const richtig=cfg.chips.find(c=>c.id===z.correct);
-        h+='<span class="richtighint">richtig wäre: '+richtig.t+'</span>';
+        h+=SP('<span class="richtighint">richtig wäre: ', '<span class="richtighint">correct would be: ')+richtig.t+'</span>';
       }
     }
     h+='</div>';
@@ -632,7 +957,7 @@ function renderOrdnen(k,s,cont,cfg,st){
     const pid='p'+i;
     const gelegt=st.data.plaetze[pid];
     let zcls='ziel'+(st.geprueft?' gesperrt':'');
-    const label = i===1?'Platz 1 (kleinste)':(i===n?'Platz '+i+' (größte)':'Platz '+i);
+    const label = i===1?SP('Platz 1 (kleinste)', 'Place 1 (smallest)'):(i===n?SP('Platz ', 'Place ')+i+SP(' (größte)', ' (largest)'):SP('Platz ', 'Place ')+i);
     h+='<div class="'+zcls+'" data-ziel="'+pid+'"><span class="zlabel">'+label+'</span>';
     if(gelegt){
       const z=cfg.zahlen.find(x=>x.id===gelegt);
@@ -641,7 +966,7 @@ function renderOrdnen(k,s,cont,cfg,st){
       h+='<span class="'+gcls+'" data-loesen="'+pid+'">'+z.t+'</span>';
       if(st.geprueft && soll[i-1]!==gelegt){
         const rz=cfg.zahlen.find(x=>x.id===soll[i-1]);
-        h+='<span class="richtighint">hier gehört: '+rz.t+'</span>';
+        h+=SP('<span class="richtighint">hier gehört: ', '<span class="richtighint">this goes here: ')+rz.t+'</span>';
       }
     }
     h+='</div>';
@@ -692,13 +1017,13 @@ function renderZG(k,s,cont,cfg,st){
       min:cfg.min,max:cfg.max,interaktiv:!st.geprueft,start:startWert,
       geprueftWert: st.geprueft?st.data.werte[idx]:null,
       zielWert: st.geprueft?it.ziel:null,
-      onChange:(v)=>{ st.data.werte[idx]=v; info.innerHTML='Punkt bei <b>'+fmtZ(v)+'</b>'; }
+      onChange:(v)=>{ st.data.werte[idx]=v; info.innerHTML=SP('Punkt bei <b>', 'Point at <b>')+fmtZ(v)+'</b>'; }
     });
-    if(st.data.werte[idx]!==null){ info.innerHTML='Punkt bei <b>'+fmtZ(st.data.werte[idx])+'</b>'; }
+    if(st.data.werte[idx]!==null){ info.innerHTML=SP('Punkt bei <b>', 'Point at <b>')+fmtZ(st.data.werte[idx])+'</b>'; }
     if(st.geprueft){
       const ok=Math.abs(st.data.werte[idx]-it.ziel)<1e-9;
-      info.innerHTML = (st.data.werte[idx]===null?'kein Punkt gesetzt':'Dein Punkt: <b>'+fmtZ(st.data.werte[idx])+'</b>')+
-        ' · '+(ok?'<span style="color:var(--green)">✅ richtig</span>':'<span style="color:var(--red)">❌ Ziel war '+fmtZ(it.ziel)+'</span>');
+      info.innerHTML = (st.data.werte[idx]===null?SP('kein Punkt gesetzt', 'no point placed'):SP('Dein Punkt: <b>', 'Your point: <b>')+fmtZ(st.data.werte[idx])+'</b>')+
+        ' · '+(ok?'<span style="color:var(--green)">✅ richtig</span>':SP('<span style="color:var(--red)">❌ Ziel war ', '<span style="color:var(--red)">❌ The target was ')+fmtZ(it.ziel)+'</span>');
     }
   });
   bindButtons(k,s,cont,st,()=>{
@@ -708,7 +1033,7 @@ function renderZG(k,s,cont,cfg,st){
     return {richtig:ok};
   });
 }
-function fmtZ(v){ if(v===null)return '–'; if(Math.abs(v-Math.round(v))<1e-9)return ''+Math.round(v); return (''+v).replace('.',','); }
+function fmtZ(v){ if(v===null)return '–'; if(Math.abs(v-Math.round(v))<1e-9)return ''+Math.round(v); return (''+v).replace('.', SP(',', '.')); }
 
 /* ---------- Zahlengerade-Komponente (Übung) ---------- */
 function zahlengeradeUE(container,opt){
@@ -778,19 +1103,19 @@ function zahlengeradeUE(container,opt){
 /* ---------- gemeinsame Feedback-/Button-Zeile ---------- */
 function fbUndButtons(k,s,st){
   let h='<div class="fb'+(st.geprueft?' show '+(st.richtig?'ok':'no'):'')+'" id="fb_'+k.id+'_'+s+'">';
-  if(st.geprueft) h+= st.richtig?'✅ Richtig! Gut erkannt.':'❌ Noch nicht ganz. Schau dir die richtigen Antworten oben an.';
+  if(st.geprueft) h+= st.richtig?SP('✅ Richtig! Gut erkannt.', '✅ Correct! Well spotted.'):SP('❌ Noch nicht ganz. Schau dir die richtigen Antworten oben an.', '❌ Not quite yet. Look at the correct answers above.');
   h+='</div>';
   // Musterlösung bei mehrschrittigen Aufgaben nach Fehler
   const cfg=k.stufen[s];
   const mehrschritt = (cfg.typ==='zuordnung'||cfg.typ==='wf'||cfg.typ==='mehr'||cfg.typ==='zeichen'||cfg.typ==='ordnen'||cfg.typ==='zahlengerade');
   if(st.geprueft && !st.richtig && mehrschritt){
-    h+='<details class="mlsg"><summary>Musterlösung ansehen</summary><div class="inhalt">'+musterloesung(cfg)+'</div></details>';
+    h+=SP('<details class="mlsg"><summary>Musterlösung ansehen</summary><div class="inhalt">', '<details class="mlsg"><summary>Show model solution</summary><div class="inhalt">')+musterloesung(cfg)+'</div></details>';
   }
   h+='<div class="btnzeile">';
   if(!st.geprueft){
-    h+='<button class="btn btn-blau" data-akt="pruefen">Prüfen</button>';
+    h+=SP('<button class="btn btn-blau" data-akt="pruefen">Prüfen</button>', '<button class="btn btn-blau" data-akt="pruefen">Check</button>');
   } else if(!st.richtig){
-    h+='<button class="btn btn-leeren" data-akt="leeren">Leeren</button>';
+    h+=SP('<button class="btn btn-leeren" data-akt="leeren">Leeren</button>', '<button class="btn btn-leeren" data-akt="leeren">Clear</button>');
   }
   h+='</div>';
   return h;
@@ -798,7 +1123,7 @@ function fbUndButtons(k,s,st){
 
 function musterloesung(cfg){
   if(cfg.typ==='zuordnung'){
-    let l='<p>So gehört es zusammen:</p><ul>';
+    let l=SP('<p>So gehört es zusammen:</p><ul>', '<p>This is how they belong together:</p><ul>');
     cfg.ziele.forEach(z=>{ const c=cfg.chips.find(x=>x.id===z.correct); l+='<li>'+z.label+' → '+c.t+'</li>'; });
     return l+'</ul>';
   }
@@ -808,23 +1133,23 @@ function musterloesung(cfg){
     return l+'</ul>';
   }
   if(cfg.typ==='mehr'){
-    let l='<p>Richtig sind:</p><ul>';
+    let l=SP('<p>Richtig sind:</p><ul>', '<p>The correct ones are:</p><ul>');
     cfg.optionen.forEach(o=>{ if(o.ok) l+='<li>'+o.t+'</li>'; });
     return l+'</ul>';
   }
   if(cfg.typ==='zeichen'){
     let l='<ul>';
     cfg.paare.forEach(p=>{ l+='<li>'+p.l+' '+p.a+' '+p.r+'</li>'; });
-    return l+'</ul><p>Merke: Von zwei Zahlen ist die kleinere die, die auf der Zahlengeraden weiter links liegt.</p>';
+    return l+SP('</ul><p>Merke: Von zwei Zahlen ist die kleinere die, die auf der Zahlengeraden weiter links liegt.</p>', '</ul><p>Remember: of two numbers, the smaller one is the one further left on the number line.</p>');
   }
   if(cfg.typ==='ordnen'){
     const soll=[...cfg.zahlen].sort((a,b)=>a.v-b.v);
-    let l='<p>Von klein nach groß:</p><p>'+soll.map(z=>z.t).join(' &lt; ')+'</p>';
+    let l=SP('<p>Von klein nach groß:</p><p>', '<p>From smallest to largest:</p><p>')+soll.map(z=>z.t).join(' &lt; ')+'</p>';
     return l;
   }
   if(cfg.typ==='zahlengerade'){
     let l='<ul>';
-    cfg.items.forEach(it=>{ l+='<li>'+it.text.replace(/Setze den Punkt (genau )?auf /,'')+' liegt bei '+fmtZ(it.ziel)+'</li>'; });
+    cfg.items.forEach(it=>{ l+='<li>'+it.text.replace(/Setze den Punkt (genau )?auf /,'')+SP(' liegt bei ', ' is at ')+fmtZ(it.ziel)+'</li>'; });
     return l+'</ul>';
   }
   return '';
@@ -848,7 +1173,7 @@ function bindButtons(k,s,cont,st,pruefFn){
 
 function flashLeer(k,s){
   const fb=document.getElementById('fb_'+k.id+'_'+s);
-  if(fb){ fb.className='fb show no'; fb.textContent='Bitte zuerst alle Felder ausfüllen bzw. auswählen.'; }
+  if(fb){ fb.className='fb show no'; fb.textContent=SP('Bitte zuerst alle Felder ausfüllen bzw. auswählen.', 'Please fill in or choose everything first.'); }
 }
 
 function updateDone(k){
@@ -866,23 +1191,23 @@ function renderAuswertung(){
   let ok=0,total=0,rows='';
   KARTEN.forEach(k=>{
     // Für die Wertung zählt die aktuell aktive Stufe; einstufige Karten immer 'grund'
-    const s = k.einstufig ? 'grund' : aktuelleStufe;
+    const s = k.einstufig ? 'grund' : (STUFE_JE[k.id]||'grund');
     if(!k.stufen[s]) return;
     total++;
     const st=state[k.id][s];
     const status = !st.geprueft ? 'offen' : (st.richtig?'gut':'schlecht');
     if(st.richtig) ok++;
     rows+='<div class="ergrow"><span>'+k.titel.replace(/🔁 /,'')+'</span>'+
-      (status==='offen'?'<span>– noch offen –</span>':
+      (status==='offen'?SP('<span>– noch offen –</span>', '<span>– still open –</span>'):
        status==='gut'?'<span class="gut">✅ richtig</span>':'<span class="schlecht">❌ falsch</span>')+'</div>';
   });
-  sec.innerHTML='<h2>★ Auswertung ('+STUFEN_LABEL[aktuelleStufe]+')</h2>'+
-    '<p>So sieht dein aktueller Stand auf der Stufe <b>'+STUFEN_LABEL[aktuelleStufe]+'</b> aus:</p>'+
-    rows+'<div class="score">'+ok+' von '+total+' richtig</div>'+
-    '<div class="hinweis">Wechsle oben die Niveaustufe, um auch die anderen Stufen zu bearbeiten. '+
-    'Dein Stand je Stufe bleibt erhalten.</div>'+
+  sec.innerHTML=SP('<h2>★ Auswertung (', '<h2>★ Results (')+STUFEN_LABEL[aktuelleStufe]+')</h2>'+
+    SP('<p>So sieht dein aktueller Stand auf der Stufe <b>', '<p>This is your current progress at level <b>')+STUFEN_LABEL[aktuelleStufe]+'</b> aus:</p>'+
+    rows+'<div class="score">'+ok+SP(' von ', ' of ')+total+SP(' richtig</div>', ' correct</div>')+
+    SP('<div class="hinweis">Wechsle oben die Niveaustufe, um auch die anderen Stufen zu bearbeiten. ', '<div class="hinweis">Change the level above to work on the other levels too. ')+
+    SP('Dein Stand je Stufe bleibt erhalten.</div>', 'Your progress at each level is kept.</div>')+
     '<a class="btn btn-blau" style="display:inline-block;text-decoration:none;text-align:center;width:100%" '+
-    'href="rationale_zahlen_betrag_gegenzahl_ls.html">Weiter zu Doppelstunde 3 →</a>';
+    SP('href="rationale_zahlen_betrag_gegenzahl_ls.html">Weiter zu Doppelstunde 3 →</a>', 'href="rationale_zahlen_betrag_gegenzahl_ls.html">On to double lesson 3 →</a>');
 }
 
 /* ---------- Weiter-Button-Logik: erscheint erst, wenn alle Karten in aktueller Stufe geprüft ---------- */
@@ -890,10 +1215,140 @@ function checkWeiter(){ /* Weiter liegt in der Auswertungskarte; kein separater 
 
 /* ---------- Start ---------- */
 KARTEN.forEach(k=>renderKarte(k));
+
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
+(function(){
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
+
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
+    }
+    return null;
+  }
+
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
+          }
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
+        }
+      }
+      aus += t.charAt(i); i++;
+    }
+    return aus;
+  }
+
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
+  }
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
+})();
 </script>
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Navigationsleiste  (v8.2, 12.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
+     - v8.2: Fähnchen hängen am sichtbaren Dino-Bild (.dino-ikon, sonst #trex/.dino-ecke) –
+       auch auf Seiten ohne #trex und wenn der Dino nicht unten rechts steht; Lage und Größe
+       folgen dem Dino bei Scrollen, Größenänderung und Ein-/Ausblenden.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -981,6 +1436,14 @@ KARTEN.forEach(k=>renderKarte(k));
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -992,58 +1455,185 @@ KARTEN.forEach(k=>renderKarte(k));
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function dino(){
+      var l = document.querySelectorAll('.dino-ikon, #trex, .dino-ecke');
+      for (var i = 0; i < l.length; i++) { var r = l[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return l[i]; }
+      return l[0] || null;
+    }
+    function fahnen(){
+      if (!dino() || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+      var warte = false;
+      function lege(){
+        warte = false;
+        var z = dino(), r = z ? z.getBoundingClientRect() : null;
+        if (!r || r.width === 0 || r.height === 0) { d.style.display = 'none'; return; }
+        var g = Math.min(r.width, r.height);
+        d.style.display = ''; d.style.right = 'auto'; d.style.bottom = 'auto';
+        d.style.left = (r.left + (r.width - g) / 2) + 'px'; d.style.top = (r.top + r.height - g) + 'px';
+        d.style.width = d.style.height = g + 'px';
+        d.firstChild.style.width = d.firstChild.style.height = g + 'px';
+      }
+      function bald(){ if (!warte) { warte = true; requestAnimationFrame(lege); } }
+      lege();
+      window.addEventListener('resize', bald); window.addEventListener('scroll', bald, true);
+      try { new MutationObserver(bald).observe(document.body, { attributes: true, childList: true, subtree: true }); } catch (e) {}
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -1067,8 +1657,12 @@ KARTEN.forEach(k=>renderKarte(k));
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -1231,7 +1825,7 @@ KARTEN.forEach(k=>renderKarte(k));
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -1282,6 +1876,8 @@ KARTEN.forEach(k=>renderKarte(k));
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -1300,13 +1896,13 @@ KARTEN.forEach(k=>renderKarte(k));
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -1323,7 +1919,7 @@ KARTEN.forEach(k=>renderKarte(k));
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -1333,11 +1929,11 @@ KARTEN.forEach(k=>renderKarte(k));
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });
