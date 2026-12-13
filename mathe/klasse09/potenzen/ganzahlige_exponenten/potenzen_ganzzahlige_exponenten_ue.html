@@ -89,9 +89,245 @@
 })();
 </script>
 <!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Übung: Potenzen mit ganzzahligen Exponenten</title>
 <meta name="description" content="Übung zu Potenzen mit ganzzahligen Exponenten in drei Niveaustufen: Potenzen mit negativem Exponenten berechnen, zwischen Bruch und Potenz umformen, zuordnen und Aussagen beurteilen. Mit Wiederholung der Potenzgesetze aus Klasse 9 und abschließender Auswertung.">
+<meta name="description-en" content="Practice on powers with integer exponents at three difficulty levels: calculating powers with negative exponents, converting between fractions and powers, matching and judging statements. With revision of the laws of indices from Year 9 and a final evaluation.">
 <meta name="keywords" content="Potenzen, negative Exponenten, ganzzahlige Exponenten, Kehrwert, Umformen, Potenzgesetze, Übung">
 <meta name="typ" content="Übung">
 <meta name="klasse" content="9">
@@ -114,7 +350,7 @@
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{font-size:16px}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:'Nunito',system-ui,-apple-system,sans-serif;font-size:1.0625rem;line-height:1.55}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:1.0625rem;line-height:1.55}
 .wrap{max-width:960px;margin:0 auto;padding:16px 16px 80px}
 header.kopf{background:var(--blue-light);border:2px solid var(--blue);border-radius:16px;padding:18px 20px;margin-bottom:14px}
 .kopf h1{margin:0 0 4px;font-size:1.6rem;line-height:1.25}
@@ -221,35 +457,35 @@ table.ausw td.name{text-align:left;font-weight:700}
 <div class="wrap">
 
 <header class="kopf">
-  <p class="sub">Einführungsphase · Mathematik · Übung</p>
-  <h1>Übung: Potenzen mit ganzzahligen Exponenten</h1>
-  <p class="ziel">Trainiere, Potenzen wie \(a^{-b}\) zu berechnen und zwischen Bruch- und Potenzschreibweise umzuformen. Wähle oben dein Niveau – du kannst es jederzeit wechseln.</p>
+  <p class="sub"><span data-sp="de">Einführungsphase · Mathematik · Übung</span><span data-sp="en">Introductory phase · Mathematics · Practice</span></p>
+  <h1><span data-sp="de">Übung: Potenzen mit ganzzahligen Exponenten</span><span data-sp="en">Practice: powers with integer exponents</span></h1>
+  <p class="ziel"><span data-sp="de">Trainiere, Potenzen wie \(a^{-b}\) zu berechnen und zwischen Bruch- und Potenzschreibweise umzuformen. Wähle oben dein Niveau – du kannst es jederzeit wechseln.</span><span data-sp="en">Practise calculating powers like \(a^{-b}\) and converting between fraction and power notation. Choose your level at the top – you can change it at any time.</span></p>
 </header>
 
 <nav class="tabs" id="tabs">
-  <button class="tab active" data-card="k1">1 Berechnen</button>
-  <button class="tab" data-card="k2">2 Umformen</button>
-  <button class="tab" data-card="k3">3 Zuordnen</button>
-  <button class="tab" data-card="k4">4 Wahr oder falsch?</button>
-  <button class="tab" data-card="k5">5 Wiederholung</button>
-  <button class="tab" data-card="k6">6 Auswertung</button>
+  <button class="tab active" data-card="k1"><span data-sp="de">1 Berechnen</span><span data-sp="en">1 Calculating</span></button>
+  <button class="tab" data-card="k2"><span data-sp="de">2 Umformen</span><span data-sp="en">2 Converting</span></button>
+  <button class="tab" data-card="k3"><span data-sp="de">3 Zuordnen</span><span data-sp="en">3 Matching</span></button>
+  <button class="tab" data-card="k4"><span data-sp="de">4 Wahr oder falsch?</span><span data-sp="en">4 True or false?</span></button>
+  <button class="tab" data-card="k5"><span data-sp="de">5 Wiederholung</span><span data-sp="en">5 Revision</span></button>
+  <button class="tab" data-card="k6"><span data-sp="de">6 Auswertung</span><span data-sp="en">6 Evaluation</span></button>
 </nav>
 
 <div class="lvlbar" id="lvlbar">
-  <span class="lab">Niveau:</span>
-  <button class="lvlbtn on" data-lvl="g">Grundlagen</button>
-  <button class="lvlbtn" data-lvl="f">Fortgeschritten</button>
-  <button class="lvlbtn" data-lvl="p">Profi</button>
+  <span class="lab"><span data-sp="de">Niveau:</span><span data-sp="en">Level:</span></span>
+  <button class="lvlbtn" data-lvl="g"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+  <button class="lvlbtn" data-lvl="f"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+  <button class="lvlbtn" data-lvl="p"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
 </div>
 
-<section class="karte show" id="k1"><h2>1 · Potenzen berechnen</h2><div class="slot"></div></section>
-<section class="karte" id="k2"><h2>2 · Umformen: Bruch und Potenz</h2><div class="slot"></div></section>
-<section class="karte" id="k3"><h2>3 · Zuordnen</h2><div class="slot"></div></section>
-<section class="karte" id="k4"><h2>4 · Wahr oder falsch?</h2><div class="slot"></div></section>
-<section class="karte" id="k5"><h2>5 · Wiederholung: Potenzgesetze (Klasse 9)</h2><div class="slot"></div></section>
+<section class="karte show" id="k1"><h2><span data-sp="de">1 · Potenzen berechnen</span><span data-sp="en">1 · Calculating powers</span></h2><div class="slot"></div></section>
+<section class="karte" id="k2"><h2><span data-sp="de">2 · Umformen: Bruch und Potenz</span><span data-sp="en">2 · Converting: fraction and power</span></h2><div class="slot"></div></section>
+<section class="karte" id="k3"><h2><span data-sp="de">3 · Zuordnen</span><span data-sp="en">3 · Matching</span></h2><div class="slot"></div></section>
+<section class="karte" id="k4"><h2><span data-sp="de">4 · Wahr oder falsch?</span><span data-sp="en">4 · True or false?</span></h2><div class="slot"></div></section>
+<section class="karte" id="k5"><h2><span data-sp="de">5 · Wiederholung: Potenzgesetze (Klasse 9)</span><span data-sp="en">5 · Revision: laws of indices (Year 9)</span></h2><div class="slot"></div></section>
 <section class="karte" id="k6">
-  <h2>6 · Auswertung</h2>
-  <p>Hier siehst du, welche Aufgaben du schon geprüft hast. Tippe auf ein Feld, um direkt zu dieser Aufgabe zu springen.</p>
+  <h2><span data-sp="de">6 · Auswertung</span><span data-sp="en">6 · Results</span></h2>
+  <p><span data-sp="de">Hier siehst du, welche Aufgaben du schon geprüft hast. Tippe auf ein Feld, um direkt zu dieser Aufgabe zu springen.</span><span data-sp="en">Here you can see which tasks you have already checked. Tap a box to jump straight to that task.</span></p>
   <table class="ausw" id="auswTab"></table>
   <div class="summary" id="auswSum"></div>
 </section>
@@ -268,7 +504,7 @@ function F(z, n){ return '<span class="frac"><span>' + z + '</span><span>' + n +
 function KL(inner, ex){ return '<span class="klam">(</span>' + inner + '<span class="klam">)</span>' + (ex ? '<sup class="exs">' + ex + '</sup>' : ''); }
 function L(s){ return '<div class="lz">' + s + '</div>'; }
 var EQ = ' ' + M('=') + ' ';
-var LVN = { g:'Grundlagen', f:'Fortgeschritten', p:'Profi' };
+var LVN = { g:SP('Grundlagen', 'Basics'), f:SP('Fortgeschritten', 'Advanced'), p:SP('Profi', 'Expert') };
 
 /* =========================================================
    Aufgabendaten
@@ -276,87 +512,87 @@ var LVN = { g:'Grundlagen', f:'Fortgeschritten', p:'Profi' };
    ========================================================= */
 var DATA = [
 /* ---------- Karte 1: Berechnen ---------- */
-{ id:'k1g', card:'k1', lvl:'g', type:'fields', title:'Berechne.',
-  intro:'Gib Ergebnisse, die keine ganzen Zahlen sind, als Bruch an: Zähler oben, Nenner unten eintragen.',
+{ id:'k1g', card:'k1', lvl:'g', type:'fields', title:SP('Berechne.', 'Calculate.'),
+  intro:SP('Gib Ergebnisse, die keine ganzen Zahlen sind, als Bruch an: Zähler oben, Nenner unten eintragen.', 'Give results that are not whole numbers as fractions: enter the numerator at the top and the denominator at the bottom.'),
   items:[ M('3^{-2} =')+' [[fr:1:9]]', M('5^{-1} =')+' [[fr:1:5]]', M('7^{0} =')+' [[n:1]]', M('2^{-4} =')+' [[fr:1:16]]', M('10^{-2} =')+' [[fr:1:100]]' ],
-  hint:R`Ein negativer Exponent bedeutet Kehrwert – das Ergebnis wird dadurch nicht negativ.`,
+  hint:SP(R`Ein negativer Exponent bedeutet Kehrwert – das Ergebnis wird dadurch nicht negativ.`, R`A negative exponent means reciprocal – it doesn't make the result negative.`),
   tips:[
-    ['Tipp 1 anzeigen', R`Schreibe jede Potenz mit negativem Exponenten zuerst als Bruch: Zähler 1, im Nenner dieselbe Potenz mit positivem Exponenten.`],
-    ['Tipp 2 anzeigen', R`Für den Exponenten 0 gibt es eine eigene Festlegung. Sie gilt für jede Basis \(a\neq 0\).`],
-    ['Musterlösung anzeigen',
+    [SP('Tipp 1 anzeigen', 'Show hint 1'), SP(R`Schreibe jede Potenz mit negativem Exponenten zuerst als Bruch: Zähler 1, im Nenner dieselbe Potenz mit positivem Exponenten.`, R`First write each power with a negative exponent as a fraction: numerator 1, and in the denominator the same power with a positive exponent.`)],
+    [SP('Tipp 2 anzeigen', 'Show tip 2'), SP(R`Für den Exponenten 0 gibt es eine eigene Festlegung. Sie gilt für jede Basis \(a\neq 0\).`, R`There is a separate definition for the exponent 0. It applies to every base \(a\neq 0\).`)],
+    [SP('Musterlösung anzeigen', 'Show model solution'),
       L('a) '+M('3^{-2} =')+' '+F(1,M('3^2'))+EQ+F(1,9)) +
       L('b) '+M('5^{-1} =')+' '+F(1,M('5^1'))+EQ+F(1,5)) +
-      L('c) '+M('7^{0} = 1')+' &nbsp;(Festlegung '+M(R`a^0=1`)+')') +
+      L('c) '+M('7^{0} = 1')+SP(' &nbsp;(Festlegung ', ' &nbsp;(definition ')+M(R`a^0=1`)+')') +
       L('d) '+M('2^{-4} =')+' '+F(1,M('2^4'))+EQ+F(1,16)) +
       L('e) '+M('10^{-2} =')+' '+F(1,M('10^2'))+EQ+F(1,100)) ]
   ]},
-{ id:'k1f', card:'k1', lvl:'f', type:'fields', title:'Berechne.',
-  intro:'Gib Ergebnisse, die keine ganzen Zahlen sind, als Bruch an. Ein Minuszeichen trägst du in den Zähler ein.',
+{ id:'k1f', card:'k1', lvl:'f', type:'fields', title:SP('Berechne.', 'Calculate.'),
+  intro:SP('Gib Ergebnisse, die keine ganzen Zahlen sind, als Bruch an. Ein Minuszeichen trägst du in den Zähler ein.', 'Give results that are not whole numbers as fractions. Put a minus sign in the numerator.'),
   items:[ M('(-2)^{-3} =')+' [[fr:-1:8]]', M('(-3)^{-2} =')+' [[fr:1:9]]', KL(F(1,2),'−3')+EQ+'[[n:8]]', KL(F(2,3),'−2')+EQ+'[[fr:9:4]]', M('-2^{-2} =')+' [[fr:-1:4]]' ],
-  hint:R`Prüfe bei jeder Aufgabe, was genau die Basis ist, und achte auf das Vorzeichen.`,
+  hint:SP(R`Prüfe bei jeder Aufgabe, was genau die Basis ist, und achte auf das Vorzeichen.`, R`For each task check exactly what the base is, and watch the sign.`),
   tips:[
-    ['Tipp 1 anzeigen', R`Gehört das Minuszeichen zur Basis (es steht in der Klammer) oder steht es vor der Potenz? Bei \(-2^{-2}\) ist die Basis nur \(2\).`],
-    ['Tipp 2 anzeigen', R`Ist die Basis ein Bruch, bildest du den Kehrwert des Bruchs und potenzierst dann mit dem positiven Exponenten.`],
-    ['Musterlösung anzeigen',
+    [SP('Tipp 1 anzeigen', 'Show hint 1'), SP(R`Gehört das Minuszeichen zur Basis (es steht in der Klammer) oder steht es vor der Potenz? Bei \(-2^{-2}\) ist die Basis nur \(2\).`, R`Does the minus sign belong to the base (it is inside the bracket) or is it in front of the power? In \(-2^{-2}\) the base is only \(2\).`)],
+    [SP('Tipp 2 anzeigen', 'Show tip 2'), SP(R`Ist die Basis ein Bruch, bildest du den Kehrwert des Bruchs und potenzierst dann mit dem positiven Exponenten.`, R`If the base is a fraction, take the reciprocal of the fraction and then raise it to the positive exponent.`)],
+    [SP('Musterlösung anzeigen', 'Show model solution'),
       L('a) '+M('(-2)^{-3} =')+' '+F(1,M('(-2)^3'))+EQ+F(1,M('-8'))+EQ+M('-')+F(1,8)) +
       L('b) '+M('(-3)^{-2} =')+' '+F(1,M('(-3)^2'))+EQ+F(1,9)) +
       L('c) '+KL(F(1,2),'−3')+EQ+KL(F(2,1),'3')+EQ+M('2^3 = 8')) +
       L('d) '+KL(F(2,3),'−2')+EQ+KL(F(3,2),'2')+EQ+F(9,4)) +
       L('e) '+M('-2^{-2} = -')+F(1,M('2^2'))+EQ+M('-')+F(1,4)) ]
   ]},
-{ id:'k1p', card:'k1', lvl:'p', type:'fields', title:'Berechne.',
-  intro:'Gib Ergebnisse, die keine ganzen Zahlen sind, als vollständig gekürzten Bruch an. Ein Minuszeichen trägst du in den Zähler ein.',
-  items:[ M(R`4\cdot 2^{-3} =`)+' [[fr:1:2]]', M('(-1)^{-7} =')+' [[n:-1]]', M('0{,}5^{-2} =')+' [[n:4]]', M('3^{-2} + 3^{-1} =')+' [[fr:4:9]]', KL(M('-')+F(2,5),'−3')+EQ+'[[fr:-125:8]]' ],
-  hint:R`Rechne jede Potenz zuerst einzeln als Bruch aus, bevor du multiplizierst oder addierst.`,
+{ id:'k1p', card:'k1', lvl:'p', type:'fields', title:SP('Berechne.', 'Calculate.'),
+  intro:SP('Gib Ergebnisse, die keine ganzen Zahlen sind, als vollständig gekürzten Bruch an. Ein Minuszeichen trägst du in den Zähler ein.', 'Give results that are not whole numbers as fully simplified fractions. Put a minus sign in the numerator.'),
+  items:[ M(R`4\cdot 2^{-3} =`)+' [[fr:1:2]]', M('(-1)^{-7} =')+' [[n:-1]]', M(SP('0{,}5^{-2} =', '0.5^{-2} ='))+' [[n:4]]', M('3^{-2} + 3^{-1} =')+' [[fr:4:9]]', KL(M('-')+F(2,5),'−3')+EQ+'[[fr:-125:8]]' ],
+  hint:SP(R`Rechne jede Potenz zuerst einzeln als Bruch aus, bevor du multiplizierst oder addierst.`, R`First work out each power separately as a fraction before you multiply or add.`),
   tips:[
-    ['Tipp 1 anzeigen', R`Schreibe Dezimalzahlen als Basis vorher als Bruch. Bei negativer Basis entscheidet der Exponent (gerade oder ungerade) über das Vorzeichen.`],
-    ['Tipp 2 anzeigen', R`Zum Addieren zweier Brüche brauchst du einen gemeinsamen Nenner.`],
-    ['Musterlösung anzeigen',
+    [SP('Tipp 1 anzeigen', 'Show hint 1'), SP(R`Schreibe Dezimalzahlen als Basis vorher als Bruch. Bei negativer Basis entscheidet der Exponent (gerade oder ungerade) über das Vorzeichen.`, R`Write decimals as the base as a fraction first. With a negative base the exponent (even or odd) decides the sign.`)],
+    [SP('Tipp 2 anzeigen', 'Show tip 2'), SP(R`Zum Addieren zweier Brüche brauchst du einen gemeinsamen Nenner.`, R`To add two fractions you need a common denominator.`)],
+    [SP('Musterlösung anzeigen', 'Show model solution'),
       L('a) '+M(R`4\cdot 2^{-3} = 4\cdot`)+' '+F(1,M('2^3'))+EQ+F(4,8)+EQ+F(1,2)) +
       L('b) '+M('(-1)^{-7} =')+' '+F(1,M('(-1)^7'))+EQ+F(1,M('-1'))+EQ+M('-1')) +
-      L('c) '+M('0{,}5^{-2} =')+' '+KL(F(1,2),'−2')+EQ+M('2^2 = 4')) +
+      L('c) '+M(SP('0{,}5^{-2} =', '0.5^{-2} ='))+' '+KL(F(1,2),'−2')+EQ+M('2^2 = 4')) +
       L('d) '+M('3^{-2}+3^{-1} =')+' '+F(1,9)+M('+')+F(1,3)+EQ+F(1,9)+M('+')+F(3,9)+EQ+F(4,9)) +
       L('e) '+KL(M('-')+F(2,5),'−3')+EQ+KL(M('-')+F(5,2),'3')+EQ+M('-')+F(125,8)) ]
   ]},
 
 /* ---------- Karte 2: Umformen ---------- */
-{ id:'k2g', card:'k2', lvl:'g', type:'fields', title:'Ergänze den fehlenden Exponenten.',
-  intro:R`Es gilt \(x\neq 0\).`,
+{ id:'k2g', card:'k2', lvl:'g', type:'fields', title:SP('Ergänze den fehlenden Exponenten.', 'Fill in the missing exponent.'),
+  intro:SP(R`Es gilt \(x\neq 0\).`, R`\(x\neq 0\) applies.`),
   items:[ F(1,M('4^3'))+EQ+M('4')+'[[ex:-3]]', M('6^{-2} =')+' '+F(M('1'),M('6')+'[[ex:2]]'), F(1,M('x^5'))+EQ+M('x')+'[[ex:-5]]', F(1,1000)+EQ+M('10')+'[[ex:-3]]', F(1,8)+EQ+M('2')+'[[ex:-3]]' ],
-  hint:R`Wandert eine Potenz zwischen Nenner und Zähler, ändert sich ihr Exponent.`,
+  hint:SP(R`Wandert eine Potenz zwischen Nenner und Zähler, ändert sich ihr Exponent.`, R`If a power moves between denominator and numerator, its exponent changes.`),
   tips:[
-    ['Tipp 1 anzeigen', R`Nutze \(a^{-b}\) ist gleich 1 geteilt durch \(a^b\) – in beide Richtungen. Dabei wechselt nur das Vorzeichen des Exponenten.`],
-    ['Tipp 2 anzeigen', R`Steht im Nenner eine Zahl ohne Exponent, schreibe sie zuerst als Potenz der vorgegebenen Basis.`],
-    ['Musterlösung anzeigen',
+    [SP('Tipp 1 anzeigen', 'Show hint 1'), SP(R`Nutze \(a^{-b}\) ist gleich 1 geteilt durch \(a^b\) – in beide Richtungen. Dabei wechselt nur das Vorzeichen des Exponenten.`, R`Use the fact that \(a^{-b}\) equals 1 divided by \(a^b\) – in both directions. Only the sign of the exponent changes.`)],
+    [SP('Tipp 2 anzeigen', 'Show tip 2'), SP(R`Steht im Nenner eine Zahl ohne Exponent, schreibe sie zuerst als Potenz der vorgegebenen Basis.`, R`If there is a number without an exponent in the denominator, first write it as a power of the given base.`)],
+    [SP('Musterlösung anzeigen', 'Show model solution'),
       L('a) '+F(1,M('4^3'))+EQ+M('4^{-3}')) +
       L('b) '+M('6^{-2} =')+' '+F(1,M('6^2'))) +
       L('c) '+F(1,M('x^5'))+EQ+M('x^{-5}')) +
       L('d) '+F(1,1000)+EQ+F(1,M('10^3'))+EQ+M('10^{-3}')) +
       L('e) '+F(1,8)+EQ+F(1,M('2^3'))+EQ+M('2^{-3}')) ]
   ]},
-{ id:'k2f', card:'k2', lvl:'f', type:'fields', title:'Ergänze den fehlenden Exponenten.',
-  intro:R`Es gilt \(x\neq 0\).`,
-  items:[ F(M('3'),M('x^2'))+EQ+M(R`3\cdot x`)+'[[ex:-2]]', M(R`4\cdot x^{-3} =`)+' '+F(M('4'),M('x')+'[[ex:3]]'), F(1,M('x^{-4}'))+EQ+M('x')+'[[ex:4]]', M('0{,}0001 = 10')+'[[ex:-4]]', F(1,81)+EQ+M('3')+'[[ex:-4]]' ],
-  hint:R`Achte darauf, dass nur die Potenz zwischen Zähler und Nenner wechselt.`,
+{ id:'k2f', card:'k2', lvl:'f', type:'fields', title:SP('Ergänze den fehlenden Exponenten.', 'Fill in the missing exponent.'),
+  intro:SP(R`Es gilt \(x\neq 0\).`, R`\(x\neq 0\) applies.`),
+  items:[ F(M('3'),M('x^2'))+EQ+M(R`3\cdot x`)+'[[ex:-2]]', M(R`4\cdot x^{-3} =`)+' '+F(M('4'),M('x')+'[[ex:3]]'), F(1,M('x^{-4}'))+EQ+M('x')+'[[ex:4]]', M(SP('0{,}0001 = 10', '0.0001 = 10'))+'[[ex:-4]]', F(1,81)+EQ+M('3')+'[[ex:-4]]' ],
+  hint:SP(R`Achte darauf, dass nur die Potenz zwischen Zähler und Nenner wechselt.`, R`Make sure that only the power moves between numerator and denominator.`),
   tips:[
-    ['Tipp 1 anzeigen', R`Ein Faktor vor der Potenz bleibt, wo er ist. Nur die Potenz wechselt zwischen Zähler und Nenner – und damit das Vorzeichen ihres Exponenten.`],
-    ['Tipp 2 anzeigen', R`Schreibe Dezimalzahlen zuerst als Bruch mit dem Zähler 1. Die Anzahl der Nachkommastellen hilft dir beim Nenner.`],
-    ['Musterlösung anzeigen',
+    [SP('Tipp 1 anzeigen', 'Show hint 1'), SP(R`Ein Faktor vor der Potenz bleibt, wo er ist. Nur die Potenz wechselt zwischen Zähler und Nenner – und damit das Vorzeichen ihres Exponenten.`, R`A factor in front of the power stays where it is. Only the power moves between numerator and denominator – and with it the sign of its exponent changes.`)],
+    [SP('Tipp 2 anzeigen', 'Show tip 2'), SP(R`Schreibe Dezimalzahlen zuerst als Bruch mit dem Zähler 1. Die Anzahl der Nachkommastellen hilft dir beim Nenner.`, R`First write decimals as a fraction with numerator 1. The number of decimal places helps you with the denominator.`)],
+    [SP('Musterlösung anzeigen', 'Show model solution'),
       L('a) '+F(3,M('x^2'))+EQ+M(R`3\cdot`)+' '+F(1,M('x^2'))+EQ+M(R`3\cdot x^{-2}`)) +
       L('b) '+M(R`4\cdot x^{-3} = 4\cdot`)+' '+F(1,M('x^3'))+EQ+F(4,M('x^3'))) +
-      L('c) '+F(1,M('x^{-4}'))+EQ+M('x^{4}')+' &nbsp;(Potenz wandert aus dem Nenner in den Zähler)') +
-      L('d) '+M('0{,}0001 =')+' '+F(1,10000)+EQ+F(1,M('10^4'))+EQ+M('10^{-4}')) +
+      L('c) '+F(1,M('x^{-4}'))+EQ+M('x^{4}')+SP(' &nbsp;(Potenz wandert aus dem Nenner in den Zähler)', ' &nbsp;(the power moves from the denominator to the numerator)')) +
+      L('d) '+M(SP('0{,}0001 =', '0.0001 ='))+' '+F(1,10000)+EQ+F(1,M('10^4'))+EQ+M('10^{-4}')) +
       L('e) '+F(1,81)+EQ+F(1,M('3^4'))+EQ+M('3^{-4}')) ]
   ]},
-{ id:'k2p', card:'k2', lvl:'p', type:'fields', title:'Ergänze den fehlenden Exponenten.',
-  intro:R`Es gilt \(x\neq 0\) und \(a\neq 0\).`,
+{ id:'k2p', card:'k2', lvl:'p', type:'fields', title:SP('Ergänze den fehlenden Exponenten.', 'Fill in the missing exponent.'),
+  intro:SP(R`Es gilt \(x\neq 0\) und \(a\neq 0\).`, R`\(x\neq 0\) and \(a\neq 0\) apply.`),
   items:[ KL(F(2,3),'−2')+EQ+KL(F(3,2),'')+'[[ex:2]]', F(M('5'),M(R`2\cdot x^3`))+EQ+F(5,2)+M(R`\cdot x`)+'[[ex:-3]]', F(1,M('a^{-2}'))+M(R`\cdot a^{-5} = a`)+'[[ex:-3]]', F(1,M('x^2'))+M(R`\cdot`)+F(1,M('x^3'))+EQ+M('x')+'[[ex:-5]]', KL(F(1,M('x')),'−4')+EQ+M('x')+'[[ex:4]]' ],
-  hint:R`Forme zuerst um, dann wende die Potenzgesetze an.`,
+  hint:SP(R`Forme zuerst um, dann wende die Potenzgesetze an.`, R`Convert first, then apply the laws of indices.`),
   tips:[
-    ['Tipp 1 anzeigen', R`Schreibe alle Potenzen im Nenner zuerst als Potenzen mit negativem Exponenten (oder umgekehrt), damit alles in derselben Schreibweise steht.`],
-    ['Tipp 2 anzeigen', R`Bei gleicher Basis gilt auch für negative Exponenten: \(a^m\cdot a^n = a^{m+n}\).`],
-    ['Musterlösung anzeigen',
-      L('a) '+KL(F(2,3),'−2')+EQ+KL(F(3,2),'2')+' &nbsp;(Kehrwert des Bruchs)') +
+    [SP('Tipp 1 anzeigen', 'Show hint 1'), SP(R`Schreibe alle Potenzen im Nenner zuerst als Potenzen mit negativem Exponenten (oder umgekehrt), damit alles in derselben Schreibweise steht.`, R`First write all powers in the denominator as powers with negative exponents (or the other way round) so that everything is in the same notation.`)],
+    [SP('Tipp 2 anzeigen', 'Show tip 2'), SP(R`Bei gleicher Basis gilt auch für negative Exponenten: \(a^m\cdot a^n = a^{m+n}\).`, R`With the same base this also holds for negative exponents: \(a^m\cdot a^n = a^{m+n}\).`)],
+    [SP('Musterlösung anzeigen', 'Show model solution'),
+      L('a) '+KL(F(2,3),'−2')+EQ+KL(F(3,2),'2')+SP(' &nbsp;(Kehrwert des Bruchs)', ' &nbsp;(reciprocal of the fraction)')) +
       L('b) '+F(5,M(R`2\cdot x^3`))+EQ+F(5,2)+M(R`\cdot`)+F(1,M('x^3'))+EQ+F(5,2)+M(R`\cdot x^{-3}`)) +
       L('c) '+F(1,M('a^{-2}'))+M(R`\cdot a^{-5} = a^{2}\cdot a^{-5} = a^{2+(-5)} = a^{-3}`)) +
       L('d) '+F(1,M('x^2'))+M(R`\cdot`)+F(1,M('x^3'))+EQ+F(1,M('x^5'))+EQ+M('x^{-5}')) +
@@ -364,101 +600,101 @@ var DATA = [
   ]},
 
 /* ---------- Karte 3: Zuordnen ---------- */
-{ id:'k3g', card:'k3', lvl:'g', type:'pairs', title:'Ordne jeder Potenz ihren Wert zu.',
+{ id:'k3g', card:'k3', lvl:'g', type:'pairs', title:SP('Ordne jeder Potenz ihren Wert zu.', 'Match each power to its value.'),
   left:[ M('2^{-1}'), M('2^{-3}'), M('5^{-2}'), M('3^{0}'), M('10^{-1}') ],
-  right:[ F(1,2), F(1,8), F(1,25), M('1'), M('0{,}1') ],
-  hint:R`Schreibe jede Potenz zuerst als Bruch mit positivem Exponenten im Nenner.`,
+  right:[ F(1,2), F(1,8), F(1,25), M('1'), M(SP('0{,}1', '0.1')) ],
+  hint:SP(R`Schreibe jede Potenz zuerst als Bruch mit positivem Exponenten im Nenner.`, R`First write each power as a fraction with a positive exponent in the denominator.`),
   tips:[
-    ['Tipp anzeigen', R`Rechne zu jeder Potenz links den Nenner aus, bevor du einen Partner suchst.`],
-    ['Musterlösung anzeigen',
+    [SP('Tipp anzeigen', 'Show tip'), SP(R`Rechne zu jeder Potenz links den Nenner aus, bevor du einen Partner suchst.`, R`For each power on the left, work out the denominator before you look for a partner.`)],
+    [SP('Musterlösung anzeigen', 'Show model solution'),
       L(M('2^{-1} =')+' '+F(1,2)) + L(M('2^{-3} =')+' '+F(1,M('2^3'))+EQ+F(1,8)) + L(M('5^{-2} =')+' '+F(1,M('5^2'))+EQ+F(1,25)) +
-      L(M('3^{0} = 1')) + L(M('10^{-1} =')+' '+F(1,10)+EQ+M('0{,}1')) ]
+      L(M('3^{0} = 1')) + L(M('10^{-1} =')+' '+F(1,10)+EQ+M(SP('0{,}1', '0.1'))) ]
   ]},
-{ id:'k3f', card:'k3', lvl:'f', type:'pairs', title:'Ordne jeder Potenz ihren Wert zu.',
+{ id:'k3f', card:'k3', lvl:'f', type:'pairs', title:SP('Ordne jeder Potenz ihren Wert zu.', 'Match each power to its value.'),
   left:[ M('(-2)^{-2}'), M('(-2)^{-3}'), M('-2^{-2}'), KL(F(1,2),'−3'), M('2^{-3}') ],
   right:[ F(1,4), M('-')+F(1,8), M('-')+F(1,4), M('8'), F(1,8) ],
-  hint:R`Kläre bei jedem Term zuerst, was die Basis ist.`,
+  hint:SP(R`Kläre bei jedem Term zuerst, was die Basis ist.`, R`For each expression first clarify what the base is.`),
   tips:[
-    ['Tipp anzeigen', R`Gehört das Minuszeichen zur Basis? Nur dann kann der Exponent (gerade oder ungerade) das Vorzeichen beeinflussen.`],
-    ['Musterlösung anzeigen',
+    [SP('Tipp anzeigen', 'Show tip'), SP(R`Gehört das Minuszeichen zur Basis? Nur dann kann der Exponent (gerade oder ungerade) das Vorzeichen beeinflussen.`, R`Does the minus sign belong to the base? Only then can the exponent (even or odd) affect the sign.`)],
+    [SP('Musterlösung anzeigen', 'Show model solution'),
       L(M('(-2)^{-2} =')+' '+F(1,M('(-2)^2'))+EQ+F(1,4)) + L(M('(-2)^{-3} =')+' '+F(1,M('(-2)^3'))+EQ+M('-')+F(1,8)) +
       L(M('-2^{-2} = -')+F(1,M('2^2'))+EQ+M('-')+F(1,4)) + L(KL(F(1,2),'−3')+EQ+M('2^3 = 8')) + L(M('2^{-3} =')+' '+F(1,8)) ]
   ]},
-{ id:'k3p', card:'k3', lvl:'p', type:'pairs', title:'Ordne jedem Term den gleichwertigen Term zu.',
-  intro:R`Es gilt \(x\neq 0\).`,
+{ id:'k3p', card:'k3', lvl:'p', type:'pairs', title:SP('Ordne jedem Term den gleichwertigen Term zu.', 'Match each expression to the equivalent expression.'),
+  intro:SP(R`Es gilt \(x\neq 0\).`, R`\(x\neq 0\) applies.`),
   left:[ F(1,M('x^3')), F(M('2'),M('x^3')), F(1,M(R`2\cdot x^3`)), M(R`(2\cdot x)^{-3}`), F(1,M('x^{-3}')) ],
   right:[ M('x^{-3}'), M(R`2\cdot x^{-3}`), F(1,2)+M(R`\cdot x^{-3}`), F(1,M(R`8\cdot x^3`)), M('x^{3}') ],
-  hint:R`Achte genau darauf, welcher Teil des Terms im Nenner steht bzw. zur Basis gehört.`,
+  hint:SP(R`Achte genau darauf, welcher Teil des Terms im Nenner steht bzw. zur Basis gehört.`, R`Look carefully at which part of the expression is in the denominator or belongs to the base.`),
   tips:[
-    ['Tipp anzeigen', R`Bei \((2\cdot x)^{-3}\) gehört die 2 mit zur Basis – sie wird also auch potenziert. Bei \(2\cdot x^{-3}\) betrifft der Exponent nur \(x\).`],
-    ['Musterlösung anzeigen',
+    [SP('Tipp anzeigen', 'Show tip'), SP(R`Bei \((2\cdot x)^{-3}\) gehört die 2 mit zur Basis – sie wird also auch potenziert. Bei \(2\cdot x^{-3}\) betrifft der Exponent nur \(x\).`, R`In \((2\cdot x)^{-3}\) the 2 is part of the base – so it is raised to the power too. In \(2\cdot x^{-3}\) the exponent only affects \(x\).`)],
+    [SP('Musterlösung anzeigen', 'Show model solution'),
       L(F(1,M('x^3'))+EQ+M('x^{-3}')) + L(F(2,M('x^3'))+EQ+M(R`2\cdot x^{-3}`)) + L(F(1,M(R`2\cdot x^3`))+EQ+F(1,2)+M(R`\cdot x^{-3}`)) +
       L(M(R`(2\cdot x)^{-3} =`)+' '+F(1,M(R`(2\cdot x)^3`))+EQ+F(1,M(R`8\cdot x^3`))) + L(F(1,M('x^{-3}'))+EQ+M('x^3')) ]
   ]},
 
 /* ---------- Karte 4: Wahr oder falsch ---------- */
-{ id:'k4g', card:'k4', lvl:'g', type:'tf', title:'Entscheide: wahr oder falsch?',
-  st:[ [M('2^{-1} = -2'),0], [M('5^0 = 1'),1], [M('10^{-2} = 0{,}01'),1], [M('3^{-2} = -9'),0], [F(1,M('7^2'))+EQ+M('7^{-2}'),1] ],
-  hint:R`Rechne die Potenzen aus und vergleiche dann.`,
+{ id:'k4g', card:'k4', lvl:'g', type:'tf', title:SP('Entscheide: wahr oder falsch?', 'Decide: true or false?'),
+  st:[ [M('2^{-1} = -2'),0], [M('5^0 = 1'),1], [M(SP('10^{-2} = 0{,}01', '10^{-2} = 0.01')),1], [M('3^{-2} = -9'),0], [F(1,M('7^2'))+EQ+M('7^{-2}'),1] ],
+  hint:SP(R`Rechne die Potenzen aus und vergleiche dann.`, R`Work out the powers and then compare.`),
   tips:[
-    ['Tipp anzeigen', R`Denk daran: Ein negativer Exponent macht eine Zahl nicht negativ, und der Exponent wird nicht mit der Basis multipliziert.`],
-    ['Musterlösung anzeigen',
-      L(M('2^{-1} =')+' '+F(1,2)+' – also <b>falsch</b>.') + L(M('5^0 = 1')+' – <b>wahr</b> (Festlegung für '+M(R`a\neq 0`)+').') +
-      L(M('10^{-2} =')+' '+F(1,100)+EQ+M('0{,}01')+' – <b>wahr</b>.') + L(M('3^{-2} =')+' '+F(1,9)+' – also <b>falsch</b>.') +
-      L(F(1,M('7^2'))+EQ+M('7^{-2}')+' – <b>wahr</b> (Definition).') ]
+    [SP('Tipp anzeigen', 'Show tip'), SP(R`Denk daran: Ein negativer Exponent macht eine Zahl nicht negativ, und der Exponent wird nicht mit der Basis multipliziert.`, R`Remember: a negative exponent doesn't make a number negative, and the exponent is not multiplied by the base.`)],
+    [SP('Musterlösung anzeigen', 'Show model solution'),
+      L(M('2^{-1} =')+' '+F(1,2)+SP(' – also <b>falsch</b>.', ' – so <b>false</b>.')) + L(M('5^0 = 1')+SP(' – <b>wahr</b> (Festlegung für ', ' – <b>true</b> (definition for ')+M(R`a\neq 0`)+').') +
+      L(M('10^{-2} =')+' '+F(1,100)+EQ+M(SP('0{,}01', '0.01'))+SP(' – <b>wahr</b>.', ' – <b>true</b>.')) + L(M('3^{-2} =')+' '+F(1,9)+SP(' – also <b>falsch</b>.', ' – so <b>false</b>.')) +
+      L(F(1,M('7^2'))+EQ+M('7^{-2}')+SP(' – <b>wahr</b> (Definition).', ' – <b>true</b> (definition).')) ]
   ]},
-{ id:'k4f', card:'k4', lvl:'f', type:'tf', title:'Entscheide: wahr oder falsch?',
-  st:[ [M('(-3)^{-2}')+' ist positiv.',1], [M('0^{-1}')+' ist nicht definiert.',1], [M(R`a^{-3}\cdot a^{3} = 1`)+' für '+M(R`a\neq 0`)+'.',1], [M('2^{-3} > 2^{-2}'),0], [KL(M('-')+F(1,2),'−2')+EQ+M('-4'),0] ],
-  hint:R`Setze, wo es hilft, konkrete Zahlen ein und rechne nach.`,
+{ id:'k4f', card:'k4', lvl:'f', type:'tf', title:SP('Entscheide: wahr oder falsch?', 'Decide: true or false?'),
+  st:[ [M('(-3)^{-2}')+SP(' ist positiv.', ' is positive.'),1], [M('0^{-1}')+SP(' ist nicht definiert.', ' is not defined.'),1], [M(R`a^{-3}\cdot a^{3} = 1`)+SP(' für ', ' for ')+M(R`a\neq 0`)+'.',1], [M('2^{-3} > 2^{-2}'),0], [KL(M('-')+F(1,2),'−2')+EQ+M('-4'),0] ],
+  hint:SP(R`Setze, wo es hilft, konkrete Zahlen ein und rechne nach.`, R`Where it helps, substitute concrete numbers and check by calculating.`),
   tips:[
-    ['Tipp anzeigen', R`Schreibe jede Potenz als Bruch. Bei Vergleichen: Ein Bruch mit Zähler 1 ist umso kleiner, je größer sein Nenner ist.`],
-    ['Musterlösung anzeigen',
-      L(M('(-3)^{-2} =')+' '+F(1,9)+' – <b>wahr</b>.') + L(M('0^{-1}')+' wäre '+F(1,0)+' – <b>wahr</b>, durch 0 teilt man nicht.') +
-      L(M(R`a^{-3}\cdot a^{3} = a^{0} = 1`)+' – <b>wahr</b>.') + L(M('2^{-3} =')+' '+F(1,8)+' und '+M('2^{-2} =')+' '+F(1,4)+'; '+F(1,8)+' ist kleiner – also <b>falsch</b>.') +
-      L(KL(M('-')+F(1,2),'−2')+EQ+M('(-2)^2 = 4')+' – also <b>falsch</b>.') ]
+    [SP('Tipp anzeigen', 'Show tip'), SP(R`Schreibe jede Potenz als Bruch. Bei Vergleichen: Ein Bruch mit Zähler 1 ist umso kleiner, je größer sein Nenner ist.`, R`Write each power as a fraction. When comparing: a fraction with numerator 1 is smaller the bigger its denominator is.`)],
+    [SP('Musterlösung anzeigen', 'Show model solution'),
+      L(M('(-3)^{-2} =')+' '+F(1,9)+SP(' – <b>wahr</b>.', ' – <b>true</b>.')) + L(M('0^{-1}')+SP(' wäre ',' would be ')+F(1,0)+SP(' – <b>wahr</b>, durch 0 teilt man nicht.',' – <b>true</b>, you cannot divide by 0.')) +
+      L(M(R`a^{-3}\cdot a^{3} = a^{0} = 1`)+SP(' – <b>wahr</b>.', ' – <b>true</b>.')) + L(M('2^{-3} =')+' '+F(1,8)+SP(' und ', ' and ')+M('2^{-2} =')+' '+F(1,4)+'; '+F(1,8)+SP(' ist kleiner – also <b>falsch</b>.', ' is smaller – so <b>false</b>.')) +
+      L(KL(M('-')+F(1,2),'−2')+EQ+M('(-2)^2 = 4')+SP(' – also <b>falsch</b>.', ' – so <b>false</b>.')) ]
   ]},
-{ id:'k4p', card:'k4', lvl:'p', type:'tf', title:'Entscheide: wahr oder falsch?',
-  st:[ ['Für '+M(R`0\lt a\lt 1`)+' gilt '+M('a^{-2} > 1')+'.',1], ['Für alle '+M(R`a\neq 0`)+' gilt '+M('a^{-2} > 0')+'.',1], [M('a^{-3}')+' ist für jedes '+M(R`a\neq 0`)+' negativ.',0], [M('(a^{-1})^{-1} = a')+' für '+M(R`a\neq 0`)+'.',1], ['Für '+M('a > 1')+' wird '+M('a^{-n}')+' mit wachsendem '+M('n')+' größer.',0] ],
-  hint:R`Prüfe allgemeine Aussagen mit mehreren Beispielzahlen – auch mit negativen Zahlen und Zahlen zwischen 0 und 1.`,
+{ id:'k4p', card:'k4', lvl:'p', type:'tf', title:SP('Entscheide: wahr oder falsch?', 'Decide: true or false?'),
+  st:[ [SP('Für ', 'For ')+M(R`0\lt a\lt 1`)+SP(' gilt ', ' we have ')+M('a^{-2} > 1')+'.',1], [SP('Für alle ', 'For all ')+M(R`a\neq 0`)+SP(' gilt ', ' we have ')+M('a^{-2} > 0')+'.',1], [SP(M('a^{-3}')+' ist für jedes '+M(R`a\neq 0`)+' negativ.', M('a^{-3}')+' is negative for every '+M(R`a\neq 0`)+'.'),0], [M('(a^{-1})^{-1} = a')+SP(' für ', ' for ')+M(R`a\neq 0`)+'.',1], [SP('Für '+M('a > 1')+SP(' wird ', ' becomes ')+M('a^{-n}')+' mit wachsendem '+M('n')+' größer.', 'For '+M('a > 1')+', '+M('a^{-n}')+' gets bigger as '+M('n')+' grows.'),0] ],
+  hint:SP(R`Prüfe allgemeine Aussagen mit mehreren Beispielzahlen – auch mit negativen Zahlen und Zahlen zwischen 0 und 1.`, R`Check general statements with several example numbers – including negative numbers and numbers between 0 and 1.`),
   tips:[
-    ['Tipp anzeigen', R`Gute Testzahlen sind z. B. \(a = 2\), \(a = -2\) und \(a = 0{,}5\). Eine einzige passende Gegenzahl reicht, um eine Aussage zu widerlegen.`],
-    ['Musterlösung anzeigen',
-      L('1) <b>wahr</b>: '+M('a^{-2}')+' ist der Kehrwert von '+M('a^2')+'. Für '+M(R`0\lt a\lt 1`)+' ist '+M(R`0\lt a^2\lt 1`)+', der Kehrwert also größer als 1, z. B. '+M('0{,}5^{-2} = 4')+'.') +
-      L('2) <b>wahr</b>: '+M('a^2')+' ist für '+M(R`a\neq 0`)+' immer positiv, also auch '+F(1,M('a^2'))+'.') +
-      L('3) <b>falsch</b>: z. B. '+M('2^{-3} =')+' '+F(1,8)+' ist positiv. Negativ ist '+M('a^{-3}')+' nur für '+M(R`a\lt 0`)+'.') +
-      L('4) <b>wahr</b>: '+M('(a^{-1})^{-1} = a^{(-1)\\cdot(-1)} = a^1 = a')+'.') +
-      L('5) <b>falsch</b>: z. B. '+M('2^{-1} =')+' '+F(1,2)+', '+M('2^{-2} =')+' '+F(1,4)+', '+M('2^{-3} =')+' '+F(1,8)+' – die Werte werden kleiner.') ]
+    [SP('Tipp anzeigen', 'Show tip'), SP(R`Gute Testzahlen sind z. B. \(a = 2\), \(a = -2\) und \(a = 0{,}5\). Eine einzige passende Gegenzahl reicht, um eine Aussage zu widerlegen.`, R`Good test numbers are e.g. \(a = 2\), \(a = -2\) and \(a = 0.5\). A single counterexample is enough to disprove a statement.`)],
+    [SP('Musterlösung anzeigen', 'Show model solution'),
+      L(SP('1) <b>wahr</b>: '+M('a^{-2}')+' ist der Kehrwert von '+M('a^2')+'. Für '+M(R`0\lt a\lt 1`)+SP(' ist ', ' is ')+M(R`0\lt a^2\lt 1`)+', der Kehrwert also größer als 1, z. B. '+M(SP('0{,}5^{-2} = 4', '0.5^{-2} = 4'))+'.', '1) <b>true</b>: '+M('a^{-2}')+' is the reciprocal of '+M('a^2')+'. For '+M(R`0\lt a\lt 1`)+' we have '+M(R`0\lt a^2\lt 1`)+', so the reciprocal is greater than 1, e.g. '+M('0.5^{-2} = 4')+'.')) +
+      L(SP('2) <b>wahr</b>: '+M('a^2')+' ist für '+M(R`a\neq 0`)+' immer positiv, also auch '+F(1,M('a^2'))+'.', '2) <b>true</b>: for '+M(R`a\neq 0`)+', '+M('a^2')+' is always positive, so '+F(1,M('a^2'))+' is too.')) +
+      L(SP(SP('3) <b>falsch</b>: z. B. ', '3) <b>wrong</b>: z. B. ')+M('2^{-3} =')+' '+F(1,8)+' ist positiv. Negativ ist '+M('a^{-3}')+' nur für '+M(R`a\lt 0`)+'.', '3) <b>false</b>: e.g. '+M('2^{-3} =')+' '+F(1,8)+' is positive. '+M('a^{-3}')+' is only negative for '+M(R`a\lt 0`)+'.')) +
+      L(SP('4) <b>wahr</b>: ', '4) <b>true</b>: ')+M('(a^{-1})^{-1} = a^{(-1)\\cdot(-1)} = a^1 = a')+'.') +
+      L(SP('5) <b>falsch</b>: z. B. ', '5) <b>false</b>: e.g. ')+M('2^{-1} =')+' '+F(1,2)+', '+M('2^{-2} =')+' '+F(1,4)+', '+M('2^{-3} =')+' '+F(1,8)+SP(' – die Werte werden kleiner.', ' – the values get smaller.')) ]
   ]},
 
 /* ---------- Karte 5: Wiederholung Potenzgesetze ---------- */
-{ id:'k5g', card:'k5', lvl:'g', type:'mc', title:'Wähle jeweils den gleichwertigen Term.',
+{ id:'k5g', card:'k5', lvl:'g', type:'mc', title:SP('Wähle jeweils den gleichwertigen Term.', 'Choose the equivalent expression each time.'),
   qs:[ { q:'a) '+M(R`2^3\cdot 2^4`), o:[M('2^{7}'),M('2^{12}'),M('4^{7}'),M('4^{12}')] },
-       { q:'b) '+M('x^5 : x^2')+' &nbsp;(mit '+M(R`x\neq 0`)+')', o:[M('x^{3}'),M('x^{10}'),M('x^{7}'),M('x^{2{,}5}')] },
+       { q:'b) '+M('x^5 : x^2')+SP(' &nbsp;(mit ', ' &nbsp;(with ')+M(R`x\neq 0`)+')', o:[M('x^{3}'),M('x^{10}'),M('x^{7}'),M(SP('x^{2{,}5}', 'x^{2.5}'))] },
        { q:'c) '+M('(3^2)^3'), o:[M('3^{6}'),M('3^{5}'),M('3^{8}'),M('9^{5}')] } ],
-  hint:R`Überlege bei jeder Aufgabe, welches Potenzgesetz passt: Exponenten addieren, subtrahieren oder multiplizieren?`,
+  hint:SP(R`Überlege bei jeder Aufgabe, welches Potenzgesetz passt: Exponenten addieren, subtrahieren oder multiplizieren?`, R`For each task think about which law of indices fits: add, subtract or multiply the exponents?`),
   tips:[
-    ['Tipp anzeigen', R`Potenzgesetze: \(a^m\cdot a^n = a^{m+n}\), &nbsp;\(a^m : a^n = a^{m-n}\), &nbsp;\((a^m)^n = a^{m\cdot n}\). Die Basis bleibt dabei unverändert.`],
-    ['Musterlösung anzeigen',
+    [SP('Tipp anzeigen', 'Show tip'), SP(R`Potenzgesetze: \(a^m\cdot a^n = a^{m+n}\), &nbsp;\(a^m : a^n = a^{m-n}\), &nbsp;\((a^m)^n = a^{m\cdot n}\). Die Basis bleibt dabei unverändert.`, R`Laws of indices: \(a^m\cdot a^n = a^{m+n}\), &nbsp;\(a^m : a^n = a^{m-n}\), &nbsp;\((a^m)^n = a^{m\cdot n}\). The base stays the same.`)],
+    [SP('Musterlösung anzeigen', 'Show model solution'),
       L('a) '+M(R`2^3\cdot 2^4 = 2^{3+4} = 2^7`)) + L('b) '+M('x^5 : x^2 = x^{5-2} = x^3')) + L('c) '+M(R`(3^2)^3 = 3^{2\cdot 3} = 3^6`)) ]
   ]},
-{ id:'k5f', card:'k5', lvl:'f', type:'mc', title:'Wähle jeweils den gleichwertigen Term.',
+{ id:'k5f', card:'k5', lvl:'f', type:'mc', title:SP('Wähle jeweils den gleichwertigen Term.', 'Choose the equivalent expression each time.'),
   qs:[ { q:'a) '+M(R`2^5\cdot 5^5`), o:[M('10^{5}'),M('10^{10}'),M('7^{5}'),M('7^{10}')] },
        { q:'b) '+M(R`(2\cdot x)^3`), o:[M(R`8\cdot x^{3}`),M(R`2\cdot x^{3}`),M(R`6\cdot x^{3}`),M(R`8\cdot x`)] },
-       { q:'c) '+M(R`a^7 : a^3\cdot a^2`)+' &nbsp;(mit '+M(R`a\neq 0`)+')', o:[M('a^{6}'),M('a^{2}'),M('a^{12}'),M('a^{8}')] } ],
-  hint:R`Achte darauf, ob gleiche Basen oder gleiche Exponenten vorliegen, und rechne bei c) von links nach rechts.`,
+       { q:'c) '+M(R`a^7 : a^3\cdot a^2`)+SP(' &nbsp;(mit ', ' &nbsp;(with ')+M(R`a\neq 0`)+')', o:[M('a^{6}'),M('a^{2}'),M('a^{12}'),M('a^{8}')] } ],
+  hint:SP(R`Achte darauf, ob gleiche Basen oder gleiche Exponenten vorliegen, und rechne bei c) von links nach rechts.`, R`Check whether the bases or the exponents are the same, and in c) work from left to right.`),
   tips:[
-    ['Tipp anzeigen', R`Bei gleichen Exponenten gilt \(a^n\cdot b^n = (a\cdot b)^n\). Ein Produkt in Klammern wird potenziert, indem jeder Faktor potenziert wird.`],
-    ['Musterlösung anzeigen',
+    [SP('Tipp anzeigen', 'Show tip'), SP(R`Bei gleichen Exponenten gilt \(a^n\cdot b^n = (a\cdot b)^n\). Ein Produkt in Klammern wird potenziert, indem jeder Faktor potenziert wird.`, R`With equal exponents \(a^n\cdot b^n = (a\cdot b)^n\). A product in brackets is raised to a power by raising each factor to that power.`)],
+    [SP('Musterlösung anzeigen', 'Show model solution'),
       L('a) '+M(R`2^5\cdot 5^5 = (2\cdot 5)^5 = 10^5`)) + L('b) '+M(R`(2\cdot x)^3 = 2^3\cdot x^3 = 8\cdot x^3`)) + L('c) '+M(R`a^7 : a^3\cdot a^2 = a^{7-3}\cdot a^2 = a^4\cdot a^2 = a^6`)) ]
   ]},
-{ id:'k5p', card:'k5', lvl:'p', type:'mc', title:'Wähle jeweils den gleichwertigen Term.',
+{ id:'k5p', card:'k5', lvl:'p', type:'mc', title:SP('Wähle jeweils den gleichwertigen Term.', 'Choose the equivalent expression each time.'),
   qs:[ { q:'a) '+M(R`(x^2)^3\cdot x^4`), o:[M('x^{10}'),M('x^{9}'),M('x^{24}'),M('x^{14}')] },
        { q:'b) '+M('6^4 : 3^4'), o:[M('2^{4}'),M('3^{4}'),M('2^{1}'),M('18^{4}')] },
-       { q:'c) '+F(M(R`(2\cdot a^3)^2`),M(R`4\cdot a^2`))+' &nbsp;(mit '+M(R`a\neq 0`)+')', o:[M('a^{4}'),M('a^{3}'),M(R`2\cdot a^{4}`),M(R`4\cdot a^{4}`)] } ],
-  hint:R`Vereinfache Schritt für Schritt und wende immer nur ein Potenzgesetz auf einmal an.`,
+       { q:'c) '+F(M(R`(2\cdot a^3)^2`),M(R`4\cdot a^2`))+SP(' &nbsp;(mit ', ' &nbsp;(with ')+M(R`a\neq 0`)+')', o:[M('a^{4}'),M('a^{3}'),M(R`2\cdot a^{4}`),M(R`4\cdot a^{4}`)] } ],
+  hint:SP(R`Vereinfache Schritt für Schritt und wende immer nur ein Potenzgesetz auf einmal an.`, R`Simplify step by step and only ever apply one law of indices at a time.`),
   tips:[
-    ['Tipp anzeigen', R`Bei gleichen Exponenten gilt auch \(a^n : b^n = (a : b)^n\). Bei c) zuerst den Zähler ausmultiplizieren, dann Zahlen und Potenzen getrennt kürzen.`],
-    ['Musterlösung anzeigen',
+    [SP('Tipp anzeigen', 'Show tip'), SP(R`Bei gleichen Exponenten gilt auch \(a^n : b^n = (a : b)^n\). Bei c) zuerst den Zähler ausmultiplizieren, dann Zahlen und Potenzen getrennt kürzen.`, R`With equal exponents also \(a^n : b^n = (a : b)^n\). In c) first multiply out the numerator, then simplify numbers and powers separately.`)],
+    [SP('Musterlösung anzeigen', 'Show model solution'),
       L('a) '+M(R`(x^2)^3\cdot x^4 = x^6\cdot x^4 = x^{10}`)) + L('b) '+M('6^4 : 3^4 = (6:3)^4 = 2^4')) +
       L('c) '+F(M(R`(2\cdot a^3)^2`),M(R`4\cdot a^2`))+EQ+F(M(R`4\cdot a^6`),M(R`4\cdot a^2`))+EQ+M('a^{6-2} = a^4')) ]
   ]}
@@ -470,24 +706,24 @@ var DATA = [
 var INP = 'inputmode="numeric" autocomplete="off"';
 function fillPlaceholders(s){
   return s.replace(/\[\[(n|fr|ex):([^\]]+)\]\]/g, function(m, t, v){
-    if(t === 'n') return '<input class="fld" data-f data-ans="' + v + '" ' + INP + ' aria-label="Ergebnis">';
+    if(t === 'n') return '<input class="fld" data-f data-ans="' + v + '" ' + INP + SP(' aria-label="Ergebnis">', ' aria-label="Result">');
     if(t === 'ex') return '<sup class="ex"><input class="fld" data-f data-ans="' + v + '" ' + INP + ' aria-label="Exponent"></sup>';
     var p = v.split(':');
-    return '<span class="frac fin" data-f data-val="' + (parseFloat(p[0]) / parseFloat(p[1])) + '"><span><input class="fld" ' + INP + ' aria-label="Zähler"></span><span><input class="fld" ' + INP + ' aria-label="Nenner"></span></span>';
+    return '<span class="frac fin" data-f data-val="' + (parseFloat(p[0]) / parseFloat(p[1])) + '"><span><input class="fld" ' + INP + SP(' aria-label="Zähler"></span><span><input class="fld" ', ' aria-label="Numerator"></span><span><input class="fld" ') + INP + SP(' aria-label="Nenner"></span></span>', ' aria-label="Denominator"></span></span>');
   });
 }
 function buildTask(t){
   var h = '<div class="task" id="' + t.id + '" data-type="' + (t.type === 'tf' ? 'mc' : t.type) + '">';
-  h += '<p class="lvltag">Niveau: ' + LVN[t.lvl] + '</p><h3>' + t.title + '</h3>';
-  h += '<div class="op-tags"><span class="op-tag">ohne Hilfsmittel</span><span class="op-tag">rechnerisch</span></div>';
+  h += SP('<p class="lvltag">Niveau: ', '<p class="lvltag">Level: ') + LVN[t.lvl] + '</p><h3>' + t.title + '</h3>';
+  h += SP('<div class="op-tags"><span class="op-tag">ohne Hilfsmittel</span><span class="op-tag">rechnerisch</span></div>', '<div class="op-tags"><span class="op-tag">without aids</span><span class="op-tag">by calculation</span></div>');
   if(t.intro) h += '<p>' + t.intro + '</p>';
   var abc = 'abcdefgh';
   if(t.type === 'fields'){
     t.items.forEach(function(it, i){ h += '<div class="zeile">' + abc[i] + ') ' + fillPlaceholders(it) + '</div>'; });
   }
   if(t.type === 'pairs'){
-    h += '<p>Tippe links einen Term und dann rechts den passenden Partner an. Erneutes Antippen löst ein Paar.</p>';
-    h += '<div class="pairs"><div class="pcol"><p class="pcolh">Term</p>';
+    h += SP('<p>Tippe links einen Term und dann rechts den passenden Partner an. Erneutes Antippen löst ein Paar.</p>', '<p>Tap an expression on the left and then the matching partner on the right. Tapping again removes a pair.</p>');
+    h += SP('<div class="pairs"><div class="pcol"><p class="pcolh">Term</p>', '<div class="pairs"><div class="pcol"><p class="pcolh">Expression</p>');
     t.left.forEach(function(x, i){ h += '<button class="pitem" data-side="l" data-id="' + t.id + '_L' + i + '" data-match="' + t.id + '_R' + i + '">' + x + '</button>'; });
     h += '</div><div class="pcol"><p class="pcolh">Partner</p><div class="pshuffle pcol">';
     t.right.forEach(function(x, i){ h += '<button class="pitem" data-side="r" data-id="' + t.id + '_R' + i + '">' + x + '</button>'; });
@@ -497,8 +733,8 @@ function buildTask(t){
     h += '<div class="tfl">';
     t.st.forEach(function(s){
       h += '<div class="mc tf"><div class="q">' + s[0] + '</div><div class="opts2">' +
-           '<button class="opt" data-ok="' + (s[1] ? 1 : 0) + '">wahr</button>' +
-           '<button class="opt" data-ok="' + (s[1] ? 0 : 1) + '">falsch</button></div></div>';
+           '<button class="opt" data-ok="' + (s[1] ? 1 : 0) + '">'+SP('wahr','true')+'</button>' +
+           '<button class="opt" data-ok="' + (s[1] ? 0 : 1) + '">'+SP('falsch','false')+'</button></div></div>';
     });
     h += '</div>';
   }
@@ -509,9 +745,9 @@ function buildTask(t){
       h += '</div></div>';
     });
   }
-  h += '<div class="btnrow"><button class="btn" data-check="' + t.id + '">Prüfen</button>' +
-       '<button class="btn sec" data-clear="' + t.id + '" style="display:none">Leeren</button></div>';
-  h += '<div class="fb"></div><div class="tips"><p class="th">💡 Hilfe</p>';
+  h += '<div class="btnrow"><button class="btn" data-check="' + t.id + SP('">Prüfen</button>', '">Check</button>') +
+       '<button class="btn sec" data-clear="' + t.id + '" style="display:none">'+SP('Leeren','Clear')+'</button></div>';
+  h += SP('<div class="fb"></div><div class="tips"><p class="th">💡 Hilfe</p>', '<div class="fb"></div><div class="tips"><p class="th">💡 Help</p>');
   t.tips.forEach(function(tp){ h += '<div class="tip"><button class="tipbtn">' + tp[0] + '</button><div class="tipbody">' + tp[1] + '</div></div>'; });
   h += '</div></div>';
   return h;
@@ -596,7 +832,7 @@ function markUnit(u, st){
 }
 function checkFields(id){
   var task = $(id), us = units(task), fb = task.querySelector('.fb');
-  if(us.some(isEmpty)){ setFb(fb, 'bad', '✗ Bitte fülle zuerst alle Felder aus.'); return; }
+  if(us.some(isEmpty)){ setFb(fb, 'bad', SP('✗ Bitte fülle zuerst alle Felder aus.', '✗ Please fill in all the fields first.')); return; }
   var nOk = 0;
   us.forEach(function(u){ var r = isRight(u); markUnit(u, r ? 'ok' : 'bad'); if(r) nOk++; });
   finish(task, id, nOk, us.length);
@@ -622,7 +858,7 @@ document.querySelectorAll('.task[data-type="mc"]').forEach(function(task){
 function checkMC(id){
   var task = $(id), mcs = Array.prototype.slice.call(task.querySelectorAll('.mc')), fb = task.querySelector('.fb');
   if(mcs.some(function(m){ return !m.querySelector('.opt.sel'); })){
-    setFb(fb, 'bad', '✗ Bitte triff zuerst bei jeder Frage eine Auswahl.'); return;
+    setFb(fb, 'bad', SP('✗ Bitte triff zuerst bei jeder Frage eine Auswahl.', '✗ Please make a choice for every question first.')); return;
   }
   var nOk = 0;
   mcs.forEach(function(m){
@@ -687,7 +923,7 @@ document.querySelectorAll('.task[data-type="pairs"]').forEach(function(task){
 function checkPairs(id){
   var task = $(id), fb = task.querySelector('.fb');
   var lefts = Array.prototype.slice.call(task.querySelectorAll('.pitem[data-side="l"]'));
-  if(lefts.some(function(l){ return !l.dataset.partner; })){ setFb(fb, 'bad', '✗ Verbinde zuerst jeden Term links mit einem Partner.'); return; }
+  if(lefts.some(function(l){ return !l.dataset.partner; })){ setFb(fb, 'bad', SP('✗ Verbinde zuerst jeden Term links mit einem Partner.', '✗ First connect each expression on the left to a partner.')); return; }
   var nOk = 0;
   lefts.forEach(function(l){
     var r = partnerOf(l), ok = l.dataset.match === r.dataset.id;
@@ -703,7 +939,7 @@ function clearPairs(task){
 
 /* ---------- Gemeinsamer Abschluss / Leeren ---------- */
 var RESULTS = {};
-var LOB = ['Super, alles richtig!', 'Stark – komplett gelöst!', 'Alles richtig. Weiter so!'];
+var LOB = [SP('Super, alles richtig!', 'Great, all correct!'), SP('Stark – komplett gelöst!', 'Excellent – completely solved!'), SP('Alles richtig. Weiter so!', 'All correct. Keep it up!')];
 function finish(task, id, nOk, n){
   var cfg = TASKS[id], fb = task.querySelector('.fb'), clr = task.querySelector('[data-clear]');
   task.dataset.locked = '1';
@@ -713,7 +949,7 @@ function finish(task, id, nOk, n){
     setFb(fb, 'ok', '✓ ' + LOB[Math.floor(Math.random() * LOB.length)]);
     clr.style.display = 'none';
   } else {
-    setFb(fb, 'bad', '✗ ' + nOk + ' von ' + n + ' richtig. ' + cfg.hint);
+    setFb(fb, 'bad', '✗ ' + nOk + SP(' von ', ' of ') + n + SP(' richtig. ', ' correct. ') + cfg.hint);
     task.querySelector('.tips').style.display = 'block';
     clr.style.display = '';
   }
@@ -757,9 +993,9 @@ document.querySelectorAll('.tips').forEach(function(tp){
 });
 
 /* ---------- Auswertungskarte ---------- */
-var CARDS = [ ['k1','1 Berechnen'], ['k2','2 Umformen'], ['k3','3 Zuordnen'], ['k4','4 Wahr oder falsch?'], ['k5','5 Wiederholung'] ];
+var CARDS = [ ['k1',SP('1 Berechnen', '1 Calculating')], ['k2',SP('2 Umformen', '2 Converting')], ['k3',SP('3 Zuordnen', '3 Matching')], ['k4',SP('4 Wahr oder falsch?', '4 True or false?')], ['k5',SP('5 Wiederholung', '5 Revision')] ];
 function buildAusw(){
-  var h = '<tr><th>Karte</th><th>Grundlagen</th><th>Fortgeschritten</th><th>Profi</th></tr>';
+  var h = SP('<tr><th>Karte</th><th>Grundlagen</th><th>Fortgeschritten</th><th>Profi</th></tr>', '<tr><th>Card</th><th>Basics</th><th>Advanced</th><th>Expert</th></tr>');
   var done = 0, full = 0, wrong = [];
   CARDS.forEach(function(c){
     h += '<tr><td class="name">' + c[1] + '</td>';
@@ -768,19 +1004,19 @@ function buildAusw(){
       if(r){
         done++;
         if(r.ok === r.n){ cls = 'ok'; txt = '✓ richtig'; full++; }
-        else { cls = 'bad'; txt = r.ok + ' von ' + r.n; wrong.push(c[1] + ' (' + LVN[lv] + ')'); }
+        else { cls = 'bad'; txt = r.ok + SP(' von ', ' of ') + r.n; wrong.push(c[1] + ' (' + LVN[lv] + ')'); }
       }
       h += '<td><button class="cellbtn ' + cls + '" data-go="' + c[0] + '" data-lv="' + lv + '">' + txt + '</button></td>';
     });
     h += '</tr>';
   });
   $('auswTab').innerHTML = h;
-  var s = '<p><b>Geprüft:</b> ' + done + ' von 15 Aufgaben &nbsp;·&nbsp; <b>vollständig richtig:</b> ' + full + '</p>';
-  if(done === 0) s += '<p>Du hast noch keine Aufgabe geprüft. Starte mit Karte 1 auf dem Niveau „Grundlagen“.</p>';
+  var s = SP('<p><b>Geprüft:</b> ', '<p><b>Checked:</b> ') + done + SP(' von 15 Aufgaben &nbsp;·&nbsp; <b>vollständig richtig:</b> ', ' of 15 tasks &nbsp;·&nbsp; <b>completely correct:</b> ') + full + '</p>';
+  if(done === 0) s += SP('<p>Du hast noch keine Aufgabe geprüft. Starte mit Karte 1 auf dem Niveau „Grundlagen“.</p>', '<p>You haven\'t checked any task yet. Start with card 1 at the "Basics" level.</p>');
   else if(wrong.length){
-    s += '<p><b>Noch einmal ansehen:</b> ' + wrong.join(', ') + '.</p><p>Öffne dort die Hilfe und die Musterlösung, tippe auf „Leeren“ und versuche es erneut.</p>';
+    s += SP('<p><b>Noch einmal ansehen:</b> ', '<p><b>Have another look at:</b> ') + wrong.join(', ') + SP('.</p><p>Öffne dort die Hilfe und die Musterlösung, tippe auf „Leeren“ und versuche es erneut.</p>', '.</p><p>Open the help and the model solution there, tap "Clear" and try again.</p>');
   } else {
-    s += '<p>Alle geprüften Aufgaben sind richtig. ' + (full < 15 ? 'Probiere als Nächstes ein höheres Niveau.' : 'Du hast die komplette Übung auf allen Niveaus gelöst – stark!') + '</p>';
+    s += SP('<p>Alle geprüften Aufgaben sind richtig. ', '<p>All the tasks you checked are correct. ') + (full < 15 ? SP('Probiere als Nächstes ein höheres Niveau.', 'Try a higher level next.') : SP('Du hast die komplette Übung auf allen Niveaus gelöst – stark!', 'You have solved the whole practice at all levels – excellent!')) + '</p>';
   }
   $('auswSum').innerHTML = s;
   document.querySelectorAll('.cellbtn').forEach(function(b){
@@ -790,122 +1026,237 @@ function buildAusw(){
 
 /* ---------- T-Rex ---------- */
 $('dino').addEventListener('click', function(e){ e.stopPropagation(); $('dino').classList.toggle('show'); });
+
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
+(function(){
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
+
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
+    }
+    return null;
+  }
+
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
+          }
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
+        }
+      }
+      aus += t.charAt(i); i++;
+    }
+    return aus;
+  }
+
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
+  }
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
+})();
 </script>
 <!-- ============================================================
-     BAUSTEIN: Neulade-Schutz Stufe 1  (v1, 16.10.2026)
-     Lernseiten-Anweisung TEIL 6 (sessionStorage).
-     Für bestehende Seiten, die NICHT mit dem Baukasten (helfer.js)
-     gebaut wurden und noch keinen eigenen sessionStorage-Schutz haben.
-     Einfügen: UNVERÄNDERT vor dem Navigations-Baustein bzw. vor dem T-Rex.
-     Wird vom Nachrüst-Skript am Marker BAUSTEIN/ENDE BAUSTEIN erkannt.
+     BAUSTEIN: Niveauwahl-Nachrüstung  (v1.3, 12.12.2026)
+     - v1.3: folgt nach der Stufenleiste nur Beiwerk ohne Aufgaben (z. B. „Aktuell: …“), zählt die
+       nächsthöhere Ebene als Leiste – sonst blieben die Aufgaben vor der Wahl sichtbar.
+     - v1.2: gewählte Stufenleisten bleiben nach dem Neuladen gewählt (sessionStorage 'aszym:<Datei>:nv'),
+       nur auf Seiten ohne Neulade-Schutz Stufe 2 (dort spielt der Klick-Baustein die Wahl nach).
+     - v1.1: klappt nichts mehr eigenmächtig auf (Seiten blenden Stufenleiste oder Karten selbst aus).
+     Lernseiten-Anweisung TEIL 2.3 („erst wählen, dann Aufgaben“) für BESTANDSSEITEN, deren
+     Stufen-Logik nicht einzeln umgebaut wird. Neue Seiten setzen die Regel selbst um.
+     Einfügen: UNVERÄNDERT direkt vor der Navigationsleiste (nach allen Seitenskripten).
 
-     Leistet NUR Stufe 1: Feldwerte (input/textarea/select), Häkchen
-     (checkbox/radio) und die zuletzt offene Karte/Tab überstehen ein
-     Neuladen. Prüfergebnisse, MC-Markierungen und Zuordnungen kommen
-     NICHT zurück – dann erneut „Prüfen". Voller Schutz = Stufe 2 (Baukasten).
-
-     Eigenständig, greift nicht in die Seitenlogik ein:
-     - speichert bei jedem input/change/click (Leeren-Knöpfe inklusive),
-     - stellt beim Laden wieder her und per MutationObserver auch Felder,
-       die die Seite erst per JavaScript nachträglich erzeugt,
-     - Schlüssel pro Feld: id ODER name ODER data-k, sonst Positions-Index;
-       alle Zugriffe in try/catch; ausschließlich sessionStorage (TEIL 6).
+     Was er tut (nach dem load-Ereignis, vor dem Nachspielen des Neulade-Schutzes Stufe 2):
+       - findet die Stufen-Knöpfe (Text beginnt mit Grundlagen/Fortgeschritten/Profi/Experte,
+         auch mit Sternen oder Farbpunkt davor) und fasst sie nach ihrem Elternelement zu Gruppen,
+       - nimmt die Vorauswahl weg (Klassen active/aktiv/on/sel/selected/aG/aF/aP),
+       - setzt darüber „👇 Wähle die Schwierigkeitsstufe.“ (Oberstufe „Wählen Sie …“,
+         Englisch „Choose your level.“),
+       - blendet in der Karte alles aus, was nach der Stufenleiste kommt, bis eine Stufe getippt
+         wird; die Seite selbst zeigt dann wie bisher die gewählte Stufe,
+       - klappt eingeklappte Stufen-Menüs auf (Knöpfe müssen sichtbar sein).
+     Eine Leiste für die ganze Seite (nicht in einer Karte): dann warten alle Karten
+     (.card/.karte/.panel) auf die Wahl, die Reiter bleiben sichtbar.
      ============================================================ -->
+<style>.nv-zu{display:none !important}.nv-hinweis{margin:10px 0 4px;font-weight:700;flex-basis:100%}</style>
 <script>
 (function(){
   "use strict";
-  var SCHLUESSEL = 'aszym:' +
-    ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v1';
-
-  function lies(){
-    try { var r = sessionStorage.getItem(SCHLUESSEL); return r ? JSON.parse(r) : {}; }
-    catch (e) { return {}; }
-  }
-  function schreib(d){
-    try { sessionStorage.setItem(SCHLUESSEL, JSON.stringify(d)); } catch (e) {}
-  }
-
-  // Stabiler Schlüssel je Feld. Bevorzugt id/name/data-k; sonst Tag+Position.
-  function feldKey(el, idx){
-    if (el.id) return '#' + el.id;
-    if (el.name) return 'n:' + el.name + ':' + idx;
-    if (el.getAttribute('data-k')) return 'k:' + el.getAttribute('data-k') + ':' + idx;
-    return 't:' + el.tagName + ':' + idx;
-  }
-
-  function alleFelder(){
-    // Felder der Seite – ohne die der Navigationsleiste/Feedback-Box (dino-*).
-    var out = [];
-    var liste = document.querySelectorAll('input, textarea, select');
-    for (var i = 0; i < liste.length; i++){
-      var el = liste[i];
-      if (el.closest && el.closest('.dino-nav, .dino-fb, .dino-home')) continue;
-      if (el.type === 'button' || el.type === 'submit' || el.type === 'file'
-          || el.type === 'hidden') continue;
-      out.push(el);
+  var RE = /^[\s⭐🌟★☆🟢🟡🟠🔴🟣🔵●○·\-–]*(Grundlagen?|Basis|Fortgeschritten|Profi|Experte|Basics|Advanced|Expert)(?![a-zäöüß])/;
+  var AKTIV = /^(active|aktiv|on|sel|selected|is-active|current|a[GFPgfp])$/;
+  var KARTE = /(^|\s)(card|karte|panel|level-card|aufgabe|tab-content|tabpanel)(\s|$)/i;
+  /* v1.3: nach der Leiste kommt nur noch Beiwerk (z. B. „Aktuell: Grundlagen“) – dann eine Ebene höher suchen */
+  var AUFG = 'input,textarea,select,button,[onclick],[contenteditable],.aufgabe,svg,canvas,iframe';
+  function nichtsDanach(el){
+    for (var n = el.nextElementSibling; n; n = n.nextElementSibling) {
+      if (/^(SCRIPT|STYLE)$/.test(n.tagName)) continue;
+      if (n.matches && n.matches(AUFG)) return false;
+      if (n.querySelector && n.querySelector(AUFG)) return false;
     }
-    return out;
+    return true;
   }
-
-  function sichern(){
-    var d = lies();
-    d.__f = d.__f || {};
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], key = feldKey(el, i);
-      if (el.type === 'checkbox' || el.type === 'radio') d.__f[key] = { c: !!el.checked };
-      else d.__f[key] = { v: el.value };
-    }
-    var aktiv = document.querySelector('.tab.aktiv, [data-ziel].aktiv, .karte.aktiv[id]');
-    if (aktiv) d.__karte = aktiv.id || aktiv.getAttribute('data-ziel') || null;
-    schreib(d);
+  function txt(b){ var t = ''; try { t = b.innerText || b.textContent || ''; } catch (e) {} return t.trim(); }
+  function los(){
+    var alle = [].slice.call(document.querySelectorAll('button,[role="button"],a.pill,span.pill,div.pill'))
+      .filter(function(b){ return !b.closest('[class*="dino"],[id^="dino"]') && RE.test(txt(b) || (b.textContent || '').trim()); });
+    var gruppen = [];
+    alle.forEach(function(b){ var g = b.parentElement; if (gruppen.indexOf(g) < 0) gruppen.push(g); });
+    var en = !!(window.SPRACHE && window.SPRACHE.en), SIE = false;
+    try { var m = document.querySelector('meta[name="klasse"]'); SIE = !!m && /^(EF|Q1|Q2)$/.test(m.content); } catch (e) {}
+    var text = '👇 ' + (en ? 'Choose your level.' : (SIE ? 'Wählen Sie die Schwierigkeitsstufe.' : 'Wähle die Schwierigkeitsstufe.'));
+    /* v1.2: einmal gewählte Leisten merken – Seiten mit eigenem Stand stellen die Stufe selbst wieder her */
+    var NVK = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':nv', gew = [];
+    try { gew = JSON.parse(sessionStorage.getItem(NVK) || '[]') || []; } catch (e) { gew = []; }
+    gruppen.forEach(function(g){
+      var ks = alle.filter(function(b){ return b.parentElement === g; });
+      if (ks.length < 2) return;
+      var hk = g.closest('[id]'), sch = (hk ? hk.id : '') + '|' + ks.map(function(b){ return (b.textContent || '').replace(/\s+/g, ' ').trim(); }).join('/');
+      if (!window.NEULADESCHUTZ2 && gew.indexOf(sch) >= 0) {   /* mit Stufe 2 spielt der Klick-Baustein die Wahl selbst nach */   /* schon gewählt: Hinweis nur verborgen einsetzen, nichts zurücksetzen */
+        var bl = g;
+        while (bl.parentElement && nichtsDanach(bl) && !KARTE.test(bl.parentElement.className || '')) bl = bl.parentElement;
+        var h0 = document.createElement('p'); h0.className = 'nv-hinweis'; h0.textContent = text; h0.style.display = 'none';
+        bl.parentElement.insertBefore(h0, bl);
+        return;
+      }
+      ks.forEach(function(b){
+        [].slice.call(b.classList).forEach(function(c){ if (AKTIV.test(c)) b.classList.remove(c); });
+        if (b.getAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false');
+        if (b.getAttribute('aria-selected')) b.setAttribute('aria-selected', 'false');
+      });
+      /* Block = Stufenleiste samt Titel; was danach in der Karte kommt, wartet auf die Wahl */
+      var block = g;
+      while (block.parentElement && nichtsDanach(block) && !KARTE.test(block.parentElement.className || '')) block = block.parentElement;
+      var hw = document.createElement('p'); hw.className = 'nv-hinweis'; hw.textContent = text;
+      block.parentElement.insertBefore(hw, block);
+      var karte = block.parentElement, zu = [];
+      var global = karte === document.body || /^(MAIN|BODY)$/.test(karte.tagName) || !karte.closest || !(KARTE.test(karte.className || '') || karte.closest('.card,.karte,.panel,section,article'));
+      if (!global) for (var n = block.nextElementSibling; n; n = n.nextElementSibling) {
+        if (/^(SCRIPT|STYLE)$/.test(n.tagName) || n.querySelector && n.querySelector('.nv-hinweis')) continue;
+        n.classList.add('nv-zu'); zu.push(n);
+      }
+      else [].slice.call(document.querySelectorAll('.card,.karte,.panel')).forEach(function(k){   /* eine Leiste für die Seite */
+        if (k.contains(g) || k.parentElement.closest('.card,.karte,.panel') || k.closest('[class*="dino"]')) return;
+        k.classList.add('nv-zu'); zu.push(k);
+      });
+      ks.forEach(function(b){
+        b.addEventListener('click', function(){
+          if (gew.indexOf(sch) < 0) { gew.push(sch); try { sessionStorage.setItem(NVK, JSON.stringify(gew)); } catch (e) {} }
+          hw.style.display = 'none';
+          zu.forEach(function(n){ n.classList.remove('nv-zu'); });
+        });
+      });
+    });
   }
-
-  function herstellen(){
-    var d = lies();
-    if (!d.__f) return;
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], s = d.__f[feldKey(el, i)];
-      if (!s) continue;
-      try {
-        if (el.type === 'checkbox' || el.type === 'radio'){
-          if (typeof s.c === 'boolean' && el.checked !== s.c){
-            el.checked = s.c;
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-        } else if (typeof s.v === 'string' && el.value !== s.v){
-          el.value = s.v;
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      } catch (e) {}
-    }
-  }
-
-  // Laufendes Sichern – auch Klicks (Leeren-Knöpfe setzen nur value, feuern kein input).
-  document.addEventListener('input',  sichern, true);
-  document.addEventListener('change', sichern, true);
-  document.addEventListener('click',  function(){ setTimeout(sichern, 0); }, true);
-
-  function start(){
-    herstellen();
-    // Felder, die die Seite erst per JS nachträglich erzeugt, nachziehen.
-    try {
-      var mo = new MutationObserver(function(){ herstellen(); });
-      mo.observe(document.body, { childList: true, subtree: true });
-      // Beobachtung nach kurzer Einschwingzeit beenden (DOM ist dann aufgebaut).
-      setTimeout(function(){ try { mo.disconnect(); } catch (e) {} }, 4000);
-    } catch (e) {}
-  }
-  if (document.readyState === 'loading')
-    document.addEventListener('DOMContentLoaded', start);
-  else start();
+  window.addEventListener('load', los);
+  window.NIVEAUWAHL = { version: 1.3 };
 })();
 </script>
-<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 1 ============ -->
+<!-- ============ ENDE BAUSTEIN Niveauwahl-Nachrüstung ============ -->
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Navigationsleiste  (v8.2, 12.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
+     - v8.2: Fähnchen hängen am sichtbaren Dino-Bild (.dino-ikon, sonst #trex/.dino-ecke) –
+       auch auf Seiten ohne #trex und wenn der Dino nicht unten rechts steht; Lage und Größe
+       folgen dem Dino bei Scrollen, Größenänderung und Ein-/Ausblenden.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -993,6 +1344,14 @@ $('dino').addEventListener('click', function(e){ e.stopPropagation(); $('dino').
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -1004,58 +1363,185 @@ $('dino').addEventListener('click', function(e){ e.stopPropagation(); $('dino').
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function dino(){
+      var l = document.querySelectorAll('.dino-ikon, #trex, .dino-ecke');
+      for (var i = 0; i < l.length; i++) { var r = l[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return l[i]; }
+      return l[0] || null;
+    }
+    function fahnen(){
+      if (!dino() || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+      var warte = false;
+      function lege(){
+        warte = false;
+        var z = dino(), r = z ? z.getBoundingClientRect() : null;
+        if (!r || r.width === 0 || r.height === 0) { d.style.display = 'none'; return; }
+        var g = Math.min(r.width, r.height);
+        d.style.display = ''; d.style.right = 'auto'; d.style.bottom = 'auto';
+        d.style.left = (r.left + (r.width - g) / 2) + 'px'; d.style.top = (r.top + r.height - g) + 'px';
+        d.style.width = d.style.height = g + 'px';
+        d.firstChild.style.width = d.firstChild.style.height = g + 'px';
+      }
+      function bald(){ if (!warte) { warte = true; requestAnimationFrame(lege); } }
+      lege();
+      window.addEventListener('resize', bald); window.addEventListener('scroll', bald, true);
+      try { new MutationObserver(bald).observe(document.body, { attributes: true, childList: true, subtree: true }); } catch (e) {}
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -1079,8 +1565,12 @@ $('dino').addEventListener('click', function(e){ e.stopPropagation(); $('dino').
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -1243,7 +1733,7 @@ $('dino').addEventListener('click', function(e){ e.stopPropagation(); $('dino').
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -1294,6 +1784,8 @@ $('dino').addEventListener('click', function(e){ e.stopPropagation(); $('dino').
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -1312,13 +1804,13 @@ $('dino').addEventListener('click', function(e){ e.stopPropagation(); $('dino').
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -1335,7 +1827,7 @@ $('dino').addEventListener('click', function(e){ e.stopPropagation(); $('dino').
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -1345,11 +1837,11 @@ $('dino').addEventListener('click', function(e){ e.stopPropagation(); $('dino').
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });
