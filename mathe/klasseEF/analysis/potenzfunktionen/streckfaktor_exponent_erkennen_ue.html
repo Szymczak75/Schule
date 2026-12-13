@@ -2,9 +2,332 @@
 <html lang="de">
 <head>
 <meta charset="UTF-8">
+<!-- ============================================================
+     BAUSTEIN: Dauer-Speicher  (v1, 07.12.2026)
+     Lernseiten-Anweisung TEIL 6.2. Einfügen: UNVERÄNDERT direkt nach
+     <meta charset="UTF-8"> im <head> – vor jedem anderen Skript.
+     Nie in EXAM-Seiten (_exam) einsetzen.
+
+     Wozu: Das iPad beendet Safari im Hintergrund, wenn ein Kind länger
+     in anderen Apps ist. Dabei geht der sessionStorage verloren. Dieser
+     Baustein legt von jedem sessionStorage-Eintrag der Seite eine Kopie
+     im localStorage des Geräts ab (Schlüssel "aszym7|…", mit Zeitstempel)
+     und holt sie beim nächsten Öffnen in den sessionStorage zurück.
+
+     - Eine Kopie verfällt 7 Tage nach der letzten Änderung und wird beim
+       nächsten Seitenaufruf gelöscht. Nichts geht an einen Server.
+     - Die Seiten selbst arbeiten unverändert nur mit sessionStorage.
+       Der Leeren-Knopf (removeItem/setItem) wirkt auch auf die Kopie.
+     - Speicher voll: die ältesten Kopien weichen. Speicher blockiert:
+       die Seite läuft normal weiter (alles in try/catch).
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var P = 'aszym7|', DAUER = 7 * 24 * 3600 * 1000;
+  var ls, ss, proto, set0, rem0, clr0;
+  try {
+    ls = window.localStorage; ss = window.sessionStorage;
+    proto = window.Storage && Storage.prototype;
+    if (!ls || !ss || !proto) return;
+    set0 = proto.setItem; rem0 = proto.removeItem; clr0 = proto.clear;
+  } catch (e) { return; }
+
+  function kopien(){
+    var out = [];
+    try {
+      for (var i = 0; i < ls.length; i++){
+        var k = ls.key(i);
+        if (k && k.indexOf(P) === 0) out.push(k);
+      }
+    } catch (e) {}
+    return out;
+  }
+  function lies(k){
+    try { var e = JSON.parse(ls.getItem(k)); if (e && typeof e.t === 'number') return e; } catch (x) {}
+    return null;
+  }
+
+  /* 1. Beim Laden: Abgelaufenes löschen, Fehlendes zurückholen */
+  var jetzt = Date.now();
+  kopien().forEach(function(k){
+    var e = lies(k);
+    try {
+      if (!e || typeof e.v !== 'string' || jetzt - e.t > DAUER) { rem0.call(ls, k); return; }
+      var name = k.slice(P.length);
+      if (ss.getItem(name) === null) set0.call(ss, name, e.v);
+    } catch (x) {}
+  });
+
+  /* 2. Jede Änderung am sessionStorage mitschreiben */
+  function platz(){
+    var alt = kopien().map(function(k){ var e = lies(k); return { k: k, t: e ? e.t : 0 }; })
+                      .sort(function(a, b){ return a.t - b.t; });
+    for (var i = 0; i < Math.max(1, Math.ceil(alt.length / 4)); i++){
+      try { rem0.call(ls, alt[i].k); } catch (e) {}
+    }
+  }
+  function sichere(name, wert){
+    var roh = JSON.stringify({ t: Date.now(), v: wert });
+    try { set0.call(ls, P + name, roh); }
+    catch (e) { platz(); try { set0.call(ls, P + name, roh); } catch (x) {} }
+  }
+  try {
+    proto.setItem = function(k, v){
+      set0.call(this, k, v);
+      if (this === ss) sichere(String(k), String(v));
+    };
+    proto.removeItem = function(k){
+      rem0.call(this, k);
+      if (this === ss) { try { rem0.call(ls, P + String(k)); } catch (e) {} }
+    };
+    proto.clear = function(){
+      if (this === ss) kopien().forEach(function(k){ try { rem0.call(ls, k); } catch (e) {} });
+      clr0.call(this);
+    };
+  } catch (e) {}
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Streckfaktor und Exponent erkennen – Übung</title>
 <meta name="description" content="Übungsseite EF: Aus Graph oder Beschreibung den Streckfaktor a und den Exponenten n einer Potenzfunktion f(x)=a·x hoch minus n bestimmen und umgekehrt passende Terme finden. Mit drei Niveaustufen und Wiederholung.">
+<meta name="description-en" content="EF practice page: find the stretch factor a and the exponent n of a power function f(x)=a·x to the power of minus n from a graph or description, and conversely find matching terms. With three difficulty levels and revision.">
 <meta name="keywords" content="Potenzfunktion, negativer Exponent, Streckfaktor, Exponent erkennen, Term Graph zuordnen, Symmetrie, Spiegelung, Übung, EF">
 <meta name="typ" content="Übung">
 <meta name="klasse" content="EF">
@@ -33,7 +356,7 @@
   header{background:linear-gradient(135deg,var(--blue),var(--blue-dark));color:#fff;
     padding:1.3rem 1.2rem;box-shadow:0 3px 10px rgba(0,0,0,.12);}
   header .typ{display:inline-block;background:rgba(255,255,255,.22);padding:.2rem .7rem;
-    border-radius:1rem;font-size:.85rem;font-weight:700;margin-bottom:.5rem;}
+    border-radius:1rem;font-size:1rem;font-weight:700;margin-bottom:.5rem;}
   header h1{margin:0;font-size:1.5rem;line-height:1.2;}
   header p{margin:.4rem 0 0;font-size:1rem;opacity:.96;}
   .wrap{max-width:900px;margin:0 auto;padding:0 1rem;}
@@ -41,13 +364,13 @@
   .tabs{display:flex;flex-wrap:wrap;gap:.5rem;margin:1rem 0 .8rem;}
   .tab{flex:1 1 auto;min-height:44px;min-width:110px;border:2px solid var(--line);
     background:var(--card);color:var(--ink);border-radius:.7rem;padding:.55rem .7rem;
-    font-size:.98rem;font-weight:600;cursor:pointer;}
+    font-size:1rem;font-weight:600;cursor:pointer;}
   .tab.active{background:var(--blue);border-color:var(--blue-dark);color:#fff;}
   .tab:active{transform:scale(.98);}
 
   .levels{display:flex;flex-wrap:wrap;gap:.5rem;margin:.2rem 0 1rem;}
   .lvl{min-height:44px;flex:1 1 30%;border:2px solid var(--blue);background:#fff;
-    color:var(--blue-dark);border-radius:.6rem;font-weight:700;cursor:pointer;font-size:.98rem;}
+    color:var(--blue-dark);border-radius:.6rem;font-weight:700;cursor:pointer;font-size:1rem;}
   .lvl.active{background:var(--blue);color:#fff;}
   .lvl:active{transform:scale(.98);}
 
@@ -55,7 +378,7 @@
     padding:1.2rem;margin-bottom:1.2rem;box-shadow:0 2px 6px rgba(0,0,0,.05);display:none;}
   .card.show{display:block;}
   .card h2{margin:.1rem 0 .3rem;font-size:1.28rem;color:var(--blue-dark);}
-  .lvlhint{font-size:.85rem;color:var(--blue-dark);font-weight:700;margin:.2rem 0 .8rem;}
+  .lvlhint{font-size:1rem;color:var(--blue-dark);font-weight:700;margin:.2rem 0 .8rem;}
   .task{border-top:1px solid var(--line);padding-top:.9rem;margin-top:.9rem;}
   .task:first-of-type{border-top:none;padding-top:0;margin-top:0;}
 
@@ -104,7 +427,7 @@
   .zones{display:flex;flex-wrap:wrap;gap:.6rem;margin:.6rem 0;}
   .zone{flex:1 1 45%;min-height:70px;border:2px dashed var(--blue);border-radius:.7rem;
     padding:.5rem;background:var(--blue-light);}
-  .zone h4{margin:.1rem 0 .4rem;font-size:.98rem;color:var(--blue-dark);}
+  .zone h4{margin:.1rem 0 .4rem;font-size:1rem;color:var(--blue-dark);}
   .zone .slot{min-height:36px;display:flex;flex-wrap:wrap;gap:.35rem;}
 
   .graphmini{display:block;margin:.5rem auto;background:#fff;border:1px solid var(--line);
@@ -118,10 +441,10 @@
   .trex{position:fixed;right:.7rem;bottom:.7rem;font-size:1.7rem;cursor:pointer;
     filter:drop-shadow(0 1px 2px rgba(0,0,0,.25));z-index:50;}
   .trex span{position:absolute;right:0;bottom:2.2rem;background:var(--ink);color:#fff;
-    padding:.3rem .6rem;border-radius:.5rem;font-size:.8rem;white-space:nowrap;opacity:0;
+    padding:.3rem .6rem;border-radius:.5rem;font-size:1rem;white-space:nowrap;opacity:0;
     pointer-events:none;transition:opacity .15s;}
   .trex.show span{opacity:1;}
-  .repeat-badge{display:inline-block;background:var(--amber);color:#fff;font-size:.78rem;
+  .repeat-badge{display:inline-block;background:var(--amber);color:#fff;font-size:1rem;
     font-weight:700;padding:.15rem .6rem;border-radius:1rem;margin-bottom:.4rem;}
 </style>
 <style id="dino-stil">
@@ -161,6 +484,125 @@
     P.__dinoSperre=true;
   }catch(e){}
 })();
+
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
+(function(){
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
+
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
+    }
+    return null;
+  }
+
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
+          }
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
+        }
+      }
+      aus += t.charAt(i); i++;
+    }
+    return aus;
+  }
+
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
+  }
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
+})();
 </script>
 <style>input.zu{cursor:default}</style>
 <!-- ===== ENDE BAUSTEIN iPad-Feldsperre ===== -->
@@ -168,61 +610,170 @@
 <body>
 <header>
   <div class="wrap">
-    <div class="typ">🦖 Übung</div>
-    <h1>Streckfaktor und Exponent erkennen</h1>
-    <p>Aus Graph oder Beschreibung $a$ und $n$ bestimmen – und umgekehrt</p>
+    <div class="typ"><span data-sp="de">🦖 Übung</span><span data-sp="en">🦖 Practice</span></div>
+    <h1><span data-sp="de">Streckfaktor und Exponent erkennen</span><span data-sp="en">Recognising the stretch factor and exponent</span></h1>
+    <p><span data-sp="de">Aus Graph oder Beschreibung $a$ und $n$ bestimmen – und umgekehrt</span><span data-sp="en">Find $a$ and $n$ from a graph or description – and the other way round</span></p>
   </div>
 </header>
 
 <div class="wrap">
   <div class="tabs" id="tabs">
-    <button class="tab active" data-t="0">1 · Graph → a und n</button>
-    <button class="tab" data-t="1">2 · Beschreibung → Term</button>
-    <button class="tab" data-t="2">3 · Gemischt</button>
-    <button class="tab" data-t="3">🔁 Wiederholung</button>
-    <button class="tab" data-t="4">✓ Auswertung</button>
+    <button class="tab active" data-t="0"><span data-sp="de">1 · Graph → a und n</span><span data-sp="en">1 · Graph → a and n</span></button>
+    <button class="tab" data-t="1"><span data-sp="de">2 · Beschreibung → Term</span><span data-sp="en">2 · Description → term</span></button>
+    <button class="tab" data-t="2"><span data-sp="de">3 · Gemischt</span><span data-sp="en">3 · Mixed</span></button>
+    <button class="tab" data-t="3"><span data-sp="de">🔁 Wiederholung</span><span data-sp="en">🔁 Revision</span></button>
+    <button class="tab" data-t="4"><span data-sp="de">✓ Auswertung</span><span data-sp="en">✓ Results</span></button>
   </div>
 
   <div class="levels" id="levels">
-    <button class="lvl active" data-l="0">Grundlagen</button>
-    <button class="lvl" data-l="1">Fortgeschritten</button>
-    <button class="lvl" data-l="2">Profi</button>
+    <button class="lvl" data-l="0"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+    <button class="lvl" data-l="1"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+    <button class="lvl" data-l="2"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
   </div>
 
   <section class="card show" data-c="0">
-    <h2>Vom Graphen zu $a$ und $n$</h2>
+    <h2><span data-sp="de">Vom Graphen zu $a$ und $n$</span><span data-sp="en">From the graph to $a$ and $n$</span></h2>
     <div class="lvlhint" data-lvltext></div>
     <div data-tasks></div>
   </section>
   <section class="card" data-c="1">
-    <h2>Von der Beschreibung zum Term</h2>
+    <h2><span data-sp="de">Von der Beschreibung zum Term</span><span data-sp="en">From the description to the term</span></h2>
     <div class="lvlhint" data-lvltext></div>
     <div data-tasks></div>
   </section>
   <section class="card" data-c="2">
-    <h2>Gemischt erkennen</h2>
+    <h2><span data-sp="de">Gemischt erkennen</span><span data-sp="en">Mixed recognition</span></h2>
     <div class="lvlhint" data-lvltext></div>
     <div data-tasks></div>
   </section>
   <section class="card" data-c="3">
-    <span class="repeat-badge">Wiederholung: früheres Thema</span>
-    <h2>Definitionslücke &amp; Asymptoten (Doppelstunde 1)</h2>
+    <span class="repeat-badge"><span data-sp="de">Wiederholung: früheres Thema</span><span data-sp="en">Revision: earlier topic</span></span>
+    <h2><span data-sp="de">Definitionslücke &amp; Asymptoten (Doppelstunde 1)</span><span data-sp="en">Definition gap &amp; asymptotes (double lesson 1)</span></h2>
     <div class="lvlhint" data-lvltext></div>
     <div data-tasks></div>
   </section>
   <section class="card" data-c="4">
-    <h2>Ihre Auswertung</h2>
-    <p>Über alle Aufgaben dieser Niveaustufe:</p>
-    <p><span class="scorebig" id="scoreNum">0 / 0</span></p>
+    <h2><span data-sp="de">Ihre Auswertung</span><span data-sp="en">Your results</span></h2>
+    <p><span data-sp="de">Über alle Aufgaben dieser Niveaustufe:</span><span data-sp="en">Across all tasks of this level:</span></p>
+    <p><span class="scorebig" id="scoreNum"><span data-sp="de">0 von 0</span><span data-sp="en">0 of 0</span></span></p>
     <div id="evalList"></div>
-    <p style="font-size:.92rem;color:var(--blue-dark);">Über die Niveau-Buttons sehen Sie die
-       Auswertung je Stufe getrennt – Ihr Stand bleibt erhalten.</p>
+    <p style="font-size:1rem;color:var(--blue-dark);"><span data-sp="de">Über die Niveau-Buttons sehen Sie die
+       Auswertung je Stufe getrennt – Ihr Stand bleibt erhalten.</span><span data-sp="en">Using the level buttons you see the
+       results for each level separately – your progress is kept.</span></p>
   </section>
 </div>
 
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Niveauwahl-Nachrüstung  (v1.3, 12.12.2026)
+     - v1.3: folgt nach der Stufenleiste nur Beiwerk ohne Aufgaben (z. B. „Aktuell: …“), zählt die
+       nächsthöhere Ebene als Leiste – sonst blieben die Aufgaben vor der Wahl sichtbar.
+     - v1.2: gewählte Stufenleisten bleiben nach dem Neuladen gewählt (sessionStorage 'aszym:<Datei>:nv'),
+       nur auf Seiten ohne Neulade-Schutz Stufe 2 (dort spielt der Klick-Baustein die Wahl nach).
+     - v1.1: klappt nichts mehr eigenmächtig auf (Seiten blenden Stufenleiste oder Karten selbst aus).
+     Lernseiten-Anweisung TEIL 2.3 („erst wählen, dann Aufgaben“) für BESTANDSSEITEN, deren
+     Stufen-Logik nicht einzeln umgebaut wird. Neue Seiten setzen die Regel selbst um.
+     Einfügen: UNVERÄNDERT direkt vor der Navigationsleiste (nach allen Seitenskripten).
+
+     Was er tut (nach dem load-Ereignis, vor dem Nachspielen des Neulade-Schutzes Stufe 2):
+       - findet die Stufen-Knöpfe (Text beginnt mit Grundlagen/Fortgeschritten/Profi/Experte,
+         auch mit Sternen oder Farbpunkt davor) und fasst sie nach ihrem Elternelement zu Gruppen,
+       - nimmt die Vorauswahl weg (Klassen active/aktiv/on/sel/selected/aG/aF/aP),
+       - setzt darüber „👇 Wähle die Schwierigkeitsstufe.“ (Oberstufe „Wählen Sie …“,
+         Englisch „Choose your level.“),
+       - blendet in der Karte alles aus, was nach der Stufenleiste kommt, bis eine Stufe getippt
+         wird; die Seite selbst zeigt dann wie bisher die gewählte Stufe,
+       - klappt eingeklappte Stufen-Menüs auf (Knöpfe müssen sichtbar sein).
+     Eine Leiste für die ganze Seite (nicht in einer Karte): dann warten alle Karten
+     (.card/.karte/.panel) auf die Wahl, die Reiter bleiben sichtbar.
+     ============================================================ -->
+<style>.nv-zu{display:none !important}.nv-hinweis{margin:10px 0 4px;font-weight:700;flex-basis:100%}</style>
+<script>
+(function(){
+  "use strict";
+  var RE = /^[\s⭐🌟★☆🟢🟡🟠🔴🟣🔵●○·\-–]*(Grundlagen?|Basis|Fortgeschritten|Profi|Experte|Basics|Advanced|Expert)(?![a-zäöüß])/;
+  var AKTIV = /^(active|aktiv|on|sel|selected|is-active|current|a[GFPgfp])$/;
+  var KARTE = /(^|\s)(card|karte|panel|level-card|aufgabe|tab-content|tabpanel)(\s|$)/i;
+  /* v1.3: nach der Leiste kommt nur noch Beiwerk (z. B. „Aktuell: Grundlagen“) – dann eine Ebene höher suchen */
+  var AUFG = 'input,textarea,select,button,[onclick],[contenteditable],.aufgabe,svg,canvas,iframe';
+  function nichtsDanach(el){
+    for (var n = el.nextElementSibling; n; n = n.nextElementSibling) {
+      if (/^(SCRIPT|STYLE)$/.test(n.tagName)) continue;
+      if (n.matches && n.matches(AUFG)) return false;
+      if (n.querySelector && n.querySelector(AUFG)) return false;
+    }
+    return true;
+  }
+  function txt(b){ var t = ''; try { t = b.innerText || b.textContent || ''; } catch (e) {} return t.trim(); }
+  function los(){
+    var alle = [].slice.call(document.querySelectorAll('button,[role="button"],a.pill,span.pill,div.pill'))
+      .filter(function(b){ return !b.closest('[class*="dino"],[id^="dino"]') && RE.test(txt(b) || (b.textContent || '').trim()); });
+    var gruppen = [];
+    alle.forEach(function(b){ var g = b.parentElement; if (gruppen.indexOf(g) < 0) gruppen.push(g); });
+    var en = !!(window.SPRACHE && window.SPRACHE.en), SIE = false;
+    try { var m = document.querySelector('meta[name="klasse"]'); SIE = !!m && /^(EF|Q1|Q2)$/.test(m.content); } catch (e) {}
+    var text = '👇 ' + (en ? 'Choose your level.' : (SIE ? 'Wählen Sie die Schwierigkeitsstufe.' : 'Wähle die Schwierigkeitsstufe.'));
+    /* v1.2: einmal gewählte Leisten merken – Seiten mit eigenem Stand stellen die Stufe selbst wieder her */
+    var NVK = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':nv', gew = [];
+    try { gew = JSON.parse(sessionStorage.getItem(NVK) || '[]') || []; } catch (e) { gew = []; }
+    gruppen.forEach(function(g){
+      var ks = alle.filter(function(b){ return b.parentElement === g; });
+      if (ks.length < 2) return;
+      var hk = g.closest('[id]'), sch = (hk ? hk.id : '') + '|' + ks.map(function(b){ return (b.textContent || '').replace(/\s+/g, ' ').trim(); }).join('/');
+      if (!window.NEULADESCHUTZ2 && gew.indexOf(sch) >= 0) {   /* mit Stufe 2 spielt der Klick-Baustein die Wahl selbst nach */   /* schon gewählt: Hinweis nur verborgen einsetzen, nichts zurücksetzen */
+        var bl = g;
+        while (bl.parentElement && nichtsDanach(bl) && !KARTE.test(bl.parentElement.className || '')) bl = bl.parentElement;
+        var h0 = document.createElement('p'); h0.className = 'nv-hinweis'; h0.textContent = text; h0.style.display = 'none';
+        bl.parentElement.insertBefore(h0, bl);
+        return;
+      }
+      ks.forEach(function(b){
+        [].slice.call(b.classList).forEach(function(c){ if (AKTIV.test(c)) b.classList.remove(c); });
+        if (b.getAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false');
+        if (b.getAttribute('aria-selected')) b.setAttribute('aria-selected', 'false');
+      });
+      /* Block = Stufenleiste samt Titel; was danach in der Karte kommt, wartet auf die Wahl */
+      var block = g;
+      while (block.parentElement && nichtsDanach(block) && !KARTE.test(block.parentElement.className || '')) block = block.parentElement;
+      var hw = document.createElement('p'); hw.className = 'nv-hinweis'; hw.textContent = text;
+      block.parentElement.insertBefore(hw, block);
+      var karte = block.parentElement, zu = [];
+      var global = karte === document.body || /^(MAIN|BODY)$/.test(karte.tagName) || !karte.closest || !(KARTE.test(karte.className || '') || karte.closest('.card,.karte,.panel,section,article'));
+      if (!global) for (var n = block.nextElementSibling; n; n = n.nextElementSibling) {
+        if (/^(SCRIPT|STYLE)$/.test(n.tagName) || n.querySelector && n.querySelector('.nv-hinweis')) continue;
+        n.classList.add('nv-zu'); zu.push(n);
+      }
+      else [].slice.call(document.querySelectorAll('.card,.karte,.panel')).forEach(function(k){   /* eine Leiste für die Seite */
+        if (k.contains(g) || k.parentElement.closest('.card,.karte,.panel') || k.closest('[class*="dino"]')) return;
+        k.classList.add('nv-zu'); zu.push(k);
+      });
+      ks.forEach(function(b){
+        b.addEventListener('click', function(){
+          if (gew.indexOf(sch) < 0) { gew.push(sch); try { sessionStorage.setItem(NVK, JSON.stringify(gew)); } catch (e) {} }
+          hw.style.display = 'none';
+          zu.forEach(function(n){ n.classList.remove('nv-zu'); });
+        });
+      });
+    });
+  }
+  window.addEventListener('load', los);
+  window.NIVEAUWAHL = { version: 1.3 };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Niveauwahl-Nachrüstung ============ -->
+<!-- ============================================================
+     BAUSTEIN: Navigationsleiste  (v8.2, 12.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
+     - v8.2: Fähnchen hängen am sichtbaren Dino-Bild (.dino-ikon, sonst #trex/.dino-ecke) –
+       auch auf Seiten ohne #trex und wenn der Dino nicht unten rechts steht; Lage und Größe
+       folgen dem Dino bei Scrollen, Größenänderung und Ein-/Ausblenden.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -310,6 +861,14 @@
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -321,58 +880,185 @@
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function dino(){
+      var l = document.querySelectorAll('.dino-ikon, #trex, .dino-ecke');
+      for (var i = 0; i < l.length; i++) { var r = l[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return l[i]; }
+      return l[0] || null;
+    }
+    function fahnen(){
+      if (!dino() || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+      var warte = false;
+      function lege(){
+        warte = false;
+        var z = dino(), r = z ? z.getBoundingClientRect() : null;
+        if (!r || r.width === 0 || r.height === 0) { d.style.display = 'none'; return; }
+        var g = Math.min(r.width, r.height);
+        d.style.display = ''; d.style.right = 'auto'; d.style.bottom = 'auto';
+        d.style.left = (r.left + (r.width - g) / 2) + 'px'; d.style.top = (r.top + r.height - g) + 'px';
+        d.style.width = d.style.height = g + 'px';
+        d.firstChild.style.width = d.firstChild.style.height = g + 'px';
+      }
+      function bald(){ if (!warte) { warte = true; requestAnimationFrame(lege); } }
+      lege();
+      window.addEventListener('resize', bald); window.addEventListener('scroll', bald, true);
+      try { new MutationObserver(bald).observe(document.body, { attributes: true, childList: true, subtree: true }); } catch (e) {}
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -396,8 +1082,12 @@
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -560,7 +1250,7 @@
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -611,6 +1301,8 @@
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -629,13 +1321,13 @@
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -652,7 +1344,7 @@
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -662,11 +1354,11 @@
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });
@@ -679,16 +1371,16 @@
 function normPlain(s){return s.replace(/\s/g,'').replace(',','.').toLowerCase();}
 
 const LEVELTEXT=[
-  'Grundlagen: Vorzeichen von a und Parität von n sicher erkennen.',
-  'Fortgeschritten: Streckfaktor und Exponent zusammen bestimmen.',
-  'Profi: knapp begründen und verallgemeinern.'
+  SP('Grundlagen: Vorzeichen von a und Parität von n sicher erkennen.', 'Basics: reliably recognise the sign of a and whether n is even or odd.'),
+  SP('Fortgeschritten: Streckfaktor und Exponent zusammen bestimmen.', 'Advanced: find the stretch factor and exponent together.'),
+  SP('Profi: knapp begründen und verallgemeinern.', 'Expert: give brief reasons and generalise.')
 ];
 
 function miniGraph(a,n){
   const S=220,C=S/2,U=26;
   const toPx=x=>C+x*U,toPy=y=>C-y*U;
   const fx=x=>a/Math.pow(x,n);
-  let s=`<svg class="graphmini" viewBox="0 0 ${S} ${S}" width="${S}" height="${S}" role="img" aria-label="Graph einer Potenzfunktion">`;
+  let s=`<svg class="graphmini" viewBox="0 0 ${S} ${S}" width="${S}" height="${S}" role="img" aria-label="${SP('Graph einer Potenzfunktion','Graph of a power function')}">`;
   s+=`<line x1="0" y1="${C}" x2="${S}" y2="${C}" stroke="#889" stroke-width="1.5"/>`;
   s+=`<line x1="${C}" y1="${S}" x2="${C}" y2="0" stroke="#889" stroke-width="1.5"/>`;
   s+=`<polygon points="${S},${C} ${S-7},${C-4} ${S-7},${C+4}" fill="#889"/>`;
@@ -713,151 +1405,151 @@ const DATA={
   0:[
     [
       {id:'g0a',form:'mc',graph:[1,2],
-       q:'Der Graph liegt ganz oben und ist achsensymmetrisch zur $y$-Achse. Welcher Exponent?',
+       q:SP('Der Graph liegt ganz oben und ist achsensymmetrisch zur $y$-Achse. Welcher Exponent?', 'The graph lies entirely above and is symmetrical about the $y$-axis. Which exponent?'),
        opts:[{t:'gerade (z. B. $n=2$)',ok:true},{t:'ungerade (z. B. $n=3$)'},
              {t:'$n=0$'},{t:'$n=-2$'}],
-       sol:'Ganz oben und achsensymmetrisch zur $y$-Achse $\\Rightarrow$ gerader Exponent.'},
+       sol:SP('Ganz oben und achsensymmetrisch zur $y$-Achse $\\Rightarrow$ gerader Exponent.', 'Entirely above and symmetrical about the $y$-axis $\\Rightarrow$ even exponent.')},
       {id:'g0b',form:'mc',graph:[-1,2],
-       q:'Dieser Graph liegt ganz unten. Was gilt für den Vorfaktor $a$?',
+       q:SP('Dieser Graph liegt ganz unten. Was gilt für den Vorfaktor $a$?', 'This graph lies entirely below. What holds for the coefficient $a$?'),
        opts:[{t:'$a<0$',ok:true},{t:'$a>1$'},{t:'$a=1$'},{t:'$a=0$'}],
-       sol:'Ganz unterhalb der $x$-Achse bei geradem Exponenten $\\Rightarrow$ $a$ ist negativ.'}
+       sol:SP('Ganz unterhalb der $x$-Achse bei geradem Exponenten $\\Rightarrow$ $a$ ist negativ.', 'Entirely below the $x$-axis with an even exponent $\\Rightarrow$ $a$ is negative.')}
     ],
     [
-      {id:'f0a',form:'text2',graph:[2,2],hilf:'mit GeoGebra möglich',
-       q:'Ablesen: Der Graph verläuft durch den Punkt $P(1|2)$ und ist achsensymmetrisch. Bestimmen Sie $a$ und $n$.',
+      {id:'f0a',form:'text2',graph:[2,2],hilf:SP('mit GeoGebra möglich', 'possible with GeoGebra'),
+       q:SP('Ablesen: Der Graph verläuft durch den Punkt $P(1|2)$ und ist achsensymmetrisch. Bestimmen Sie $a$ und $n$.', 'Reading off: the graph passes through the point $P(1|2)$ and is axially symmetric. Find $a$ and $n$.'),
        fa:['2'],fn:['2'],steps:true,
-       sol:'Bei $x=1$ ist $x^{-n}=1$, also $f(1)=a=2$. Achsensymmetrisch $\\Rightarrow$ gerades $n$; der Verlauf passt zu $n=2$. Term: $f(x)=2\\cdot\\dfrac{1}{x^{2}}$.'},
-      {id:'f0b',form:'text2',graph:[-1,3],hilf:'mit GeoGebra möglich',
-       q:'Der Graph ist punktsymmetrisch und ein Ast liegt unten rechts. Geben Sie $a$ und $n$ an (einfachster Fall).',
+       sol:SP('Bei $x=1$ ist $x^{-n}=1$, also $f(1)=a=2$. Achsensymmetrisch $\\Rightarrow$ gerades $n$; der Verlauf passt zu $n=2$. Term: $f(x)=2\\cdot\\dfrac{1}{x^{2}}$.', 'At $x=1$, $x^{-n}=1$, so $f(1)=a=2$. Axially symmetric $\\Rightarrow$ even $n$; the shape fits $n=2$. Term: $f(x)=2\\cdot\\dfrac{1}{x^{2}}$.')},
+      {id:'f0b',form:'text2',graph:[-1,3],hilf:SP('mit GeoGebra möglich', 'possible with GeoGebra'),
+       q:SP('Der Graph ist punktsymmetrisch und ein Ast liegt unten rechts. Geben Sie $a$ und $n$ an (einfachster Fall).', 'The graph is point-symmetric and one branch lies at the bottom right. Give $a$ and $n$ (simplest case).'),
        fa:['-1'],fn:['3'],steps:true,
-       sol:'Punktsymmetrisch $\\Rightarrow$ ungerades $n$ (hier $n=3$). Ast unten rechts statt oben rechts $\\Rightarrow$ gespiegelt, also $a=-1$. Term: $f(x)=-\\dfrac{1}{x^{3}}$.'}
+       sol:SP('Punktsymmetrisch $\\Rightarrow$ ungerades $n$ (hier $n=3$). Ast unten rechts statt oben rechts $\\Rightarrow$ gespiegelt, also $a=-1$. Term: $f(x)=-\\dfrac{1}{x^{3}}$.', 'Point-symmetric $\\Rightarrow$ odd $n$ (here $n=3$). Branch at the bottom right instead of top right $\\Rightarrow$ reflected, so $a=-1$. Term: $f(x)=-\\dfrac{1}{x^{3}}$.')}
     ],
     [
-      {id:'p0a',form:'text2',graph:[3,2],hilf:'mit GeoGebra möglich',
-       q:'Der Graph geht durch $P(1|3)$, ist achsensymmetrisch und verläuft steiler als $\\tfrac{1}{x^{2}}$. Bestimmen Sie $a$ und $n$.',
+      {id:'p0a',form:'text2',graph:[3,2],hilf:SP('mit GeoGebra möglich', 'possible with GeoGebra'),
+       q:SP('Der Graph geht durch $P(1|3)$, ist achsensymmetrisch und verläuft steiler als $\\tfrac{1}{x^{2}}$. Bestimmen Sie $a$ und $n$.', 'The graph passes through $P(1|3)$, is axially symmetric and steeper than $\\tfrac{1}{x^{2}}$. Find $a$ and $n$.'),
        fa:['3'],fn:['2'],steps:true,
-       sol:'$f(1)=a=3$ (steiler als $a=1$, passt). Achsensymmetrisch, Verlauf wie $x^{-2}$ $\\Rightarrow$ $n=2$. Term: $f(x)=3\\cdot\\dfrac{1}{x^{2}}$.'},
+       sol:SP('$f(1)=a=3$ (steiler als $a=1$, passt). Achsensymmetrisch, Verlauf wie $x^{-2}$ $\\Rightarrow$ $n=2$. Term: $f(x)=3\\cdot\\dfrac{1}{x^{2}}$.', '$f(1)=a=3$ (steeper than $a=1$, fits). Axially symmetric, shape like $x^{-2}$ $\\Rightarrow$ $n=2$. Term: $f(x)=3\\cdot\\dfrac{1}{x^{2}}$.')},
       {id:'p0b',form:'mc',graph:[-2,2],
-       q:'Welcher Term passt zu diesem Graphen (ganz unten, achsensymmetrisch, durch $P(1|-2)$)?',
+       q:SP('Welcher Term passt zu diesem Graphen (ganz unten, achsensymmetrisch, durch $P(1|-2)$)?', 'Which term fits this graph (entirely below, axially symmetric, through $P(1|-2)$)?'),
        opts:[{t:'$f(x)=-2\\cdot\\dfrac{1}{x^{2}}$',ok:true},
              {t:'$f(x)=2\\cdot\\dfrac{1}{x^{2}}$'},
              {t:'$f(x)=-2\\cdot\\dfrac{1}{x^{3}}$'},
              {t:'$f(x)=-\\dfrac{1}{x^{2}}$'}],
-       sol:'$f(1)=a=-2$ (unten, durch $-2$). Achsensymmetrisch $\\Rightarrow$ gerades $n=2$.'}
+       sol:SP('$f(1)=a=-2$ (unten, durch $-2$). Achsensymmetrisch $\\Rightarrow$ gerades $n=2$.', '$f(1)=a=-2$ (below, through $-2$). Axially symmetric $\\Rightarrow$ even $n=2$.')}
     ]
   ],
   1:[
     [
       {id:'g1a',form:'mc',
-       q:'„Achsensymmetrisch zur $y$-Achse, liegt oben, durch $P(1|1)$.“ Welcher Term?',
+       q:SP('„Achsensymmetrisch zur $y$-Achse, liegt oben, durch $P(1|1)$.“ Welcher Term?', '"Symmetrical about the $y$-axis, lies above, through $P(1|1)$." Which term?'),
        opts:[{t:'$\\dfrac{1}{x^{2}}$',ok:true},{t:'$\\dfrac{1}{x^{3}}$'},
              {t:'$-\\dfrac{1}{x^{2}}$'},{t:'$x^{2}$'}],
-       sol:'Achsensymmetrisch $\\Rightarrow$ gerades $n$; oben und durch $(1|1)$ $\\Rightarrow$ $a=1$. Also $\\dfrac{1}{x^{2}}$.'},
+       sol:SP('Achsensymmetrisch $\\Rightarrow$ gerades $n$; oben und durch $(1|1)$ $\\Rightarrow$ $a=1$. Also $\\dfrac{1}{x^{2}}$.', 'Axially symmetric $\\Rightarrow$ even $n$; above and through $(1|1)$ $\\Rightarrow$ $a=1$. So $\\dfrac{1}{x^{2}}$.')},
       {id:'g1b',form:'mc',
-       q:'„Punktsymmetrisch zum Ursprung, einfachster Fall.“ Welcher Term?',
+       q:SP('„Punktsymmetrisch zum Ursprung, einfachster Fall.“ Welcher Term?', '"Point-symmetric about the origin, simplest case." Which term?'),
        opts:[{t:'$\\dfrac{1}{x}$',ok:true},{t:'$\\dfrac{1}{x^{2}}$'},
              {t:'$-\\dfrac{1}{x^{2}}$'},{t:'$\\dfrac{1}{x^{4}}$'}],
-       sol:'Punktsymmetrisch $\\Rightarrow$ ungerades $n$; einfachster Fall $n=1$, $a=1$: $\\dfrac{1}{x}$.'}
+       sol:SP('Punktsymmetrisch $\\Rightarrow$ ungerades $n$; einfachster Fall $n=1$, $a=1$: $\\dfrac{1}{x}$.', 'Point-symmetric $\\Rightarrow$ odd $n$; simplest case $n=1$, $a=1$: $\\dfrac{1}{x}$.')}
     ],
     [
       {id:'f1a',form:'text2',
-       q:'„Der Graph ist die an der $x$-Achse gespiegelte, doppelt so steile Version von $\\tfrac{1}{x^{2}}$.“ Gib $a$ und $n$ an.',
+       q:SP('„Der Graph ist die an der $x$-Achse gespiegelte, doppelt so steile Version von $\\tfrac{1}{x^{2}}$.“ Gib $a$ und $n$ an.', '"The graph is the version of $\\tfrac{1}{x^{2}}$ reflected in the $x$-axis and twice as steep." Give $a$ and $n$.'),
        fa:['-2'],fn:['2'],steps:true,
-       sol:'Doppelt so steil $\\Rightarrow$ $|a|=2$; an der $x$-Achse gespiegelt $\\Rightarrow$ $a<0$, also $a=-2$. Gerader Verlauf bleibt: $n=2$. Term: $-2\\cdot\\dfrac{1}{x^{2}}$.'},
+       sol:SP('Doppelt so steil $\\Rightarrow$ $|a|=2$; an der $x$-Achse gespiegelt $\\Rightarrow$ $a<0$, also $a=-2$. Gerader Verlauf bleibt: $n=2$. Term: $-2\\cdot\\dfrac{1}{x^{2}}$.', 'Twice as steep $\\Rightarrow$ $|a|=2$; reflected in the $x$-axis $\\Rightarrow$ $a<0$, so $a=-2$. Even shape stays: $n=2$. Term: $-2\\cdot\\dfrac{1}{x^{2}}$.')},
       {id:'f1b',form:'zuordnen',
-       q:'Ordnen Sie jede Beschreibung dem passenden Term zu.',
+       q:SP('Ordnen Sie jede Beschreibung dem passenden Term zu.', 'Match each description to the right term.'),
        cats:['$\\frac{1}{x^{2}}$','$-\\frac{1}{x^{3}}$'],
-       items:[{t:'oben, achsensym.',cat:0},{t:'$a>0$, gerade',cat:0},
-              {t:'punktsym., gespiegelt',cat:1},{t:'$a<0$, ungerade',cat:1}],
-       sol:'Achsensymmetrisch + oben passt zu $\\frac{1}{x^{2}}$; punktsymmetrisch + gespiegelt zu $-\\frac{1}{x^{3}}$.'}
+       items:[{t:SP('oben, achsensym.', 'above, axially sym.'),cat:0},{t:'$a>0$, gerade',cat:0},
+              {t:SP('punktsym., gespiegelt', 'point-sym., reflected'),cat:1},{t:'$a<0$, ungerade',cat:1}],
+       sol:SP('Achsensymmetrisch + oben passt zu $\\frac{1}{x^{2}}$; punktsymmetrisch + gespiegelt zu $-\\frac{1}{x^{3}}$.', 'Axially symmetric + above fits $\\frac{1}{x^{2}}$; point-symmetric + reflected fits $-\\frac{1}{x^{3}}$.')}
     ],
     [
       {id:'p1a',form:'text2',
-       q:'„Punktsymmetrisch, dreifach gestreckt, nicht gespiegelt, ungerader Exponent kleinstmöglich.“ Bestimme $a$ und $n$.',
+       q:SP('„Punktsymmetrisch, dreifach gestreckt, nicht gespiegelt, ungerader Exponent kleinstmöglich.“ Bestimme $a$ und $n$.', '"Point-symmetric, stretched by factor three, not reflected, odd exponent as small as possible." Find $a$ and $n$.'),
        fa:['3'],fn:['1'],steps:true,
-       sol:'Dreifach gestreckt, nicht gespiegelt $\\Rightarrow$ $a=3$. Kleinster ungerader Exponent: $n=1$. Term: $3\\cdot\\dfrac{1}{x}$.'},
+       sol:SP('Dreifach gestreckt, nicht gespiegelt $\\Rightarrow$ $a=3$. Kleinster ungerader Exponent: $n=1$. Term: $3\\cdot\\dfrac{1}{x}$.', 'Stretched by factor three, not reflected $\\Rightarrow$ $a=3$. Smallest odd exponent: $n=1$. Term: $3\\cdot\\dfrac{1}{x}$.')},
       {id:'p1b',form:'mc',
-       q:'Welche Beschreibung passt NICHT zu $f(x)=-\\dfrac{1}{x^{4}}$?',
-       opts:[{t:'punktsymmetrisch zum Ursprung',ok:true},
-             {t:'achsensymmetrisch zur $y$-Achse'},
-             {t:'liegt vollständig unterhalb der $x$-Achse'},
-             {t:'an der $x$-Achse gespiegelt gegenüber $\\tfrac{1}{x^{4}}$'}],
-       sol:'$n=4$ ist gerade $\\Rightarrow$ achsensymmetrisch, nicht punktsymmetrisch. Die falsche Beschreibung ist „punktsymmetrisch“.'}
+       q:SP('Welche Beschreibung passt NICHT zu $f(x)=-\\dfrac{1}{x^{4}}$?', 'Which description does NOT fit $f(x)=-\\dfrac{1}{x^{4}}$?'),
+       opts:[{t:SP('punktsymmetrisch zum Ursprung', 'point-symmetric about the origin'),ok:true},
+             {t:SP('achsensymmetrisch zur $y$-Achse', 'symmetrical about the $y$-axis')},
+             {t:SP('liegt vollständig unterhalb der $x$-Achse', 'lies entirely below the $x$-axis')},
+             {t:SP('an der $x$-Achse gespiegelt gegenüber $\\tfrac{1}{x^{4}}$', 'reflected in the $x$-axis compared with $\\tfrac{1}{x^{4}}$')}],
+       sol:SP('$n=4$ ist gerade $\\Rightarrow$ achsensymmetrisch, nicht punktsymmetrisch. Die falsche Beschreibung ist „punktsymmetrisch“.', '$n=4$ is even $\\Rightarrow$ axially symmetric, not point-symmetric. The wrong description is "point-symmetric".')}
     ]
   ],
   2:[
     [
       {id:'g2a',form:'mc',graph:[1,3],
-       q:'Erkennen Sie Symmetrie und Vorzeichen? Dieser Graph ist …',
+       q:SP('Erkennen Sie Symmetrie und Vorzeichen? Dieser Graph ist …', 'Can you recognise symmetry and sign? This graph is …'),
        opts:[{t:'punktsymmetrisch, $a>0$',ok:true},{t:'achsensymmetrisch, $a>0$'},
              {t:'punktsymmetrisch, $a<0$'},{t:'achsensymmetrisch, $a<0$'}],
-       sol:'Ein Ast oben rechts, einer unten links $\\Rightarrow$ punktsymmetrisch, nicht gespiegelt: $a>0$.'},
+       sol:SP('Ein Ast oben rechts, einer unten links $\\Rightarrow$ punktsymmetrisch, nicht gespiegelt: $a>0$.', 'One branch at the top right, one at the bottom left $\\Rightarrow$ point-symmetric, not reflected: $a>0$.')},
       {id:'g2b',form:'text',
-       q:'Bei welchem $x$-Wert haben alle diese Funktionen ihre Definitionslücke?',
+       q:SP('Bei welchem $x$-Wert haben alle diese Funktionen ihre Definitionslücke?', 'At which $x$-value do all these functions have their definition gap?'),
        accept:['0'],place:'0',
-       sol:'Immer bei $x=0$, unabhängig von $a$ und $n$.'}
+       sol:SP('Immer bei $x=0$, unabhängig von $a$ und $n$.', 'Always at $x=0$, regardless of $a$ and $n$.')}
     ],
     [
-      {id:'f2a',form:'text2',graph:[-1,2],hilf:'mit GeoGebra möglich',
-       q:'Bestimmen Sie $a$ und $n$ aus dem Graphen (ganz unten, achsensymmetrisch, durch $P(1|-1)$).',
+      {id:'f2a',form:'text2',graph:[-1,2],hilf:SP('mit GeoGebra möglich', 'possible with GeoGebra'),
+       q:SP('Bestimmen Sie $a$ und $n$ aus dem Graphen (ganz unten, achsensymmetrisch, durch $P(1|-1)$).', 'Find $a$ and $n$ from the graph (entirely below, axially symmetric, through $P(1|-1)$).'),
        fa:['-1'],fn:['2'],steps:true,
-       sol:'$f(1)=a=-1$; achsensymmetrisch $\\Rightarrow$ gerades $n=2$. Term: $-\\dfrac{1}{x^{2}}$.'},
+       sol:SP('$f(1)=a=-1$; achsensymmetrisch $\\Rightarrow$ gerades $n=2$. Term: $-\\dfrac{1}{x^{2}}$.', '$f(1)=a=-1$; axially symmetric $\\Rightarrow$ even $n=2$. Term: $-\\dfrac{1}{x^{2}}$.')},
       {id:'f2b',form:'mc',
-       q:'Zwei Graphen sind achsensymmetrisch, einer steiler. Was unterscheidet sie?',
-       opts:[{t:'der Betrag von $a$',ok:true},{t:'der Exponent $n$'},
-             {t:'die Lage der Lücke'},{t:'die Symmetrieart'}],
-       sol:'Gleiche Symmetrie und gleicher Exponent, aber unterschiedliche Steilheit $\\Rightarrow$ verschiedene $|a|$.'}
+       q:SP('Zwei Graphen sind achsensymmetrisch, einer steiler. Was unterscheidet sie?', 'Two graphs are axially symmetric, one is steeper. What distinguishes them?'),
+       opts:[{t:SP('der Betrag von $a$', 'the absolute value of $a$'),ok:true},{t:SP('der Exponent $n$', 'the exponent $n$')},
+             {t:SP('die Lage der Lücke', 'the position of the gap')},{t:SP('die Symmetrieart', 'the type of symmetry')}],
+       sol:SP('Gleiche Symmetrie und gleicher Exponent, aber unterschiedliche Steilheit $\\Rightarrow$ verschiedene $|a|$.', 'Same symmetry and same exponent, but different steepness $\\Rightarrow$ different $|a|$.')}
     ],
     [
-      {id:'p2a',form:'text2',graph:[2,3],hilf:'mit GeoGebra möglich',
-       q:'Graph punktsymmetrisch, Ast oben rechts durch $P(1|2)$. Bestimmen Sie $a$ und $n$ (kleinster ungerader Exponent, der passt).',
+      {id:'p2a',form:'text2',graph:[2,3],hilf:SP('mit GeoGebra möglich', 'possible with GeoGebra'),
+       q:SP('Graph punktsymmetrisch, Ast oben rechts durch $P(1|2)$. Bestimmen Sie $a$ und $n$ (kleinster ungerader Exponent, der passt).', 'Graph point-symmetric, branch at the top right through $P(1|2)$. Find $a$ and $n$ (smallest odd exponent that fits).'),
        fa:['2'],fn:['3'],steps:true,
-       sol:'$f(1)=a=2>0$ (oben rechts, nicht gespiegelt). Punktsymmetrisch, Verlauf steiler abfallend passt zu $n=3$. Term: $2\\cdot\\dfrac{1}{x^{3}}$.'},
+       sol:SP('$f(1)=a=2>0$ (oben rechts, nicht gespiegelt). Punktsymmetrisch, Verlauf steiler abfallend passt zu $n=3$. Term: $2\\cdot\\dfrac{1}{x^{3}}$.', '$f(1)=a=2>0$ (top right, not reflected). Point-symmetric, a more steeply falling shape fits $n=3$. Term: $2\\cdot\\dfrac{1}{x^{3}}$.')},
       {id:'p2b',form:'mc',
-       q:'Woran erkennen Sie am schnellsten, ob $a$ negativ ist?',
-       opts:[{t:'der Graph liegt auf der „falschen“ Seite der $x$-Achse',ok:true},
-             {t:'an der Lage der senkrechten Asymptote'},
-             {t:'am Definitionsbereich'},
-             {t:'an der Anzahl der Nullstellen'}],
-       sol:'Ein negatives $a$ spiegelt an der $x$-Achse: der Graph liegt gegenüber dem ungespiegelten Fall auf der anderen Seite.'}
+       q:SP('Woran erkennen Sie am schnellsten, ob $a$ negativ ist?', 'How can you tell most quickly whether $a$ is negative?'),
+       opts:[{t:SP('der Graph liegt auf der „falschen“ Seite der $x$-Achse', 'the graph lies on the "wrong" side of the $x$-axis'),ok:true},
+             {t:SP('an der Lage der senkrechten Asymptote', 'from the position of the vertical asymptote')},
+             {t:SP('am Definitionsbereich', 'from the domain')},
+             {t:SP('an der Anzahl der Nullstellen', 'from the number of zeros')}],
+       sol:SP('Ein negatives $a$ spiegelt an der $x$-Achse: der Graph liegt gegenüber dem ungespiegelten Fall auf der anderen Seite.', 'A negative $a$ reflects in the $x$-axis: the graph lies on the other side compared with the unreflected case.')}
     ]
   ],
   3:[
     [
       {id:'g3a',form:'text',
-       q:'Wiederholung: Geben Sie den Definitionsbereich von $f(x)=\\dfrac{1}{x^{2}}$ an (als Menge, z. B. R\\{0}).',
+       q:SP('Wiederholung: Geben Sie den Definitionsbereich von $f(x)=\\dfrac{1}{x^{2}}$ an (als Menge, z. B. R\\{0}).', 'Revision: give the domain of $f(x)=\\dfrac{1}{x^{2}}$ (as a set, e.g. R\\{0}).'),
        accept:['r\\{0}','ℝ\\{0}'],place:'R\\{0}',
        sol:'$D=\\mathbb{R}\\setminus\\{0\\}$.'},
       {id:'g3b',form:'mc',
-       q:'Wiederholung: An welche Gerade schmiegt sich der Graph für $|x|\\to\\infty$?',
-       opts:[{t:'an die $x$-Achse',ok:true},{t:'an die $y$-Achse'},
+       q:SP('Wiederholung: An welche Gerade schmiegt sich der Graph für $|x|\\to\\infty$?', 'Revision: which line does the graph approach for $|x|\\to\\infty$?'),
+       opts:[{t:SP('an die $x$-Achse', 'the $x$-axis'),ok:true},{t:SP('an die $y$-Achse', 'the $y$-axis')},
              {t:'an $y=1$'},{t:'an $y=x$'}],
-       sol:'Waagerechte Asymptote ist die $x$-Achse.'}
+       sol:SP('Waagerechte Asymptote ist die $x$-Achse.', 'The horizontal asymptote is the $x$-axis.')}
     ],
     [
       {id:'f3a',form:'zuordnen',
-       q:'Wiederholung: Ordnen Sie die Asymptote richtig zu.',
-       cats:['senkrechte Asymptote','waagerechte Asymptote'],
-       items:[{t:'$y$-Achse',cat:0},{t:'nahe $x=0$',cat:0},
-              {t:'$x$-Achse',cat:1},{t:'für $|x|\\to\\infty$',cat:1}],
-       sol:'Nahe der Lücke: $y$-Achse (senkrecht); außen: $x$-Achse (waagerecht).'},
+       q:SP('Wiederholung: Ordnen Sie die Asymptote richtig zu.', 'Revision: match the asymptotes correctly.'),
+       cats:[SP('senkrechte Asymptote', 'vertical asymptote'),SP('waagerechte Asymptote', 'horizontal asymptote')],
+       items:[{t:SP('$y$-Achse', '$y$-axis'),cat:0},{t:'nahe $x=0$',cat:0},
+              {t:SP('$x$-Achse', '$x$-axis'),cat:1},{t:SP('für $|x|\\to\\infty$', 'for $|x|\\to\\infty$'),cat:1}],
+       sol:SP('Nahe der Lücke: $y$-Achse (senkrecht); außen: $x$-Achse (waagerecht).', 'Near the gap: $y$-axis (vertical); further out: $x$-axis (horizontal).')},
       {id:'f3b',form:'mc',
-       q:'Wiederholung: $f(x)=\\dfrac{1}{x^{3}}$ bei $x\\to 0^{-}$?',
+       q:SP('Wiederholung: $f(x)=\\dfrac{1}{x^{3}}$ bei $x\\to 0^{-}$?', 'Revision: $f(x)=\\dfrac{1}{x^{3}}$ as $x\\to 0^{-}$?'),
        opts:[{t:'$-\\infty$',ok:true},{t:'$+\\infty$'},{t:'$0$'},{t:'$1$'}],
-       sol:'Für $x<0$ ist $x^{3}<0$, also $\\dfrac{1}{x^{3}}\\to-\\infty$.'}
+       sol:SP('Für $x<0$ ist $x^{3}<0$, also $\\dfrac{1}{x^{3}}\\to-\\infty$.', 'For $x<0$, $x^{3}<0$, so $\\dfrac{1}{x^{3}}\\to-\\infty$.')}
     ],
     [
       {id:'p3a',form:'mc',
-       q:'Wiederholung: Welche Aussage über $\\dfrac{1}{x^{4}}$ ist richtig?',
+       q:SP('Wiederholung: Welche Aussage über $\\dfrac{1}{x^{4}}$ ist richtig?', 'Revision: which statement about $\\dfrac{1}{x^{4}}$ is correct?'),
        opts:[{t:'achsensymmetrisch, $W=\\,]0;\\infty[$',ok:true},
              {t:'punktsymmetrisch, $W=\\mathbb{R}$'},
-             {t:'hat eine Nullstelle bei $0$'},
-             {t:'ist bei $x=0$ definiert'}],
-       sol:'Gerader Exponent: achsensymmetrisch, nur positive Werte, keine Nullstelle, Lücke bei $0$.'},
+             {t:SP('hat eine Nullstelle bei $0$', 'has a zero at $0$')},
+             {t:SP('ist bei $x=0$ definiert', 'is defined at $x=0$')}],
+       sol:SP('Gerader Exponent: achsensymmetrisch, nur positive Werte, keine Nullstelle, Lücke bei $0$.', 'Even exponent: axially symmetric, only positive values, no zero, gap at $0$.')},
       {id:'p3b',form:'text',
-       q:'Wiederholung: Wie viele Nullstellen hat eine Funktion $f(x)=a\\cdot x^{-n}$? (Zahl)',
+       q:SP('Wiederholung: Wie viele Nullstellen hat eine Funktion $f(x)=a\\cdot x^{-n}$? (Zahl)', 'Revision: how many zeros does a function $f(x)=a\\cdot x^{-n}$ have? (number)'),
        accept:['0','keine'],place:'0',
-       sol:'Keine – ein Bruch $\\dfrac{a}{x^{n}}$ wird nie $0$ (Zähler $a\\neq0$).'}
+       sol:SP('Keine – ein Bruch $\\dfrac{a}{x^{n}}$ wird nie $0$ (Zähler $a\\neq0$).', 'None – a fraction $\\dfrac{a}{x^{n}}$ is never $0$ (numerator $a\\neq0$).')}
     ]
   ]
 };
@@ -939,16 +1631,16 @@ function buildTask(c,t){
   const model=t.steps?buildModel(t):null; if(model)wrap.appendChild(model);
 
   const row=document.createElement('div');row.className='btnrow';
-  const chk=document.createElement('button');chk.className='btn check';chk.textContent='Prüfen';
+  const chk=document.createElement('button');chk.className='btn check';chk.textContent=SP('Prüfen', 'Check');
   chk.addEventListener('click',()=>checkTask(c,t,wrap));row.appendChild(chk);
-  const clr=document.createElement('button');clr.className='btn clear';clr.textContent='Leeren';
+  const clr=document.createElement('button');clr.className='btn clear';clr.textContent=SP('Leeren', 'Clear');
   clr.style.display='none';clr.addEventListener('click',()=>clearTask(c,t,wrap));row.appendChild(clr);
   wrap.appendChild(row);
   return wrap;
 }
 function buildModel(t){
   const d=document.createElement('details');d.className='model';
-  d.innerHTML=`<summary>Musterlösung anzeigen</summary><div class="body">${t.sol}</div>`;
+  d.innerHTML=SP(`<summary>Musterlösung anzeigen</summary><div class="body">${t.sol}</div>`, `<summary>Show model solution</summary><div class="body">${t.sol}</div>`);
   d.style.display='none';return d;
 }
 
@@ -995,17 +1687,17 @@ function checkTask(c,t,wrap){
     correct=answered&&t.items.every((it,i)=>placed[i]===it.cat);
     state[c][curLevel][t.id]={...st,done:true,correct};
   }
-  if(!answered){fb.className='fb show no';fb.textContent='Bitte zuerst eine Antwort eingeben.';return;}
+  if(!answered){fb.className='fb show no';fb.textContent=SP('Bitte zuerst eine Antwort eingeben.', 'Please enter an answer first.');return;}
   if(correct){
-    fb.className='fb show ok';fb.innerHTML='✓ Richtig!';clr.style.display='none';
+    fb.className='fb show ok';fb.innerHTML=SP('✓ Richtig!', '✓ Correct!');clr.style.display='none';
     if(model)model.style.display='none';lockTask(wrap,t);
   }else{
     fb.className='fb show no';
-    let msg='✕ Noch nicht richtig. Korrigieren Sie Ihre Eingabe.';
+    let msg=SP('✕ Noch nicht richtig. Korrigieren Sie Ihre Eingabe.', '✕ Not right yet. Correct your entry.');
     const st=state[c][curLevel][t.id];
     if(t.form==='text2'&&st){
-      if(st.okA&&!st.okN)msg='✕ Der Streckfaktor $a$ stimmt – prüfen Sie den Exponenten $n$.';
-      else if(!st.okA&&st.okN)msg='✕ Der Exponent $n$ stimmt – prüfen Sie den Streckfaktor $a$ (Vorzeichen?).';
+      if(st.okA&&!st.okN)msg=SP('✕ Der Streckfaktor $a$ stimmt – prüfen Sie den Exponenten $n$.', '✕ The stretch factor $a$ is right – check the exponent $n$.');
+      else if(!st.okA&&st.okN)msg=SP('✕ Der Exponent $n$ stimmt – prüfen Sie den Streckfaktor $a$ (Vorzeichen?).', '✕ The exponent $n$ is right – check the stretch factor $a$ (sign?).');
     }
     fb.innerHTML=msg;
     if(window.MathJax&&MathJax.typesetPromise)MathJax.typesetPromise([fb]);
@@ -1045,8 +1737,8 @@ function restoreTask(c){
     }
     if(st.done){
       const fb=wrap.querySelector('.fb');const clr=wrap.querySelector('.clear');const model=wrap.querySelector('.model');
-      if(st.correct){fb.className='fb show ok';fb.innerHTML='✓ Richtig!';lockTask(wrap,t);if(clr)clr.style.display='none';}
-      else{fb.className='fb show no';fb.innerHTML='✕ Noch nicht richtig. Korrigieren Sie Ihre Eingabe.';
+      if(st.correct){fb.className='fb show ok';fb.innerHTML=SP('✓ Richtig!', '✓ Correct!');lockTask(wrap,t);if(clr)clr.style.display='none';}
+      else{fb.className='fb show no';fb.innerHTML=SP('✕ Noch nicht richtig. Korrigieren Sie Ihre Eingabe.', '✕ Not right yet. Correct your entry.');
         if(clr)clr.style.display='inline-block';if(model)model.style.display='block';}
     }
   });
@@ -1057,12 +1749,12 @@ function allTasksThisLevel(){let arr=[];[0,1,2,3].forEach(c=>DATA[c][curLevel].f
 function updateEval(){
   const list=allTasksThisLevel();let ok=0;
   list.forEach(({c,t})=>{const s=state[c][curLevel][t.id]||{};if(s.correct)ok++;});
-  document.getElementById('scoreNum').textContent=`${ok} / ${list.length}`;
+  document.getElementById('scoreNum').textContent=SP(`${ok} von ${list.length}`, `${ok} of ${list.length}`);
   const el=document.getElementById('evalList');el.innerHTML='';
   list.forEach(({c,t})=>{const s=state[c][curLevel][t.id]||{};
     const box=document.createElement('div');
     box.className='evalbox '+(s.correct?'ok':(s.done?'no':''));
-    if(!s.done)box.style.cssText='background:#eef2f8;color:#556';
+    if(!s.done)box.style.cssText='background:#f6f8fb;color:#556';
     let label=t.q.split('“')[0].replace(/^„/,'').slice(0,70);
     box.innerHTML=(s.correct?'✓ ':(s.done?'✕ ':'· '))+label;
     el.appendChild(box);});
