@@ -89,9 +89,245 @@
 })();
 </script>
 <!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Scheitelpunktform quadratischer Funktionen</title>
 <meta name="description" content="Die SuS verschieben die Normalparabel mit Reglern in y- und x-Richtung, erarbeiten die Scheitelpunktform f(x)=a(x−d)²+e und lesen Scheitelpunkte ab, stellen Gleichungen auf und führen Punktproben durch – wahlweise in Einzel-, Partner- oder Gruppenarbeit.">
+<meta name="description-en" content="Students shift the standard parabola in the y- and x-direction with sliders, work out the vertex form f(x)=a(x−d)²+e and read off vertices, set up equations and carry out point tests – individually, in pairs or in groups.">
 <meta name="keywords" content="Scheitelpunktform, Scheitelpunkt, Verschiebung, Normalparabel, quadratische Funktion, Transformation, Parabel">
 <meta name="typ" content="Lernseite">
 <meta name="klasse" content="9">
@@ -109,7 +345,7 @@
 :root{--ink:#22303f;--card:#ffffff;--green:#1e7d32;--red:#c1272d;--amber:#b8860b;--amber-light:#fdf3d9;--amber-dark:#96690a;--grey:#6b7686;--grey-light:#eef0f3;--border-blue:#1f4680;--bg:#faf7f2;--line:#e4dcd0;--c:#c97a2e;--c-dark:#a5611e;--c-light:#fbeee0;--kopf:#fbeee0;--kopf-rand:#c97a2e;}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
 html{font-size:16px;}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:'Nunito',system-ui,sans-serif;font-size:1.0625rem;line-height:1.55;}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:1.0625rem;line-height:1.55;}
 .wrap{max-width:980px;margin:0 auto;padding:0 1rem 6rem;}
 header.kopf{background:var(--kopf);border-bottom:4px solid var(--kopf-rand);padding:1.25rem 1rem;}
 header.kopf .inner{max-width:980px;margin:0 auto;}
@@ -224,16 +460,16 @@ table.wt .feld{min-height:44px;padding:.3rem .3rem;text-align:center;}
 .kos .gr line{stroke:#e2e6ec;stroke-width:1;}
 .kos .ax line{stroke:#22303f;stroke-width:2;}
 .kos .ax polygon{fill:#22303f;}
-.kos .tk{fill:#22303f;font-size:16px;font-family:'Nunito',sans-serif;}
+.kos .tk{fill:#22303f;font-size:16px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;}
 .kos .tk line{stroke:#22303f;stroke-width:2;}
-.kos .axl{fill:#22303f;font-size:18px;font-weight:800;font-style:italic;font-family:'Nunito',sans-serif;}
+.kos .axl{fill:#22303f;font-size:18px;font-weight:800;font-style:italic;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;}
 .kos .cv{fill:none;stroke-width:3.5;}
 .kos .g1{stroke:#2f5fa6;} .kos .g2{stroke:#c97a2e;} .kos .g3{stroke:#96690a;} .kos .g4{stroke:#22303f;}
 .kos .gn{stroke:#6b7686;stroke-dasharray:7 6;stroke-width:2.5;}
-.kos .lb{font-size:17px;font-weight:800;font-family:'Nunito',sans-serif;}
+.kos .lb{font-size:17px;font-weight:800;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;}
 .kos .lb.g1{fill:#2f5fa6;stroke:none;} .kos .lb.g2{fill:#c97a2e;stroke:none;} .kos .lb.g3{fill:#96690a;stroke:none;} .kos .lb.g4{fill:#22303f;stroke:none;} .kos .lb.gn{fill:#6b7686;stroke:none;stroke-dasharray:none;}
 .kos .pt{fill:#22303f;}
-.kos .ptl{fill:#22303f;font-size:16px;font-weight:800;font-family:'Nunito',sans-serif;}
+.kos .ptl{fill:#22303f;font-size:16px;font-weight:800;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;}
 .kos .up{fill:#c97a2e;stroke:#ffffff;stroke-width:2;}
 .kos .up.ok{fill:#1e7d32;} .kos .up.bad{fill:#c1272d;}
 .ptsbox > svg{cursor:crosshair;touch-action:manipulation;-webkit-user-select:none;user-select:none;}
@@ -359,193 +595,190 @@ mjx-container{max-width:100%;overflow-x:auto;}
 </head>
 <body class="sf-0 L-g">
 <header class="kopf"><div class="inner">
-  <h1>📘 Die Scheitelpunktform</h1>
-  <p>Mathematik · Klasse 9 · Lernseite · ca. 60 Minuten</p>
+  <h1><span data-sp="de">📘 Die Scheitelpunktform</span><span data-sp="en">📘 The vertex form</span></h1>
+  <p><span data-sp="de">Mathematik · Klasse 9 · Lernseite · ca. 60 Minuten</span><span data-sp="en">Mathematics · Year 9 · Learning page · approx. 60 minutes</span></p>
 </div></header>
 <div class="wrap">
 
 <!-- Ablaufplan: immer oben und aufklappbar, vor der Reiterleiste (TEIL 3.8) -->
 <details class="plan" id="plan">
-  <summary>&#128337; Ablaufplan (ca. 60 Minuten) – zum Aufklappen tippen</summary>
+  <summary><span data-sp="de">&#128337; Ablaufplan (ca. 60 Minuten) – zum Aufklappen tippen</span><span data-sp="en">&#128337; Schedule (approx. 60 minutes) – tap to open</span></summary>
   <div class="planinhalt">
   <div class="tabwrap"><table>
-    <tr><th>Karte</th><th>Was?</th><th>Dauer</th><th>Minute</th><th>Sozialform</th><th>Auftrag</th></tr>
-    <tr><td>Start</td><td>Einstieg</td><td>ca. 7 min</td><td>0–7</td><td>alle</td><td>Sozialform wählen, Einstieg</td></tr>
-    <tr><td>1</td><td>Nach oben/unten</td><td>ca. 10 min</td><td>7–17</td><td>wie gewählt</td><td>Verschiebung in y-Richtung</td></tr>
-    <tr><td>2</td><td>Nach links/rechts</td><td>ca. 12 min</td><td>17–29</td><td>wie gewählt</td><td>Verschiebung in x-Richtung</td></tr>
-    <tr><td>3</td><td>Scheitelpunktform</td><td>ca. 13 min</td><td>29–42</td><td>wie gewählt</td><td>Alles zusammen: \(f(x)=a\cdot(x-d)^2+e\)</td></tr>
-    <tr><td>4</td><td>Aufgaben</td><td>ca. 13 min</td><td>42–55</td><td>wie gewählt</td><td>Ablesen, aufstellen, zuordnen, prüfen</td></tr>
-    <tr><td>5</td><td>Überprüfe dich</td><td>ca. 5 min</td><td>55–60</td><td>wie gewählt</td><td>Selbstkontrolle</td></tr>
+    <tr><th><span data-sp="de">Karte</span><span data-sp="en">Card</span></th><th><span data-sp="de">Was?</span><span data-sp="en">What?</span></th><th><span data-sp="de">Dauer</span><span data-sp="en">Time</span></th><th>Minute</th><th><span data-sp="de">Sozialform</span><span data-sp="en">Form of work</span></th><th><span data-sp="de">Auftrag</span><span data-sp="en">Task</span></th></tr>
+    <tr><td>Start</td><td><span data-sp="de">Einstieg</span><span data-sp="en">Introduction</span></td><td><span data-sp="de">ca. 7 min</span><span data-sp="en">approx. 7 min</span></td><td>0–7</td><td><span data-sp="de">alle</span><span data-sp="en">everyone</span></td><td><span data-sp="de">Sozialform wählen, Einstieg</span><span data-sp="en">Choose how to work, introduction</span></td></tr>
+    <tr><td>1</td><td><span data-sp="de">Nach oben/unten</span><span data-sp="en">Up/down</span></td><td><span data-sp="de">ca. 10 min</span><span data-sp="en">approx. 10 min</span></td><td>7–17</td><td><span data-sp="de">wie gewählt</span><span data-sp="en">as chosen</span></td><td><span data-sp="de">Verschiebung in y-Richtung</span><span data-sp="en">Shift in the y-direction</span></td></tr>
+    <tr><td>2</td><td><span data-sp="de">Nach links/rechts</span><span data-sp="en">Left/right</span></td><td><span data-sp="de">ca. 12 min</span><span data-sp="en">approx. 12 min</span></td><td>17–29</td><td><span data-sp="de">wie gewählt</span><span data-sp="en">as chosen</span></td><td><span data-sp="de">Verschiebung in x-Richtung</span><span data-sp="en">Shift in the x-direction</span></td></tr>
+    <tr><td>3</td><td><span data-sp="de">Scheitelpunktform</span><span data-sp="en">Vertex form</span></td><td><span data-sp="de">ca. 13 min</span><span data-sp="en">approx. 13 min</span></td><td>29–42</td><td><span data-sp="de">wie gewählt</span><span data-sp="en">as chosen</span></td><td><span data-sp="de">Alles zusammen: \(f(x)=a\cdot(x-d)^2+e\)</span><span data-sp="en">Everything together: \(f(x)=a\cdot(x-d)^2+e\)</span></td></tr>
+    <tr><td>4</td><td><span data-sp="de">Aufgaben</span><span data-sp="en">Tasks</span></td><td><span data-sp="de">ca. 13 min</span><span data-sp="en">approx. 13 min</span></td><td>42–55</td><td><span data-sp="de">wie gewählt</span><span data-sp="en">as chosen</span></td><td><span data-sp="de">Ablesen, aufstellen, zuordnen, prüfen</span><span data-sp="en">Read off, set up, match, check</span></td></tr>
+    <tr><td>5</td><td><span data-sp="de">Überprüfe dich</span><span data-sp="en">Check yourself</span></td><td><span data-sp="de">ca. 5 min</span><span data-sp="en">approx. 5 min</span></td><td>55–60</td><td><span data-sp="de">wie gewählt</span><span data-sp="en">as chosen</span></td><td><span data-sp="de">Selbstkontrolle</span><span data-sp="en">Self-check</span></td></tr>
   </table></div>
-  <p>Die Sozialform wählst du auf der Karte <b>Start</b>. Sie gilt dann für alle Karten.</p>
+  <p><span data-sp="de">Die Sozialform wählst du auf der Karte <b>Start</b>. Sie gilt dann für alle Karten.</span><span data-sp="en">You choose how to work on the <b>Start</b> card. It then applies to all cards.</span></p>
   </div>
 </details>
 
-<nav class="tabs" id="tabs"><button class="tab active" type="button" data-karte="k0">Start</button><button class="tab" type="button" data-karte="k1">1 · Nach oben/unten</button><button class="tab" type="button" data-karte="k2">2 · Nach links/rechts</button><button class="tab" type="button" data-karte="k3">3 · Scheitelpunktform</button><button class="tab" type="button" data-karte="k4">4 · Aufgaben</button><button class="tab" type="button" data-karte="k5">5 · Überprüfe dich</button></nav>
+<nav class="tabs" id="tabs"><button class="tab active" type="button" data-karte="k0">Start</button><button class="tab" type="button" data-karte="k1"><span data-sp="de">1 · Nach oben/unten</span><span data-sp="en">1 · Up/down</span></button><button class="tab" type="button" data-karte="k2"><span data-sp="de">2 · Nach links/rechts</span><span data-sp="en">2 · Left/right</span></button><button class="tab" type="button" data-karte="k3"><span data-sp="de">3 · Scheitelpunktform</span><span data-sp="en">3 · Vertex form</span></button><button class="tab" type="button" data-karte="k4"><span data-sp="de">4 · Aufgaben</span><span data-sp="en">4 · Tasks</span></button><button class="tab" type="button" data-karte="k5"><span data-sp="de">5 · Überprüfe dich</span><span data-sp="en">5 · Check yourself</span></button></nav>
 
 <section class="karte active" id="k0">
-<h2>Start: Parabeln verschieben</h2>
+<h2><span data-sp="de">Start: Parabeln verschieben</span><span data-sp="en">Start: shifting parabolas</span></h2>
 
-<p>Bisher lag der Scheitelpunkt jeder Parabel im Ursprung \(S(0|0)\). Heute verschiebst du Parabeln nach oben, unten, links und rechts – und lernst, wie man das an der Gleichung erkennt.</p>
-<h3>1. Wie arbeitest du heute?</h3>
+<p><span data-sp="de">Bisher lag der Scheitelpunkt jeder Parabel im Ursprung \(S(0|0)\). Heute verschiebst du Parabeln nach oben, unten, links und rechts – und lernst, wie man das an der Gleichung erkennt.</span><span data-sp="en">Until now the vertex of every parabola was at the origin \(S(0|0)\). Today you shift parabolas up, down, left and right – and learn how to recognise this in the equation.</span></p>
+<h3><span data-sp="de">1. Wie arbeitest du heute?</span><span data-sp="en">1. How are you working today?</span></h3>
 <div class="sf-wahl">
-<button type="button" class="sf-btn" data-sf="EA">🧑 Einzelarbeit</button>
-<button type="button" class="sf-btn" data-sf="PA">👥 Partnerarbeit</button>
-<button type="button" class="sf-btn" data-sf="GA">👨‍👩‍👧‍👦 Gruppenarbeit (4–5)</button>
+<button type="button" class="sf-btn" data-sf="EA"><span data-sp="de">🧑 Einzelarbeit</span><span data-sp="en">🧑 On your own</span></button>
+<button type="button" class="sf-btn" data-sf="PA"><span data-sp="de">👥 Partnerarbeit</span><span data-sp="en">👥 In pairs</span></button>
+<button type="button" class="sf-btn" data-sf="GA"><span data-sp="de">👨‍👩‍👧‍👦 Gruppenarbeit (4–5)</span><span data-sp="en">👨‍👩‍👧‍👦 In groups (4–5)</span></button>
 </div>
 <div class="sf-info">
-<div data-sf="EA" class="merk"><p class="merk-titel">Einzelarbeit</p><p>Du arbeitest allein und in deinem Tempo. Alles Wichtige kommt in dein Heft. Bei den 📣-Kästen zeigst du deiner Lehrkraft dein Ergebnis.</p></div>
-<div data-sf="PA" class="merk"><p class="merk-titel">Partnerarbeit</p><p>Legt fest, wer <b>Person A</b> und wer <b>Person B</b> ist (tauscht gegenüber der letzten Stunde!). Ihr wechselt euch beim Rechnen und Erklären ab. Jede Person führt ihr <b>eigenes Heft</b>.</p></div>
-<div data-sf="GA" class="merk"><p class="merk-titel">Gruppenarbeit</p><p>Verteilt die Rollen <b>Zeitwächter</b>, <b>Schreiber</b>, <b>Zeichner</b>, <b>Sprecher</b> und bei 5 Personen <b>Prüfer</b> – möglichst anders als beim letzten Mal. Jede Person schreibt in ihr <b>eigenes Heft</b>.</p></div>
+<div data-sf="EA" class="merk"><p class="merk-titel"><span data-sp="de">Einzelarbeit</span><span data-sp="en">On your own</span></p><p><span data-sp="de">Du arbeitest allein und in deinem Tempo. Alles Wichtige kommt in dein Heft. Bei den 📣-Kästen zeigst du deiner Lehrkraft dein Ergebnis.</span><span data-sp="en">You work on your own and at your own pace. Everything important goes into your exercise book. At the 📣 boxes you show your result to your teacher.</span></p></div>
+<div data-sf="PA" class="merk"><p class="merk-titel"><span data-sp="de">Partnerarbeit</span><span data-sp="en">In pairs</span></p><p><span data-sp="de">Legt fest, wer <b>Person A</b> und wer <b>Person B</b> ist (tauscht gegenüber der letzten Stunde!). Ihr wechselt euch beim Rechnen und Erklären ab. Jede Person führt ihr <b>eigenes Heft</b>.</span><span data-sp="en">Decide who is <b>person A</b> and who is <b>person B</b> (swap compared with last lesson!). You take turns calculating and explaining. Each person keeps their <b>own exercise book</b>.</span></p></div>
+<div data-sf="GA" class="merk"><p class="merk-titel"><span data-sp="de">Gruppenarbeit</span><span data-sp="en">In groups</span></p><p><span data-sp="de">Verteilt die Rollen <b>Zeitwächter</b>, <b>Schreiber</b>, <b>Zeichner</b>, <b>Sprecher</b> und bei 5 Personen <b>Prüfer</b> – möglichst anders als beim letzten Mal. Jede Person schreibt in ihr <b>eigenes Heft</b>.</span><span data-sp="en">Share out the roles <b>timekeeper</b>, <b>writer</b>, <b>drawer</b>, <b>speaker</b> and, with 5 people, <b>checker</b> – if possible differently from last time. Each person writes in their <b>own exercise book</b>.</span></p></div>
 </div>
-<h3>2. Einstieg: Was ist hier passiert?</h3>
-<p>Alle drei Parabeln sind aus der Normalparabel (gestrichelt) entstanden.</p>
-<div class="aufgabe" id="t0" data-type="kat" data-title="Aufgabe A: Was hat sich verändert?" data-p="1" data-hint="Vergleiche jeweils die Lage des tiefsten Punktes mit dem Ursprung." data-lob="Genau diese Veränderungen untersuchst du heute."><h3>Aufgabe A: Was hat sich verändert?</h3><div class="atext"><p>Ordne jedem Graphen die passende Beschreibung zu.</p></div><p class="vorrat-titel">Vorrat:</p><div class="vorrat"><button type="button" class="chip" data-c="B">Die Parabel ist enger geworden.</button><button type="button" class="chip" data-c="C">Die Parabel ist nach rechts gerückt.</button><button type="button" class="chip" data-c="A">Die Parabel ist nach unten gerückt.</button></div><div class="kat-zeile"><div class="kat" data-cat="A" data-name="Graph A"><p class="kat-titel">Graph A</p><div class="kos mini" data-kos="{&quot;x0&quot;: -3, &quot;x1&quot;: 3, &quot;y0&quot;: -2, &quot;y1&quot;: 5, &quot;u&quot;: 34, &quot;fns&quot;: [{&quot;t&quot;: &quot;p&quot;, &quot;a&quot;: 1, &quot;d&quot;: 0, &quot;e&quot;: 0, &quot;cls&quot;: &quot;gn&quot;}, {&quot;t&quot;: &quot;p&quot;, &quot;a&quot;: 1, &quot;d&quot;: 0, &quot;e&quot;: -1, &quot;cls&quot;: &quot;g1&quot;}]}"></div><div class="ablage"></div></div><div class="kat" data-cat="B" data-name="Graph B"><p class="kat-titel">Graph B</p><div class="kos mini" data-kos="{&quot;x0&quot;: -3, &quot;x1&quot;: 3, &quot;y0&quot;: -2, &quot;y1&quot;: 5, &quot;u&quot;: 34, &quot;fns&quot;: [{&quot;t&quot;: &quot;p&quot;, &quot;a&quot;: 1, &quot;d&quot;: 0, &quot;e&quot;: 0, &quot;cls&quot;: &quot;gn&quot;}, {&quot;t&quot;: &quot;p&quot;, &quot;a&quot;: 2, &quot;d&quot;: 0, &quot;e&quot;: 0, &quot;cls&quot;: &quot;g1&quot;}]}"></div><div class="ablage"></div></div><div class="kat" data-cat="C" data-name="Graph C"><p class="kat-titel">Graph C</p><div class="kos mini" data-kos="{&quot;x0&quot;: -3, &quot;x1&quot;: 3, &quot;y0&quot;: -2, &quot;y1&quot;: 5, &quot;u&quot;: 34, &quot;fns&quot;: [{&quot;t&quot;: &quot;p&quot;, &quot;a&quot;: 1, &quot;d&quot;: 0, &quot;e&quot;: 0, &quot;cls&quot;: &quot;gn&quot;}, {&quot;t&quot;: &quot;p&quot;, &quot;a&quot;: 1, &quot;d&quot;: 2, &quot;e&quot;: 0, &quot;cls&quot;: &quot;g1&quot;}]}"></div><div class="ablage"></div></div></div><div class="btnreihe"><button type="button" class="btn pruef">Prüfen</button><button type="button" class="btn leer" style="display:none">Leeren</button></div><div class="fb"></div></div><div class="sf-box"><p class="sf-titel">👥 Vermutung notieren</p><div class="sf-none"><p>Wähle zuerst auf der Karte <b>Start</b>, ob du allein, zu zweit oder in der Gruppe arbeitest.</p></div><div data-sf="EA"><p><b>Einzelarbeit:</b> Stelle eine Vermutung auf und schreibe sie ins Heft: Wie könnten die Gleichungen von Graph A und Graph C aussehen?</p></div><div data-sf="PA"><p><b>Partnerarbeit:</b> A stellt eine Vermutung für Graph A auf, B für Graph C. Erklärt euch gegenseitig eure Idee und schreibt beide Vermutungen ins Heft.</p></div><div data-sf="GA"><p><b>Gruppenarbeit:</b> Jede Person schreibt eine Vermutung für Graph A und C auf einen Zettel. Der Sprecher liest alle vor, die Gruppe einigt sich auf eine Vermutung und notiert sie im Heft.</p></div></div>
+<h3><span data-sp="de">2. Einstieg: Was ist hier passiert?</span><span data-sp="en">2. Introduction: what happened here?</span></h3>
+<p><span data-sp="de">Alle drei Parabeln sind aus der Normalparabel (gestrichelt) entstanden.</span><span data-sp="en">All three parabolas were made from the standard parabola (dashed).</span></p>
+<div data-sp-attr='{"data-title": "Task A: what has changed?", "data-hint": "In each case compare the position of the lowest point with the origin."}' class="aufgabe" id="t0" data-type="kat" data-title="Aufgabe A: Was hat sich verändert?" data-p="1" data-hint="Vergleiche jeweils die Lage des tiefsten Punktes mit dem Ursprung." data-lob="Genau diese Veränderungen untersuchst du heute."><h3><span data-sp="de">Aufgabe A: Was hat sich verändert?</span><span data-sp="en">Task A: what has changed?</span></h3><div class="atext"><p><span data-sp="de">Ordne jedem Graphen die passende Beschreibung zu.</span><span data-sp="en">Match each graph to the right description.</span></p></div><p class="vorrat-titel"><span data-sp="de">Vorrat:</span><span data-sp="en">Pool:</span></p><div class="vorrat"><button type="button" class="chip" data-c="B"><span data-sp="de">Die Parabel ist enger geworden.</span><span data-sp="en">The parabola has become narrower.</span></button><button type="button" class="chip" data-c="C"><span data-sp="de">Die Parabel ist nach rechts gerückt.</span><span data-sp="en">The parabola has moved to the right.</span></button><button type="button" class="chip" data-c="A"><span data-sp="de">Die Parabel ist nach unten gerückt.</span><span data-sp="en">The parabola has moved down.</span></button></div><div class="kat-zeile"><div class="kat" data-cat="A" data-name="Graph A"><p class="kat-titel">Graph A</p><div class="kos mini" data-kos="{&quot;x0&quot;: -3, &quot;x1&quot;: 3, &quot;y0&quot;: -2, &quot;y1&quot;: 5, &quot;u&quot;: 34, &quot;fns&quot;: [{&quot;t&quot;: &quot;p&quot;, &quot;a&quot;: 1, &quot;d&quot;: 0, &quot;e&quot;: 0, &quot;cls&quot;: &quot;gn&quot;}, {&quot;t&quot;: &quot;p&quot;, &quot;a&quot;: 1, &quot;d&quot;: 0, &quot;e&quot;: -1, &quot;cls&quot;: &quot;g1&quot;}]}"></div><div class="ablage"></div></div><div class="kat" data-cat="B" data-name="Graph B"><p class="kat-titel">Graph B</p><div class="kos mini" data-kos="{&quot;x0&quot;: -3, &quot;x1&quot;: 3, &quot;y0&quot;: -2, &quot;y1&quot;: 5, &quot;u&quot;: 34, &quot;fns&quot;: [{&quot;t&quot;: &quot;p&quot;, &quot;a&quot;: 1, &quot;d&quot;: 0, &quot;e&quot;: 0, &quot;cls&quot;: &quot;gn&quot;}, {&quot;t&quot;: &quot;p&quot;, &quot;a&quot;: 2, &quot;d&quot;: 0, &quot;e&quot;: 0, &quot;cls&quot;: &quot;g1&quot;}]}"></div><div class="ablage"></div></div><div class="kat" data-cat="C" data-name="Graph C"><p class="kat-titel">Graph C</p><div class="kos mini" data-kos="{&quot;x0&quot;: -3, &quot;x1&quot;: 3, &quot;y0&quot;: -2, &quot;y1&quot;: 5, &quot;u&quot;: 34, &quot;fns&quot;: [{&quot;t&quot;: &quot;p&quot;, &quot;a&quot;: 1, &quot;d&quot;: 0, &quot;e&quot;: 0, &quot;cls&quot;: &quot;gn&quot;}, {&quot;t&quot;: &quot;p&quot;, &quot;a&quot;: 1, &quot;d&quot;: 2, &quot;e&quot;: 0, &quot;cls&quot;: &quot;g1&quot;}]}"></div><div class="ablage"></div></div></div><div class="btnreihe"><button type="button" class="btn pruef"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn leer" style="display:none"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb"></div></div><div class="sf-box"><p class="sf-titel"><span data-sp="de">👥 Vermutung notieren</span><span data-sp="en">👥 Write down a guess</span></p><div class="sf-none"><p><span data-sp="de">Wähle zuerst auf der Karte <b>Start</b>, ob du allein, zu zweit oder in der Gruppe arbeitest.</span><span data-sp="en">First choose on the <b>Start</b> card whether you are working alone, in pairs or in a group.</span></p></div><div data-sf="EA"><p><span data-sp="de"><b>Einzelarbeit:</b> Stelle eine Vermutung auf und schreibe sie ins Heft: Wie könnten die Gleichungen von Graph A und Graph C aussehen?</span><span data-sp="en"><b>On your own:</b> make a guess and write it in your exercise book: what might the equations of graph A and graph C look like?</span></p></div><div data-sf="PA"><p><span data-sp="de"><b>Partnerarbeit:</b> A stellt eine Vermutung für Graph A auf, B für Graph C. Erklärt euch gegenseitig eure Idee und schreibt beide Vermutungen ins Heft.</span><span data-sp="en"><b>In pairs:</b> A makes a guess for graph A, B for graph C. Explain your ideas to each other and write both guesses in your exercise books.</span></p></div><div data-sf="GA"><p><span data-sp="de"><b>Gruppenarbeit:</b> Jede Person schreibt eine Vermutung für Graph A und C auf einen Zettel. Der Sprecher liest alle vor, die Gruppe einigt sich auf eine Vermutung und notiert sie im Heft.</span><span data-sp="en"><b>In groups:</b> each person writes a guess for graphs A and C on a slip of paper. The speaker reads them all out, the group agrees on one guess and writes it in their exercise books.</span></p></div></div>
 </section>
 <section class="karte" id="k1">
-<h2>Verschiebung nach oben und unten</h2>
-<p>Verändere \(e\) mit dem Regler. Gestrichelt siehst du die Normalparabel \(y=x^2\).</p><div id="dynE"></div><div class="sf-box"><p class="sf-titel">👥 Arbeitsauftrag</p><div class="sf-none"><p>Wähle zuerst auf der Karte <b>Start</b>, ob du allein, zu zweit oder in der Gruppe arbeitest.</p></div><div data-sf="EA"><p><b>Einzelarbeit:</b> Stelle \(e=2\), \(e=-3\) und \(e=0{,}5\) ein. Notiere jeweils die Gleichung und den Scheitelpunkt im Heft. Was fällt dir auf?</p></div><div data-sf="PA"><p><b>Partnerarbeit:</b> A stellt einen Wert für \(e\) ein, B nennt den Scheitelpunkt, ohne auf die Gleichung zu schauen. Nach drei Runden tauscht ihr. Notiert eure Regel.</p></div><div data-sf="GA"><p><b>Gruppenarbeit:</b> Jede Person wählt einen anderen Wert für \(e\) und nennt Gleichung und Scheitelpunkt. Der Schreiber sammelt alles in einer Tabelle, alle übernehmen die Regel.</p></div></div><div class="aufgabe" id="t1" data-type="num" data-title="Aufgabe 1: Wertetabellen vergleichen" data-p="1" data-hint="Jeder Funktionswert von g ist um dieselbe Zahl kleiner als bei f." data-lob="Alle Werte sinken um 2 – der Graph rutscht um 2 nach unten."><h3>Aufgabe 1: Wertetabellen vergleichen</h3><div class="atext"><p>Die Normalparabel wird um 2 Einheiten nach unten verschoben. Vervollständige die Tabelle für \(g(x)=x^2-2\).</p></div><div class="tab-wrap"><table class="wt"><tr><th>\(x\)</th><td>−2</td><td>−1</td><td>0</td><td>1</td><td>2</td></tr><tr><th>\(f(x)=x^2\)</th><td>4</td><td>1</td><td>0</td><td>1</td><td>4</td></tr><tr><th>\(g(x)=x^2-2\)</th><td><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="2" placeholder="?" style="width:4.2rem" aria-label="Antwortfeld"></td><td><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="-1" placeholder="?" style="width:4.2rem" aria-label="Antwortfeld"></td><td><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="-2" placeholder="?" style="width:4.2rem" aria-label="Antwortfeld"></td><td><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="-1" placeholder="?" style="width:4.2rem" aria-label="Antwortfeld"></td><td><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="2" placeholder="?" style="width:4.2rem" aria-label="Antwortfeld"></td></tr></table></div><div class="btnreihe"><button type="button" class="btn pruef">Prüfen</button><button type="button" class="btn leer" style="display:none">Leeren</button></div><div class="fb"></div><div class="hilfe" style="display:none"><div class="tippbox"><button type="button" class="tbtn">💡 Nächsten Tipp zeigen</button><div class="tipps"><p class="tipp"><b>Tipp 1:</b> Rechne zuerst \(x^2\), dann ziehst du 2 ab.</p><p class="tipp"><b>Tipp 2:</b> Vergleiche mit der Zeile darüber: Jeder Wert ist um dieselbe Zahl kleiner.</p><p class="tipp"><b>Tipp 3 (Lösung):</b> 2 · −1 · −2 · −1 · 2</p></div></div><details class="loesung"><summary>Musterlösung anzeigen</summary><div class="inhalt"><p>\(g(-2)=4-2=2\); \(g(-1)=1-2=-1\); \(g(0)=0-2=-2\); \(g(1)=-1\); \(g(2)=2\).</p><p>Alle Funktionswerte sind um 2 kleiner als bei \(f\).</p></div></details></div></div><div class="aufgabe" id="t2" data-type="num" data-title="Aufgabe 2: Scheitelpunkte ablesen" data-p="1" data-hint="Die x-Koordinate bleibt bei einer Verschiebung nach oben oder unten gleich." data-lob="Richtig!"><h3>Aufgabe 2: Scheitelpunkte ablesen</h3><div class="atext"><p>Gib die Scheitelpunkte an.</p></div><div class="eingabe"><span class="et">\(h(x)=x^2+3\): \(S(\)</span><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="0" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\(|\)</span><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="3" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\()\)</span></div><div class="eingabe"><span class="et">\(k(x)=x^2-4{,}5\): \(S(\)</span><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="0" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\(|\)</span><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="-4.5" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\()\)</span></div><div class="btnreihe"><button type="button" class="btn pruef">Prüfen</button><button type="button" class="btn leer" style="display:none">Leeren</button></div><div class="fb"></div><div class="hilfe" style="display:none"><div class="tippbox"><button type="button" class="tbtn">💡 Nächsten Tipp zeigen</button><div class="tipps"><p class="tipp"><b>Tipp 1:</b> Die Verschiebung nach oben oder unten verändert nur die y-Koordinate des Scheitelpunkts.</p><p class="tipp"><b>Tipp 2:</b> Die Zahl hinter \(x^2\) gibt an, um wie viel nach oben (+) oder unten (−) verschoben wird.</p><p class="tipp"><b>Tipp 3 (Lösung):</b> \(S(0|3)\) und \(S(0|{-}4{,}5)\)</p></div></div><details class="loesung"><summary>Musterlösung anzeigen</summary><div class="inhalt"><p>\(h(x)=x^2+3\): Normalparabel um 3 nach oben, \(S(0|3)\).</p><p>\(k(x)=x^2-4{,}5\): um 4,5 nach unten, \(S(0|{-}4{,}5)\).</p></div></details></div></div><div class="merk"><p class="merk-titel">📌 Merke: Verschiebung in y-Richtung</p><p>Verschiebt man die Normalparabel um \(e\) Einheiten in y-Richtung, erhält man \(f(x)=x^2+e\) mit dem Scheitelpunkt \(S(0|e)\).</p>
-<p>\(e>0\): nach <b>oben</b> · \(e&lt;0\): nach <b>unten</b>. Die y-Achse bleibt die Symmetrieachse.</p></div><div class="heft"><p><b>✏️ Ins Heft:</b> Schreibe den Merkkasten ab. Zeichne die Normalparabel und \(g(x)=x^2-2\) in ein Koordinatensystem. Tipp: Lege für \(g\) die Normalparabel-Schablone an \(S(0|{-}2)\) an.</p></div>
+<h2><span data-sp="de">Verschiebung nach oben und unten</span><span data-sp="en">Shifting up and down</span></h2>
+<p><span data-sp="de">Verändere \(e\) mit dem Regler. Gestrichelt siehst du die Normalparabel \(y=x^2\).</span><span data-sp="en">Change \(e\) with the slider. The dashed curve is the standard parabola \(y=x^2\).</span></p><div id="dynE"></div><div class="sf-box"><p class="sf-titel"><span data-sp="de">👥 Arbeitsauftrag</span><span data-sp="en">👥 Instructions</span></p><div class="sf-none"><p><span data-sp="de">Wähle zuerst auf der Karte <b>Start</b>, ob du allein, zu zweit oder in der Gruppe arbeitest.</span><span data-sp="en">First choose on the <b>Start</b> card whether you are working alone, in pairs or in a group.</span></p></div><div data-sf="EA"><p><span data-sp="de"><b>Einzelarbeit:</b> Stelle \(e=2\), \(e=-3\) und \(e=0{,}5\) ein. Notiere jeweils die Gleichung und den Scheitelpunkt im Heft. Was fällt dir auf?</span><span data-sp="en"><b>On your own:</b> set \(e=2\), \(e=-3\) and \(e=0.5\). Each time note the equation and the vertex in your exercise book. What do you notice?</span></p></div><div data-sf="PA"><p><span data-sp="de"><b>Partnerarbeit:</b> A stellt einen Wert für \(e\) ein, B nennt den Scheitelpunkt, ohne auf die Gleichung zu schauen. Nach drei Runden tauscht ihr. Notiert eure Regel.</span><span data-sp="en"><b>In pairs:</b> A sets a value for \(e\), B names the vertex without looking at the equation. After three rounds you swap. Write down your rule.</span></p></div><div data-sf="GA"><p><span data-sp="de"><b>Gruppenarbeit:</b> Jede Person wählt einen anderen Wert für \(e\) und nennt Gleichung und Scheitelpunkt. Der Schreiber sammelt alles in einer Tabelle, alle übernehmen die Regel.</span><span data-sp="en"><b>In groups:</b> each person chooses a different value for \(e\) and names the equation and vertex. The writer collects everything in a table, everyone copies the rule.</span></p></div></div><div data-sp-attr='{"data-title": "Task 1: comparing tables of values", "data-hint": "Every function value of g is smaller than that of f by the same number."}' class="aufgabe" id="t1" data-type="num" data-title="Aufgabe 1: Wertetabellen vergleichen" data-p="1" data-hint="Jeder Funktionswert von g ist um dieselbe Zahl kleiner als bei f." data-lob="Alle Werte sinken um 2 – der Graph rutscht um 2 nach unten."><h3><span data-sp="de">Aufgabe 1: Wertetabellen vergleichen</span><span data-sp="en">Task 1: comparing tables of values</span></h3><div class="atext"><p><span data-sp="de">Die Normalparabel wird um 2 Einheiten nach unten verschoben. Vervollständige die Tabelle für \(g(x)=x^2-2\).</span><span data-sp="en">The standard parabola is shifted 2 units down. Complete the table for \(g(x)=x^2-2\).</span></p></div><div class="tab-wrap"><table class="wt"><tr><th>\(x\)</th><td>−2</td><td>−1</td><td>0</td><td>1</td><td>2</td></tr><tr><th>\(f(x)=x^2\)</th><td>4</td><td>1</td><td>0</td><td>1</td><td>4</td></tr><tr><th>\(g(x)=x^2-2\)</th><td><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="2" placeholder="?" style="width:4.2rem" aria-label="Antwortfeld"></td><td><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="-1" placeholder="?" style="width:4.2rem" aria-label="Antwortfeld"></td><td><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="-2" placeholder="?" style="width:4.2rem" aria-label="Antwortfeld"></td><td><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="-1" placeholder="?" style="width:4.2rem" aria-label="Antwortfeld"></td><td><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="2" placeholder="?" style="width:4.2rem" aria-label="Antwortfeld"></td></tr></table></div><div class="btnreihe"><button type="button" class="btn pruef"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn leer" style="display:none"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb"></div><div class="hilfe" style="display:none"><div class="tippbox"><button type="button" class="tbtn"><span data-sp="de">💡 Nächsten Tipp zeigen</span><span data-sp="en">💡 Show next tip</span></button><div class="tipps"><p class="tipp"><span data-sp="de"><b>Tipp 1:</b> Rechne zuerst \(x^2\), dann ziehst du 2 ab.</span><span data-sp="en"><b>Tip 1:</b> First calculate \(x^2\), then subtract 2.</span></p><p class="tipp"><span data-sp="de"><b>Tipp 2:</b> Vergleiche mit der Zeile darüber: Jeder Wert ist um dieselbe Zahl kleiner.</span><span data-sp="en"><b>Tip 2:</b> Compare with the row above: each value is smaller by the same number.</span></p><p class="tipp"><span data-sp="de"><b>Tipp 3 (Lösung):</b> 2 · −1 · −2 · −1 · 2</span><span data-sp="en"><b>Tip 3 (solution):</b> 2 · −1 · −2 · −1 · 2</span></p></div></div><details class="loesung"><summary><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></summary><div class="inhalt"><p>\(g(-2)=4-2=2\); \(g(-1)=1-2=-1\); \(g(0)=0-2=-2\); \(g(1)=-1\); \(g(2)=2\).</p><p><span data-sp="de">Alle Funktionswerte sind um 2 kleiner als bei \(f\).</span><span data-sp="en">All function values are 2 smaller than for \(f\).</span></p></div></details></div></div><div data-sp-attr='{"data-title": "Task 2: reading off vertices", "data-hint": "The x-coordinate stays the same when shifting up or down."}' class="aufgabe" id="t2" data-type="num" data-title="Aufgabe 2: Scheitelpunkte ablesen" data-p="1" data-hint="Die x-Koordinate bleibt bei einer Verschiebung nach oben oder unten gleich." data-lob="Richtig!"><h3><span data-sp="de">Aufgabe 2: Scheitelpunkte ablesen</span><span data-sp="en">Task 2: reading off vertices</span></h3><div class="atext"><p><span data-sp="de">Gib die Scheitelpunkte an.</span><span data-sp="en">Give the vertices.</span></p></div><div class="eingabe"><span class="et">\(h(x)=x^2+3\): \(S(\)</span><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="0" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\(|\)</span><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="3" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\()\)</span></div><div class="eingabe"><span class="et"><span data-sp="de">\(k(x)=x^2-4{,}5\)</span><span data-sp="en">\(k(x)=x^2-4.5\)</span>: \(S(\)</span><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="0" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\(|\)</span><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="-4.5" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\()\)</span></div><div class="btnreihe"><button type="button" class="btn pruef"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn leer" style="display:none"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb"></div><div class="hilfe" style="display:none"><div class="tippbox"><button type="button" class="tbtn"><span data-sp="de">💡 Nächsten Tipp zeigen</span><span data-sp="en">💡 Show next tip</span></button><div class="tipps"><p class="tipp"><span data-sp="de"><b>Tipp 1:</b> Die Verschiebung nach oben oder unten verändert nur die y-Koordinate des Scheitelpunkts.</span><span data-sp="en"><b>Tip 1:</b> Shifting up or down only changes the y-coordinate of the vertex.</span></p><p class="tipp"><span data-sp="de"><b>Tipp 2:</b> Die Zahl hinter \(x^2\) gibt an, um wie viel nach oben (+) oder unten (−) verschoben wird.</span><span data-sp="en"><b>Tip 2:</b> The number after \(x^2\) tells you how far it is shifted up (+) or down (−).</span></p><p class="tipp"><span data-sp="de"><b>Tipp 3 (Lösung):</b> \(S(0|3)\) und \(S(0|{-}4{,}5)\)</span><span data-sp="en"><b>Tip 3 (solution):</b> \(S(0|3)\) and \(S(0|{-}4.5)\)</span></p></div></div><details class="loesung"><summary><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></summary><div class="inhalt"><p><span data-sp="de">\(h(x)=x^2+3\): Normalparabel um 3 nach oben, \(S(0|3)\).</span><span data-sp="en">\(h(x)=x^2+3\): standard parabola 3 up, \(S(0|3)\).</span></p><p><span data-sp="de">\(k(x)=x^2-4{,}5\): um 4,5 nach unten, \(S(0|{-}4{,}5)\).</span><span data-sp="en">\(k(x)=x^2-4.5\): 4.5 down, \(S(0|{-}4.5)\).</span></p></div></details></div></div><div class="merk"><p class="merk-titel"><span data-sp="de">📌 Merke: Verschiebung in y-Richtung</span><span data-sp="en">📌 Remember: shift in the y-direction</span></p><p><span data-sp="de">Verschiebt man die Normalparabel um \(e\) Einheiten in y-Richtung, erhält man \(f(x)=x^2+e\) mit dem Scheitelpunkt \(S(0|e)\).</span><span data-sp="en">If you shift the standard parabola by \(e\) units in the y-direction, you get \(f(x)=x^2+e\) with the vertex \(S(0|e)\).</span></p>
+<p><span data-sp="de">\(e>0\): nach <b>oben</b> · \(e&lt;0\): nach <b>unten</b>. Die y-Achse bleibt die Symmetrieachse.</span><span data-sp="en">\(e>0\): <b>up</b> · \(e&lt;0\): <b>down</b>. The y-axis stays the axis of symmetry.</span></p></div><div class="heft"><p><span data-sp="de"><b>✏️ Ins Heft:</b> Schreibe den Merkkasten ab. Zeichne die Normalparabel und \(g(x)=x^2-2\) in ein Koordinatensystem. Tipp: Lege für \(g\) die Normalparabel-Schablone an \(S(0|{-}2)\) an.</span><span data-sp="en"><b>✏️ In your exercise book:</b> copy the box. Draw the standard parabola and \(g(x)=x^2-2\) in one coordinate system. Tip: for \(g\) place the standard parabola template at \(S(0|{-}2)\).</span></p></div>
 </section>
 <section class="karte" id="k2">
-<h2>Verschiebung nach links und rechts</h2>
-<p>Jetzt verschiebst du nach links und rechts. Verändere \(d\) und beobachte genau das <b>Vorzeichen in der Klammer</b>.</p><div id="dynD"></div><div class="sf-box"><p class="sf-titel">👥 Arbeitsauftrag</p><div class="sf-none"><p>Wähle zuerst auf der Karte <b>Start</b>, ob du allein, zu zweit oder in der Gruppe arbeitest.</p></div><div data-sf="EA"><p><b>Einzelarbeit:</b> Stelle \(d=1\), \(d=3\) und \(d=-2\) ein. Notiere Gleichung und Scheitelpunkt im Heft. Achtung: Was passiert mit dem Vorzeichen?</p></div><div data-sf="PA"><p><b>Partnerarbeit:</b> B stellt \(d\) ein, A schreibt die Gleichung auf, bevor ihr auf die Anzeige schaut. Vergleicht dann. Nach drei Runden tauscht ihr.</p></div><div data-sf="GA"><p><b>Gruppenarbeit:</b> Der Zeichner zeichnet die Normalparabel und \(y=(x-1)^2\) groß auf ein Blatt. Die anderen erklären reihum mit der Wertetabelle in Aufgabe 3, warum bei „nach rechts“ ein Minus steht.</p></div></div><div class="aufgabe" id="t3" data-type="num" data-title="Aufgabe 3: Warum ein Minus?" data-p="1" data-hint="Rechne zuerst die Klammer aus und quadriere dann." data-lob="g macht alles 1 Einheit weiter rechts als f – obwohl in der Klammer „−1“ steht."><h3>Aufgabe 3: Warum ein Minus?</h3><div class="atext"><p>Die Normalparabel wird um 1 nach <b>rechts</b> verschoben. Vervollständige die Tabelle für \(g(x)=(x-1)^2\).</p></div><div class="tab-wrap"><table class="wt"><tr><th>\(x\)</th><td>−1</td><td>0</td><td>1</td><td>2</td><td>3</td><td>4</td></tr><tr><th>\(f(x)=x^2\)</th><td>1</td><td>0</td><td>1</td><td>4</td><td>9</td><td>16</td></tr><tr><th>\(g(x)=(x-1)^2\)</th><td><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="4" placeholder="?" style="width:4.2rem" aria-label="Antwortfeld"></td><td><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="1" placeholder="?" style="width:4.2rem" aria-label="Antwortfeld"></td><td><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="0" placeholder="?" style="width:4.2rem" aria-label="Antwortfeld"></td><td><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="1" placeholder="?" style="width:4.2rem" aria-label="Antwortfeld"></td><td><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="4" placeholder="?" style="width:4.2rem" aria-label="Antwortfeld"></td><td><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="9" placeholder="?" style="width:4.2rem" aria-label="Antwortfeld"></td></tr></table></div><div class="btnreihe"><button type="button" class="btn pruef">Prüfen</button><button type="button" class="btn leer" style="display:none">Leeren</button></div><div class="fb"></div><div class="hilfe" style="display:none"><div class="tippbox"><button type="button" class="tbtn">💡 Nächsten Tipp zeigen</button><div class="tipps"><p class="tipp"><b>Tipp 1:</b> Rechne zuerst die Klammer aus, dann quadrierst du. Beispiel: \(g(3)=(3-1)^2\).</p><p class="tipp"><b>Tipp 2:</b> Vergleiche: Bei welchem x-Wert hat \(g\) den Wert 0? Bei welchem hatte \(f\) ihn?</p><p class="tipp"><b>Tipp 3 (Lösung):</b> 4 · 1 · 0 · 1 · 4 · 9</p></div></div><details class="loesung"><summary>Musterlösung anzeigen</summary><div class="inhalt"><p>\(g(-1)=(-2)^2=4\); \(g(0)=(-1)^2=1\); \(g(1)=0^2=0\); \(g(2)=1\); \(g(3)=4\); \(g(4)=9\).</p><p>\(g\) erreicht jeden Funktionswert genau 1 Einheit <b>später</b> (weiter rechts) als \(f\). Deshalb liegt \(S\) bei \(x=1\).</p></div></details></div></div><div class="aufgabe" id="t4" data-type="mc" data-title="Aufgabe 4: Die richtige Gleichung" data-p="1" data-hint="Für welches x muss die Klammer 0 ergeben, wenn der Scheitelpunkt bei x = −3 liegt?" data-lob="Nach links bedeutet „+“ in der Klammer."><h3>Aufgabe 4: Die richtige Gleichung</h3><div class="atext"><p>Die Normalparabel wird um 3 Einheiten nach <b>links</b> verschoben. Welche Gleichung gehört zum neuen Graphen?</p></div><div class="mc"><button type="button" class="mc-opt" data-ok="1">\(g(x)=(x+3)^2\)</button><button type="button" class="mc-opt" data-ok="0">\(g(x)=(x-3)^2\)</button><button type="button" class="mc-opt" data-ok="0">\(g(x)=x^2+3\)</button><button type="button" class="mc-opt" data-ok="0">\(g(x)=x^2-3\)</button></div><div class="btnreihe"><button type="button" class="btn pruef">Prüfen</button><button type="button" class="btn leer" style="display:none">Leeren</button></div><div class="fb"></div></div><div class="aufgabe" id="t5" data-type="num" data-title="Aufgabe 5: Scheitelpunkte ablesen" data-p="1" data-hint="Achte genau auf das Vorzeichen in der Klammer." data-lob="Die Vorzeichen-Falle hast du im Griff."><h3>Aufgabe 5: Scheitelpunkte ablesen</h3><div class="atext"><p>Gib die Scheitelpunkte an.</p></div><div class="eingabe"><span class="et">\(h(x)=(x-4)^2\): \(S(\)</span><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="4" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\(|\)</span><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="0" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\()\)</span></div><div class="eingabe"><span class="et">\(k(x)=(x+2{,}5)^2\): \(S(\)</span><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="-2.5" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\(|\)</span><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="0" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\()\)</span></div><div class="btnreihe"><button type="button" class="btn pruef">Prüfen</button><button type="button" class="btn leer" style="display:none">Leeren</button></div><div class="fb"></div><div class="hilfe" style="display:none"><div class="tippbox"><button type="button" class="tbtn">💡 Nächsten Tipp zeigen</button><div class="tipps"><p class="tipp"><b>Tipp 1:</b> Frage dich: Für welches \(x\) wird die Klammer 0?</p><p class="tipp"><b>Tipp 2:</b> Bei \((x+2{,}5)\) wird die Klammer null, wenn man eine negative Zahl einsetzt.</p><p class="tipp"><b>Tipp 3 (Lösung):</b> \(S(4|0)\) und \(S(-2{,}5|0)\)</p></div></div><details class="loesung"><summary>Musterlösung anzeigen</summary><div class="inhalt"><p>\(x-4=0\) für \(x=4\), also \(S(4|0)\).</p><p>\(x+2{,}5=0\) für \(x=-2{,}5\), also \(S(-2{,}5|0)\).</p></div></details></div></div><div class="merk"><p class="merk-titel">📌 Merke: Verschiebung in x-Richtung</p><p>Verschiebt man die Normalparabel um \(d\) Einheiten in x-Richtung, erhält man \(f(x)=(x-d)^2\) mit dem Scheitelpunkt \(S(d|0)\).</p>
-<p>\(d>0\): nach <b>rechts</b>, z. B. \((x-2)^2\) · \(d&lt;0\): nach <b>links</b>, z. B. \((x+2)^2\).</p>
-<p><b>Trick:</b> Setze die x-Koordinate des Scheitelpunkts ein – dann muss die Klammer 0 ergeben.</p></div><div class="heft"><p><b>✏️ Ins Heft:</b> Schreibe den Merkkasten mit dem Trick ab. Zeichne \(y=(x-1)^2\) und \(y=(x+2)^2\) zusammen mit der Normalparabel in ein Koordinatensystem.</p></div><div class="zeige" id="zeige1"><p><b>📣 Zeige deiner Lehrkraft:</b> deine Zeichnung und erkläre mündlich, warum bei einer Verschiebung nach rechts ein Minus in der Klammer steht.</p><button type="button" class="btn sek zeige-btn">Erledigt – abgehakt</button></div>
+<h2><span data-sp="de">Verschiebung nach links und rechts</span><span data-sp="en">Shifting left and right</span></h2>
+<p><span data-sp="de">Jetzt verschiebst du nach links und rechts. Verändere \(d\) und beobachte genau das <b>Vorzeichen in der Klammer</b>.</span><span data-sp="en">Now you shift left and right. Change \(d\) and look closely at the <b>sign in the bracket</b>.</span></p><div id="dynD"></div><div class="sf-box"><p class="sf-titel"><span data-sp="de">👥 Arbeitsauftrag</span><span data-sp="en">👥 Instructions</span></p><div class="sf-none"><p><span data-sp="de">Wähle zuerst auf der Karte <b>Start</b>, ob du allein, zu zweit oder in der Gruppe arbeitest.</span><span data-sp="en">First choose on the <b>Start</b> card whether you are working alone, in pairs or in a group.</span></p></div><div data-sf="EA"><p><span data-sp="de"><b>Einzelarbeit:</b> Stelle \(d=1\), \(d=3\) und \(d=-2\) ein. Notiere Gleichung und Scheitelpunkt im Heft. Achtung: Was passiert mit dem Vorzeichen?</span><span data-sp="en"><b>On your own:</b> set \(d=1\), \(d=3\) and \(d=-2\). Note the equation and vertex in your exercise book. Careful: what happens to the sign?</span></p></div><div data-sf="PA"><p><span data-sp="de"><b>Partnerarbeit:</b> B stellt \(d\) ein, A schreibt die Gleichung auf, bevor ihr auf die Anzeige schaut. Vergleicht dann. Nach drei Runden tauscht ihr.</span><span data-sp="en"><b>In pairs:</b> B sets \(d\), A writes down the equation before you look at the display. Then compare. After three rounds you swap.</span></p></div><div data-sf="GA"><p><span data-sp="de"><b>Gruppenarbeit:</b> Der Zeichner zeichnet die Normalparabel und \(y=(x-1)^2\) groß auf ein Blatt. Die anderen erklären reihum mit der Wertetabelle in Aufgabe 3, warum bei „nach rechts“ ein Minus steht.</span><span data-sp="en"><b>In groups:</b> the drawer draws the standard parabola and \(y=(x-1)^2\) large on a sheet. The others take turns explaining with the table of values in task 3 why "to the right" has a minus.</span></p></div></div><div data-sp-attr='{"data-title": "Task 3: why a minus?", "data-hint": "First work out the bracket and then square."}' class="aufgabe" id="t3" data-type="num" data-title="Aufgabe 3: Warum ein Minus?" data-p="1" data-hint="Rechne zuerst die Klammer aus und quadriere dann." data-lob="g macht alles 1 Einheit weiter rechts als f – obwohl in der Klammer „−1“ steht."><h3><span data-sp="de">Aufgabe 3: Warum ein Minus?</span><span data-sp="en">Task 3: why a minus?</span></h3><div class="atext"><p><span data-sp="de">Die Normalparabel wird um 1 nach <b>rechts</b> verschoben. Vervollständige die Tabelle für \(g(x)=(x-1)^2\).</span><span data-sp="en">The standard parabola is shifted 1 to the <b>right</b>. Complete the table for \(g(x)=(x-1)^2\).</span></p></div><div class="tab-wrap"><table class="wt"><tr><th>\(x\)</th><td>−1</td><td>0</td><td>1</td><td>2</td><td>3</td><td>4</td></tr><tr><th>\(f(x)=x^2\)</th><td>1</td><td>0</td><td>1</td><td>4</td><td>9</td><td>16</td></tr><tr><th>\(g(x)=(x-1)^2\)</th><td><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="4" placeholder="?" style="width:4.2rem" aria-label="Antwortfeld"></td><td><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="1" placeholder="?" style="width:4.2rem" aria-label="Antwortfeld"></td><td><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="0" placeholder="?" style="width:4.2rem" aria-label="Antwortfeld"></td><td><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="1" placeholder="?" style="width:4.2rem" aria-label="Antwortfeld"></td><td><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="4" placeholder="?" style="width:4.2rem" aria-label="Antwortfeld"></td><td><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="9" placeholder="?" style="width:4.2rem" aria-label="Antwortfeld"></td></tr></table></div><div class="btnreihe"><button type="button" class="btn pruef"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn leer" style="display:none"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb"></div><div class="hilfe" style="display:none"><div class="tippbox"><button type="button" class="tbtn"><span data-sp="de">💡 Nächsten Tipp zeigen</span><span data-sp="en">💡 Show next tip</span></button><div class="tipps"><p class="tipp"><span data-sp="de"><b>Tipp 1:</b> Rechne zuerst die Klammer aus, dann quadrierst du. Beispiel: \(g(3)=(3-1)^2\).</span><span data-sp="en"><b>Tip 1:</b> First work out the bracket, then square. Example: \(g(3)=(3-1)^2\).</span></p><p class="tipp"><span data-sp="de"><b>Tipp 2:</b> Vergleiche: Bei welchem x-Wert hat \(g\) den Wert 0? Bei welchem hatte \(f\) ihn?</span><span data-sp="en"><b>Tip 2:</b> Compare: at which x-value does \(g\) have the value 0? At which did \(f\)?</span></p><p class="tipp"><span data-sp="de"><b>Tipp 3 (Lösung):</b> 4 · 1 · 0 · 1 · 4 · 9</span><span data-sp="en"><b>Tip 3 (solution):</b> 4 · 1 · 0 · 1 · 4 · 9</span></p></div></div><details class="loesung"><summary><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></summary><div class="inhalt"><p>\(g(-1)=(-2)^2=4\); \(g(0)=(-1)^2=1\); \(g(1)=0^2=0\); \(g(2)=1\); \(g(3)=4\); \(g(4)=9\).</p><p><span data-sp="de">\(g\) erreicht jeden Funktionswert genau 1 Einheit <b>später</b> (weiter rechts) als \(f\). Deshalb liegt \(S\) bei \(x=1\).</span><span data-sp="en">\(g\) reaches each function value exactly 1 unit <b>later</b> (further right) than \(f\). That is why \(S\) is at \(x=1\).</span></p></div></details></div></div><div data-sp-attr='{"data-title": "Task 4: the right equation", "data-hint": "For which x must the bracket give 0 if the vertex is at x = −3?"}' class="aufgabe" id="t4" data-type="mc" data-title="Aufgabe 4: Die richtige Gleichung" data-p="1" data-hint="Für welches x muss die Klammer 0 ergeben, wenn der Scheitelpunkt bei x = −3 liegt?" data-lob="Nach links bedeutet „+“ in der Klammer."><h3><span data-sp="de">Aufgabe 4: Die richtige Gleichung</span><span data-sp="en">Task 4: the right equation</span></h3><div class="atext"><p><span data-sp="de">Die Normalparabel wird um 3 Einheiten nach <b>links</b> verschoben. Welche Gleichung gehört zum neuen Graphen?</span><span data-sp="en">The standard parabola is shifted 3 units to the <b>left</b>. Which equation belongs to the new graph?</span></p></div><div class="mc"><button type="button" class="mc-opt" data-ok="1">\(g(x)=(x+3)^2\)</button><button type="button" class="mc-opt" data-ok="0">\(g(x)=(x-3)^2\)</button><button type="button" class="mc-opt" data-ok="0">\(g(x)=x^2+3\)</button><button type="button" class="mc-opt" data-ok="0">\(g(x)=x^2-3\)</button></div><div class="btnreihe"><button type="button" class="btn pruef"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn leer" style="display:none"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb"></div></div><div data-sp-attr='{"data-title": "Task 5: reading off vertices", "data-hint": "Look closely at the sign in the bracket."}' class="aufgabe" id="t5" data-type="num" data-title="Aufgabe 5: Scheitelpunkte ablesen" data-p="1" data-hint="Achte genau auf das Vorzeichen in der Klammer." data-lob="Die Vorzeichen-Falle hast du im Griff."><h3><span data-sp="de">Aufgabe 5: Scheitelpunkte ablesen</span><span data-sp="en">Task 5: reading off vertices</span></h3><div class="atext"><p><span data-sp="de">Gib die Scheitelpunkte an.</span><span data-sp="en">Give the vertices.</span></p></div><div class="eingabe"><span class="et">\(h(x)=(x-4)^2\): \(S(\)</span><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="4" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\(|\)</span><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="0" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\()\)</span></div><div class="eingabe"><span class="et"><span data-sp="de">\(k(x)=(x+2{,}5)^2\)</span><span data-sp="en">\(k(x)=(x+2.5)^2\)</span>: \(S(\)</span><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="-2.5" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\(|\)</span><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="0" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\()\)</span></div><div class="btnreihe"><button type="button" class="btn pruef"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn leer" style="display:none"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb"></div><div class="hilfe" style="display:none"><div class="tippbox"><button type="button" class="tbtn"><span data-sp="de">💡 Nächsten Tipp zeigen</span><span data-sp="en">💡 Show next tip</span></button><div class="tipps"><p class="tipp"><span data-sp="de"><b>Tipp 1:</b> Frage dich: Für welches \(x\) wird die Klammer 0?</span><span data-sp="en"><b>Tip 1:</b> Ask yourself: for which \(x\) does the bracket become 0?</span></p><p class="tipp"><span data-sp="de"><b>Tipp 2:</b> Bei \((x+2{,}5)\) wird die Klammer null, wenn man eine negative Zahl einsetzt.</span><span data-sp="en"><b>Tip 2:</b> For \((x+2.5)\) the bracket becomes zero when you substitute a negative number.</span></p><p class="tipp"><span data-sp="de"><b>Tipp 3 (Lösung):</b> \(S(4|0)\) und \(S(-2{,}5|0)\)</span><span data-sp="en"><b>Tip 3 (solution):</b> \(S(4|0)\) and \(S(-2.5|0)\)</span></p></div></div><details class="loesung"><summary><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></summary><div class="inhalt"><p><span data-sp="de">\(x-4=0\) für \(x=4\), also \(S(4|0)\).</span><span data-sp="en">\(x-4=0\) for \(x=4\), so \(S(4|0)\).</span></p><p><span data-sp="de">\(x+2{,}5=0\) für \(x=-2{,}5\), also \(S(-2{,}5|0)\).</span><span data-sp="en">\(x+2.5=0\) for \(x=-2.5\), so \(S(-2.5|0)\).</span></p></div></details></div></div><div class="merk"><p class="merk-titel"><span data-sp="de">📌 Merke: Verschiebung in x-Richtung</span><span data-sp="en">📌 Remember: shift in the x-direction</span></p><p><span data-sp="de">Verschiebt man die Normalparabel um \(d\) Einheiten in x-Richtung, erhält man \(f(x)=(x-d)^2\) mit dem Scheitelpunkt \(S(d|0)\).</span><span data-sp="en">If you shift the standard parabola by \(d\) units in the x-direction, you get \(f(x)=(x-d)^2\) with the vertex \(S(d|0)\).</span></p>
+<p><span data-sp="de">\(d>0\): nach <b>rechts</b>, z. B. \((x-2)^2\) · \(d&lt;0\): nach <b>links</b>, z. B. \((x+2)^2\).</span><span data-sp="en">\(d>0\): to the <b>right</b>, e.g. \((x-2)^2\) · \(d&lt;0\): to the <b>left</b>, e.g. \((x+2)^2\).</span></p>
+<p><span data-sp="de"><b>Trick:</b> Setze die x-Koordinate des Scheitelpunkts ein – dann muss die Klammer 0 ergeben.</span><span data-sp="en"><b>Trick:</b> substitute the x-coordinate of the vertex – then the bracket must give 0.</span></p></div><div class="heft"><p><span data-sp="de"><b>✏️ Ins Heft:</b> Schreibe den Merkkasten mit dem Trick ab. Zeichne \(y=(x-1)^2\) und \(y=(x+2)^2\) zusammen mit der Normalparabel in ein Koordinatensystem.</span><span data-sp="en"><b>✏️ In your exercise book:</b> copy the box with the trick. Draw \(y=(x-1)^2\) and \(y=(x+2)^2\) together with the standard parabola in one coordinate system.</span></p></div><div class="zeige" id="zeige1"><p><span data-sp="de"><b>📣 Zeige deiner Lehrkraft:</b> deine Zeichnung und erkläre mündlich, warum bei einer Verschiebung nach rechts ein Minus in der Klammer steht.</span><span data-sp="en"><b>📣 Show your teacher:</b> your drawing, and explain out loud why a shift to the right has a minus in the bracket.</span></p><button type="button" class="btn sek zeige-btn"><span data-sp="de">Erledigt – abgehakt</span><span data-sp="en">Done – ticked off</span></button></div>
 </section>
 <section class="karte" id="k3">
-<h2>Die Scheitelpunktform</h2>
-<p>Jetzt kombinierst du alles: Streckfaktor \(a\), Verschiebung \(d\) in x-Richtung und Verschiebung \(e\) in y-Richtung. Der Punkt \(S\) zeigt den Scheitelpunkt.</p><div id="dynADE"></div><a class="linkkarte" href="https://szymczak75.github.io/Schule/mathe/Geogebra_alle_JgSt/9_Klasse/geogebra_parabel_regler_kl9_ls.html" target="_blank" rel="noopener"><span class="lk-icon">🔗</span><span class="lk-text"><b>In GeoGebra nachbauen: Schieberegler für a, d und e</b><br>Lege in der GeoGebra-App drei Schieberegler an und gib \(f(x)=a\cdot(x-d)^2+e\) ein. Versuche, die drei Graphen vom Einstieg nachzubauen.<br><span class="lk-meta">ASzym-Lernseite · ca. 15 Min.</span></span></a><div class="merk"><p class="merk-titel">📌 Merke: Scheitelpunktform</p><p>Eine quadratische Funktion mit dem Streckfaktor \(a\) und dem Scheitelpunkt \(S(d|e)\) hat die Gleichung</p>
+<h2><span data-sp="de">Die Scheitelpunktform</span><span data-sp="en">The vertex form</span></h2>
+<p><span data-sp="de">Jetzt kombinierst du alles: Streckfaktor \(a\), Verschiebung \(d\) in x-Richtung und Verschiebung \(e\) in y-Richtung. Der Punkt \(S\) zeigt den Scheitelpunkt.</span><span data-sp="en">Now you combine everything: stretch factor \(a\), shift \(d\) in the x-direction and shift \(e\) in the y-direction. The point \(S\) shows the vertex.</span></p><div id="dynADE"></div><a class="linkkarte" href="https://szymczak75.github.io/Schule/mathe/Geogebra_alle_JgSt/9_Klasse/geogebra_parabel_regler_kl9_ls.html" target="_blank" rel="noopener"><span data-sp="de"><span class="lk-icon">🔗</span><span class="lk-text"><b>In GeoGebra nachbauen: Schieberegler für a, d und e</b><br>Lege in der GeoGebra-App drei Schieberegler an und gib \(f(x)=a\cdot(x-d)^2+e\) ein. Versuche, die drei Graphen vom Einstieg nachzubauen.<br><span class="lk-meta">ASzym-Lernseite · ca. 15 Min.</span></span></span><span data-sp="en"><span class="lk-icon">🔗</span><span class="lk-text"><b>Rebuild it in GeoGebra: sliders for a, d and e</b><br>Create three sliders in the GeoGebra app and enter \(f(x)=a\cdot(x-d)^2+e\). Try to rebuild the three graphs from the introduction.<br><span class="lk-meta">ASzym learning page · approx. 15 min</span></span></span></a><div class="merk"><p class="merk-titel"><span data-sp="de">📌 Merke: Scheitelpunktform</span><span data-sp="en">📌 Remember: vertex form</span></p><p><span data-sp="de">Eine quadratische Funktion mit dem Streckfaktor \(a\) und dem Scheitelpunkt \(S(d|e)\) hat die Gleichung</span><span data-sp="en">A quadratic function with stretch factor \(a\) and vertex \(S(d|e)\) has the equation</span></p>
 <p class="formel">\(f(x)=a\cdot(x-d)^2+e\)</p>
-<p>Diese Form heißt <b>Scheitelpunktform</b>. Die Symmetrieachse ist die senkrechte Gerade durch \(S\).</p></div><div class="flip-grid"><div class="flip" role="button" tabindex="0"><div class="flip-inner"><div class="face vorn"><p>Scheitelpunktform</p></div><div class="face hinten"><p>\(f(x)=a\cdot(x-d)^2+e\)</p></div></div></div><div class="flip" role="button" tabindex="0"><div class="flip-inner"><div class="face vorn"><p>\(d\)</p></div><div class="face hinten"><p>Verschiebung nach rechts (+) oder links (−).</p></div></div></div><div class="flip" role="button" tabindex="0"><div class="flip-inner"><div class="face vorn"><p>\(e\)</p></div><div class="face hinten"><p>Verschiebung nach oben (+) oder unten (−).</p></div></div></div><div class="flip" role="button" tabindex="0"><div class="flip-inner"><div class="face vorn"><p>\(a\)</p></div><div class="face hinten"><p>Öffnung und Form, wie bei \(f(x)=ax^2\).</p></div></div></div></div><h3>Beispiel 1: Parabel aus der Scheitelpunktform zeichnen</h3><p>Gegeben ist \(f(x)=(x+1)^2-2\).</p><div class="schritte" id="schr1"><div class="schritt"><p><b>1. Scheitelpunkt ablesen:</b> \(x+1=0\) für \(x=-1\). Hinter der Klammer steht \(-2\). Also \(S(-1|{-}2)\).</p></div><div class="schritt"><p><b>2. Streckfaktor:</b> Vor der Klammer steht nichts, also \(a=1\). Es ist eine verschobene Normalparabel.</p></div><div class="schritt"><p><b>3. Vom Scheitelpunkt aus Punkte setzen:</b> 1 nach rechts oder links → \(1\cdot a\) nach oben; 2 nach rechts oder links → \(4\cdot a\) nach oben. Punkte: \((0|{-}1)\), \((-2|{-}1)\), \((1|2)\), \((-3|2)\).</p></div><div class="schritt"><p><b>4. Glatt verbinden:</b></p><div class="kos" data-kos="{&quot;x0&quot;: -4, &quot;x1&quot;: 2, &quot;y0&quot;: -3, &quot;y1&quot;: 3, &quot;u&quot;: 44, &quot;fns&quot;: [{&quot;t&quot;: &quot;p&quot;, &quot;a&quot;: 1, &quot;d&quot;: -1, &quot;e&quot;: -2, &quot;cls&quot;: &quot;g1&quot;, &quot;lab&quot;: &quot;f&quot;, &quot;lx&quot;: 0.6}], &quot;pts&quot;: [[-1, -2, &quot;S&quot;], [0, -1], [-2, -1], [1, 2], [-3, 2]]}"></div></div></div><div class="btnreihe"><button type="button" class="btn sek schritt-btn" data-for="schr1">Nächsten Schritt zeigen</button></div><h3>Beispiel 2: Gleichung aus dem Graphen</h3><div class="kos" data-kos="{&quot;x0&quot;: -5, &quot;x1&quot;: 1, &quot;y0&quot;: -2, &quot;y1&quot;: 4, &quot;u&quot;: 44, &quot;fns&quot;: [{&quot;t&quot;: &quot;p&quot;, &quot;a&quot;: -2, &quot;d&quot;: -2, &quot;e&quot;: 3, &quot;cls&quot;: &quot;g2&quot;}], &quot;pts&quot;: [[-2, 3, &quot;S&quot;], [-1, 1, &quot;P&quot;]]}"></div><div class="schritte" id="schr2"><div class="schritt"><p><b>1. Scheitelpunkt ablesen:</b> \(S(-2|3)\), also \(d=-2\) und \(e=3\).</p></div><div class="schritt"><p><b>2. Streckfaktor bestimmen:</b> Vom Scheitelpunkt 1 Einheit nach rechts geht es bis \(P\) um 2 Einheiten nach unten. Also \(a=-2\).</p></div><div class="schritt"><p><b>3. Einsetzen:</b> \(f(x)=-2\cdot(x-(-2))^2+3=-2\cdot(x+2)^2+3\).</p></div></div><div class="btnreihe"><button type="button" class="btn sek schritt-btn" data-for="schr2">Nächsten Schritt zeigen</button></div><div class="sf-box"><p class="sf-titel">👥 Arbeitsauftrag</p><div class="sf-none"><p>Wähle zuerst auf der Karte <b>Start</b>, ob du allein, zu zweit oder in der Gruppe arbeitest.</p></div><div data-sf="EA"><p><b>Einzelarbeit:</b> Lies beide Beispiele Schritt für Schritt. Zeichne Beispiel 1 ins Heft und schreibe Beispiel 2 mit allen drei Schritten ab.</p></div><div data-sf="PA"><p><b>Partnerarbeit:</b> A erklärt B Beispiel 1, B erklärt A Beispiel 2 – jeweils ohne auf das iPad zu schauen. Beide schreiben die Beispiele ins Heft.</p></div><div data-sf="GA"><p><b>Gruppenarbeit:</b> Zwei Personen bereiten Beispiel 1 vor, zwei bis drei Personen Beispiel 2. Erklärt euch die Beispiele gegenseitig. Jede Person schreibt beide ins Heft.</p></div></div><div class="zeige" id="zeige2"><p><b>📣 Zeige deiner Lehrkraft:</b> den Merkkasten zur Scheitelpunktform und deine Zeichnung von \(f(x)=(x+1)^2-2\) im Heft.</p><button type="button" class="btn sek zeige-btn">Erledigt – abgehakt</button></div>
+<p><span data-sp="de">Diese Form heißt <b>Scheitelpunktform</b>. Die Symmetrieachse ist die senkrechte Gerade durch \(S\).</span><span data-sp="en">This form is called the <b>vertex form</b>. The axis of symmetry is the vertical line through \(S\).</span></p></div><div class="flip-grid"><div class="flip" role="button" tabindex="0"><div class="flip-inner"><div class="face vorn"><p><span data-sp="de">Scheitelpunktform</span><span data-sp="en">Vertex form</span></p></div><div class="face hinten"><p>\(f(x)=a\cdot(x-d)^2+e\)</p></div></div></div><div class="flip" role="button" tabindex="0"><div class="flip-inner"><div class="face vorn"><p>\(d\)</p></div><div class="face hinten"><p><span data-sp="de">Verschiebung nach rechts (+) oder links (−).</span><span data-sp="en">Shift to the right (+) or left (−).</span></p></div></div></div><div class="flip" role="button" tabindex="0"><div class="flip-inner"><div class="face vorn"><p>\(e\)</p></div><div class="face hinten"><p><span data-sp="de">Verschiebung nach oben (+) oder unten (−).</span><span data-sp="en">Shift up (+) or down (−).</span></p></div></div></div><div class="flip" role="button" tabindex="0"><div class="flip-inner"><div class="face vorn"><p>\(a\)</p></div><div class="face hinten"><p><span data-sp="de">Öffnung und Form, wie bei \(f(x)=ax^2\).</span><span data-sp="en">Opening and shape, as for \(f(x)=ax^2\).</span></p></div></div></div></div><h3><span data-sp="de">Beispiel 1: Parabel aus der Scheitelpunktform zeichnen</span><span data-sp="en">Example 1: drawing a parabola from the vertex form</span></h3><p><span data-sp="de">Gegeben ist \(f(x)=(x+1)^2-2\).</span><span data-sp="en">\(f(x)=(x+1)^2-2\) is given.</span></p><div class="schritte" id="schr1"><div class="schritt"><p><span data-sp="de"><b>1. Scheitelpunkt ablesen:</b> \(x+1=0\) für \(x=-1\). Hinter der Klammer steht \(-2\). Also \(S(-1|{-}2)\).</span><span data-sp="en"><b>1. Read off the vertex:</b> \(x+1=0\) for \(x=-1\). After the bracket there is \(-2\). So \(S(-1|{-}2)\).</span></p></div><div class="schritt"><p><span data-sp="de"><b>2. Streckfaktor:</b> Vor der Klammer steht nichts, also \(a=1\). Es ist eine verschobene Normalparabel.</span><span data-sp="en"><b>2. Stretch factor:</b> there is nothing in front of the bracket, so \(a=1\). It is a shifted standard parabola.</span></p></div><div class="schritt"><p><span data-sp="de"><b>3. Vom Scheitelpunkt aus Punkte setzen:</b> 1 nach rechts oder links → \(1\cdot a\) nach oben; 2 nach rechts oder links → \(4\cdot a\) nach oben. Punkte: \((0|{-}1)\), \((-2|{-}1)\), \((1|2)\), \((-3|2)\).</span><span data-sp="en"><b>3. Plot points from the vertex:</b> 1 to the right or left → \(1\cdot a\) up; 2 to the right or left → \(4\cdot a\) up. Points: \((0|{-}1)\), \((-2|{-}1)\), \((1|2)\), \((-3|2)\).</span></p></div><div class="schritt"><p><span data-sp="de"><b>4. Glatt verbinden:</b></span><span data-sp="en"><b>4. Join smoothly:</b></span></p><div class="kos" data-kos="{&quot;x0&quot;: -4, &quot;x1&quot;: 2, &quot;y0&quot;: -3, &quot;y1&quot;: 3, &quot;u&quot;: 44, &quot;fns&quot;: [{&quot;t&quot;: &quot;p&quot;, &quot;a&quot;: 1, &quot;d&quot;: -1, &quot;e&quot;: -2, &quot;cls&quot;: &quot;g1&quot;, &quot;lab&quot;: &quot;f&quot;, &quot;lx&quot;: 0.6}], &quot;pts&quot;: [[-1, -2, &quot;S&quot;], [0, -1], [-2, -1], [1, 2], [-3, 2]]}"></div></div></div><div class="btnreihe"><button type="button" class="btn sek schritt-btn" data-for="schr1"><span data-sp="de">Nächsten Schritt zeigen</span><span data-sp="en">Show next step</span></button></div><h3><span data-sp="de">Beispiel 2: Gleichung aus dem Graphen</span><span data-sp="en">Example 2: equation from the graph</span></h3><div class="kos" data-kos="{&quot;x0&quot;: -5, &quot;x1&quot;: 1, &quot;y0&quot;: -2, &quot;y1&quot;: 4, &quot;u&quot;: 44, &quot;fns&quot;: [{&quot;t&quot;: &quot;p&quot;, &quot;a&quot;: -2, &quot;d&quot;: -2, &quot;e&quot;: 3, &quot;cls&quot;: &quot;g2&quot;}], &quot;pts&quot;: [[-2, 3, &quot;S&quot;], [-1, 1, &quot;P&quot;]]}"></div><div class="schritte" id="schr2"><div class="schritt"><p><span data-sp="de"><b>1. Scheitelpunkt ablesen:</b> \(S(-2|3)\), also \(d=-2\) und \(e=3\).</span><span data-sp="en"><b>1. Read off the vertex:</b> \(S(-2|3)\), so \(d=-2\) and \(e=3\).</span></p></div><div class="schritt"><p><span data-sp="de"><b>2. Streckfaktor bestimmen:</b> Vom Scheitelpunkt 1 Einheit nach rechts geht es bis \(P\) um 2 Einheiten nach unten. Also \(a=-2\).</span><span data-sp="en"><b>2. Find the stretch factor:</b> from the vertex 1 unit to the right, it goes 2 units down to \(P\). So \(a=-2\).</span></p></div><div class="schritt"><p><span data-sp="de"><b>3. Einsetzen:</b> \(f(x)=-2\cdot(x-(-2))^2+3=-2\cdot(x+2)^2+3\).</span><span data-sp="en"><b>3. Substitute:</b> \(f(x)=-2\cdot(x-(-2))^2+3=-2\cdot(x+2)^2+3\).</span></p></div></div><div class="btnreihe"><button type="button" class="btn sek schritt-btn" data-for="schr2"><span data-sp="de">Nächsten Schritt zeigen</span><span data-sp="en">Show next step</span></button></div><div class="sf-box"><p class="sf-titel"><span data-sp="de">👥 Arbeitsauftrag</span><span data-sp="en">👥 Instructions</span></p><div class="sf-none"><p><span data-sp="de">Wähle zuerst auf der Karte <b>Start</b>, ob du allein, zu zweit oder in der Gruppe arbeitest.</span><span data-sp="en">First choose on the <b>Start</b> card whether you are working alone, in pairs or in a group.</span></p></div><div data-sf="EA"><p><span data-sp="de"><b>Einzelarbeit:</b> Lies beide Beispiele Schritt für Schritt. Zeichne Beispiel 1 ins Heft und schreibe Beispiel 2 mit allen drei Schritten ab.</span><span data-sp="en"><b>On your own:</b> read both examples step by step. Draw example 1 in your exercise book and copy example 2 with all three steps.</span></p></div><div data-sf="PA"><p><span data-sp="de"><b>Partnerarbeit:</b> A erklärt B Beispiel 1, B erklärt A Beispiel 2 – jeweils ohne auf das iPad zu schauen. Beide schreiben die Beispiele ins Heft.</span><span data-sp="en"><b>In pairs:</b> A explains example 1 to B, B explains example 2 to A – each without looking at the iPad. Both write the examples in their exercise books.</span></p></div><div data-sf="GA"><p><span data-sp="de"><b>Gruppenarbeit:</b> Zwei Personen bereiten Beispiel 1 vor, zwei bis drei Personen Beispiel 2. Erklärt euch die Beispiele gegenseitig. Jede Person schreibt beide ins Heft.</span><span data-sp="en"><b>In groups:</b> two people prepare example 1, two or three people example 2. Explain the examples to each other. Each person writes both in their exercise book.</span></p></div></div><div class="zeige" id="zeige2"><p><span data-sp="de"><b>📣 Zeige deiner Lehrkraft:</b> den Merkkasten zur Scheitelpunktform und deine Zeichnung von \(f(x)=(x+1)^2-2\) im Heft.</span><span data-sp="en"><b>📣 Show your teacher:</b> the vertex form box and your drawing of \(f(x)=(x+1)^2-2\) in your exercise book.</span></p><button type="button" class="btn sek zeige-btn"><span data-sp="de">Erledigt – abgehakt</span><span data-sp="en">Done – ticked off</span></button></div>
 </section>
 <section class="karte" id="k4">
-<h2>Aufgaben</h2>
-<div class="sf-box"><p class="sf-titel">👥 Arbeitsauftrag</p><div class="sf-none"><p>Wähle zuerst auf der Karte <b>Start</b>, ob du allein, zu zweit oder in der Gruppe arbeitest.</p></div><div data-sf="EA"><p><b>Einzelarbeit:</b> Bearbeite die Aufgaben 6 bis 9. Schreibe bei Aufgabe 7 und 9 die Rechnung bzw. Begründung ins Heft.</p></div><div data-sf="PA"><p><b>Partnerarbeit:</b> Teilt euch die Aufgaben: A bearbeitet 6 und 8, B bearbeitet 7 und 9. Danach erklärt ihr euch die Lösungen und kontrolliert gegenseitig.</p></div><div data-sf="GA"><p><b>Gruppenarbeit:</b> Arbeitet in Paaren an je zwei Aufgaben, der Prüfer (oder Zeitwächter) kontrolliert. Der Sprecher stellt am Ende eine Aufgabe der Lehrkraft vor.</p></div></div><div class="aufgabe" id="t6" data-type="num" data-title="Aufgabe 6: Scheitelpunkte ablesen" data-p="1" data-hint="Achte bei der x-Koordinate auf das Vorzeichen in der Klammer." data-lob="Scheitelpunkte ablesen sitzt."><h3>Aufgabe 6: Scheitelpunkte ablesen</h3><div class="atext"><p>Gib zu jeder Funktion den Scheitelpunkt an.</p></div><div class="eingabe"><span class="et">\(f(x)=(x-3)^2+1\): \(S(\)</span><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="3" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\(|\)</span><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="1" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\()\)</span></div><div class="eingabe"><span class="et">\(g(x)=(x+2)^2-5\): \(S(\)</span><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="-2" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\(|\)</span><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="-5" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\()\)</span></div><div class="eingabe"><span class="et">\(h(x)=-2\cdot(x-1)^2+4\): \(S(\)</span><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="1" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\(|\)</span><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="4" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\()\)</span></div><div class="eingabe"><span class="et">\(k(x)=0{,}5x^2-3\): \(S(\)</span><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="0" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\(|\)</span><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="-3" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\()\)</span></div><div class="btnreihe"><button type="button" class="btn pruef">Prüfen</button><button type="button" class="btn leer" style="display:none">Leeren</button></div><div class="fb"></div><div class="hilfe" style="display:none"><div class="tippbox"><button type="button" class="tbtn">💡 Nächsten Tipp zeigen</button><div class="tipps"><p class="tipp"><b>Tipp 1:</b> x-Koordinate: Für welches \(x\) wird die Klammer 0? y-Koordinate: die Zahl hinter der Klammer.</p><p class="tipp"><b>Tipp 2:</b> Der Streckfaktor \(a\) verändert den Scheitelpunkt nicht.</p><p class="tipp"><b>Tipp 3 (Lösung):</b> \((3|1)\) · \((-2|{-}5)\) · \((1|4)\) · \((0|{-}3)\)</p></div></div><details class="loesung"><summary>Musterlösung anzeigen</summary><div class="inhalt"><p>\(f\): \(S(3|1)\) · \(g\): \(x+2=0\) für \(x=-2\), also \(S(-2|{-}5)\) · \(h\): \(S(1|4)\) · \(k\): keine Klammer, also \(d=0\): \(S(0|{-}3)\).</p></div></details></div></div><div class="aufgabe" id="t7" data-type="num" data-title="Aufgabe 7: Gleichung aufstellen" data-p="1" data-hint="Setze d mit Vorzeichen in die Klammer (x − d) ein." data-lob="Gleichung richtig aufgestellt."><h3>Aufgabe 7: Gleichung aufstellen</h3><div class="atext"><p>Eine verschobene Normalparabel hat den Scheitelpunkt \(S(-4|2)\). Gib \(d\) und \(e\) für \(f(x)=(x-d)^2+e\) an und wähle danach die passende Gleichung.</p></div><div class="eingabe"><span class="et">\(d=\)</span><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="-4" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\(e=\)</span><input class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="2" placeholder="?" style="width:4rem" aria-label="Antwortfeld"></div><div class="eingabe"><span class="et">Gleichung:</span><select class="feld" data-ans="(x + 4)² + 2" aria-label="Auswahl"><option value="">wählen …</option><option value="(x + 4)² + 2">(x + 4)² + 2</option><option value="(x − 4)² + 2">(x − 4)² + 2</option><option value="(x + 4)² − 2">(x + 4)² − 2</option><option value="(x − 2)² + 4">(x − 2)² + 4</option></select></div><div class="btnreihe"><button type="button" class="btn pruef">Prüfen</button><button type="button" class="btn leer" style="display:none">Leeren</button></div><div class="fb"></div><div class="hilfe" style="display:none"><div class="tippbox"><button type="button" class="tbtn">💡 Nächsten Tipp zeigen</button><div class="tipps"><p class="tipp"><b>Tipp 1:</b> In \(S(d|e)\) steht \(d\) vorne, \(e\) hinten.</p><p class="tipp"><b>Tipp 2:</b> Setze \(d=-4\) in \((x-d)\) ein: Minus und Minus …</p><p class="tipp"><b>Tipp 3 (Lösung):</b> \(d=-4\), \(e=2\), also \(f(x)=(x+4)^2+2\)</p></div></div><details class="loesung"><summary>Musterlösung anzeigen</summary><div class="inhalt"><p>\(S(-4|2)\) liefert \(d=-4\) und \(e=2\).</p><p>\(f(x)=(x-(-4))^2+2=(x+4)^2+2\)</p><p>Probe: Für \(x=-4\) wird die Klammer 0 und \(f(-4)=2\). ✔</p></div></details></div></div><div class="aufgabe" id="t8" data-type="kat" data-title="Aufgabe 8: Graph und Gleichung" data-p="1" data-hint="Lies bei jedem Graphen den Scheitelpunkt ab und vergleiche mit den Gleichungen." data-lob="Perfekt zugeordnet."><h3>Aufgabe 8: Graph und Gleichung</h3><div class="atext"><p>Ordne jedem Graphen die passende Gleichung zu.</p></div><p class="vorrat-titel">Vorrat:</p><div class="vorrat"><button type="button" class="chip" data-c="c">\(f(x)=(x-2)^2+1\)</button><button type="button" class="chip" data-c="a">\(g(x)=(x+2)^2-1\)</button><button type="button" class="chip" data-c="d">\(h(x)=x^2-2\)</button><button type="button" class="chip" data-c="b">\(k(x)=(x-2)^2\)</button></div><div class="kat-zeile"><div class="kat" data-cat="a" data-name="Graph G₁"><p class="kat-titel">Graph G₁</p><div class="kos mini" data-kos="{&quot;x0&quot;: -4, &quot;x1&quot;: 4, &quot;y0&quot;: -3, &quot;y1&quot;: 5, &quot;u&quot;: 30, &quot;fns&quot;: [{&quot;t&quot;: &quot;p&quot;, &quot;a&quot;: 1, &quot;d&quot;: -2, &quot;e&quot;: -1, &quot;cls&quot;: &quot;g1&quot;}]}"></div><div class="ablage"></div></div><div class="kat" data-cat="b" data-name="Graph G₂"><p class="kat-titel">Graph G₂</p><div class="kos mini" data-kos="{&quot;x0&quot;: -4, &quot;x1&quot;: 4, &quot;y0&quot;: -3, &quot;y1&quot;: 5, &quot;u&quot;: 30, &quot;fns&quot;: [{&quot;t&quot;: &quot;p&quot;, &quot;a&quot;: 1, &quot;d&quot;: 2, &quot;e&quot;: 0, &quot;cls&quot;: &quot;g1&quot;}]}"></div><div class="ablage"></div></div><div class="kat" data-cat="c" data-name="Graph G₃"><p class="kat-titel">Graph G₃</p><div class="kos mini" data-kos="{&quot;x0&quot;: -4, &quot;x1&quot;: 4, &quot;y0&quot;: -3, &quot;y1&quot;: 5, &quot;u&quot;: 30, &quot;fns&quot;: [{&quot;t&quot;: &quot;p&quot;, &quot;a&quot;: 1, &quot;d&quot;: 2, &quot;e&quot;: 1, &quot;cls&quot;: &quot;g1&quot;}]}"></div><div class="ablage"></div></div><div class="kat" data-cat="d" data-name="Graph G₄"><p class="kat-titel">Graph G₄</p><div class="kos mini" data-kos="{&quot;x0&quot;: -4, &quot;x1&quot;: 4, &quot;y0&quot;: -3, &quot;y1&quot;: 5, &quot;u&quot;: 30, &quot;fns&quot;: [{&quot;t&quot;: &quot;p&quot;, &quot;a&quot;: 1, &quot;d&quot;: 0, &quot;e&quot;: -2, &quot;cls&quot;: &quot;g1&quot;}]}"></div><div class="ablage"></div></div></div><div class="btnreihe"><button type="button" class="btn pruef">Prüfen</button><button type="button" class="btn leer" style="display:none">Leeren</button></div><div class="fb"></div></div><div class="aufgabe" id="t9" data-type="num" data-title="Aufgabe 9: Punktprobe" data-p="1" data-hint="Halte dich an die Reihenfolge: Klammer, Potenz, Plus." data-lob="Auch mit der Scheitelpunktform klappt die Punktprobe."><h3>Aufgabe 9: Punktprobe</h3><div class="atext"><p>Prüfe rechnerisch, ob die Punkte auf dem Graphen von \(f(x)=(x-1)^2+2\) liegen. Schreibe die Rechnungen ins Heft.</p></div><div class="eingabe"><span class="et">\(P(3|6)\)</span><select class="feld" data-ans="liegt auf dem Graphen" aria-label="Auswahl"><option value="">wählen …</option><option value="liegt auf dem Graphen">liegt auf dem Graphen</option><option value="liegt nicht auf dem Graphen">liegt nicht auf dem Graphen</option></select></div><div class="eingabe"><span class="et">\(Q(-2|10)\)</span><select class="feld" data-ans="liegt nicht auf dem Graphen" aria-label="Auswahl"><option value="">wählen …</option><option value="liegt auf dem Graphen">liegt auf dem Graphen</option><option value="liegt nicht auf dem Graphen">liegt nicht auf dem Graphen</option></select></div><div class="eingabe"><span class="et">\(R(0|3)\)</span><select class="feld" data-ans="liegt auf dem Graphen" aria-label="Auswahl"><option value="">wählen …</option><option value="liegt auf dem Graphen">liegt auf dem Graphen</option><option value="liegt nicht auf dem Graphen">liegt nicht auf dem Graphen</option></select></div><div class="btnreihe"><button type="button" class="btn pruef">Prüfen</button><button type="button" class="btn leer" style="display:none">Leeren</button></div><div class="fb"></div><div class="hilfe" style="display:none"><div class="tippbox"><button type="button" class="tbtn">💡 Nächsten Tipp zeigen</button><div class="tipps"><p class="tipp"><b>Tipp 1:</b> Setze den x-Wert ein. Reihenfolge: Klammer, quadrieren, dann \(+2\).</p><p class="tipp"><b>Tipp 2:</b> Bei \(Q\): \(-2-1\) ist negativ – quadriert wird es positiv.</p><p class="tipp"><b>Tipp 3 (Lösung):</b> P: ja · Q: nein · R: ja</p></div></div><details class="loesung"><summary>Musterlösung anzeigen</summary><div class="inhalt"><p>\(f(3)=(3-1)^2+2=4+2=6\) → \(P\) liegt drauf.</p><p>\(f(-2)=(-3)^2+2=11\neq 10\) → \(Q\) liegt nicht drauf.</p><p>\(f(0)=(-1)^2+2=3\) → \(R\) liegt drauf.</p></div></details></div></div><div class="zeige" id="zeige3"><p><b>📣 Zeige deiner Lehrkraft:</b> deine Rechnungen zu Aufgabe 9 und die Gleichung aus Aufgabe 7 mit Probe.</p><button type="button" class="btn sek zeige-btn">Erledigt – abgehakt</button></div>
+<h2><span data-sp="de">Aufgaben</span><span data-sp="en">Tasks</span></h2>
+<div class="sf-box"><p class="sf-titel"><span data-sp="de">👥 Arbeitsauftrag</span><span data-sp="en">👥 Instructions</span></p><div class="sf-none"><p><span data-sp="de">Wähle zuerst auf der Karte <b>Start</b>, ob du allein, zu zweit oder in der Gruppe arbeitest.</span><span data-sp="en">First choose on the <b>Start</b> card whether you are working alone, in pairs or in a group.</span></p></div><div data-sf="EA"><p><span data-sp="de"><b>Einzelarbeit:</b> Bearbeite die Aufgaben 6 bis 9. Schreibe bei Aufgabe 7 und 9 die Rechnung bzw. Begründung ins Heft.</span><span data-sp="en"><b>On your own:</b> work through tasks 6 to 9. For tasks 7 and 9 write the calculation or reasoning in your exercise book.</span></p></div><div data-sf="PA"><p><span data-sp="de"><b>Partnerarbeit:</b> Teilt euch die Aufgaben: A bearbeitet 6 und 8, B bearbeitet 7 und 9. Danach erklärt ihr euch die Lösungen und kontrolliert gegenseitig.</span><span data-sp="en"><b>In pairs:</b> share the tasks: A does 6 and 8, B does 7 and 9. Then explain your solutions to each other and check each other's work.</span></p></div><div data-sf="GA"><p><span data-sp="de"><b>Gruppenarbeit:</b> Arbeitet in Paaren an je zwei Aufgaben, der Prüfer (oder Zeitwächter) kontrolliert. Der Sprecher stellt am Ende eine Aufgabe der Lehrkraft vor.</span><span data-sp="en"><b>In groups:</b> work in pairs on two tasks each, the checker (or timekeeper) checks. At the end the speaker presents one task to the teacher.</span></p></div></div><div data-sp-attr='{"data-title": "Task 6: reading off vertices", "data-hint": "For the x-coordinate pay attention to the sign in the bracket."}' class="aufgabe" id="t6" data-type="num" data-title="Aufgabe 6: Scheitelpunkte ablesen" data-p="1" data-hint="Achte bei der x-Koordinate auf das Vorzeichen in der Klammer." data-lob="Scheitelpunkte ablesen sitzt."><h3><span data-sp="de">Aufgabe 6: Scheitelpunkte ablesen</span><span data-sp="en">Task 6: reading off vertices</span></h3><div class="atext"><p><span data-sp="de">Gib zu jeder Funktion den Scheitelpunkt an.</span><span data-sp="en">Give the vertex of each function.</span></p></div><div class="eingabe"><span class="et">\(f(x)=(x-3)^2+1\): \(S(\)</span><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="3" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\(|\)</span><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="1" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\()\)</span></div><div class="eingabe"><span class="et">\(g(x)=(x+2)^2-5\): \(S(\)</span><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="-2" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\(|\)</span><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="-5" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\()\)</span></div><div class="eingabe"><span class="et">\(h(x)=-2\cdot(x-1)^2+4\): \(S(\)</span><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="1" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\(|\)</span><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="4" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\()\)</span></div><div class="eingabe"><span class="et"><span data-sp="de">\(k(x)=0{,}5x^2-3\)</span><span data-sp="en">\(k(x)=0.5x^2-3\)</span>: \(S(\)</span><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="0" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\(|\)</span><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="-3" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\()\)</span></div><div class="btnreihe"><button type="button" class="btn pruef"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn leer" style="display:none"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb"></div><div class="hilfe" style="display:none"><div class="tippbox"><button type="button" class="tbtn"><span data-sp="de">💡 Nächsten Tipp zeigen</span><span data-sp="en">💡 Show next tip</span></button><div class="tipps"><p class="tipp"><span data-sp="de"><b>Tipp 1:</b> x-Koordinate: Für welches \(x\) wird die Klammer 0? y-Koordinate: die Zahl hinter der Klammer.</span><span data-sp="en"><b>Tip 1:</b> x-coordinate: for which \(x\) does the bracket become 0? y-coordinate: the number after the bracket.</span></p><p class="tipp"><span data-sp="de"><b>Tipp 2:</b> Der Streckfaktor \(a\) verändert den Scheitelpunkt nicht.</span><span data-sp="en"><b>Tip 2:</b> The stretch factor \(a\) does not change the vertex.</span></p><p class="tipp"><span data-sp="de"><b>Tipp 3 (Lösung):</b> \((3|1)\) · \((-2|{-}5)\) · \((1|4)\) · \((0|{-}3)\)</span><span data-sp="en"><b>Tip 3 (solution):</b> \((3|1)\) · \((-2|{-}5)\) · \((1|4)\) · \((0|{-}3)\)</span></p></div></div><details class="loesung"><summary><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></summary><div class="inhalt"><p><span data-sp="de">\(f\): \(S(3|1)\) · \(g\): \(x+2=0\) für \(x=-2\), also \(S(-2|{-}5)\) · \(h\): \(S(1|4)\) · \(k\): keine Klammer, also \(d=0\): \(S(0|{-}3)\).</span><span data-sp="en">\(f\): \(S(3|1)\) · \(g\): \(x+2=0\) for \(x=-2\), so \(S(-2|{-}5)\) · \(h\): \(S(1|4)\) · \(k\): no bracket, so \(d=0\): \(S(0|{-}3)\).</span></p></div></details></div></div><div data-sp-attr='{"data-title": "Task 7: setting up the equation", "data-hint": "Put d with its sign into the bracket (x − d)."}' class="aufgabe" id="t7" data-type="num" data-title="Aufgabe 7: Gleichung aufstellen" data-p="1" data-hint="Setze d mit Vorzeichen in die Klammer (x − d) ein." data-lob="Gleichung richtig aufgestellt."><h3><span data-sp="de">Aufgabe 7: Gleichung aufstellen</span><span data-sp="en">Task 7: setting up the equation</span></h3><div class="atext"><p><span data-sp="de">Eine verschobene Normalparabel hat den Scheitelpunkt \(S(-4|2)\). Gib \(d\) und \(e\) für \(f(x)=(x-d)^2+e\) an und wähle danach die passende Gleichung.</span><span data-sp="en">A shifted standard parabola has the vertex \(S(-4|2)\). Give \(d\) and \(e\) for \(f(x)=(x-d)^2+e\) and then choose the matching equation.</span></p></div><div class="eingabe"><span class="et">\(d=\)</span><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="-4" placeholder="?" style="width:4rem" aria-label="Antwortfeld"><span class="et">\(e=\)</span><input data-sp-attr='{"aria-label": "Answer field"}' class="feld" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-ans="2" placeholder="?" style="width:4rem" aria-label="Antwortfeld"></div><div class="eingabe"><span class="et"><span data-sp="de">Gleichung:</span><span data-sp="en">Equation:</span></span><select data-sp-attr='{"aria-label": "Selection"}' class="feld" data-ans="(x + 4)² + 2" aria-label="Auswahl"><option data-sp-attr='{"#text": "choose …"}' value="">wählen …</option><option value="(x + 4)² + 2">(x + 4)² + 2</option><option value="(x − 4)² + 2">(x − 4)² + 2</option><option value="(x + 4)² − 2">(x + 4)² − 2</option><option value="(x − 2)² + 4">(x − 2)² + 4</option></select></div><div class="btnreihe"><button type="button" class="btn pruef"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn leer" style="display:none"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb"></div><div class="hilfe" style="display:none"><div class="tippbox"><button type="button" class="tbtn"><span data-sp="de">💡 Nächsten Tipp zeigen</span><span data-sp="en">💡 Show next tip</span></button><div class="tipps"><p class="tipp"><span data-sp="de"><b>Tipp 1:</b> In \(S(d|e)\) steht \(d\) vorne, \(e\) hinten.</span><span data-sp="en"><b>Tip 1:</b> In \(S(d|e)\), \(d\) is at the front, \(e\) at the back.</span></p><p class="tipp"><span data-sp="de"><b>Tipp 2:</b> Setze \(d=-4\) in \((x-d)\) ein: Minus und Minus …</span><span data-sp="en"><b>Tip 2:</b> Substitute \(d=-4\) into \((x-d)\): minus and minus …</span></p><p class="tipp"><span data-sp="de"><b>Tipp 3 (Lösung):</b> \(d=-4\), \(e=2\), also \(f(x)=(x+4)^2+2\)</span><span data-sp="en"><b>Tip 3 (solution):</b> \(d=-4\), \(e=2\), so \(f(x)=(x+4)^2+2\)</span></p></div></div><details class="loesung"><summary><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></summary><div class="inhalt"><p><span data-sp="de">\(S(-4|2)\) liefert \(d=-4\) und \(e=2\).</span><span data-sp="en">\(S(-4|2)\) gives \(d=-4\) and \(e=2\).</span></p><p>\(f(x)=(x-(-4))^2+2=(x+4)^2+2\)</p><p><span data-sp="de">Probe: Für \(x=-4\) wird die Klammer 0 und \(f(-4)=2\). ✔</span><span data-sp="en">Check: for \(x=-4\) the bracket becomes 0 and \(f(-4)=2\). ✔</span></p></div></details></div></div><div data-sp-attr='{"data-title": "Task 8: graph and equation", "data-hint": "Read off the vertex of each graph and compare with the equations."}' class="aufgabe" id="t8" data-type="kat" data-title="Aufgabe 8: Graph und Gleichung" data-p="1" data-hint="Lies bei jedem Graphen den Scheitelpunkt ab und vergleiche mit den Gleichungen." data-lob="Perfekt zugeordnet."><h3><span data-sp="de">Aufgabe 8: Graph und Gleichung</span><span data-sp="en">Task 8: graph and equation</span></h3><div class="atext"><p><span data-sp="de">Ordne jedem Graphen die passende Gleichung zu.</span><span data-sp="en">Match each graph to the right equation.</span></p></div><p class="vorrat-titel"><span data-sp="de">Vorrat:</span><span data-sp="en">Pool:</span></p><div class="vorrat"><button type="button" class="chip" data-c="c">\(f(x)=(x-2)^2+1\)</button><button type="button" class="chip" data-c="a">\(g(x)=(x+2)^2-1\)</button><button type="button" class="chip" data-c="d">\(h(x)=x^2-2\)</button><button type="button" class="chip" data-c="b">\(k(x)=(x-2)^2\)</button></div><div class="kat-zeile"><div class="kat" data-cat="a" data-name="Graph G₁"><p class="kat-titel">Graph G₁</p><div class="kos mini" data-kos="{&quot;x0&quot;: -4, &quot;x1&quot;: 4, &quot;y0&quot;: -3, &quot;y1&quot;: 5, &quot;u&quot;: 30, &quot;fns&quot;: [{&quot;t&quot;: &quot;p&quot;, &quot;a&quot;: 1, &quot;d&quot;: -2, &quot;e&quot;: -1, &quot;cls&quot;: &quot;g1&quot;}]}"></div><div class="ablage"></div></div><div class="kat" data-cat="b" data-name="Graph G₂"><p class="kat-titel">Graph G₂</p><div class="kos mini" data-kos="{&quot;x0&quot;: -4, &quot;x1&quot;: 4, &quot;y0&quot;: -3, &quot;y1&quot;: 5, &quot;u&quot;: 30, &quot;fns&quot;: [{&quot;t&quot;: &quot;p&quot;, &quot;a&quot;: 1, &quot;d&quot;: 2, &quot;e&quot;: 0, &quot;cls&quot;: &quot;g1&quot;}]}"></div><div class="ablage"></div></div><div class="kat" data-cat="c" data-name="Graph G₃"><p class="kat-titel">Graph G₃</p><div class="kos mini" data-kos="{&quot;x0&quot;: -4, &quot;x1&quot;: 4, &quot;y0&quot;: -3, &quot;y1&quot;: 5, &quot;u&quot;: 30, &quot;fns&quot;: [{&quot;t&quot;: &quot;p&quot;, &quot;a&quot;: 1, &quot;d&quot;: 2, &quot;e&quot;: 1, &quot;cls&quot;: &quot;g1&quot;}]}"></div><div class="ablage"></div></div><div class="kat" data-cat="d" data-name="Graph G₄"><p class="kat-titel">Graph G₄</p><div class="kos mini" data-kos="{&quot;x0&quot;: -4, &quot;x1&quot;: 4, &quot;y0&quot;: -3, &quot;y1&quot;: 5, &quot;u&quot;: 30, &quot;fns&quot;: [{&quot;t&quot;: &quot;p&quot;, &quot;a&quot;: 1, &quot;d&quot;: 0, &quot;e&quot;: -2, &quot;cls&quot;: &quot;g1&quot;}]}"></div><div class="ablage"></div></div></div><div class="btnreihe"><button type="button" class="btn pruef"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn leer" style="display:none"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb"></div></div><div data-sp-attr='{"data-title": "Task 9: point test", "data-hint": "Keep to the order: bracket, power, plus."}' class="aufgabe" id="t9" data-type="num" data-title="Aufgabe 9: Punktprobe" data-p="1" data-hint="Halte dich an die Reihenfolge: Klammer, Potenz, Plus." data-lob="Auch mit der Scheitelpunktform klappt die Punktprobe."><h3><span data-sp="de">Aufgabe 9: Punktprobe</span><span data-sp="en">Task 9: point test</span></h3><div class="atext"><p><span data-sp="de">Prüfe rechnerisch, ob die Punkte auf dem Graphen von \(f(x)=(x-1)^2+2\) liegen. Schreibe die Rechnungen ins Heft.</span><span data-sp="en">Check by calculation whether the points lie on the graph of \(f(x)=(x-1)^2+2\). Write the calculations in your exercise book.</span></p></div><div class="eingabe"><span class="et">\(P(3|6)\)</span><select data-sp-attr='{"aria-label": "Selection"}' class="feld" data-ans="liegt auf dem Graphen" aria-label="Auswahl"><option data-sp-attr='{"#text": "choose …"}' value="">wählen …</option><option data-sp-attr='{"#text": "lies on the graph"}' value="liegt auf dem Graphen">liegt auf dem Graphen</option><option data-sp-attr='{"#text": "does not lie on the graph"}' value="liegt nicht auf dem Graphen">liegt nicht auf dem Graphen</option></select></div><div class="eingabe"><span class="et">\(Q(-2|10)\)</span><select data-sp-attr='{"aria-label": "Selection"}' class="feld" data-ans="liegt nicht auf dem Graphen" aria-label="Auswahl"><option data-sp-attr='{"#text": "choose …"}' value="">wählen …</option><option data-sp-attr='{"#text": "lies on the graph"}' value="liegt auf dem Graphen">liegt auf dem Graphen</option><option data-sp-attr='{"#text": "does not lie on the graph"}' value="liegt nicht auf dem Graphen">liegt nicht auf dem Graphen</option></select></div><div class="eingabe"><span class="et">\(R(0|3)\)</span><select data-sp-attr='{"aria-label": "Selection"}' class="feld" data-ans="liegt auf dem Graphen" aria-label="Auswahl"><option data-sp-attr='{"#text": "choose …"}' value="">wählen …</option><option data-sp-attr='{"#text": "lies on the graph"}' value="liegt auf dem Graphen">liegt auf dem Graphen</option><option data-sp-attr='{"#text": "does not lie on the graph"}' value="liegt nicht auf dem Graphen">liegt nicht auf dem Graphen</option></select></div><div class="btnreihe"><button type="button" class="btn pruef"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button type="button" class="btn leer" style="display:none"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb"></div><div class="hilfe" style="display:none"><div class="tippbox"><button type="button" class="tbtn"><span data-sp="de">💡 Nächsten Tipp zeigen</span><span data-sp="en">💡 Show next tip</span></button><div class="tipps"><p class="tipp"><span data-sp="de"><b>Tipp 1:</b> Setze den x-Wert ein. Reihenfolge: Klammer, quadrieren, dann \(+2\).</span><span data-sp="en"><b>Tip 1:</b> Substitute the x-value. Order: bracket, square, then \(+2\).</span></p><p class="tipp"><span data-sp="de"><b>Tipp 2:</b> Bei \(Q\): \(-2-1\) ist negativ – quadriert wird es positiv.</span><span data-sp="en"><b>Tip 2:</b> For \(Q\): \(-2-1\) is negative – squared it becomes positive.</span></p><p class="tipp"><span data-sp="de"><b>Tipp 3 (Lösung):</b> P: ja · Q: nein · R: ja</span><span data-sp="en"><b>Tip 3 (solution):</b> P: yes · Q: no · R: yes</span></p></div></div><details class="loesung"><summary><span data-sp="de">Musterlösung anzeigen</span><span data-sp="en">Show model solution</span></summary><div class="inhalt"><p><span data-sp="de">\(f(3)=(3-1)^2+2=4+2=6\) → \(P\) liegt drauf.</span><span data-sp="en">\(f(3)=(3-1)^2+2=4+2=6\) → \(P\) lies on it.</span></p><p><span data-sp="de">\(f(-2)=(-3)^2+2=11\neq 10\) → \(Q\) liegt nicht drauf.</span><span data-sp="en">\(f(-2)=(-3)^2+2=11\neq 10\) → \(Q\) does not lie on it.</span></p><p><span data-sp="de">\(f(0)=(-1)^2+2=3\) → \(R\) liegt drauf.</span><span data-sp="en">\(f(0)=(-1)^2+2=3\) → \(R\) lies on it.</span></p></div></details></div></div><div class="zeige" id="zeige3"><p><span data-sp="de"><b>📣 Zeige deiner Lehrkraft:</b> deine Rechnungen zu Aufgabe 9 und die Gleichung aus Aufgabe 7 mit Probe.</span><span data-sp="en"><b>📣 Show your teacher:</b> your calculations for task 9 and the equation from task 7 with the check.</span></p><button type="button" class="btn sek zeige-btn"><span data-sp="de">Erledigt – abgehakt</span><span data-sp="en">Done – ticked off</span></button></div>
 </section>
 <section class="karte" id="k5">
-<h2>Überprüfe dich</h2>
-<div class="merk"><p class="merk-titel">📌 Das Wichtigste</p><p>\(f(x)=a\cdot(x-d)^2+e\) hat den Scheitelpunkt \(S(d|e)\). \(a\) bestimmt Öffnung und Form.
-Achtung beim Vorzeichen: \((x-3)\) bedeutet 3 nach <b>rechts</b>, \((x+3)\) bedeutet 3 nach <b>links</b>.</p></div><p>Beantworte jede Frage zuerst im Heft. Decke dann die Antwort auf.</p><div class="aufdeck"><p><b>1.</b> Wie entsteht der Graph von \(f(x)=(x-5)^2+3\) aus der Normalparabel?</p><button type="button" class="btn sek aufdeck-btn">Antwort aufdecken</button><div class="antwort">Verschiebung um 5 nach rechts und um 3 nach oben. \(S(5|3)\).</div></div><div class="aufdeck"><p><b>2.</b> Gib die Gleichung der Normalparabel mit \(S(-1|{-}4)\) an.</p><button type="button" class="btn sek aufdeck-btn">Antwort aufdecken</button><div class="antwort">\(f(x)=(x+1)^2-4\)</div></div><div class="aufdeck"><p><b>3.</b> Beschreibe den Graphen von \(f(x)=-0{,}5\cdot(x+3)^2+1\).</p><button type="button" class="btn sek aufdeck-btn">Antwort aufdecken</button><div class="antwort">Nach unten geöffnet, breiter als die Normalparabel, Scheitelpunkt \(S(-3|1)\) ist der höchste Punkt.</div></div><div class="aufdeck"><p><b>4.</b> Lena sagt: „Bei \(f(x)=(x+2)^2\) liegt der Scheitelpunkt bei \(S(2|0)\).“ Was ist ihr Fehler?</p><button type="button" class="btn sek aufdeck-btn">Antwort aufdecken</button><div class="antwort">Die Klammer wird bei \(x=-2\) null. Der Scheitelpunkt ist \(S(-2|0)\) – die Parabel ist nach links verschoben.</div></div><div class="zeige" id="zeige4"><p><b>📣 Zeige deiner Lehrkraft:</b> dein Heft mit Merkkästen, Zeichnungen, Beispielen und den Rechnungen der Aufgaben.</p><button type="button" class="btn sek zeige-btn">Erledigt – abgehakt</button></div><a class="linkkarte" href="https://szymczak75.github.io/Schule/mathe/Geogebra_alle_JgSt/9_Klasse/geogebra_parabel_lesen_kl9_ls.html" target="_blank" rel="noopener"><span class="lk-icon">🔗</span><span class="lk-text"><b>Zum Weiterüben: Parabeln in GeoGebra ablesen</b><br>Wenn du früher fertig bist: Lies in GeoGebra Scheitelpunkte ab und überprüfe deine Gleichungen.<br><span class="lk-meta">ASzym-Lernseite · ca. 15 Min.</span></span></a>
+<h2><span data-sp="de">Überprüfe dich</span><span data-sp="en">Check yourself</span></h2>
+<div class="merk"><p class="merk-titel"><span data-sp="de">📌 Das Wichtigste</span><span data-sp="en">📌 The key points</span></p><p><span data-sp="de">\(f(x)=a\cdot(x-d)^2+e\) hat den Scheitelpunkt \(S(d|e)\). \(a\) bestimmt Öffnung und Form.
+Achtung beim Vorzeichen: \((x-3)\) bedeutet 3 nach <b>rechts</b>, \((x+3)\) bedeutet 3 nach <b>links</b>.</span><span data-sp="en">\(f(x)=a\cdot(x-d)^2+e\) has the vertex \(S(d|e)\). \(a\) decides the opening and shape.
+ Careful with the sign: \((x-3)\) means 3 to the <b>right</b>, \((x+3)\) means 3 to the <b>left</b>.</span></p></div><p><span data-sp="de">Beantworte jede Frage zuerst im Heft. Decke dann die Antwort auf.</span><span data-sp="en">First answer each question in your exercise book. Then reveal the answer.</span></p><div class="aufdeck"><p><span data-sp="de"><b>1.</b> Wie entsteht der Graph von \(f(x)=(x-5)^2+3\) aus der Normalparabel?</span><span data-sp="en"><b>1.</b> How is the graph of \(f(x)=(x-5)^2+3\) obtained from the standard parabola?</span></p><button type="button" class="btn sek aufdeck-btn"><span data-sp="de">Antwort aufdecken</span><span data-sp="en">Reveal answer</span></button><div class="antwort"><span data-sp="de">Verschiebung um 5 nach rechts und um 3 nach oben. \(S(5|3)\).</span><span data-sp="en">Shift 5 to the right and 3 up. \(S(5|3)\).</span></div></div><div class="aufdeck"><p><span data-sp="de"><b>2.</b> Gib die Gleichung der Normalparabel mit \(S(-1|{-}4)\) an.</span><span data-sp="en"><b>2.</b> Give the equation of the standard parabola with \(S(-1|{-}4)\).</span></p><button type="button" class="btn sek aufdeck-btn"><span data-sp="de">Antwort aufdecken</span><span data-sp="en">Reveal answer</span></button><div class="antwort">\(f(x)=(x+1)^2-4\)</div></div><div class="aufdeck"><p><span data-sp="de"><b>3.</b> Beschreibe den Graphen von \(f(x)=-0{,}5\cdot(x+3)^2+1\).</span><span data-sp="en"><b>3.</b> Describe the graph of \(f(x)=-0.5\cdot(x+3)^2+1\).</span></p><button type="button" class="btn sek aufdeck-btn"><span data-sp="de">Antwort aufdecken</span><span data-sp="en">Reveal answer</span></button><div class="antwort"><span data-sp="de">Nach unten geöffnet, breiter als die Normalparabel, Scheitelpunkt \(S(-3|1)\) ist der höchste Punkt.</span><span data-sp="en">Opens downwards, wider than the standard parabola, the vertex \(S(-3|1)\) is the highest point.</span></div></div><div class="aufdeck"><p><span data-sp="de"><b>4.</b> Lena sagt: „Bei \(f(x)=(x+2)^2\) liegt der Scheitelpunkt bei \(S(2|0)\).“ Was ist ihr Fehler?</span><span data-sp="en"><b>4.</b> Lena says: "For \(f(x)=(x+2)^2\) the vertex is at \(S(2|0)\)." What is her mistake?</span></p><button type="button" class="btn sek aufdeck-btn"><span data-sp="de">Antwort aufdecken</span><span data-sp="en">Reveal answer</span></button><div class="antwort"><span data-sp="de">Die Klammer wird bei \(x=-2\) null. Der Scheitelpunkt ist \(S(-2|0)\) – die Parabel ist nach links verschoben.</span><span data-sp="en">The bracket becomes zero at \(x=-2\). The vertex is \(S(-2|0)\) – the parabola is shifted to the left.</span></div></div><div class="zeige" id="zeige4"><p><span data-sp="de"><b>📣 Zeige deiner Lehrkraft:</b> dein Heft mit Merkkästen, Zeichnungen, Beispielen und den Rechnungen der Aufgaben.</span><span data-sp="en"><b>📣 Show your teacher:</b> your exercise book with the boxes, drawings, examples and the calculations for the tasks.</span></p><button type="button" class="btn sek zeige-btn"><span data-sp="de">Erledigt – abgehakt</span><span data-sp="en">Done – ticked off</span></button></div><a class="linkkarte" href="https://szymczak75.github.io/Schule/mathe/Geogebra_alle_JgSt/9_Klasse/geogebra_parabel_lesen_kl9_ls.html" target="_blank" rel="noopener"><span data-sp="de"><span class="lk-icon">🔗</span><span class="lk-text"><b>Zum Weiterüben: Parabeln in GeoGebra ablesen</b><br>Wenn du früher fertig bist: Lies in GeoGebra Scheitelpunkte ab und überprüfe deine Gleichungen.<br><span class="lk-meta">ASzym-Lernseite · ca. 15 Min.</span></span></span><span data-sp="en"><span class="lk-icon">🔗</span><span class="lk-text"><b>For more practice: reading parabolas in GeoGebra</b><br>If you finish early: read off vertices in GeoGebra and check your equations.<br><span class="lk-meta">ASzym learning page · approx. 15 min</span></span></span></a>
 </section>
 
-<div class="weiter-box" id="weiterBox" style="display:none"><p>Super – du hast alle Aufgaben dieser Seite bearbeitet!</p><a class="btn weiter" href="quadr_spf_ue.html">Weiter: zur Übung →</a></div>
+<div class="weiter-box" id="weiterBox" style="display:none"><p><span data-sp="de">Super – du hast alle Aufgaben dieser Seite bearbeitet!</span><span data-sp="en">Great – you have worked through all the tasks on this page!</span></p><a class="btn weiter" href="quadr_spf_ue.html"><span data-sp="de">Weiter: zur Übung →</span><span data-sp="en">Next: to the practice page →</span></a></div>
 </div>
 <!-- ============================================================
-     BAUSTEIN: Neulade-Schutz Stufe 1  (v1, 16.10.2026)
-     Lernseiten-Anweisung TEIL 6 (sessionStorage).
-     Für bestehende Seiten, die NICHT mit dem Baukasten (helfer.js)
-     gebaut wurden und noch keinen eigenen sessionStorage-Schutz haben.
-     Einfügen: UNVERÄNDERT vor dem Navigations-Baustein bzw. vor dem T-Rex.
-     Wird vom Nachrüst-Skript am Marker BAUSTEIN/ENDE BAUSTEIN erkannt.
+     BAUSTEIN: Niveauwahl-Nachrüstung  (v1.3, 12.12.2026)
+     - v1.3: folgt nach der Stufenleiste nur Beiwerk ohne Aufgaben (z. B. „Aktuell: …“), zählt die
+       nächsthöhere Ebene als Leiste – sonst blieben die Aufgaben vor der Wahl sichtbar.
+     - v1.2: gewählte Stufenleisten bleiben nach dem Neuladen gewählt (sessionStorage 'aszym:<Datei>:nv'),
+       nur auf Seiten ohne Neulade-Schutz Stufe 2 (dort spielt der Klick-Baustein die Wahl nach).
+     - v1.1: klappt nichts mehr eigenmächtig auf (Seiten blenden Stufenleiste oder Karten selbst aus).
+     Lernseiten-Anweisung TEIL 2.3 („erst wählen, dann Aufgaben“) für BESTANDSSEITEN, deren
+     Stufen-Logik nicht einzeln umgebaut wird. Neue Seiten setzen die Regel selbst um.
+     Einfügen: UNVERÄNDERT direkt vor der Navigationsleiste (nach allen Seitenskripten).
 
-     Leistet NUR Stufe 1: Feldwerte (input/textarea/select), Häkchen
-     (checkbox/radio) und die zuletzt offene Karte/Tab überstehen ein
-     Neuladen. Prüfergebnisse, MC-Markierungen und Zuordnungen kommen
-     NICHT zurück – dann erneut „Prüfen". Voller Schutz = Stufe 2 (Baukasten).
-
-     Eigenständig, greift nicht in die Seitenlogik ein:
-     - speichert bei jedem input/change/click (Leeren-Knöpfe inklusive),
-     - stellt beim Laden wieder her und per MutationObserver auch Felder,
-       die die Seite erst per JavaScript nachträglich erzeugt,
-     - Schlüssel pro Feld: id ODER name ODER data-k, sonst Positions-Index;
-       alle Zugriffe in try/catch; ausschließlich sessionStorage (TEIL 6).
+     Was er tut (nach dem load-Ereignis, vor dem Nachspielen des Neulade-Schutzes Stufe 2):
+       - findet die Stufen-Knöpfe (Text beginnt mit Grundlagen/Fortgeschritten/Profi/Experte,
+         auch mit Sternen oder Farbpunkt davor) und fasst sie nach ihrem Elternelement zu Gruppen,
+       - nimmt die Vorauswahl weg (Klassen active/aktiv/on/sel/selected/aG/aF/aP),
+       - setzt darüber „👇 Wähle die Schwierigkeitsstufe.“ (Oberstufe „Wählen Sie …“,
+         Englisch „Choose your level.“),
+       - blendet in der Karte alles aus, was nach der Stufenleiste kommt, bis eine Stufe getippt
+         wird; die Seite selbst zeigt dann wie bisher die gewählte Stufe,
+       - klappt eingeklappte Stufen-Menüs auf (Knöpfe müssen sichtbar sein).
+     Eine Leiste für die ganze Seite (nicht in einer Karte): dann warten alle Karten
+     (.card/.karte/.panel) auf die Wahl, die Reiter bleiben sichtbar.
      ============================================================ -->
+<style>.nv-zu{display:none !important}.nv-hinweis{margin:10px 0 4px;font-weight:700;flex-basis:100%}</style>
 <script>
 (function(){
   "use strict";
-  var SCHLUESSEL = 'aszym:' +
-    ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v1';
-
-  function lies(){
-    try { var r = sessionStorage.getItem(SCHLUESSEL); return r ? JSON.parse(r) : {}; }
-    catch (e) { return {}; }
-  }
-  function schreib(d){
-    try { sessionStorage.setItem(SCHLUESSEL, JSON.stringify(d)); } catch (e) {}
-  }
-
-  // Stabiler Schlüssel je Feld. Bevorzugt id/name/data-k; sonst Tag+Position.
-  function feldKey(el, idx){
-    if (el.id) return '#' + el.id;
-    if (el.name) return 'n:' + el.name + ':' + idx;
-    if (el.getAttribute('data-k')) return 'k:' + el.getAttribute('data-k') + ':' + idx;
-    return 't:' + el.tagName + ':' + idx;
-  }
-
-  function alleFelder(){
-    // Felder der Seite – ohne die der Navigationsleiste/Feedback-Box (dino-*).
-    var out = [];
-    var liste = document.querySelectorAll('input, textarea, select');
-    for (var i = 0; i < liste.length; i++){
-      var el = liste[i];
-      if (el.closest && el.closest('.dino-nav, .dino-fb, .dino-home')) continue;
-      if (el.type === 'button' || el.type === 'submit' || el.type === 'file'
-          || el.type === 'hidden') continue;
-      out.push(el);
+  var RE = /^[\s⭐🌟★☆🟢🟡🟠🔴🟣🔵●○·\-–]*(Grundlagen?|Basis|Fortgeschritten|Profi|Experte|Basics|Advanced|Expert)(?![a-zäöüß])/;
+  var AKTIV = /^(active|aktiv|on|sel|selected|is-active|current|a[GFPgfp])$/;
+  var KARTE = /(^|\s)(card|karte|panel|level-card|aufgabe|tab-content|tabpanel)(\s|$)/i;
+  /* v1.3: nach der Leiste kommt nur noch Beiwerk (z. B. „Aktuell: Grundlagen“) – dann eine Ebene höher suchen */
+  var AUFG = 'input,textarea,select,button,[onclick],[contenteditable],.aufgabe,svg,canvas,iframe';
+  function nichtsDanach(el){
+    for (var n = el.nextElementSibling; n; n = n.nextElementSibling) {
+      if (/^(SCRIPT|STYLE)$/.test(n.tagName)) continue;
+      if (n.matches && n.matches(AUFG)) return false;
+      if (n.querySelector && n.querySelector(AUFG)) return false;
     }
-    return out;
+    return true;
   }
-
-  function sichern(){
-    var d = lies();
-    d.__f = d.__f || {};
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], key = feldKey(el, i);
-      if (el.type === 'checkbox' || el.type === 'radio') d.__f[key] = { c: !!el.checked };
-      else d.__f[key] = { v: el.value };
-    }
-    var aktiv = document.querySelector('.tab.aktiv, [data-ziel].aktiv, .karte.aktiv[id]');
-    if (aktiv) d.__karte = aktiv.id || aktiv.getAttribute('data-ziel') || null;
-    schreib(d);
+  function txt(b){ var t = ''; try { t = b.innerText || b.textContent || ''; } catch (e) {} return t.trim(); }
+  function los(){
+    var alle = [].slice.call(document.querySelectorAll('button,[role="button"],a.pill,span.pill,div.pill'))
+      .filter(function(b){ return !b.closest('[class*="dino"],[id^="dino"]') && RE.test(txt(b) || (b.textContent || '').trim()); });
+    var gruppen = [];
+    alle.forEach(function(b){ var g = b.parentElement; if (gruppen.indexOf(g) < 0) gruppen.push(g); });
+    var en = !!(window.SPRACHE && window.SPRACHE.en), SIE = false;
+    try { var m = document.querySelector('meta[name="klasse"]'); SIE = !!m && /^(EF|Q1|Q2)$/.test(m.content); } catch (e) {}
+    var text = '👇 ' + (en ? 'Choose your level.' : (SIE ? 'Wählen Sie die Schwierigkeitsstufe.' : 'Wähle die Schwierigkeitsstufe.'));
+    /* v1.2: einmal gewählte Leisten merken – Seiten mit eigenem Stand stellen die Stufe selbst wieder her */
+    var NVK = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':nv', gew = [];
+    try { gew = JSON.parse(sessionStorage.getItem(NVK) || '[]') || []; } catch (e) { gew = []; }
+    gruppen.forEach(function(g){
+      var ks = alle.filter(function(b){ return b.parentElement === g; });
+      if (ks.length < 2) return;
+      var hk = g.closest('[id]'), sch = (hk ? hk.id : '') + '|' + ks.map(function(b){ return (b.textContent || '').replace(/\s+/g, ' ').trim(); }).join('/');
+      if (!window.NEULADESCHUTZ2 && gew.indexOf(sch) >= 0) {   /* mit Stufe 2 spielt der Klick-Baustein die Wahl selbst nach */   /* schon gewählt: Hinweis nur verborgen einsetzen, nichts zurücksetzen */
+        var bl = g;
+        while (bl.parentElement && nichtsDanach(bl) && !KARTE.test(bl.parentElement.className || '')) bl = bl.parentElement;
+        var h0 = document.createElement('p'); h0.className = 'nv-hinweis'; h0.textContent = text; h0.style.display = 'none';
+        bl.parentElement.insertBefore(h0, bl);
+        return;
+      }
+      ks.forEach(function(b){
+        [].slice.call(b.classList).forEach(function(c){ if (AKTIV.test(c)) b.classList.remove(c); });
+        if (b.getAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false');
+        if (b.getAttribute('aria-selected')) b.setAttribute('aria-selected', 'false');
+      });
+      /* Block = Stufenleiste samt Titel; was danach in der Karte kommt, wartet auf die Wahl */
+      var block = g;
+      while (block.parentElement && nichtsDanach(block) && !KARTE.test(block.parentElement.className || '')) block = block.parentElement;
+      var hw = document.createElement('p'); hw.className = 'nv-hinweis'; hw.textContent = text;
+      block.parentElement.insertBefore(hw, block);
+      var karte = block.parentElement, zu = [];
+      var global = karte === document.body || /^(MAIN|BODY)$/.test(karte.tagName) || !karte.closest || !(KARTE.test(karte.className || '') || karte.closest('.card,.karte,.panel,section,article'));
+      if (!global) for (var n = block.nextElementSibling; n; n = n.nextElementSibling) {
+        if (/^(SCRIPT|STYLE)$/.test(n.tagName) || n.querySelector && n.querySelector('.nv-hinweis')) continue;
+        n.classList.add('nv-zu'); zu.push(n);
+      }
+      else [].slice.call(document.querySelectorAll('.card,.karte,.panel')).forEach(function(k){   /* eine Leiste für die Seite */
+        if (k.contains(g) || k.parentElement.closest('.card,.karte,.panel') || k.closest('[class*="dino"]')) return;
+        k.classList.add('nv-zu'); zu.push(k);
+      });
+      ks.forEach(function(b){
+        b.addEventListener('click', function(){
+          if (gew.indexOf(sch) < 0) { gew.push(sch); try { sessionStorage.setItem(NVK, JSON.stringify(gew)); } catch (e) {} }
+          hw.style.display = 'none';
+          zu.forEach(function(n){ n.classList.remove('nv-zu'); });
+        });
+      });
+    });
   }
-
-  function herstellen(){
-    var d = lies();
-    if (!d.__f) return;
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], s = d.__f[feldKey(el, i)];
-      if (!s) continue;
-      try {
-        if (el.type === 'checkbox' || el.type === 'radio'){
-          if (typeof s.c === 'boolean' && el.checked !== s.c){
-            el.checked = s.c;
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-        } else if (typeof s.v === 'string' && el.value !== s.v){
-          el.value = s.v;
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      } catch (e) {}
-    }
-  }
-
-  // Laufendes Sichern – auch Klicks (Leeren-Knöpfe setzen nur value, feuern kein input).
-  document.addEventListener('input',  sichern, true);
-  document.addEventListener('change', sichern, true);
-  document.addEventListener('click',  function(){ setTimeout(sichern, 0); }, true);
-
-  function start(){
-    herstellen();
-    // Felder, die die Seite erst per JS nachträglich erzeugt, nachziehen.
-    try {
-      var mo = new MutationObserver(function(){ herstellen(); });
-      mo.observe(document.body, { childList: true, subtree: true });
-      // Beobachtung nach kurzer Einschwingzeit beenden (DOM ist dann aufgebaut).
-      setTimeout(function(){ try { mo.disconnect(); } catch (e) {} }, 4000);
-    } catch (e) {}
-  }
-  if (document.readyState === 'loading')
-    document.addEventListener('DOMContentLoaded', start);
-  else start();
+  window.addEventListener('load', los);
+  window.NIVEAUWAHL = { version: 1.3 };
 })();
 </script>
-<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 1 ============ -->
+<!-- ============ ENDE BAUSTEIN Niveauwahl-Nachrüstung ============ -->
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Navigationsleiste  (v8.2, 12.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
+     - v8.2: Fähnchen hängen am sichtbaren Dino-Bild (.dino-ikon, sonst #trex/.dino-ecke) –
+       auch auf Seiten ohne #trex und wenn der Dino nicht unten rechts steht; Lage und Größe
+       folgen dem Dino bei Scrollen, Größenänderung und Ein-/Ausblenden.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -633,6 +866,14 @@ Achtung beim Vorzeichen: \((x-3)\) bedeutet 3 nach <b>rechts</b>, \((x+3)\) bede
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -644,58 +885,185 @@ Achtung beim Vorzeichen: \((x-3)\) bedeutet 3 nach <b>rechts</b>, \((x+3)\) bede
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function dino(){
+      var l = document.querySelectorAll('.dino-ikon, #trex, .dino-ecke');
+      for (var i = 0; i < l.length; i++) { var r = l[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return l[i]; }
+      return l[0] || null;
+    }
+    function fahnen(){
+      if (!dino() || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+      var warte = false;
+      function lege(){
+        warte = false;
+        var z = dino(), r = z ? z.getBoundingClientRect() : null;
+        if (!r || r.width === 0 || r.height === 0) { d.style.display = 'none'; return; }
+        var g = Math.min(r.width, r.height);
+        d.style.display = ''; d.style.right = 'auto'; d.style.bottom = 'auto';
+        d.style.left = (r.left + (r.width - g) / 2) + 'px'; d.style.top = (r.top + r.height - g) + 'px';
+        d.style.width = d.style.height = g + 'px';
+        d.firstChild.style.width = d.firstChild.style.height = g + 'px';
+      }
+      function bald(){ if (!warte) { warte = true; requestAnimationFrame(lege); } }
+      lege();
+      window.addEventListener('resize', bald); window.addEventListener('scroll', bald, true);
+      try { new MutationObserver(bald).observe(document.body, { attributes: true, childList: true, subtree: true }); } catch (e) {}
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -719,8 +1087,12 @@ Achtung beim Vorzeichen: \((x-3)\) bedeutet 3 nach <b>rechts</b>, \((x+3)\) bede
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -883,7 +1255,7 @@ Achtung beim Vorzeichen: \((x-3)\) bedeutet 3 nach <b>rechts</b>, \((x+3)\) bede
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -934,6 +1306,8 @@ Achtung beim Vorzeichen: \((x-3)\) bedeutet 3 nach <b>rechts</b>, \((x+3)\) bede
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -952,13 +1326,13 @@ Achtung beim Vorzeichen: \((x-3)\) bedeutet 3 nach <b>rechts</b>, \((x+3)\) bede
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -975,7 +1349,7 @@ Achtung beim Vorzeichen: \((x-3)\) bedeutet 3 nach <b>rechts</b>, \((x+3)\) bede
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -985,11 +1359,11 @@ Achtung beim Vorzeichen: \((x-3)\) bedeutet 3 nach <b>rechts</b>, \((x+3)\) bede
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });
@@ -997,6 +1371,7 @@ Achtung beim Vorzeichen: \((x-3)\) bedeutet 3 nach <b>rechts</b>, \((x+3)\) bede
 </script>
 <!-- ============ ENDE BAUSTEIN Navigationsleiste ============ -->
 <div class="trex dino-ecke" id="trex"><span class="sig">Made by ASzym</span><button class="dino-huelle" type="button" aria-label="Signatur"><img class="dino-ikon" src="data:image/webp;base64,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" alt="Dino" width="72" height="72" draggable="false"></button></div>
+<script>/* SPRACHE: Attribute (TEIL 3.9) */(function(){if(!window.SPRACHE||!SPRACHE.en)return;document.querySelectorAll('[data-sp-attr]').forEach(function(e){var m={};try{m=JSON.parse(e.getAttribute('data-sp-attr'));}catch(x){}Object.keys(m).forEach(function(k){if(k==='#text'){if(e.tagName==='TEXTAREA')e.value=m[k];else e.textContent=m[k];}else e.setAttribute(k,m[k]);});});})();</script>
 <script>
 window.PAGE={type:"ls",timerMin:0};
 (function(){
@@ -1007,7 +1382,7 @@ const S={tasks:{},lvl:'g',sf:null,abgegeben:false};
 window.S=S;
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.from((r||document).querySelectorAll(s));
-const LVL={g:'Grundlagen',f:'Fortgeschritten',p:'Profi'};
+const LVL={g:SP('Grundlagen', 'Basics'),f:SP('Fortgeschritten', 'Advanced'),p:SP('Profi', 'Expert')};
 
 /* ---------------- Hilfsfunktionen ---------------- */
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
@@ -1024,8 +1399,8 @@ function num(s){
   return parseFloat(s);
 }
 function r3(n){return Math.round(n*1000)/1000;}
-function fmt(n){return String(r3(n)).replace('-','−').replace('.',',');}
-function tfmt(n){return String(r3(n)).replace('.','{,}');}
+function fmt(n){return String(r3(n)).replace('-','−').replace('.', SP(',', '.'));}
+function tfmt(n){return String(r3(n)).replace('.', SP('{,}', '.'));}
 
 /* ---------------- Koordinatensystem (SVG) ---------------- */
 const NS='http://www.w3.org/2000/svg';
@@ -1035,7 +1410,7 @@ function fnOf(s){if(s.t==='l')return x=>s.m*x+s.b;return x=>s.a*Math.pow(x-(s.d|
 function kos(box,o){
   const u=o.u||36,pad=34;
   const W=(o.x1-o.x0)*u+2*pad,H=(o.y1-o.y0)*u+2*pad;
-  const svg=mk('svg',{viewBox:'0 0 '+W+' '+H,role:'img','aria-label':'Koordinatensystem'});
+  const svg=mk('svg',{viewBox:'0 0 '+W+' '+H,role:'img','aria-label':SP('Koordinatensystem', 'Coordinate system')});
   svg.style.maxWidth=W+'px';
   const X=x=>pad+(x-o.x0)*u,Y=y=>pad+(o.y1-y)*u;
   const g=mk('g',{class:'gr'},svg);
@@ -1103,9 +1478,9 @@ function dyn(id,cfg){
   cfg.params.forEach(q=>{
     const z=document.createElement('div');z.className='regzeile';
     const lab=document.createElement('span');lab.className='reglab';
-    const mi=document.createElement('button');mi.type='button';mi.className='btn sek';mi.textContent='−';mi.setAttribute('aria-label',q.k+' verkleinern');
-    const r=document.createElement('input');r.type='range';r.min=q.min;r.max=q.max;r.step=q.step;r.value=q.val;r.setAttribute('aria-label','Regler '+q.k);
-    const pl=document.createElement('button');pl.type='button';pl.className='btn sek';pl.textContent='+';pl.setAttribute('aria-label',q.k+' vergrößern');
+    const mi=document.createElement('button');mi.type='button';mi.className='btn sek';mi.textContent='−';mi.setAttribute('aria-label',SP(q.k+' verkleinern', 'decrease '+q.k));
+    const r=document.createElement('input');r.type='range';r.min=q.min;r.max=q.max;r.step=q.step;r.value=q.val;r.setAttribute('aria-label',SP('Regler '+q.k, 'slider '+q.k));
+    const pl=document.createElement('button');pl.type='button';pl.className='btn sek';pl.textContent='+';pl.setAttribute('aria-label',SP(q.k+' vergrößern', 'increase '+q.k));
     z.append(lab,mi,r,pl);reg.appendChild(z);labs[q.k]=lab;
     const set=v=>{v=Math.max(q.min,Math.min(q.max,r3(v)));p[q.k]=v;r.value=v;upd();};
     r.addEventListener('input',()=>set(parseFloat(r.value)));
@@ -1153,7 +1528,7 @@ $$('.sf-btn').forEach(b=>b.addEventListener('click',()=>{
   $$('.sf-info [data-sf]').forEach(x=>x.style.display=x.dataset.sf===S.sf?'block':'none');
 }));
 $$('.zeige-btn').forEach(b=>b.addEventListener('click',()=>{const z=b.closest('.zeige');const on=z.classList.toggle('done');
-  b.textContent=on?'✔ Gezeigt und abgehakt':'Erledigt – abgehakt';}));
+  b.textContent=on?SP('✔ Gezeigt und abgehakt', '✔ Shown and ticked off'):SP('Erledigt – abgehakt', 'Done – ticked off');}));
 
 /* ---------------- Aufgaben ---------------- */
 function fieldOk(f){
@@ -1164,33 +1539,33 @@ function fieldOk(f){
 const EVAL={
   num(t){
     const fs=$$('.feld',t.el);
-    if(fs.some(f=>f.value.trim()===''))return {inc:'Fülle zuerst alle Felder aus.'};
-    if(fs.some(f=>f.tagName!=='SELECT'&&isNaN(num(f.value))))return {inc:'Gib in jedes Zahlenfeld eine Zahl ein (z. B. 2,5 oder −3).'};
+    if(fs.some(f=>f.value.trim()===''))return {inc:SP('Fülle zuerst alle Felder aus.', 'First fill in all the boxes.')};
+    if(fs.some(f=>f.tagName!=='SELECT'&&isNaN(num(f.value))))return {inc:SP('Gib in jedes Zahlenfeld eine Zahl ein (z. B. 2,5 oder −3).', 'Enter a number in each number field (e.g. 2.5 or −3).')};
     const res=fs.map(f=>({f,ok:fieldOk(f),unit:f.classList.contains('unit')}));
     const wn=res.filter(r=>!r.ok&&!r.unit).length,wu=res.filter(r=>!r.ok&&r.unit).length,n=res.filter(r=>!r.unit).length;
     let msg='';
-    if(wn&&!wu)msg=(n>1?'('+wn+' von '+n+' Feldern stimmen noch nicht.) ':'')+t.hint;
-    else if(!wn&&wu)msg='Die Zahl stimmt, aber die Einheit passt nicht. Überlege, welche Größe gesucht ist.';
-    else if(wn&&wu)msg='Zahl und Einheit stimmen noch nicht. '+t.hint;
+    if(wn&&!wu)msg=(n>1?SP('('+wn+SP(' von ', ' of ')+n+' Feldern stimmen noch nicht.) ', '('+wn+' of '+n+' fields are not right yet.) '):'')+t.hint;
+    else if(!wn&&wu)msg=SP('Die Zahl stimmt, aber die Einheit passt nicht. Überlege, welche Größe gesucht ist.', 'The number is right, but the unit doesn\'t fit. Think about which quantity you are looking for.');
+    else if(wn&&wu)msg=SP('Zahl und Einheit stimmen noch nicht. ', 'Number and unit are not right yet. ')+t.hint;
     return {ok:!wn&&!wu,msg,marks:()=>res.forEach(r=>r.f.classList.add(r.ok?'f-ok':'f-bad'))};
   },
-  mc(t){const s=$('.mc-opt.sel',t.el);if(!s)return {inc:'Wähle zuerst eine Antwort aus.'};
+  mc(t){const s=$('.mc-opt.sel',t.el);if(!s)return {inc:SP('Wähle zuerst eine Antwort aus.', 'First choose an answer.')};
     const ok=s.dataset.ok==='1';return {ok,msg:t.hint,marks:()=>s.classList.add(ok?'richtig':'falsch')};},
-  wf(t){const z=$$('.wf-zeile',t.el);if(z.some(r=>!$('.wf-btn.sel',r)))return {inc:'Entscheide zuerst bei allen Aussagen.'};
+  wf(t){const z=$$('.wf-zeile',t.el);if(z.some(r=>!$('.wf-btn.sel',r)))return {inc:SP('Entscheide zuerst bei allen Aussagen.', 'First decide on all statements.')};
     let bad=0;const rs=z.map(r=>{const ok=$('.wf-btn.sel',r).dataset.v===r.dataset.w;if(!ok)bad++;return {r,ok};});
-    return {ok:!bad,msg:bad+' von '+z.length+' Entscheidungen stimmen noch nicht. '+t.hint,
+    return {ok:!bad,msg:SP(bad+SP(' von ', ' of ')+z.length+' Entscheidungen stimmen noch nicht. ', bad+' of '+z.length+' decisions are not right yet. ')+t.hint,
       marks:()=>rs.forEach(x=>{x.r.classList.add(x.ok?'richtig':'falsch');$('.wf-mark',x.r).textContent=x.ok?' ✔':' ✘';})};},
-  kat(t){if($('.vorrat .chip',t.el))return {inc:'Ordne zuerst alle Kärtchen zu.'};
+  kat(t){if($('.vorrat .chip',t.el))return {inc:SP('Ordne zuerst alle Kärtchen zu.', 'First match all the cards.')};
     let bad=0;const rs=[];
     $$('.kat',t.el).forEach(k=>$$('.chip',k).forEach(c=>{const ok=c.dataset.c===k.dataset.cat;if(!ok)bad++;rs.push({c,ok});}));
-    return {ok:!bad,msg:bad+' Kärtchen '+(bad>1?'liegen':'liegt')+' noch falsch. '+t.hint,
+    return {ok:!bad,msg:SP(bad+' Kärtchen '+(bad>1?'liegen':'liegt')+' noch falsch. ', bad+(bad>1?' cards are':' card is')+' still in the wrong place. ')+t.hint,
       marks:()=>rs.forEach(x=>{x.c.classList.add(x.ok?'richtig':'falsch');
         if(!x.ok){const ziel=$('.kat[data-cat="'+x.c.dataset.c+'"]',t.el);const s=document.createElement('span');s.className='korr';
-          s.innerHTML='→ gehört zu '+(ziel?ziel.dataset.name:'');x.c.appendChild(s);typeset(s);}})};},
-  pts(t){const st=t.ptsState;if(!st.set.size)return {inc:'Setze zuerst Punkte durch Antippen.'};
+          s.innerHTML=SP('→ gehört zu ', '→ belongs to ')+(ziel?ziel.dataset.name:'');x.c.appendChild(s);typeset(s);}})};},
+  pts(t){const st=t.ptsState;if(!st.set.size)return {inc:SP('Setze zuerst Punkte durch Antippen.', 'First plot points by tapping.')};
     let extra=0,miss=0;st.set.forEach(k=>{if(!st.want.has(k))extra++;});st.want.forEach(k=>{if(!st.set.has(k))miss++;});
-    let msg='';if(extra)msg+=extra+(extra>1?' Punkte liegen':' Punkt liegt')+' nicht auf dem Graphen. ';
-    if(miss)msg+=miss+(miss>1?' Punkte fehlen':' Punkt fehlt')+' noch. ';
+    let msg='';if(extra)msg+=extra+SP((extra>1?' Punkte liegen':' Punkt liegt')+' nicht auf dem Graphen. ', (extra>1?' points are':' point is')+' not on the graph. ');
+    if(miss)msg+=miss+SP((miss>1?' Punkte fehlen':' Punkt fehlt')+' noch. ', (miss>1?' points are':' point is')+' still missing. ');
     return {ok:!extra&&!miss,msg:msg+t.hint,marks:()=>st.els.forEach((c,k)=>c.classList.add(st.want.has(k)?'ok':'bad'))};}
 };
 function lockTask(t,on){
@@ -1253,11 +1628,11 @@ function initTask(el){
     if(r.inc){setFb(fb,'bad',r.inc);return;}
     lockTask(t,true);
     if(TEST){t.status='saved';t.correct=r.ok;t._marks=r.marks;
-      setFb(fb,'info','💾 Antwort gespeichert. Mit „Leeren“ kannst du sie bis zur Abgabe noch ändern.');
+      setFb(fb,'info',SP('💾 Antwort gespeichert. Mit „Leeren“ kannst du sie bis zur Abgabe noch ändern.', '💾 Answer saved. You can still change it with "Clear" until you hand in.'));
       leer.style.display='';return;}
     t.status=r.ok?'ok':'bad';t.correct=r.ok;r.marks();
-    if(r.ok){setFb(fb,'ok','✔ Richtig! '+t.lob);leer.style.display='none';}
-    else{setFb(fb,'bad','✘ Noch nicht ganz. '+r.msg);leer.style.display='';
+    if(r.ok){setFb(fb,'ok',SP('✔ Richtig! ', '✔ Correct! ')+t.lob);leer.style.display='none';}
+    else{setFb(fb,'bad',SP('✘ Noch nicht ganz. ', '✘ Not quite. ')+r.msg);leer.style.display='';
       if(hilfe){hilfe.style.display='block';}}
     updateWeiter();
   });
@@ -1269,13 +1644,13 @@ function initTask(el){
 function bindExtras(){
   $$('.tbtn').forEach(b=>{let n=0;const tp=$$('.tipp',b.parentElement);
     b.addEventListener('click',()=>{if(n<tp.length){tp[n].style.display='block';typeset(tp[n]);n++;}
-      if(n>=tp.length){b.disabled=true;b.textContent='Alle Tipps gezeigt';}});});
+      if(n>=tp.length){b.disabled=true;b.textContent=SP('Alle Tipps gezeigt', 'All hints shown');}});});
   $$('details.loesung').forEach(d=>d.addEventListener('toggle',()=>{if(d.open)typeset(d);}));
   $$('.schritt-btn').forEach(b=>{let n=0;const sc=$$('.schritt',document.getElementById(b.dataset.for));
     b.addEventListener('click',()=>{if(n<sc.length){sc[n].classList.add('zeigen');typeset(sc[n]);n++;}
-      if(n>=sc.length){b.disabled=true;b.textContent='Alle Schritte gezeigt';}});});
+      if(n>=sc.length){b.disabled=true;b.textContent=SP('Alle Schritte gezeigt', 'All steps shown');}});});
   $$('.aufdeck-btn').forEach(b=>b.addEventListener('click',()=>{const a=b.nextElementSibling;const o=a.classList.toggle('zeigen');
-    b.textContent=o?'Antwort verbergen':'Antwort aufdecken';if(o)typeset(a);}));
+    b.textContent=o?SP('Antwort verbergen', 'Hide answer'):SP('Antwort aufdecken', 'Reveal answer');if(o)typeset(a);}));
   $$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('turned')));
   $$('.tooltip-begriff').forEach(t=>t.addEventListener('click',e=>{e.stopPropagation();t.classList.toggle('offen');}));
   document.addEventListener('click',()=>$$('.tooltip-begriff.offen').forEach(t=>t.classList.remove('offen')));
@@ -1300,9 +1675,9 @@ function renderAuswertung(){
   if(TEST){renderTest(box);return;}
   const ts=Object.values(S.tasks);
   const c={ok:0,bad:0,open:0};ts.forEach(t=>c[t.status]++);
-  let h='<div class="aw-sum"><span class="aw-pill ok">✔ richtig: '+c.ok+'</span><span class="aw-pill bad">✘ noch falsch: '+c.bad+
-    '</span><span class="aw-pill open">– offen: '+c.open+'</span></div>';
-  h+='<p>Du musst nicht jedes Niveau bearbeiten. Pro Karte reicht <b>ein</b> Niveau, das du vollständig bearbeitest. Tippe auf „Zur Aufgabe“, um direkt dorthin zu springen.</p>';
+  let h=SP('<div class="aw-sum"><span class="aw-pill ok">✔ richtig: ', '<div class="aw-sum"><span class="aw-pill ok">✔ correct: ')+c.ok+SP('</span><span class="aw-pill bad">✘ noch falsch: ', '</span><span class="aw-pill bad">✘ still wrong: ')+c.bad+
+    SP('</span><span class="aw-pill open">– offen: ', '</span><span class="aw-pill open">– open: ')+c.open+'</span></div>';
+  h+=SP('<p>Du musst nicht jedes Niveau bearbeiten. Pro Karte reicht <b>ein</b> Niveau, das du vollständig bearbeitest. Tippe auf „Zur Aufgabe“, um direkt dorthin zu springen.</p>', '<p>You don\'t have to do every level. Per card <b>one</b> level that you complete fully is enough. Tap "Go to task" to jump straight there.</p>');
   $$('.karte').forEach(k=>{
     const kt=ts.filter(t=>t.card===k.id);if(!kt.length)return;
     h+='<div class="aw-gruppe"><h3>'+cardName(k.id)+'</h3>';
@@ -1310,9 +1685,9 @@ function renderAuswertung(){
     groups.forEach(([l,arr])=>{if(!arr.length)return;
       if(l)h+='<h4>'+LVL[l]+'</h4>';
       arr.forEach(t=>{const sym=t.status==='ok'?'✔':t.status==='bad'?'✘':'–';
-        const txt=t.status==='ok'?'richtig':t.status==='bad'?'noch falsch – nutze Tipps und Musterlösung':'noch offen';
+        const txt=t.status==='ok'?'richtig':t.status==='bad'?SP('noch falsch – nutze Tipps und Musterlösung', 'still wrong – use the tips and the model solution'):SP('noch offen', 'still open');
         h+='<div class="aw-zeile st-'+t.status+'"><span class="aw-st">'+sym+'</span><span class="aw-t"><b>'+t.title+'</b> – '+txt+
-          '</span><button type="button" class="btn sek aw-go" data-card="'+t.card+'" data-lvl="'+(t.lvl||'')+'" data-task="'+t.id+'">Zur Aufgabe</button></div>';});
+          '</span><button type="button" class="btn sek aw-go" data-card="'+t.card+'" data-lvl="'+(t.lvl||'')+'" data-task="'+t.id+SP('">Zur Aufgabe</button></div>', '">Go to task</button></div>');});
     });
     h+='</div>';
   });
@@ -1324,11 +1699,11 @@ function renderTest(box){
   const ts=Object.values(S.tasks);
   if(!S.abgegeben){
     const sv=ts.filter(t=>t.status==='saved').length;
-    box.innerHTML='<p>Gespeichert: <b>'+sv+' von '+ts.length+'</b> Aufgaben.</p>'+
-      '<p>Wenn du fertig bist, gib den Test ab. Danach siehst du deine Punkte und zu jeder falschen Aufgabe eine Musterlösung. Nach der Abgabe kannst du nichts mehr ändern.</p>'+
-      '<div class="btnreihe"><button type="button" class="btn" id="abgabeBtn">Test abgeben</button></div>'+
-      '<div id="abgabeConfirm" style="display:none" class="fb info"><p style="margin:0 0 .6rem">Wirklich abgeben? '+(sv<ts.length?'Nicht gespeicherte Aufgaben werden so gewertet, wie sie gerade ausgefüllt sind.':'')+'</p>'+
-      '<div class="btnreihe"><button type="button" class="btn" id="abgabeJa">Ja, abgeben</button><button type="button" class="btn sek" id="abgabeNein">Zurück zum Test</button></div></div>';
+    box.innerHTML=SP('<p>Gespeichert: <b>'+sv+SP(' von ', ' of ')+ts.length+'</b> Aufgaben.</p>', '<p>Saved: <b>'+sv+' of '+ts.length+'</b> tasks.</p>')+
+      SP('<p>Wenn du fertig bist, gib den Test ab. Danach siehst du deine Punkte und zu jeder falschen Aufgabe eine Musterlösung. Nach der Abgabe kannst du nichts mehr ändern.</p>', '<p>When you are finished, hand in the test. Then you see your points and a model solution for each wrong task. After handing in you can\'t change anything.</p>')+
+      SP('<div class="btnreihe"><button type="button" class="btn" id="abgabeBtn">Test abgeben</button></div>', '<div class="btnreihe"><button type="button" class="btn" id="abgabeBtn">Hand in test</button></div>')+
+      SP('<div id="abgabeConfirm" style="display:none" class="fb info"><p style="margin:0 0 .6rem">Wirklich abgeben? ', '<div id="abgabeConfirm" style="display:none" class="fb info"><p style="margin:0 0 .6rem">Really hand in? ')+(sv<ts.length?SP('Nicht gespeicherte Aufgaben werden so gewertet, wie sie gerade ausgefüllt sind.', 'Unsaved tasks are marked as they are currently filled in.'):'')+'</p>'+
+      SP('<div class="btnreihe"><button type="button" class="btn" id="abgabeJa">Ja, abgeben</button><button type="button" class="btn sek" id="abgabeNein">Zurück zum Test</button></div></div>', '<div class="btnreihe"><button type="button" class="btn" id="abgabeJa">Yes, hand in</button><button type="button" class="btn sek" id="abgabeNein">Back to the test</button></div></div>');
     $('#abgabeBtn').addEventListener('click',()=>{$('#abgabeConfirm').style.display='block';});
     $('#abgabeNein').addEventListener('click',()=>{$('#abgabeConfirm').style.display='none';});
     $('#abgabeJa').addEventListener('click',()=>{abgeben();renderTest(box);});
@@ -1336,15 +1711,15 @@ function renderTest(box){
   }
   let pts=0,max=0;ts.forEach(t=>{max+=t.p;if(t.correct)pts+=t.p;});
   const pr=Math.round(pts/max*100);
-  let h='<div class="aw-sum"><span class="aw-pill '+(pr>=50?'ok':'bad')+'">Punkte: '+fmt(pts)+' von '+fmt(max)+' ('+pr+' %)</span></div>';
-  h+='<p>Zu jeder falschen Aufgabe kannst du die Musterlösung aufklappen. Vergleiche sie mit deinen Notizen.</p>';
+  let h='<div class="aw-sum"><span class="aw-pill '+(pr>=50?'ok':'bad')+'">'+SP('Punkte: '+fmt(pts)+SP(' von ', ' of ')+fmt(max), 'Points: '+fmt(pts)+' of '+fmt(max))+' ('+pr+' %)</span></div>';
+  h+=SP('<p>Zu jeder falschen Aufgabe kannst du die Musterlösung aufklappen. Vergleiche sie mit deinen Notizen.</p>', '<p>For each wrong task you can open the model solution. Compare it with your notes.</p>');
   $$('.karte').forEach(k=>{const kt=ts.filter(t=>t.card===k.id);if(!kt.length)return;
     h+='<div class="aw-gruppe"><h3>'+cardName(k.id)+'</h3>';
     kt.forEach(t=>{const ok=t.correct;const st=ok?'ok':'bad';
       const ml=$('.ml-src',t.el);
       h+='<div class="aw-zeile st-'+st+'"><span class="aw-st">'+(ok?'✔':'✘')+'</span><span class="aw-t"><b>'+t.title+'</b> – '+
-        (ok?'richtig':(t.unfilled?'nicht bearbeitet':'falsch'))+' ('+fmt(ok?t.p:0)+' von '+fmt(t.p)+')</span>';
-      if(!ok&&ml)h+='<details class="loesung aw-ml"><summary>Musterlösung anzeigen</summary><div class="inhalt">'+ml.innerHTML+'</div></details>';
+        (ok?'richtig':(t.unfilled?SP('nicht bearbeitet', 'not done'):'falsch'))+' ('+fmt(ok?t.p:0)+SP(' von ', ' of ')+fmt(t.p)+')</span>';
+      if(!ok&&ml)h+=SP('<details class="loesung aw-ml"><summary>Musterlösung anzeigen</summary><div class="inhalt">', '<details class="loesung aw-ml"><summary>Show model solution</summary><div class="inhalt">')+ml.innerHTML+'</div></details>';
       h+='</div>';});
     h+='</div>';});
   box.innerHTML=h;
@@ -1358,7 +1733,7 @@ function abgeben(){
       if(r.inc){t.correct=false;t.unfilled=true;t._marks=null;}else{t.correct=r.ok;t._marks=r.marks;}}
     lockTask(t,true);$('.leer',t.el).style.display='none';$('.pruef',t.el).disabled=true;
     if(t._marks)t._marks();
-    setFb(fb,t.correct?'ok':'bad',t.correct?'✔ Richtig.':'✘ Nicht richtig – die Musterlösung findest du in der Auswertung.');
+    setFb(fb,t.correct?'ok':'bad',t.correct?SP('✔ Richtig.', '✔ Correct.'):SP('✘ Nicht richtig – die Musterlösung findest du in der Auswertung.', '✘ Not correct – you will find the model solution in the evaluation.'));
   });
   S.abgegeben=true;
 }
@@ -1368,9 +1743,9 @@ function initTimer(){
   const anz=$('#timerAnz');if(!anz)return;
   const TOTAL=Math.round((PG.timerMin||30)*60);let rest=TOTAL,run=false,iv=null;
   const show=()=>{const m=Math.floor(rest/60),s=rest%60;anz.textContent=String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
-    anz.classList.toggle('abgelaufen',rest===0);if(rest===0)anz.textContent='00:00 – Zeit um (kein Problem!)';};
+    anz.classList.toggle('abgelaufen',rest===0);if(rest===0)anz.textContent=SP('00:00 – Zeit um (kein Problem!)', '00:00 – time\'s up (no problem!)');};
   const sb=$('#timerStart');
-  sb.addEventListener('click',()=>{if(run){clearInterval(iv);run=false;sb.textContent='▶ Weiter';return;}
+  sb.addEventListener('click',()=>{if(run){clearInterval(iv);run=false;sb.textContent=SP('▶ Weiter', '▶ Next');return;}
     if(rest===0)return;run=true;sb.textContent='⏸ Pause';
     iv=setInterval(()=>{if(rest>0){rest--;show();}if(rest===0){clearInterval(iv);run=false;sb.textContent='▶ Start';}},1000);});
   $('#timerReset').addEventListener('click',()=>{clearInterval(iv);run=false;rest=TOTAL;sb.textContent='▶ Start';show();});
@@ -1389,15 +1764,15 @@ updateWeiter();
 LS.dyn('dynE',{view:{x0:-4,x1:4,y0:-5,y1:6,u:42},base:true,sp:true,
  params:[{k:'e',min:-4,max:4,step:0.5,val:2}],
  f:p=>({t:'p',a:1,d:0,e:p.e}),tex:p=>LS.spfTex(1,0,p.e),
- info:p=>p.e===0?'Keine Verschiebung.':'Um '+LS.fmt(Math.abs(p.e))+' Einheiten nach '+(p.e>0?'oben':'unten')+' verschoben.'});
+ info:p=>p.e===0?SP('Keine Verschiebung.', 'No shift.'):SP('Um '+LS.fmt(Math.abs(p.e))+' Einheiten nach '+(p.e>0?'oben':'unten')+' verschoben.', 'Shifted '+LS.fmt(Math.abs(p.e))+' units '+(p.e>0?'up':'down')+'.')});
 LS.dyn('dynD',{view:{x0:-5,x1:5,y0:-1,y1:7,u:40},base:true,sp:true,
  params:[{k:'d',min:-4,max:4,step:0.5,val:1}],
  f:p=>({t:'p',a:1,d:p.d,e:0}),tex:p=>LS.spfTex(1,p.d,0),
- info:p=>p.d===0?'Keine Verschiebung.':'Um '+LS.fmt(Math.abs(p.d))+' Einheiten nach '+(p.d>0?'rechts':'links')+' verschoben.'});
+ info:p=>p.d===0?SP('Keine Verschiebung.', 'No shift.'):SP('Um '+LS.fmt(Math.abs(p.d))+' Einheiten nach '+(p.d>0?'rechts':'links')+' verschoben.', 'Shifted '+LS.fmt(Math.abs(p.d))+' units '+(p.d>0?'to the right':'to the left')+'.')});
 LS.dyn('dynADE',{view:{x0:-5,x1:5,y0:-5,y1:5,u:40},base:true,sp:true,
  params:[{k:'a',min:-3,max:3,step:0.25,val:1},{k:'d',min:-4,max:4,step:0.5,val:2},{k:'e',min:-4,max:4,step:0.5,val:-1}],
  f:p=>({t:'p',a:p.a,d:p.d,e:p.e}),tex:p=>LS.spfTex(p.a,p.d,p.e),
- info:p=>p.a===0?'a = 0: keine Parabel.':(p.a>0?'Nach oben geöffnet':'Nach unten geöffnet')});
+ info:p=>p.a===0?SP('a = 0: keine Parabel.', 'a = 0: not a parabola.'):(p.a>0?SP('Nach oben geöffnet', 'Opens upwards'):SP('Nach unten geöffnet', 'Opens downwards'))});
 
 /* =============================================================================
    BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)

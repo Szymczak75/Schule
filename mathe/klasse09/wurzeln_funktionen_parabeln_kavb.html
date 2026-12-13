@@ -2,9 +2,332 @@
 <html lang="de">
 <head>
 <meta charset="UTF-8">
+<!-- ============================================================
+     BAUSTEIN: Dauer-Speicher  (v1, 07.12.2026)
+     Lernseiten-Anweisung TEIL 6.2. Einfügen: UNVERÄNDERT direkt nach
+     <meta charset="UTF-8"> im <head> – vor jedem anderen Skript.
+     Nie in EXAM-Seiten (_exam) einsetzen.
+
+     Wozu: Das iPad beendet Safari im Hintergrund, wenn ein Kind länger
+     in anderen Apps ist. Dabei geht der sessionStorage verloren. Dieser
+     Baustein legt von jedem sessionStorage-Eintrag der Seite eine Kopie
+     im localStorage des Geräts ab (Schlüssel "aszym7|…", mit Zeitstempel)
+     und holt sie beim nächsten Öffnen in den sessionStorage zurück.
+
+     - Eine Kopie verfällt 7 Tage nach der letzten Änderung und wird beim
+       nächsten Seitenaufruf gelöscht. Nichts geht an einen Server.
+     - Die Seiten selbst arbeiten unverändert nur mit sessionStorage.
+       Der Leeren-Knopf (removeItem/setItem) wirkt auch auf die Kopie.
+     - Speicher voll: die ältesten Kopien weichen. Speicher blockiert:
+       die Seite läuft normal weiter (alles in try/catch).
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var P = 'aszym7|', DAUER = 7 * 24 * 3600 * 1000;
+  var ls, ss, proto, set0, rem0, clr0;
+  try {
+    ls = window.localStorage; ss = window.sessionStorage;
+    proto = window.Storage && Storage.prototype;
+    if (!ls || !ss || !proto) return;
+    set0 = proto.setItem; rem0 = proto.removeItem; clr0 = proto.clear;
+  } catch (e) { return; }
+
+  function kopien(){
+    var out = [];
+    try {
+      for (var i = 0; i < ls.length; i++){
+        var k = ls.key(i);
+        if (k && k.indexOf(P) === 0) out.push(k);
+      }
+    } catch (e) {}
+    return out;
+  }
+  function lies(k){
+    try { var e = JSON.parse(ls.getItem(k)); if (e && typeof e.t === 'number') return e; } catch (x) {}
+    return null;
+  }
+
+  /* 1. Beim Laden: Abgelaufenes löschen, Fehlendes zurückholen */
+  var jetzt = Date.now();
+  kopien().forEach(function(k){
+    var e = lies(k);
+    try {
+      if (!e || typeof e.v !== 'string' || jetzt - e.t > DAUER) { rem0.call(ls, k); return; }
+      var name = k.slice(P.length);
+      if (ss.getItem(name) === null) set0.call(ss, name, e.v);
+    } catch (x) {}
+  });
+
+  /* 2. Jede Änderung am sessionStorage mitschreiben */
+  function platz(){
+    var alt = kopien().map(function(k){ var e = lies(k); return { k: k, t: e ? e.t : 0 }; })
+                      .sort(function(a, b){ return a.t - b.t; });
+    for (var i = 0; i < Math.max(1, Math.ceil(alt.length / 4)); i++){
+      try { rem0.call(ls, alt[i].k); } catch (e) {}
+    }
+  }
+  function sichere(name, wert){
+    var roh = JSON.stringify({ t: Date.now(), v: wert });
+    try { set0.call(ls, P + name, roh); }
+    catch (e) { platz(); try { set0.call(ls, P + name, roh); } catch (x) {} }
+  }
+  try {
+    proto.setItem = function(k, v){
+      set0.call(this, k, v);
+      if (this === ss) sichere(String(k), String(v));
+    };
+    proto.removeItem = function(k){
+      rem0.call(this, k);
+      if (this === ss) { try { rem0.call(ls, P + String(k)); } catch (e) {} }
+    };
+    proto.clear = function(){
+      if (this === ss) kopien().forEach(function(k){ try { rem0.call(ls, k); } catch (e) {} });
+      clr0.call(this);
+    };
+  } catch (e) {}
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KA-Vorbereitung – Wurzeln, lineare Funktionen, Parabeln</title>
 <meta name="description" content="Vorbereitung auf die Klassenarbeit in Klasse 9: Wurzeln berechnen, Wurzelgesetze, Wertetabellen und Graphen von f(x)=ax², Geraden durch zwei Punkte, lineare und quadratische Sachaufgaben sowie Begründungen – mit direktem Feedback in zwei Niveaustufen.">
+<meta name="description-en" content="Preparation for the class test in Year 9: calculating square roots, laws of roots, tables of values and graphs of f(x)=ax², lines through two points, linear and quadratic word problems and reasoning – with direct feedback at two difficulty levels.">
 <meta name="keywords" content="Quadratwurzel, Wurzelgesetze, teilweises Wurzelziehen, lineare Funktionen, Steigung, Nullstelle, Parabel, Streckfaktor, Punktprobe">
 <meta name="typ" content="KA-Vorbereitung">
 <meta name="klasse" content="9">
@@ -28,7 +351,7 @@
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;font-family:'Nunito',system-ui,sans-serif;font-size:1.1rem;line-height:1.5;color:var(--ink);background:var(--bg);-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:1.1rem;line-height:1.5;color:var(--ink);background:var(--bg);-webkit-tap-highlight-color:transparent}
 button,input,select{font-family:inherit;color:var(--ink)}
 header.top{background:var(--blue-light);border-bottom:4px solid var(--blue);padding:1rem 1rem .8rem}
 header.top h1{margin:0;font-size:1.6rem;color:var(--blue-dark)}
@@ -57,7 +380,7 @@ body.lv-g .pane-g, body.lv-f .pane-f{display:block}
 .figur{margin:.4rem 0 .8rem}
 .kos > svg{display:block;width:100%;max-width:560px;height:auto;max-height:60vh}
 .kos.plot > svg{touch-action:manipulation;cursor:crosshair}
-.figtext{font-size:16px;fill:var(--ink);font-family:'Nunito',sans-serif;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}
+.figtext{font-size:16px;fill:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}
 .fields{margin:.3rem 0 .6rem}
 .frow{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:.55rem 0}
 .frow .pre{min-width:12rem}
@@ -81,7 +404,7 @@ input:disabled,input.zu,select:disabled{opacity:1;background:#f3f5f8;-webkit-tex
 table.vt{border-collapse:collapse}
 table.vt th,table.vt td{border:2px solid var(--line);padding:.25rem;text-align:center;font-size:1.05rem}
 table.vt th{background:var(--blue-light);min-width:4rem}
-table.vt td.xv{background:#f3f6fb;font-weight:700;min-width:4.4rem}
+table.vt td.xv{background:#f6f8fb;font-weight:700;min-width:4.4rem}
 table.vt input{width:4.6rem;min-height:44px;font-size:1.05rem;text-align:center;border:2px solid #9fb0c6;border-radius:8px;padding:.2rem}
 /* Buttons & Feedback */
 .btnrow{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:.5rem}
@@ -207,16 +530,16 @@ mjx-container{max-width:100%;overflow-x:auto}
 <body class="lv-g">
 <header class="top">
   <div class="wrap">
-    <h1>KA-Vorbereitung: Wurzeln, lineare Funktionen, Parabeln</h1>
-    <p>Fit für die Klassenarbeit – übe alle Themen mit direkter Rückmeldung.</p>
+    <h1><span data-sp="de">KA-Vorbereitung: Wurzeln, lineare Funktionen, Parabeln</span><span data-sp="en">Test preparation: roots, linear functions, parabolas</span></h1>
+    <p><span data-sp="de">Fit für die Klassenarbeit – übe alle Themen mit direkter Rückmeldung.</span><span data-sp="en">Ready for the class test – practise all the topics with instant feedback.</span></p>
   </div>
 </header>
 <div class="wrap">
   <nav class="tabs" id="tabs"></nav>
   <div class="levelbar hide" id="levelbar">
-    <span class="lbl">Niveau:</span>
-    <button type="button" data-lv="g" class="on">Grundlagen</button>
-    <button type="button" data-lv="f">Fortgeschritten</button>
+    <span class="lbl"><span data-sp="de">Niveau:</span><span data-sp="en">Level:</span></span>
+    <button type="button" data-lv="g" class="on"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+    <button type="button" data-lv="f"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
   </div>
   <main id="main"></main>
 </div>
@@ -228,7 +551,7 @@ mjx-container{max-width:100%;overflow-x:auto}
    ========================================================= */
 const R = String.raw;
 function shuffle(a){ for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
-function typeset(el){ if(window.MathJax && MathJax.typesetPromise){ MathJax.typesetPromise([el]).catch(()=>{}); } }
+function typeset(el){ if(window.MathJax&&MathJax.typesetPromise){ MathJax.typesetPromise([el]).catch(()=>{}); } }
 function parseNum(s){
   s = String(s).trim().replace(/\s/g,'').replace(/[−–]/g,'-').replace(/,/g,'.');
   if(s==='') return NaN;
@@ -243,8 +566,8 @@ const F  = (pre, ans, post) => ({kind:'num', pre, ans, post});
 const FU = (pre, ans, units, unit) => ({kind:'num', pre, ans, units, unit});
 const FR = (pre, ans) => ({kind:'frac', pre, ans});
 const FW = (pre, k, r) => ({kind:'root', pre, k, r});
-const UNIT_MSG = 'Prüfe die Einheit: Passt sie zur gesuchten Größe?';
-const ROOT_MSG = 'Mindestens ein Ergebnis hat den richtigen Wert, ist aber noch nicht so weit wie möglich vereinfacht.';
+const UNIT_MSG = SP('Prüfe die Einheit: Passt sie zur gesuchten Größe?', 'Check the unit: does it fit the quantity you are looking for?');
+const ROOT_MSG = SP('Mindestens ein Ergebnis hat den richtigen Wert, ist aber noch nicht so weit wie möglich vereinfacht.', 'At least one result has the right value but is not yet simplified as far as possible.');
 
 /* =========================================================
    Koordinatensystem (eigenes SVG, klassenbasiert über .kos > svg)
@@ -269,7 +592,7 @@ function kos(o){
   s += `<text class="figtext" x="${x0+12}" y="${yt+8}" text-anchor="start" font-style="italic">y</text>`;
   // Einheiten
   const ts = o.ts||1;
-  const fmt = v => String(Math.round(v*100)/100).replace('.',',').replace('-','−');
+  const fmt = v => String(Math.round(v*100)/100).replace('.', SP(',', '.')).replace('-','−');
   for(let x=Math.ceil(o.xmin/ts)*ts; x<=o.xmax+1e-9; x+=ts){ if(Math.abs(x)<1e-9) continue;
     s += `<line x1="${X(x)}" y1="${y0-5}" x2="${X(x)}" y2="${y0+5}" stroke="#22303f" stroke-width="2"/>`;
     s += `<text class="figtext" x="${X(x)}" y="${y0+22}" text-anchor="middle">${fmt(x)}</text>`; }
@@ -287,409 +610,411 @@ function curvePath(fn, a, b, X, Y, cls){
 }
 
 const FIG = {
-  schuessel: ()=>kos({xmin:-24,xmax:24,ymin:-2,ymax:13,u:10,gs:5,ts:5,label:'Querschnitt der Satellitenschüssel',
+  schuessel: ()=>kos({xmin:-24,xmax:24,ymin:-2,ymax:13,u:10,gs:5,ts:5,label:SP('Querschnitt der Satellitenschüssel', 'Cross-section of the satellite dish'),
     fn:x=>0.025*x*x, from:-20, to:20,
-    extra:(X,Y)=>`<line x1="${X(-20)}" y1="${Y(10)}" x2="${X(20)}" y2="${Y(10)}" stroke="#b8860b" stroke-width="2" stroke-dasharray="6 5"/>
-      <text class="figtext" x="${X(0)+8}" y="${Y(10)-8}">40 cm breit</text>`}).svg,
-  bruecke: ()=>kos({xmin:-8,xmax:8,ymin:-10,ymax:2,u:30,gs:1,ts:2,label:'Brückenbogen im Koordinatensystem',
+    extra:(X,Y)=>SP(`<line x1="${X(-20)}" y1="${Y(10)}" x2="${X(20)}" y2="${Y(10)}" stroke="#b8860b" stroke-width="2" stroke-dasharray="6 5"/>
+      <text class="figtext" x="${X(0)+8}" y="${Y(10)-8}">40 cm breit</text>`, `<line x1="${X(-20)}" y1="${Y(10)}" x2="${X(20)}" y2="${Y(10)}" stroke="#b8860b" stroke-width="2" stroke-dasharray="6 5"/>
+      <text class="figtext" x="${X(0)+8}" y="${Y(10)-8}">40 cm wide</text>`)}).svg,
+  bruecke: ()=>kos({xmin:-8,xmax:8,ymin:-10,ymax:2,u:30,gs:1,ts:2,label:SP('Brückenbogen im Koordinatensystem', 'Bridge arch in a coordinate system'),
     fn:x=>-0.25*x*x, from:-6, to:6,
-    extra:(X,Y)=>`<line x1="${X(-8)}" y1="${Y(-9)}" x2="${X(8)}" y2="${Y(-9)}" stroke="#6b7686" stroke-width="3"/>
-      <text class="figtext" x="${X(-7.8)}" y="${Y(-9)-8}">Boden</text>`}).svg
+    extra:(X,Y)=>SP(`<line x1="${X(-8)}" y1="${Y(-9)}" x2="${X(8)}" y2="${Y(-9)}" stroke="#6b7686" stroke-width="3"/>
+      <text class="figtext" x="${X(-7.8)}" y="${Y(-9)-8}">Boden</text>`, `<line x1="${X(-8)}" y1="${Y(-9)}" x2="${X(8)}" y2="${Y(-9)}" stroke="#6b7686" stroke-width="3"/>
+      <text class="figtext" x="${X(-7.8)}" y="${Y(-9)-8}">Ground</text>`)}).svg
 };
 
 /* =========================================================
    Karten
    ========================================================= */
 const CARDS = [
-  {id:'start',     title:'Überblick', levels:false},
-  {id:'wurzeln',   title:'1 Wurzeln berechnen', levels:true, tags:['ohne Taschenrechner','rechnerisch']},
-  {id:'gesetze',   title:'2 Wurzelgesetze', levels:true, tags:['ohne Taschenrechner','rechnerisch']},
-  {id:'graph',     title:'3 Wertetabelle & Graph', levels:true, tags:['ohne Taschenrechner','Wertetabelle und Zeichnen']},
-  {id:'gerade',    title:'4 Gerade durch zwei Punkte', levels:true, tags:['ohne Taschenrechner','rechnerisch']},
-  {id:'sachlin',   title:'5 Lineare Sachaufgaben', levels:true, tags:['mit Taschenrechner','rechnerisch mit Antwortsatz']},
-  {id:'parabel',   title:'6 Rechnen mit f(x) = ax²', levels:true, tags:['mit Taschenrechner','rechnerisch']},
-  {id:'sachpar',   title:'7 Parabeln im Sachzusammenhang', levels:true, tags:['mit Taschenrechner','rechnerisch mit Antwortsatz']},
-  {id:'begruenden',title:'8 Wurzeln treffen Parabeln', levels:true, tags:['mit Taschenrechner','exakt rechnen und begründen']},
-  {id:'wdh',       title:'Wiederholung · Kernkompetenzen', levels:true, tags:['ohne Taschenrechner','rechnerisch']},
-  {id:'auswertung',title:'Auswertung', levels:false}
+  {id:'start',     title:SP('Überblick', 'Overview'), levels:false},
+  {id:'wurzeln',   title:SP('1 Wurzeln berechnen', '1 Calculating roots'), levels:true, tags:[SP('ohne Taschenrechner', 'without a calculator'),SP('rechnerisch', 'by calculation')]},
+  {id:'gesetze',   title:SP('2 Wurzelgesetze', '2 Laws of roots'), levels:true, tags:[SP('ohne Taschenrechner', 'without a calculator'),SP('rechnerisch', 'by calculation')]},
+  {id:'graph',     title:SP('3 Wertetabelle & Graph', '3 Table of values &amp; graph'), levels:true, tags:[SP('ohne Taschenrechner', 'without a calculator'),SP('Wertetabelle und Zeichnen', 'Table of values and drawing')]},
+  {id:'gerade',    title:SP('4 Gerade durch zwei Punkte', '4 Line through two points'), levels:true, tags:[SP('ohne Taschenrechner', 'without a calculator'),SP('rechnerisch', 'by calculation')]},
+  {id:'sachlin',   title:SP('5 Lineare Sachaufgaben', '5 Linear word problems'), levels:true, tags:[SP('mit Taschenrechner', 'with a calculator'),SP('rechnerisch mit Antwortsatz', 'by calculation with an answer sentence')]},
+  {id:'parabel',   title:SP('6 Rechnen mit f(x) = ax²', '6 Calculating with f(x) = ax²'), levels:true, tags:[SP('mit Taschenrechner', 'with a calculator'),SP('rechnerisch', 'by calculation')]},
+  {id:'sachpar',   title:SP('7 Parabeln im Sachzusammenhang', '7 Parabolas in context'), levels:true, tags:[SP('mit Taschenrechner', 'with a calculator'),SP('rechnerisch mit Antwortsatz', 'by calculation with an answer sentence')]},
+  {id:'begruenden',title:SP('8 Wurzeln treffen Parabeln', '8 Roots meet parabolas'), levels:true, tags:[SP('mit Taschenrechner', 'with a calculator'),SP('exakt rechnen und begründen', 'calculating exactly and reasoning')]},
+  {id:'wdh',       title:SP('Wiederholung · Kernkompetenzen', 'Revision · Core skills'), levels:true, tags:[SP('ohne Taschenrechner', 'without a calculator'),SP('rechnerisch', 'by calculation')]},
+  {id:'auswertung',title:SP('Auswertung', 'Results'), levels:false}
 ];
 
-const DESC = ['nach oben geöffnet und gestreckt (schmaler)','nach oben geöffnet und gestaucht (breiter)','nach unten geöffnet und gestreckt (schmaler)','nach unten geöffnet und gestaucht (breiter)'];
-const descOpts = okIdx => DESC.map((t,i)=>({t:'Der Graph ist '+t+'.', ok: i===okIdx ? 1 : 0}));
+const DESC = [SP('nach oben geöffnet und gestreckt (schmaler)', 'opens upwards and stretched (narrower)'),SP('nach oben geöffnet und gestaucht (breiter)', 'opens upwards and compressed (wider)'),SP('nach unten geöffnet und gestreckt (schmaler)', 'opens downwards and stretched (narrower)'),SP('nach unten geöffnet und gestaucht (breiter)', 'opens downwards and compressed (wider)')];
+const descOpts = okIdx => DESC.map((t,i)=>({t:SP('Der Graph ist ', 'The graph is ')+t+'.', ok: i===okIdx ? 1 : 0}));
 
 /* =========================================================
    Aufgaben
    ========================================================= */
 const TASKS = [
 /* ---------- 1 Wurzeln ---------- */
-{id:'w1', card:'wurzeln', lv:'g', type:'input', title:'Wurzeln ohne Taschenrechner',
- q:'Berechne. Gib das Ergebnis als Dezimalzahl bzw. als Bruch an.',
- fields:[F(R`a) \(\sqrt{225} =\)`,15), F(R`b) \(\sqrt{1{,}44} =\)`,1.2), F(R`c) \(\sqrt{0{,}0016} =\)`,0.04), F(R`d) \(\sqrt{2{,}25} =\)`,1.5), FR(R`e) \(\sqrt{\dfrac{36}{121}} =\)`,6/11)],
- hint:'Prüfe die rot markierten Felder: Ergibt deine Zahl quadriert genau den Wert unter der Wurzel?',
- tips:['Suche eine Zahl, die mit sich selbst multipliziert die Zahl unter der Wurzel ergibt. Kontrolliere immer durch Quadrieren.',
-       'Bei Dezimalzahlen hat das Quadrat doppelt so viele Nachkommastellen wie die Wurzel. Bei einem Bruch ziehst du die Wurzel aus Zähler und Nenner getrennt.'],
- sol:R`<b>Musterlösung</b><br>a) \(\sqrt{225} = 15\), denn \(15^2 = 225\)<br>b) \(\sqrt{1{,}44} = 1{,}2\), denn \(1{,}2^2 = 1{,}44\)<br>c) \(\sqrt{0{,}0016} = 0{,}04\), denn \(0{,}04^2 = 0{,}0016\)<br>d) \(\sqrt{2{,}25} = 1{,}5\), denn \(1{,}5^2 = 2{,}25\)<br>e) \(\sqrt{\dfrac{36}{121}} = \dfrac{\sqrt{36}}{\sqrt{121}} = \dfrac{6}{11}\)`},
-{id:'w2', card:'wurzeln', lv:'g', type:'mc', multi:true, title:'Nicht definiert?',
- q:'Welche dieser Wurzeln sind <b>nicht</b> definiert? Wähle alle passenden aus.',
+{id:'w1', card:'wurzeln', lv:'g', type:'input', title:SP('Wurzeln ohne Taschenrechner', 'Roots without a calculator'),
+ q:SP('Berechne. Gib das Ergebnis als Dezimalzahl bzw. als Bruch an.', 'Calculate. Give the result as a decimal or as a fraction.'),
+ fields:[F(R`a) \(\sqrt{225} =\)`,15), F(SP(R`b) \(\sqrt{1{,}44} =\)`, R`b) \(\sqrt{1.44} =\)`),1.2), F(SP(R`c) \(\sqrt{0{,}0016} =\)`, R`c) \(\sqrt{0.0016} =\)`),0.04), F(SP(R`d) \(\sqrt{2{,}25} =\)`, R`d) \(\sqrt{2.25} =\)`),1.5), FR(R`e) \(\sqrt{\dfrac{36}{121}} =\)`,6/11)],
+ hint:SP('Prüfe die rot markierten Felder: Ergibt deine Zahl quadriert genau den Wert unter der Wurzel?', 'Check the fields marked red: does your number squared give exactly the value under the root?'),
+ tips:[SP('Suche eine Zahl, die mit sich selbst multipliziert die Zahl unter der Wurzel ergibt. Kontrolliere immer durch Quadrieren.', 'Look for a number that multiplied by itself gives the number under the root. Always check by squaring.'),
+       SP('Bei Dezimalzahlen hat das Quadrat doppelt so viele Nachkommastellen wie die Wurzel. Bei einem Bruch ziehst du die Wurzel aus Zähler und Nenner getrennt.', 'With decimals the square has twice as many decimal places as the root. With a fraction you take the root of the numerator and denominator separately.')],
+ sol:SP(R`<b>Musterlösung</b><br>a) \(\sqrt{225} = 15\), denn \(15^2 = 225\)<br>b) \(\sqrt{1{,}44} = 1{,}2\), denn \(1{,}2^2 = 1{,}44\)<br>c) \(\sqrt{0{,}0016} = 0{,}04\), denn \(0{,}04^2 = 0{,}0016\)<br>d) \(\sqrt{2{,}25} = 1{,}5\), denn \(1{,}5^2 = 2{,}25\)<br>e) \(\sqrt{\dfrac{36}{121}} = \dfrac{\sqrt{36}}{\sqrt{121}} = \dfrac{6}{11}\)`, R`<b>Model solution</b><br>a) \(\sqrt{225} = 15\), because \(15^2 = 225\)<br>b) \(\sqrt{1.44} = 1.2\), because \(1.2^2 = 1.44\)<br>c) \(\sqrt{0.0016} = 0.04\), because \(0.04^2 = 0.0016\)<br>d) \(\sqrt{2.25} = 1.5\), because \(1.5^2 = 2.25\)<br>e) \(\sqrt{\dfrac{36}{121}} = \dfrac{\sqrt{36}}{\sqrt{121}} = \dfrac{6}{11}\)`)},
+{id:'w2', card:'wurzeln', lv:'g', type:'mc', multi:true, title:SP('Nicht definiert?', 'Not defined?'),
+ q:SP('Welche dieser Wurzeln sind <b>nicht</b> definiert? Wähle alle passenden aus.', 'Which of these roots are <b>not</b> defined? Choose all that apply.'),
  options:[{t:R`\(\sqrt{-9}\)`,ok:1},{t:R`\(-\sqrt{9}\)`},{t:R`\(\sqrt{(-3)^2}\)`},{t:R`\(\sqrt{-16}\)`,ok:1},{t:R`\(\sqrt{0}\)`}],
- hint:'Entscheidend ist, ob die Zahl <i>unter</i> der Wurzel negativ ist – rechne sie notfalls zuerst aus.',
- sol:R`<b>Lösung</b><br>\(\sqrt{-9}\) und \(\sqrt{-16}\) sind nicht definiert: Keine Zahl ergibt quadriert eine negative Zahl.<br>\(-\sqrt{9} = -3\): Das Minus steht <i>vor</i> der Wurzel.<br>\(\sqrt{(-3)^2} = \sqrt{9} = 3\)<br>\(\sqrt{0} = 0\)`},
-{id:'w3', card:'wurzeln', lv:'f', type:'input', title:'Wurzeln ohne Taschenrechner',
- q:'Berechne. Gib das Ergebnis als Dezimalzahl bzw. als Bruch an.',
- fields:[F(R`a) \(\sqrt{0{,}09} =\)`,0.3), F(R`b) \(\sqrt{1{,}69} =\)`,1.3), F(R`c) \(\sqrt{0{,}0004} =\)`,0.02), F(R`d) \(\sqrt{6400} =\)`,80), FR(R`e) \(\sqrt{\dfrac{25}{144}} =\)`,5/12)],
- hint:'Prüfe die rot markierten Felder – besonders die Anzahl der Nachkommastellen bzw. Nullen.',
- tips:['Kontrolliere jede Antwort durch Quadrieren.',
-       'Bei sehr kleinen oder großen Zahlen: Lass die Nullen zunächst weg, zieh die Wurzel und überlege dann, wie viele Nullen bzw. Nachkommastellen das Ergebnis haben muss.'],
- sol:R`<b>Musterlösung</b><br>a) \(0{,}3^2 = 0{,}09\), also \(\sqrt{0{,}09} = 0{,}3\)<br>b) \(1{,}3^2 = 1{,}69\), also \(\sqrt{1{,}69} = 1{,}3\)<br>c) \(0{,}02^2 = 0{,}0004\), also \(\sqrt{0{,}0004} = 0{,}02\)<br>d) \(80^2 = 6400\), also \(\sqrt{6400} = 80\)<br>e) \(\sqrt{\dfrac{25}{144}} = \dfrac{\sqrt{25}}{\sqrt{144}} = \dfrac{5}{12}\)`},
-{id:'w4', card:'wurzeln', lv:'f', type:'tf', title:'Wahr oder falsch?',
- q:'Entscheide für jede Aussage.',
+ hint:SP('Entscheidend ist, ob die Zahl <i>unter</i> der Wurzel negativ ist – rechne sie notfalls zuerst aus.', 'What matters is whether the number <i>under</i> the root is negative – work it out first if necessary.'),
+ sol:SP(R`<b>Lösung</b><br>\(\sqrt{-9}\) und \(\sqrt{-16}\) sind nicht definiert: Keine Zahl ergibt quadriert eine negative Zahl.<br>\(-\sqrt{9} = -3\): Das Minus steht <i>vor</i> der Wurzel.<br>\(\sqrt{(-3)^2} = \sqrt{9} = 3\)<br>\(\sqrt{0} = 0\)`, R`<b>Solution</b><br>\(\sqrt{-9}\) and \(\sqrt{-16}\) are not defined: no number squared gives a negative number.<br>\(-\sqrt{9} = -3\): the minus is <i>in front of</i> the root.<br>\(\sqrt{(-3)^2} = \sqrt{9} = 3\)<br>\(\sqrt{0} = 0\)`)},
+{id:'w3', card:'wurzeln', lv:'f', type:'input', title:SP('Wurzeln ohne Taschenrechner', 'Roots without a calculator'),
+ q:SP('Berechne. Gib das Ergebnis als Dezimalzahl bzw. als Bruch an.', 'Calculate. Give the result as a decimal or as a fraction.'),
+ fields:[F(SP(R`a) \(\sqrt{0{,}09} =\)`, R`a) \(\sqrt{0.09} =\)`),0.3), F(SP(R`b) \(\sqrt{1{,}69} =\)`, R`b) \(\sqrt{1.69} =\)`),1.3), F(SP(R`c) \(\sqrt{0{,}0004} =\)`, R`c) \(\sqrt{0.0004} =\)`),0.02), F(R`d) \(\sqrt{6400} =\)`,80), FR(R`e) \(\sqrt{\dfrac{25}{144}} =\)`,5/12)],
+ hint:SP('Prüfe die rot markierten Felder – besonders die Anzahl der Nachkommastellen bzw. Nullen.', 'Check the fields marked red – especially the number of decimal places or zeros.'),
+ tips:[SP('Kontrolliere jede Antwort durch Quadrieren.', 'Check each answer by squaring.'),
+       SP('Bei sehr kleinen oder großen Zahlen: Lass die Nullen zunächst weg, zieh die Wurzel und überlege dann, wie viele Nullen bzw. Nachkommastellen das Ergebnis haben muss.', 'With very small or large numbers: leave out the zeros at first, take the root and then think about how many zeros or decimal places the result must have.')],
+ sol:SP(R`<b>Musterlösung</b><br>a) \(0{,}3^2 = 0{,}09\), also \(\sqrt{0{,}09} = 0{,}3\)<br>b) \(1{,}3^2 = 1{,}69\), also \(\sqrt{1{,}69} = 1{,}3\)<br>c) \(0{,}02^2 = 0{,}0004\), also \(\sqrt{0{,}0004} = 0{,}02\)<br>d) \(80^2 = 6400\), also \(\sqrt{6400} = 80\)<br>e) \(\sqrt{\dfrac{25}{144}} = \dfrac{\sqrt{25}}{\sqrt{144}} = \dfrac{5}{12}\)`, R`<b>Model solution</b><br>a) \(0.3^2 = 0.09\), so \(\sqrt{0.09} = 0.3\)<br>b) \(1.3^2 = 1.69\), so \(\sqrt{1.69} = 1.3\)<br>c) \(0.02^2 = 0.0004\), so \(\sqrt{0.0004} = 0.02\)<br>d) \(80^2 = 6400\), so \(\sqrt{6400} = 80\)<br>e) \(\sqrt{\dfrac{25}{144}} = \dfrac{\sqrt{25}}{\sqrt{144}} = \dfrac{5}{12}\)`)},
+{id:'w4', card:'wurzeln', lv:'f', type:'tf', title:SP('Wahr oder falsch?', 'True or false?'),
+ q:SP('Entscheide für jede Aussage.', 'Decide for each statement.'),
  statements:[{t:R`\(\sqrt{9+16} = \sqrt{9} + \sqrt{16}\)`,ok:false},{t:R`\(\sqrt{9 \cdot 16} = \sqrt{9} \cdot \sqrt{16}\)`,ok:true},
-   {t:R`\(\sqrt{0{,}4} = 0{,}2\)`,ok:false},{t:R`\(\sqrt{1{,}21} = 1{,}1\)`,ok:true},{t:R`\(\sqrt{-25} = -5\)`,ok:false}],
- hint:'Mindestens eine Aussage ist falsch eingeschätzt. Rechne beide Seiten getrennt aus oder mach die Probe durch Quadrieren.',
- sol:R`<b>Lösung</b><br>\(\sqrt{9+16} = \sqrt{25} = 5\), aber \(\sqrt{9}+\sqrt{16} = 3+4 = 7\) → falsch<br>\(\sqrt{144} = 12\) und \(3 \cdot 4 = 12\) → wahr<br>\(0{,}2^2 = 0{,}04 \neq 0{,}4\) → falsch<br>\(1{,}1^2 = 1{,}21\) → wahr<br>\(\sqrt{-25}\) ist nicht definiert → falsch`},
+   {t:SP(R`\(\sqrt{0{,}4} = 0{,}2\)`, R`\(\sqrt{0.4} = 0.2\)`),ok:false},{t:SP(R`\(\sqrt{1{,}21} = 1{,}1\)`, R`\(\sqrt{1.21} = 1.1\)`),ok:true},{t:R`\(\sqrt{-25} = -5\)`,ok:false}],
+ hint:SP('Mindestens eine Aussage ist falsch eingeschätzt. Rechne beide Seiten getrennt aus oder mach die Probe durch Quadrieren.', 'At least one statement is judged wrongly. Work out both sides separately or check by squaring.'),
+ sol:SP(R`<b>Lösung</b><br>\(\sqrt{9+16} = \sqrt{25} = 5\), aber \(\sqrt{9}+\sqrt{16} = 3+4 = 7\) → falsch<br>\(\sqrt{144} = 12\) und \(3 \cdot 4 = 12\) → wahr<br>\(0{,}2^2 = 0{,}04 \neq 0{,}4\) → falsch<br>\(1{,}1^2 = 1{,}21\) → wahr<br>\(\sqrt{-25}\) ist nicht definiert → falsch`, R`<b>Solution</b><br>\(\sqrt{9+16} = \sqrt{25} = 5\), but \(\sqrt{9}+\sqrt{16} = 3+4 = 7\) → false<br>\(\sqrt{144} = 12\) and \(3 \cdot 4 = 12\) → true<br>\(0.2^2 = 0.04 \neq 0.4\) → false<br>\(1.1^2 = 1.21\) → true<br>\(\sqrt{-25}\) is not defined → false`)},
 
 /* ---------- 2 Wurzelgesetze ---------- */
-{id:'g1', card:'gesetze', lv:'g', type:'input', title:'Vereinfachen',
- q:'Vereinfache so weit wie möglich. Ziehe – wo nötig – teilweise die Wurzel. Bei c) und d) trägst du die Zahl vor der Wurzel und die Zahl unter der Wurzel ein.',
+{id:'g1', card:'gesetze', lv:'g', type:'input', title:SP('Vereinfachen', 'Simplifying'),
+ q:SP('Vereinfache so weit wie möglich. Ziehe – wo nötig – teilweise die Wurzel. Bei c) und d) trägst du die Zahl vor der Wurzel und die Zahl unter der Wurzel ein.', 'Simplify as far as possible. Where necessary, take the root partially. In c) and d) enter the number in front of the root and the number under the root.'),
  fields:[F(R`a) \(\sqrt{5} \cdot \sqrt{20} =\)`,10), F(R`b) \(\dfrac{\sqrt{72}}{\sqrt{2}} =\)`,6), FW(R`c) \(\sqrt{45} =\)`,3,5), FW(R`d) \(\sqrt{300} =\)`,10,3)],
- hint:'Prüfe, ob du das passende Wurzelgesetz genutzt hast und ob unter der Wurzel noch eine Quadratzahl als Faktor steckt.',
- tips:['Bei a) und b) fasst du zuerst zu <i>einer</i> Wurzel zusammen und rechnest unter der Wurzel.',
-       'Bei c) und d) zerlegst du die Zahl unter der Wurzel in ein Produkt, dessen einer Faktor eine möglichst große Quadratzahl ist.'],
- sol:R`<b>Musterlösung</b><br>a) \(\sqrt{5 \cdot 20} = \sqrt{100} = 10\)<br>b) \(\sqrt{\dfrac{72}{2}} = \sqrt{36} = 6\)<br>c) \(\sqrt{9 \cdot 5} = \sqrt{9} \cdot \sqrt{5} = 3\sqrt{5}\)<br>d) \(\sqrt{100 \cdot 3} = 10\sqrt{3}\)`},
-{id:'g2', card:'gesetze', lv:'g', type:'mc', title:'Geschickt zerlegen',
- q:R`Welche Zerlegung führt bei \(\sqrt{72}\) in <b>einem</b> Schritt zum vollständig vereinfachten Ergebnis?`,
+ hint:SP('Prüfe, ob du das passende Wurzelgesetz genutzt hast und ob unter der Wurzel noch eine Quadratzahl als Faktor steckt.', 'Check whether you used the right law of roots and whether there is still a square number as a factor under the root.'),
+ tips:[SP('Bei a) und b) fasst du zuerst zu <i>einer</i> Wurzel zusammen und rechnest unter der Wurzel.', 'In a) and b) first combine into <i>one</i> root and calculate under the root.'),
+       SP('Bei c) und d) zerlegst du die Zahl unter der Wurzel in ein Produkt, dessen einer Faktor eine möglichst große Quadratzahl ist.', 'In c) and d) split the number under the root into a product whose one factor is as large a square number as possible.')],
+ sol:SP(R`<b>Musterlösung</b><br>a) \(\sqrt{5 \cdot 20} = \sqrt{100} = 10\)<br>b) \(\sqrt{\dfrac{72}{2}} = \sqrt{36} = 6\)<br>c) \(\sqrt{9 \cdot 5} = \sqrt{9} \cdot \sqrt{5} = 3\sqrt{5}\)<br>d) \(\sqrt{100 \cdot 3} = 10\sqrt{3}\)`, R`<b>Model solution</b><br>a) \(\sqrt{5 \cdot 20} = \sqrt{100} = 10\)<br>b) \(\sqrt{\dfrac{72}{2}} = \sqrt{36} = 6\)<br>c) \(\sqrt{9 \cdot 5} = \sqrt{9} \cdot \sqrt{5} = 3\sqrt{5}\)<br>d) \(\sqrt{100 \cdot 3} = 10\sqrt{3}\)`)},
+{id:'g2', card:'gesetze', lv:'g', type:'mc', title:SP('Geschickt zerlegen', 'Splitting cleverly'),
+ q:SP(R`Welche Zerlegung führt bei \(\sqrt{72}\) in <b>einem</b> Schritt zum vollständig vereinfachten Ergebnis?`, R`Which way of splitting \(\sqrt{72}\) leads to the fully simplified result in <b>one</b> step?`),
  options:[{t:R`\(\sqrt{36 \cdot 2}\)`,ok:1},{t:R`\(\sqrt{9 \cdot 8}\)`},{t:R`\(\sqrt{4 \cdot 18}\)`},{t:R`\(\sqrt{64 + 8}\)`}],
- hint:'Gesucht ist ein Produkt, dessen einer Faktor die <i>größte</i> passende Quadratzahl ist.',
- sol:R`<b>Lösung:</b> \(\sqrt{36 \cdot 2} = 6\sqrt{2}\).<br>\(\sqrt{9 \cdot 8} = 3\sqrt{8}\) und \(\sqrt{4 \cdot 18} = 2\sqrt{18}\) lassen sich noch weiter vereinfachen. Eine Summe unter der Wurzel darf man nicht aufteilen.`},
-{id:'g3', card:'gesetze', lv:'f', type:'input', title:'Vereinfachen und zusammenfassen',
- q:'Vereinfache so weit wie möglich. Trage jeweils die Zahl vor der Wurzel und die Zahl unter der Wurzel ein.',
+ hint:SP('Gesucht ist ein Produkt, dessen einer Faktor die <i>größte</i> passende Quadratzahl ist.', 'You are looking for a product whose one factor is the <i>largest</i> suitable square number.'),
+ sol:SP(R`<b>Lösung:</b> \(\sqrt{36 \cdot 2} = 6\sqrt{2}\).<br>\(\sqrt{9 \cdot 8} = 3\sqrt{8}\) und \(\sqrt{4 \cdot 18} = 2\sqrt{18}\) lassen sich noch weiter vereinfachen. Eine Summe unter der Wurzel darf man nicht aufteilen.`, R`<b>Solution:</b> \(\sqrt{36 \cdot 2} = 6\sqrt{2}\).<br>\(\sqrt{9 \cdot 8} = 3\sqrt{8}\) and \(\sqrt{4 \cdot 18} = 2\sqrt{18}\) can be simplified further. A sum under the root must not be split up.`)},
+{id:'g3', card:'gesetze', lv:'f', type:'input', title:SP('Vereinfachen und zusammenfassen', 'Simplifying and combining'),
+ q:SP('Vereinfache so weit wie möglich. Trage jeweils die Zahl vor der Wurzel und die Zahl unter der Wurzel ein.', 'Simplify as far as possible. Each time enter the number in front of the root and the number under the root.'),
  fields:[FW(R`a) \(\sqrt{6} \cdot \sqrt{12} =\)`,6,2), FW(R`b) \(2\sqrt{18} + \sqrt{8} =\)`,8,2), FW(R`c) \(4\sqrt{27} - \sqrt{48} =\)`,8,3)],
- hint:'Prüfe deine Teilwurzeln. Addieren oder subtrahieren darfst du nur gleiche Wurzeln.',
- tips:['Vereinfache zuerst jede einzelne Wurzel durch teilweises Wurzelziehen.',
-       'Kommt danach dieselbe Wurzel mehrfach vor, fasst du zusammen wie bei gleichartigen Termen: Nur die Zahlen vor der Wurzel werden addiert bzw. subtrahiert.'],
- sol:R`<b>Musterlösung</b><br>a) \(\sqrt{6 \cdot 12} = \sqrt{72} = \sqrt{36 \cdot 2} = 6\sqrt{2}\)<br>b) \(2 \cdot \sqrt{9 \cdot 2} + \sqrt{4 \cdot 2} = 2 \cdot 3\sqrt{2} + 2\sqrt{2} = 6\sqrt{2} + 2\sqrt{2} = 8\sqrt{2}\)<br>c) \(4 \cdot \sqrt{9 \cdot 3} - \sqrt{16 \cdot 3} = 12\sqrt{3} - 4\sqrt{3} = 8\sqrt{3}\)`},
-{id:'g4', card:'gesetze', lv:'f', type:'mc', title:'Mit Variable',
- q:R`Vereinfache \(\sqrt{12y^2}\) mit \(y > 0\).`,
+ hint:SP('Prüfe deine Teilwurzeln. Addieren oder subtrahieren darfst du nur gleiche Wurzeln.', 'Check your partial roots. You may only add or subtract equal roots.'),
+ tips:[SP('Vereinfache zuerst jede einzelne Wurzel durch teilweises Wurzelziehen.', 'First simplify each single root by taking the root partially.'),
+       SP('Kommt danach dieselbe Wurzel mehrfach vor, fasst du zusammen wie bei gleichartigen Termen: Nur die Zahlen vor der Wurzel werden addiert bzw. subtrahiert.', 'If the same root then appears several times, combine as with like terms: only the numbers in front of the root are added or subtracted.')],
+ sol:SP(R`<b>Musterlösung</b><br>a) \(\sqrt{6 \cdot 12} = \sqrt{72} = \sqrt{36 \cdot 2} = 6\sqrt{2}\)<br>b) \(2 \cdot \sqrt{9 \cdot 2} + \sqrt{4 \cdot 2} = 2 \cdot 3\sqrt{2} + 2\sqrt{2} = 6\sqrt{2} + 2\sqrt{2} = 8\sqrt{2}\)<br>c) \(4 \cdot \sqrt{9 \cdot 3} - \sqrt{16 \cdot 3} = 12\sqrt{3} - 4\sqrt{3} = 8\sqrt{3}\)`, R`<b>Model solution</b><br>a) \(\sqrt{6 \cdot 12} = \sqrt{72} = \sqrt{36 \cdot 2} = 6\sqrt{2}\)<br>b) \(2 \cdot \sqrt{9 \cdot 2} + \sqrt{4 \cdot 2} = 2 \cdot 3\sqrt{2} + 2\sqrt{2} = 6\sqrt{2} + 2\sqrt{2} = 8\sqrt{2}\)<br>c) \(4 \cdot \sqrt{9 \cdot 3} - \sqrt{16 \cdot 3} = 12\sqrt{3} - 4\sqrt{3} = 8\sqrt{3}\)`)},
+{id:'g4', card:'gesetze', lv:'f', type:'mc', title:SP('Mit Variable', 'With a variable'),
+ q:SP(R`Vereinfache \(\sqrt{12y^2}\) mit \(y > 0\).`, R`Simplify \(\sqrt{12y^2}\) with \(y > 0\).`),
  options:[{t:R`\(2y\sqrt{3}\)`,ok:1},{t:R`\(4y\sqrt{3}\)`},{t:R`\(2\sqrt{3y}\)`},{t:R`\(2y^2\sqrt{3}\)`}],
- hint:'Zerlege den Ausdruck unter der Wurzel in eine Quadratzahl, \\(y^2\\) und einen Rest.',
- sol:R`<b>Lösung</b><br>\(\sqrt{12y^2} = \sqrt{4 \cdot y^2 \cdot 3} = 2 \cdot y \cdot \sqrt{3} = 2y\sqrt{3}\), denn \(\sqrt{y^2} = y\) für \(y > 0\).`},
-{id:'g5', card:'gesetze', lv:'f', type:'tf', title:'Wahr oder falsch?',
- q:'Entscheide für jede Aussage.',
+ hint:SP('Zerlege den Ausdruck unter der Wurzel in eine Quadratzahl, \\(y^2\\) und einen Rest.', 'Split the expression under the root into a square number, \\(y^2\\) and a remainder.'),
+ sol:SP(R`<b>Lösung</b><br>\(\sqrt{12y^2} = \sqrt{4 \cdot y^2 \cdot 3} = 2 \cdot y \cdot \sqrt{3} = 2y\sqrt{3}\), denn \(\sqrt{y^2} = y\) für \(y > 0\).`, R`<b>Solution</b><br>\(\sqrt{12y^2} = \sqrt{4 \cdot y^2 \cdot 3} = 2 \cdot y \cdot \sqrt{3} = 2y\sqrt{3}\), because \(\sqrt{y^2} = y\) for \(y > 0\).`)},
+{id:'g5', card:'gesetze', lv:'f', type:'tf', title:SP('Wahr oder falsch?', 'True or false?'),
+ q:SP('Entscheide für jede Aussage.', 'Decide for each statement.'),
  statements:[{t:R`\(2\sqrt{3} + 5\sqrt{2} = 7\sqrt{5}\)`,ok:false},{t:R`\(3\sqrt{7} + 4\sqrt{7} = 7\sqrt{7}\)`,ok:true},
    {t:R`\(\sqrt{50} = 5\sqrt{2}\)`,ok:true},{t:R`\(\sqrt{2} + \sqrt{2} = \sqrt{4}\)`,ok:false}],
- hint:'Mindestens eine Aussage ist falsch eingeschätzt. Denk an die Regel: Nur gleiche Wurzeln lassen sich zusammenfassen.',
- sol:R`<b>Lösung</b><br>\(2\sqrt{3} + 5\sqrt{2}\) lässt sich nicht zusammenfassen → falsch<br>\(3\sqrt{7} + 4\sqrt{7} = 7\sqrt{7}\) → wahr<br>\(\sqrt{25 \cdot 2} = 5\sqrt{2}\) → wahr<br>\(\sqrt{2} + \sqrt{2} = 2\sqrt{2}\), aber \(\sqrt{4} = 2\) → falsch`},
+ hint:SP('Mindestens eine Aussage ist falsch eingeschätzt. Denk an die Regel: Nur gleiche Wurzeln lassen sich zusammenfassen.', 'At least one statement is judged wrongly. Remember the rule: only equal roots can be combined.'),
+ sol:SP(R`<b>Lösung</b><br>\(2\sqrt{3} + 5\sqrt{2}\) lässt sich nicht zusammenfassen → falsch<br>\(3\sqrt{7} + 4\sqrt{7} = 7\sqrt{7}\) → wahr<br>\(\sqrt{25 \cdot 2} = 5\sqrt{2}\) → wahr<br>\(\sqrt{2} + \sqrt{2} = 2\sqrt{2}\), aber \(\sqrt{4} = 2\) → falsch`, R`<b>Solution</b><br>\(2\sqrt{3} + 5\sqrt{2}\) cannot be combined → false<br>\(3\sqrt{7} + 4\sqrt{7} = 7\sqrt{7}\) → true<br>\(\sqrt{25 \cdot 2} = 5\sqrt{2}\) → true<br>\(\sqrt{2} + \sqrt{2} = 2\sqrt{2}\), but \(\sqrt{4} = 2\) → false`)},
 
 /* ---------- 3 Wertetabelle & Graph ---------- */
-{id:'p1', card:'graph', lv:'g', type:'table', title:'Wertetabellen',
- q:R`Vervollständige die Wertetabellen von \(f(x) = 1{,}5x^2\) und \(g(x) = -0{,}25x^2\).`,
+{id:'p1', card:'graph', lv:'g', type:'table', title:SP('Wertetabellen', 'Tables of values'),
+ q:SP(R`Vervollständige die Wertetabellen von \(f(x) = 1{,}5x^2\) und \(g(x) = -0{,}25x^2\).`, R`Complete the tables of values of \(f(x) = 1.5x^2\) and \(g(x) = -0.25x^2\).`),
  xs:[-3,-2,-1,0,1,2,3],
  rows:[{label:R`\(f(x)\)`, ans:[13.5,6,1.5,0,1.5,6,13.5]},{label:R`\(g(x)\)`, ans:[-2.25,-1,-0.25,0,-0.25,-1,-2.25]}],
- hint:'Prüfe die rot markierten Felder. Achte auf die Reihenfolge: erst quadrieren, dann mit dem Faktor multiplizieren.',
- tips:[R`Ein Quadrat ist nie negativ: \((-2)^2\) hat denselben Wert wie \(2^2\).`,
-       R`Das Vorzeichen des Ergebnisses kommt nur vom Faktor vor dem \(x^2\).`,
-       R`Die Tabelle ist symmetrisch: Für \(x\) und \(-x\) ergibt sich derselbe Funktionswert.`],
- sol:R`<b>Musterlösung</b><br>\(f(-3) = 1{,}5 \cdot 9 = 13{,}5\); \(f(-2) = 1{,}5 \cdot 4 = 6\); \(f(-1) = 1{,}5 \cdot 1 = 1{,}5\); \(f(0) = 0\); dann symmetrisch: \(1{,}5\); \(6\); \(13{,}5\)<br>\(g(-3) = -0{,}25 \cdot 9 = -2{,}25\); \(g(-2) = -0{,}25 \cdot 4 = -1\); \(g(-1) = -0{,}25\); \(g(0) = 0\); dann symmetrisch: \(-0{,}25\); \(-1\); \(-2{,}25\)`},
-{id:'p2', card:'graph', lv:'g', type:'plot', title:'Punkte setzen',
- q:R`Setze die Punkte des Graphen von \(f(x) = 2x^2\) für \(x = -2\), \(x = -1\), \(x = 0\), \(x = 1\) und \(x = 2\). Tippe auf einen Gitterpunkt, um einen Punkt zu setzen. Tippst du einen gesetzten Punkt erneut an, wird er entfernt.`,
+ hint:SP('Prüfe die rot markierten Felder. Achte auf die Reihenfolge: erst quadrieren, dann mit dem Faktor multiplizieren.', 'Check the fields marked red. Watch the order: first square, then multiply by the factor.'),
+ tips:[SP(R`Ein Quadrat ist nie negativ: \((-2)^2\) hat denselben Wert wie \(2^2\).`, R`A square is never negative: \((-2)^2\) has the same value as \(2^2\).`),
+       SP(R`Das Vorzeichen des Ergebnisses kommt nur vom Faktor vor dem \(x^2\).`, R`The sign of the result only comes from the factor in front of \(x^2\).`),
+       SP(R`Die Tabelle ist symmetrisch: Für \(x\) und \(-x\) ergibt sich derselbe Funktionswert.`, R`The table is symmetrical: \(x\) and \(-x\) give the same function value.`)],
+ sol:SP(R`<b>Musterlösung</b><br>\(f(-3) = 1{,}5 \cdot 9 = 13{,}5\); \(f(-2) = 1{,}5 \cdot 4 = 6\); \(f(-1) = 1{,}5 \cdot 1 = 1{,}5\); \(f(0) = 0\); dann symmetrisch: \(1{,}5\); \(6\); \(13{,}5\)<br>\(g(-3) = -0{,}25 \cdot 9 = -2{,}25\); \(g(-2) = -0{,}25 \cdot 4 = -1\); \(g(-1) = -0{,}25\); \(g(0) = 0\); dann symmetrisch: \(-0{,}25\); \(-1\); \(-2{,}25\)`, R`<b>Model solution</b><br>\(f(-3) = 1.5 \cdot 9 = 13.5\); \(f(-2) = 1.5 \cdot 4 = 6\); \(f(-1) = 1.5 \cdot 1 = 1.5\); \(f(0) = 0\); then symmetrical: \(1.5\); \(6\); \(13.5\)<br>\(g(-3) = -0.25 \cdot 9 = -2.25\); \(g(-2) = -0.25 \cdot 4 = -1\); \(g(-1) = -0.25\); \(g(0) = 0\); then symmetrical: \(-0.25\); \(-1\); \(-2.25\)`)},
+{id:'p2', card:'graph', lv:'g', type:'plot', title:SP('Punkte setzen', 'Plotting points'),
+ q:SP(R`Setze die Punkte des Graphen von \(f(x) = 2x^2\) für \(x = -2\), \(x = -1\), \(x = 0\), \(x = 1\) und \(x = 2\). Tippe auf einen Gitterpunkt, um einen Punkt zu setzen. Tippst du einen gesetzten Punkt erneut an, wird er entfernt.`, R`Plot the points of the graph of \(f(x) = 2x^2\) for \(x = -2\), \(x = -1\), \(x = 0\), \(x = 1\) and \(x = 2\). Tap a grid point to plot a point. If you tap a plotted point again, it is removed.`),
  plot:{xmin:-4,xmax:4,ymin:-2,ymax:9,u:44,snap:1,ts:1, fn:x=>2*x*x, pts:[[-2,8],[-1,2],[0,0],[1,2],[2,8]]},
- hint:'Einige Punkte fehlen oder liegen falsch.',
- tips:['Lege dir zuerst eine kleine Wertetabelle an.','Zum Setzen: Gehe auf der x-Achse zum x-Wert und dann senkrecht bis zum y-Wert.'],
- sol:R`<b>Musterlösung</b><br>\(f(-2) = 2 \cdot 4 = 8\); \(f(-1) = 2\); \(f(0) = 0\); \(f(1) = 2\); \(f(2) = 8\)<br>Punkte: \((-2|8)\), \((-1|2)\), \((0|0)\), \((1|2)\), \((2|8)\)`},
-{id:'p3', card:'graph', lv:'g', type:'assign', mode:'pair', title:'Verlauf zuordnen',
- q:'Tippe einen Funktionsterm an und dann die passende Beschreibung im Vergleich zur Normalparabel. Ein Term bleibt übrig.',
+ hint:SP('Einige Punkte fehlen oder liegen falsch.', 'Some points are missing or in the wrong place.'),
+ tips:[SP('Lege dir zuerst eine kleine Wertetabelle an.', 'First make a small table of values.'),SP('Zum Setzen: Gehe auf der x-Achse zum x-Wert und dann senkrecht bis zum y-Wert.', 'To plot: go along the x-axis to the x-value and then vertically to the y-value.')],
+ sol:SP(R`<b>Musterlösung</b><br>\(f(-2) = 2 \cdot 4 = 8\); \(f(-1) = 2\); \(f(0) = 0\); \(f(1) = 2\); \(f(2) = 8\)<br>Punkte: \((-2|8)\), \((-1|2)\), \((0|0)\), \((1|2)\), \((2|8)\)`, R`<b>Model solution</b><br>\(f(-2) = 2 \cdot 4 = 8\); \(f(-1) = 2\); \(f(0) = 0\); \(f(1) = 2\); \(f(2) = 8\)<br>Points: \((-2|8)\), \((-1|2)\), \((0|0)\), \((1|2)\), \((2|8)\)`)},
+{id:'p3', card:'graph', lv:'g', type:'assign', mode:'pair', title:SP('Verlauf zuordnen', 'Matching the shape'),
+ q:SP('Tippe einen Funktionsterm an und dann die passende Beschreibung im Vergleich zur Normalparabel. Ein Term bleibt übrig.', 'Tap a function and then the matching description compared with the standard parabola. One function is left over.'),
  targets:[{id:'A',label:DESC[0]},{id:'B',label:DESC[1]},{id:'C',label:DESC[2]},{id:'D',label:DESC[3]}],
- items:[{l:R`\(f(x) = 3x^2\)`,to:'A'},{l:R`\(f(x) = 0{,}4x^2\)`,to:'B'},{l:R`\(f(x) = -1{,}5x^2\)`,to:'C'},{l:R`\(f(x) = -0{,}2x^2\)`,to:'D'},{l:R`\(f(x) = x^2\)`,to:null}],
- hint:'Einige Terme passen noch nicht.',
- tips:[R`Das Vorzeichen von \(a\) entscheidet über die Öffnung.`,R`Der Betrag von \(a\) entscheidet über die Form: Ist er größer als 1, wird der Graph schmaler; ist er kleiner als 1, wird er breiter.`],
- sol:R`<b>Richtige Zuordnung</b><br>\(3x^2\): nach oben, gestreckt · \(0{,}4x^2\): nach oben, gestaucht · \(-1{,}5x^2\): nach unten, gestreckt · \(-0{,}2x^2\): nach unten, gestaucht.<br>\(x^2\) ist die Normalparabel selbst und bleibt übrig.`},
-{id:'p4', card:'graph', lv:'f', type:'plot', title:'Punkte setzen',
- q:R`Setze die Punkte des Graphen von \(f(x) = -1{,}5x^2\) für \(x = -2\), \(x = -1\), \(x = 0\), \(x = 1\) und \(x = 2\). Hier liegen manche Punkte auf halben Einheiten – tippe dann zwischen zwei Gitterlinien.`,
+ items:[{l:R`\(f(x) = 3x^2\)`,to:'A'},{l:SP(R`\(f(x) = 0{,}4x^2\)`, R`\(f(x) = 0.4x^2\)`),to:'B'},{l:SP(R`\(f(x) = -1{,}5x^2\)`, R`\(f(x) = -1.5x^2\)`),to:'C'},{l:SP(R`\(f(x) = -0{,}2x^2\)`, R`\(f(x) = -0.2x^2\)`),to:'D'},{l:R`\(f(x) = x^2\)`,to:null}],
+ hint:SP('Einige Terme passen noch nicht.', 'Some functions don\'t match yet.'),
+ tips:[SP(R`Das Vorzeichen von \(a\) entscheidet über die Öffnung.`, R`The sign of \(a\) decides which way it opens.`),SP(R`Der Betrag von \(a\) entscheidet über die Form: Ist er größer als 1, wird der Graph schmaler; ist er kleiner als 1, wird er breiter.`, R`The absolute value of \(a\) decides the shape: if it is greater than 1, the graph gets narrower; if it is less than 1, it gets wider.`)],
+ sol:SP(R`<b>Richtige Zuordnung</b><br>\(3x^2\): nach oben, gestreckt · \(0{,}4x^2\): nach oben, gestaucht · \(-1{,}5x^2\): nach unten, gestreckt · \(-0{,}2x^2\): nach unten, gestaucht.<br>\(x^2\) ist die Normalparabel selbst und bleibt übrig.`, R`<b>Correct matching</b><br>\(3x^2\): upwards, stretched · \(0.4x^2\): upwards, compressed · \(-1.5x^2\): downwards, stretched · \(-0.2x^2\): downwards, compressed.<br>\(x^2\) is the standard parabola itself and is left over.`)},
+{id:'p4', card:'graph', lv:'f', type:'plot', title:SP('Punkte setzen', 'Plotting points'),
+ q:SP(R`Setze die Punkte des Graphen von \(f(x) = -1{,}5x^2\) für \(x = -2\), \(x = -1\), \(x = 0\), \(x = 1\) und \(x = 2\). Hier liegen manche Punkte auf halben Einheiten – tippe dann zwischen zwei Gitterlinien.`, R`Plot the points of the graph of \(f(x) = -1.5x^2\) for \(x = -2\), \(x = -1\), \(x = 0\), \(x = 1\) and \(x = 2\). Here some points lie on half units – then tap between two grid lines.`),
  plot:{xmin:-4,xmax:4,ymin:-7,ymax:2,u:52,snap:0.5,ts:1, fn:x=>-1.5*x*x, pts:[[-2,-6],[-1,-1.5],[0,0],[1,-1.5],[2,-6]]},
- hint:'Einige Punkte fehlen oder liegen falsch.',
- tips:['Lege dir zuerst eine Wertetabelle an. Achte auf das Vorzeichen.','Ein Wert wie −1,5 liegt genau in der Mitte zwischen −1 und −2.'],
- sol:R`<b>Musterlösung</b><br>\(f(-2) = -1{,}5 \cdot 4 = -6\); \(f(-1) = -1{,}5\); \(f(0) = 0\); \(f(1) = -1{,}5\); \(f(2) = -6\)<br>Punkte: \((-2|{-6})\), \((-1|{-1{,}5})\), \((0|0)\), \((1|{-1{,}5})\), \((2|{-6})\)`},
-{id:'p5', card:'graph', lv:'f', type:'mc', title:'Passenden Streckfaktor finden',
- q:R`Der Graph von \(f(x) = ax^2\) ist nach unten geöffnet und schmaler als die Normalparabel. Welcher Wert für \(a\) ist möglich?`,
- options:[{t:R`\(a = -2{,}5\)`,ok:1},{t:R`\(a = -0{,}4\)`},{t:R`\(a = 2{,}5\)`},{t:R`\(a = 0{,}4\)`}],
- hint:'Prüfe beide Eigenschaften nacheinander: Was sagt das Vorzeichen, was sagt der Betrag?',
- sol:R`<b>Lösung:</b> \(a = -2{,}5\). Negativ → nach unten geöffnet; Betrag \(2{,}5 > 1\) → gestreckt (schmaler).`},
+ hint:SP('Einige Punkte fehlen oder liegen falsch.', 'Some points are missing or in the wrong place.'),
+ tips:[SP('Lege dir zuerst eine Wertetabelle an. Achte auf das Vorzeichen.', 'First make a table of values. Watch the sign.'),SP('Ein Wert wie −1,5 liegt genau in der Mitte zwischen −1 und −2.', 'A value like −1.5 lies exactly halfway between −1 and −2.')],
+ sol:SP(R`<b>Musterlösung</b><br>\(f(-2) = -1{,}5 \cdot 4 = -6\); \(f(-1) = -1{,}5\); \(f(0) = 0\); \(f(1) = -1{,}5\); \(f(2) = -6\)<br>Punkte: \((-2|{-6})\), \((-1|{-1{,}5})\), \((0|0)\), \((1|{-1{,}5})\), \((2|{-6})\)`, R`<b>Model solution</b><br>\(f(-2) = -1.5 \cdot 4 = -6\); \(f(-1) = -1.5\); \(f(0) = 0\); \(f(1) = -1.5\); \(f(2) = -6\)<br>Points: \((-2|{-6})\), \((-1|{-1.5})\), \((0|0)\), \((1|{-1.5})\), \((2|{-6})\)`)},
+{id:'p5', card:'graph', lv:'f', type:'mc', title:SP('Passenden Streckfaktor finden', 'Finding a suitable stretch factor'),
+ q:SP(R`Der Graph von \(f(x) = ax^2\) ist nach unten geöffnet und schmaler als die Normalparabel. Welcher Wert für \(a\) ist möglich?`, R`The graph of \(f(x) = ax^2\) opens downwards and is narrower than the standard parabola. Which value of \(a\) is possible?`),
+ options:[{t:SP(R`\(a = -2{,}5\)`, R`\(a = -2.5\)`),ok:1},{t:SP(R`\(a = -0{,}4\)`, R`\(a = -0.4\)`)},{t:SP(R`\(a = 2{,}5\)`, R`\(a = 2.5\)`)},{t:SP(R`\(a = 0{,}4\)`, R`\(a = 0.4\)`)}],
+ hint:SP('Prüfe beide Eigenschaften nacheinander: Was sagt das Vorzeichen, was sagt der Betrag?', 'Check both properties one after the other: what does the sign tell you, what does the absolute value tell you?'),
+ sol:SP(R`<b>Lösung:</b> \(a = -2{,}5\). Negativ → nach unten geöffnet; Betrag \(2{,}5 > 1\) → gestreckt (schmaler).`, R`<b>Solution:</b> \(a = -2.5\). Negative → opens downwards; absolute value \(2.5 > 1\) → stretched (narrower).`)},
 
 /* ---------- 4 Gerade durch zwei Punkte ---------- */
-{id:'l1', card:'gerade', lv:'g', type:'input', title:R`Gerade durch \(A(1|3)\) und \(B(4|9)\)`,
- q:R`Bestimme die Funktionsgleichung \(f(x) = mx + b\) und berechne die Nullstelle.`,
- fields:[F(R`Steigung \(m =\)`,2), F(R`y-Achsenabschnitt \(b =\)`,1), F(R`Nullstelle \(x_0 =\)`,-0.5)],
- hint:'Prüfe die rot markierten Felder. Kontrolliere die Steigungsformel, das Einsetzen und das Umstellen.',
- tips:[R`Steigung: \(m = \dfrac{y_2 - y_1}{x_2 - x_1}\). Oben und unten muss dieselbe Reihenfolge der Punkte stehen.`,
-       R`Für \(b\): Setze \(m\) und die Koordinaten eines Punktes in \(f(x) = mx + b\) ein und löse nach \(b\) auf.`,
-       'Nullstelle: Setze den Funktionsterm gleich 0 und löse die Gleichung.'],
- sol:R`<b>Musterlösung</b><br>\(m = \dfrac{9 - 3}{4 - 1} = \dfrac{6}{3} = 2\)<br>\(3 = 2 \cdot 1 + b \Rightarrow b = 1\), also \(f(x) = 2x + 1\)<br>\(2x + 1 = 0 \Rightarrow 2x = -1 \Rightarrow x_0 = -0{,}5\)`},
-{id:'l2', card:'gerade', lv:'g', type:'input', title:R`Gerade durch \(C(-2|1)\) und \(D(2|{-7})\)`,
- q:R`Bestimme die Funktionsgleichung \(f(x) = mx + b\) und berechne die Nullstelle.`,
- fields:[F(R`Steigung \(m =\)`,-2), F(R`y-Achsenabschnitt \(b =\)`,-3), F(R`Nullstelle \(x_0 =\)`,-1.5)],
- hint:'Prüfe die rot markierten Felder. Achte besonders auf die Vorzeichen beim Subtrahieren negativer Zahlen.',
- tips:[R`Bei \(x_2 - x_1\) steht hier \(2 - (-2)\). Minus mal Minus beachten!`,
-       R`Für \(b\): Setze \(m\) und einen der Punkte in \(f(x) = mx + b\) ein und löse nach \(b\) auf.`,
-       'Nullstelle: Setze den Funktionsterm gleich 0 und löse die Gleichung.'],
- sol:R`<b>Musterlösung</b><br>\(m = \dfrac{-7 - 1}{2 - (-2)} = \dfrac{-8}{4} = -2\)<br>\(1 = -2 \cdot (-2) + b = 4 + b \Rightarrow b = -3\), also \(f(x) = -2x - 3\)<br>\(-2x - 3 = 0 \Rightarrow -2x = 3 \Rightarrow x_0 = -1{,}5\)`},
-{id:'l3', card:'gerade', lv:'f', type:'input', title:R`Gerade durch \(P(-4|{-1})\) und \(Q(2|8)\)`,
- q:R`Bestimme die Funktionsgleichung und berechne die Nullstelle. Gib die Nullstelle als Bruch an.`,
- fields:[F(R`Steigung \(m =\)`,1.5), F(R`y-Achsenabschnitt \(b =\)`,5), FR(R`Nullstelle \(x_0 =\)`,-10/3)],
- hint:'Prüfe die rot markierten Felder – besonders die Vorzeichen bei den negativen Koordinaten.',
- tips:[R`Beide Differenzen in der Steigungsformel enthalten eine negative Zahl, die subtrahiert wird.`,
-       R`Für \(b\) eignet sich der Punkt mit den einfacheren Koordinaten.`,
-       R`Bei der Nullstelle teilst du durch eine Dezimalzahl. Schreibe sie als Bruch, dann wird das Teilen einfacher.`],
- sol:R`<b>Musterlösung</b><br>\(m = \dfrac{8 - (-1)}{2 - (-4)} = \dfrac{9}{6} = 1{,}5\)<br>\(8 = 1{,}5 \cdot 2 + b = 3 + b \Rightarrow b = 5\), also \(f(x) = 1{,}5x + 5\)<br>\(1{,}5x + 5 = 0 \Rightarrow 1{,}5x = -5 \Rightarrow x_0 = -\dfrac{5}{1{,}5} = -\dfrac{10}{3}\)`},
-{id:'l4', card:'gerade', lv:'f', type:'input', title:R`Gerade durch \(E(-1|4)\) und \(F(5|1)\)`,
- q:R`Bestimme die Funktionsgleichung und berechne die Nullstelle.`,
- fields:[F(R`Steigung \(m =\)`,-0.5), F(R`y-Achsenabschnitt \(b =\)`,3.5), F(R`Nullstelle \(x_0 =\)`,7)],
+{id:'l1', card:'gerade', lv:'g', type:'input', title:SP(R`Gerade durch \(A(1|3)\) und \(B(4|9)\)`, R`Line through \(A(1|3)\) and \(B(4|9)\)`),
+ q:SP(R`Bestimme die Funktionsgleichung \(f(x) = mx + b\) und berechne die Nullstelle.`, R`Find the equation \(f(x) = mx + b\) and calculate the zero.`),
+ fields:[F(SP(R`Steigung \(m =\)`, R`Gradient \(m =\)`),2), F(SP(R`y-Achsenabschnitt \(b =\)`, R`y-intercept \(b =\)`),1), F(SP(R`Nullstelle \(x_0 =\)`, R`Zero \(x_0 =\)`),-0.5)],
+ hint:SP('Prüfe die rot markierten Felder. Kontrolliere die Steigungsformel, das Einsetzen und das Umstellen.', 'Check the fields marked red. Check the gradient formula, the substitution and the rearranging.'),
+ tips:[SP(R`Steigung: \(m = \dfrac{y_2 - y_1}{x_2 - x_1}\). Oben und unten muss dieselbe Reihenfolge der Punkte stehen.`, R`Gradient: \(m = \dfrac{y_2 - y_1}{x_2 - x_1}\). The points must be in the same order at the top and bottom.`),
+       SP(R`Für \(b\): Setze \(m\) und die Koordinaten eines Punktes in \(f(x) = mx + b\) ein und löse nach \(b\) auf.`, R`For \(b\): substitute \(m\) and the coordinates of one point into \(f(x) = mx + b\) and solve for \(b\).`),
+       SP('Nullstelle: Setze den Funktionsterm gleich 0 und löse die Gleichung.', 'Zero: set the function expression equal to 0 and solve the equation.')],
+ sol:SP(R`<b>Musterlösung</b><br>\(m = \dfrac{9 - 3}{4 - 1} = \dfrac{6}{3} = 2\)<br>\(3 = 2 \cdot 1 + b \Rightarrow b = 1\), also \(f(x) = 2x + 1\)<br>\(2x + 1 = 0 \Rightarrow 2x = -1 \Rightarrow x_0 = -0{,}5\)`, R`<b>Model solution</b><br>\(m = \dfrac{9 - 3}{4 - 1} = \dfrac{6}{3} = 2\)<br>\(3 = 2 \cdot 1 + b \Rightarrow b = 1\), so \(f(x) = 2x + 1\)<br>\(2x + 1 = 0 \Rightarrow 2x = -1 \Rightarrow x_0 = -0.5\)`)},
+{id:'l2', card:'gerade', lv:'g', type:'input', title:SP(R`Gerade durch \(C(-2|1)\) und \(D(2|{-7})\)`, R`Line through \(C(-2|1)\) and \(D(2|{-7})\)`),
+ q:SP(R`Bestimme die Funktionsgleichung \(f(x) = mx + b\) und berechne die Nullstelle.`, R`Find the equation \(f(x) = mx + b\) and calculate the zero.`),
+ fields:[F(SP(R`Steigung \(m =\)`, R`Gradient \(m =\)`),-2), F(SP(R`y-Achsenabschnitt \(b =\)`, R`y-intercept \(b =\)`),-3), F(SP(R`Nullstelle \(x_0 =\)`, R`Zero \(x_0 =\)`),-1.5)],
+ hint:SP('Prüfe die rot markierten Felder. Achte besonders auf die Vorzeichen beim Subtrahieren negativer Zahlen.', 'Check the fields marked red. Pay particular attention to the signs when subtracting negative numbers.'),
+ tips:[SP(R`Bei \(x_2 - x_1\) steht hier \(2 - (-2)\). Minus mal Minus beachten!`, R`For \(x_2 - x_1\) you have \(2 - (-2)\) here. Watch minus times minus!`),
+       SP(R`Für \(b\): Setze \(m\) und einen der Punkte in \(f(x) = mx + b\) ein und löse nach \(b\) auf.`, R`For \(b\): substitute \(m\) and one of the points into \(f(x) = mx + b\) and solve for \(b\).`),
+       SP('Nullstelle: Setze den Funktionsterm gleich 0 und löse die Gleichung.', 'Zero: set the function expression equal to 0 and solve the equation.')],
+ sol:SP(R`<b>Musterlösung</b><br>\(m = \dfrac{-7 - 1}{2 - (-2)} = \dfrac{-8}{4} = -2\)<br>\(1 = -2 \cdot (-2) + b = 4 + b \Rightarrow b = -3\), also \(f(x) = -2x - 3\)<br>\(-2x - 3 = 0 \Rightarrow -2x = 3 \Rightarrow x_0 = -1{,}5\)`, R`<b>Model solution</b><br>\(m = \dfrac{-7 - 1}{2 - (-2)} = \dfrac{-8}{4} = -2\)<br>\(1 = -2 \cdot (-2) + b = 4 + b \Rightarrow b = -3\), so \(f(x) = -2x - 3\)<br>\(-2x - 3 = 0 \Rightarrow -2x = 3 \Rightarrow x_0 = -1.5\)`)},
+{id:'l3', card:'gerade', lv:'f', type:'input', title:SP(R`Gerade durch \(P(-4|{-1})\) und \(Q(2|8)\)`, R`Line through \(P(-4|{-1})\) and \(Q(2|8)\)`),
+ q:SP(R`Bestimme die Funktionsgleichung und berechne die Nullstelle. Gib die Nullstelle als Bruch an.`, R`Find the equation and calculate the zero. Give the zero as a fraction.`),
+ fields:[F(SP(R`Steigung \(m =\)`, R`Gradient \(m =\)`),1.5), F(SP(R`y-Achsenabschnitt \(b =\)`, R`y-intercept \(b =\)`),5), FR(SP(R`Nullstelle \(x_0 =\)`, R`Zero \(x_0 =\)`),-10/3)],
+ hint:SP('Prüfe die rot markierten Felder – besonders die Vorzeichen bei den negativen Koordinaten.', 'Check the fields marked red – especially the signs with the negative coordinates.'),
+ tips:[SP(R`Beide Differenzen in der Steigungsformel enthalten eine negative Zahl, die subtrahiert wird.`, R`Both differences in the gradient formula contain a negative number that is subtracted.`),
+       SP(R`Für \(b\) eignet sich der Punkt mit den einfacheren Koordinaten.`, R`For \(b\) use the point with the simpler coordinates.`),
+       SP(R`Bei der Nullstelle teilst du durch eine Dezimalzahl. Schreibe sie als Bruch, dann wird das Teilen einfacher.`, R`For the zero you divide by a decimal. Write it as a fraction, then dividing is easier.`)],
+ sol:SP(R`<b>Musterlösung</b><br>\(m = \dfrac{8 - (-1)}{2 - (-4)} = \dfrac{9}{6} = 1{,}5\)<br>\(8 = 1{,}5 \cdot 2 + b = 3 + b \Rightarrow b = 5\), also \(f(x) = 1{,}5x + 5\)<br>\(1{,}5x + 5 = 0 \Rightarrow 1{,}5x = -5 \Rightarrow x_0 = -\dfrac{5}{1{,}5} = -\dfrac{10}{3}\)`, R`<b>Model solution</b><br>\(m = \dfrac{8 - (-1)}{2 - (-4)} = \dfrac{9}{6} = 1.5\)<br>\(8 = 1.5 \cdot 2 + b = 3 + b \Rightarrow b = 5\), so \(f(x) = 1.5x + 5\)<br>\(1.5x + 5 = 0 \Rightarrow 1.5x = -5 \Rightarrow x_0 = -\dfrac{5}{1.5} = -\dfrac{10}{3}\)`)},
+{id:'l4', card:'gerade', lv:'f', type:'input', title:SP(R`Gerade durch \(E(-1|4)\) und \(F(5|1)\)`, R`Line through \(E(-1|4)\) and \(F(5|1)\)`),
+ q:SP(R`Bestimme die Funktionsgleichung und berechne die Nullstelle.`, R`Find the equation and calculate the zero.`),
+ fields:[F(SP(R`Steigung \(m =\)`, R`Gradient \(m =\)`),-0.5), F(SP(R`y-Achsenabschnitt \(b =\)`, R`y-intercept \(b =\)`),3.5), F(SP(R`Nullstelle \(x_0 =\)`, R`Zero \(x_0 =\)`),7)],
  hint:'Prüfe die rot markierten Felder.',
- tips:[R`Die Steigung ist hier keine ganze Zahl. Kürze den Bruch.`,
-       R`Beim Einsetzen von \(E\) entsteht ein Produkt aus zwei negativen Zahlen.`],
- sol:R`<b>Musterlösung</b><br>\(m = \dfrac{1 - 4}{5 - (-1)} = \dfrac{-3}{6} = -0{,}5\)<br>\(4 = -0{,}5 \cdot (-1) + b = 0{,}5 + b \Rightarrow b = 3{,}5\), also \(f(x) = -0{,}5x + 3{,}5\)<br>\(-0{,}5x + 3{,}5 = 0 \Rightarrow -0{,}5x = -3{,}5 \Rightarrow x_0 = 7\)`},
-{id:'l5', card:'gerade', lv:'f', type:'mc', title:'Fehler finden',
- q:R`Lena berechnet die Steigung der Geraden durch \(A(-1|5)\) und \(B(3|{-7})\) so: \(m = \dfrac{-7 - 5}{3 - 1} = -6\). Was ist falsch?`,
- options:[{t:R`Im Nenner muss \(3 - (-1)\) stehen.`,ok:1},{t:R`Im Zähler muss \(-7 + 5\) stehen.`},{t:'Zähler und Nenner sind vertauscht.'},{t:'Die Rechnung ist richtig.'}],
- hint:'Vergleiche die Zahlen in Zähler und Nenner genau mit den Koordinaten der beiden Punkte.',
- sol:R`<b>Lösung:</b> Lena hat für \(x_1\) die Zahl \(1\) statt \(-1\) eingesetzt. Richtig: \(m = \dfrac{-7 - 5}{3 - (-1)} = \dfrac{-12}{4} = -3\).`},
+ tips:[SP(R`Die Steigung ist hier keine ganze Zahl. Kürze den Bruch.`, R`The gradient is not a whole number here. Simplify the fraction.`),
+       SP(R`Beim Einsetzen von \(E\) entsteht ein Produkt aus zwei negativen Zahlen.`, R`When substituting \(E\) you get a product of two negative numbers.`)],
+ sol:SP(R`<b>Musterlösung</b><br>\(m = \dfrac{1 - 4}{5 - (-1)} = \dfrac{-3}{6} = -0{,}5\)<br>\(4 = -0{,}5 \cdot (-1) + b = 0{,}5 + b \Rightarrow b = 3{,}5\), also \(f(x) = -0{,}5x + 3{,}5\)<br>\(-0{,}5x + 3{,}5 = 0 \Rightarrow -0{,}5x = -3{,}5 \Rightarrow x_0 = 7\)`, R`<b>Model solution</b><br>\(m = \dfrac{1 - 4}{5 - (-1)} = \dfrac{-3}{6} = -0.5\)<br>\(4 = -0.5 \cdot (-1) + b = 0.5 + b \Rightarrow b = 3.5\), so \(f(x) = -0.5x + 3.5\)<br>\(-0.5x + 3.5 = 0 \Rightarrow -0.5x = -3.5 \Rightarrow x_0 = 7\)`)},
+{id:'l5', card:'gerade', lv:'f', type:'mc', title:SP('Fehler finden', 'Find the mistake'),
+ q:SP(R`Lena berechnet die Steigung der Geraden durch \(A(-1|5)\) und \(B(3|{-7})\) so: \(m = \dfrac{-7 - 5}{3 - 1} = -6\). Was ist falsch?`, R`Lena calculates the gradient of the line through \(A(-1|5)\) and \(B(3|{-7})\) like this: \(m = \dfrac{-7 - 5}{3 - 1} = -6\). What is wrong?`),
+ options:[{t:SP(R`Im Nenner muss \(3 - (-1)\) stehen.`, R`The denominator must be \(3 - (-1)\).`),ok:1},{t:SP(R`Im Zähler muss \(-7 + 5\) stehen.`, R`The numerator must be \(-7 + 5\).`)},{t:SP('Zähler und Nenner sind vertauscht.', 'Numerator and denominator are swapped.')},{t:SP('Die Rechnung ist richtig.', 'The calculation is correct.')}],
+ hint:SP('Vergleiche die Zahlen in Zähler und Nenner genau mit den Koordinaten der beiden Punkte.', 'Compare the numbers in the numerator and denominator carefully with the coordinates of the two points.'),
+ sol:SP(R`<b>Lösung:</b> Lena hat für \(x_1\) die Zahl \(1\) statt \(-1\) eingesetzt. Richtig: \(m = \dfrac{-7 - 5}{3 - (-1)} = \dfrac{-12}{4} = -3\).`, R`<b>Solution:</b> Lena used the number \(1\) instead of \(-1\) for \(x_1\). Correct: \(m = \dfrac{-7 - 5}{3 - (-1)} = \dfrac{-12}{4} = -3\).`)},
 
 /* ---------- 5 Lineare Sachaufgaben ---------- */
-{type:'ctx', card:'sachlin', lv:'g', html:R`<b>Pool:</b> Aus einem Pool wird gleichmäßig Wasser abgepumpt. Zwei Stunden nach Beginn sind noch 42 m³ Wasser im Pool, nach sechs Stunden noch 30 m³. Die lineare Funktion \(v\) gibt die Wassermenge (in m³) nach \(x\) Stunden an.`},
-{id:'s1', card:'sachlin', lv:'g', type:'input', title:'a) Funktionsgleichung aufstellen',
- q:R`Bestimme \(m\) und \(b\) in \(v(x) = mx + b\).`,
+{type:'ctx', card:'sachlin', lv:'g', html:SP(R`<b>Pool:</b> Aus einem Pool wird gleichmäßig Wasser abgepumpt. Zwei Stunden nach Beginn sind noch 42 m³ Wasser im Pool, nach sechs Stunden noch 30 m³. Die lineare Funktion \(v\) gibt die Wassermenge (in m³) nach \(x\) Stunden an.`, R`<b>Pool:</b> Water is pumped out of a pool at a constant rate. Two hours after the start there are still 42 m³ of water in the pool, after six hours 30 m³. The linear function \(v\) gives the amount of water (in m³) after \(x\) hours.`)},
+{id:'s1', card:'sachlin', lv:'g', type:'input', title:SP('a) Funktionsgleichung aufstellen', 'a) Setting up the equation'),
+ q:SP(R`Bestimme \(m\) und \(b\) in \(v(x) = mx + b\).`, R`Find \(m\) and \(b\) in \(v(x) = mx + b\).`),
  fields:[F(R`\(m =\)`,-3), F(R`\(b =\)`,48)],
- hint:'Prüfe die rot markierten Felder. Hast du die Angaben richtig als Punkte aufgeschrieben?',
- tips:[R`Schreibe die Angaben als Punkte: Der x-Wert ist die Zeit in Stunden, der y-Wert die Wassermenge.`,
-       R`Mit den beiden Punkten bestimmst du wie gewohnt erst \(m\), dann \(b\).`],
- sol:R`<b>Musterlösung</b><br>Punkte: \((2|42)\) und \((6|30)\)<br>\(m = \dfrac{30 - 42}{6 - 2} = \dfrac{-12}{4} = -3\)<br>\(42 = -3 \cdot 2 + b \Rightarrow b = 48\), also \(v(x) = -3x + 48\)`},
-{id:'s2', card:'sachlin', lv:'g', type:'mc', title:R`b) Bedeutung von \(m\)`,
- q:R`Was bedeutet \(m = -3\) im Sachzusammenhang?`,
- options:[{t:'Pro Stunde werden 3 m³ Wasser abgepumpt.',ok:1},{t:'Pro Stunde kommen 3 m³ Wasser hinzu.'},{t:'Nach 3 Stunden ist der Pool leer.'},{t:'Zu Beginn sind 3 m³ Wasser im Pool.'}],
- hint:'Die Steigung gibt an, wie sich der y-Wert ändert, wenn x um 1 größer wird. Was bedeutet hier das Minus?',
- sol:'<b>Lösung:</b> Die Steigung gibt die Änderung pro Stunde an. Das Minus bedeutet: Die Wassermenge nimmt ab – pro Stunde um 3 m³.'},
-{id:'s3', card:'sachlin', lv:'g', type:'mc', title:R`b) Bedeutung von \(b\)`,
- q:R`Was bedeutet \(b = 48\) im Sachzusammenhang?`,
- options:[{t:'Zu Beginn sind 48 m³ Wasser im Pool.',ok:1},{t:'Pro Stunde werden 48 m³ abgepumpt.'},{t:'Nach 48 Stunden ist der Pool leer.'},{t:'Am Ende sind noch 48 m³ Wasser im Pool.'}],
- hint:R`\(b\) ist der Funktionswert an der Stelle \(x = 0\). Welcher Zeitpunkt ist das?`,
- sol:R`<b>Lösung:</b> \(v(0) = 48\). Zum Zeitpunkt \(x = 0\), also zu Beginn, sind 48 m³ Wasser im Pool.`},
-{id:'s4', card:'sachlin', lv:'g', type:'input', title:'c) Wann ist der Pool leer?',
- q:'Berechne, nach wie vielen Stunden der Pool leer ist.',
+ hint:SP('Prüfe die rot markierten Felder. Hast du die Angaben richtig als Punkte aufgeschrieben?', 'Check the fields marked red. Did you write the information as points correctly?'),
+ tips:[SP(R`Schreibe die Angaben als Punkte: Der x-Wert ist die Zeit in Stunden, der y-Wert die Wassermenge.`, R`Write the information as points: the x-value is the time in hours, the y-value the amount of water.`),
+       SP(R`Mit den beiden Punkten bestimmst du wie gewohnt erst \(m\), dann \(b\).`, R`With the two points you find first \(m\), then \(b\) as usual.`)],
+ sol:SP(R`<b>Musterlösung</b><br>Punkte: \((2|42)\) und \((6|30)\)<br>\(m = \dfrac{30 - 42}{6 - 2} = \dfrac{-12}{4} = -3\)<br>\(42 = -3 \cdot 2 + b \Rightarrow b = 48\), also \(v(x) = -3x + 48\)`, R`<b>Model solution</b><br>Points: \((2|42)\) and \((6|30)\)<br>\(m = \dfrac{30 - 42}{6 - 2} = \dfrac{-12}{4} = -3\)<br>\(42 = -3 \cdot 2 + b \Rightarrow b = 48\), so \(v(x) = -3x + 48\)`)},
+{id:'s2', card:'sachlin', lv:'g', type:'mc', title:SP(R`b) Bedeutung von \(m\)`, R`b) Meaning of \(m\)`),
+ q:SP(R`Was bedeutet \(m = -3\) im Sachzusammenhang?`, R`What does \(m = -3\) mean in context?`),
+ options:[{t:SP('Pro Stunde werden 3 m³ Wasser abgepumpt.', '3 m³ of water are pumped out per hour.'),ok:1},{t:SP('Pro Stunde kommen 3 m³ Wasser hinzu.', '3 m³ of water are added per hour.')},{t:SP('Nach 3 Stunden ist der Pool leer.', 'After 3 hours the pool is empty.')},{t:SP('Zu Beginn sind 3 m³ Wasser im Pool.', 'At the start there are 3 m³ of water in the pool.')}],
+ hint:SP('Die Steigung gibt an, wie sich der y-Wert ändert, wenn x um 1 größer wird. Was bedeutet hier das Minus?', 'The gradient tells you how the y-value changes when x increases by 1. What does the minus mean here?'),
+ sol:SP('<b>Lösung:</b> Die Steigung gibt die Änderung pro Stunde an. Das Minus bedeutet: Die Wassermenge nimmt ab – pro Stunde um 3 m³.', '<b>Solution:</b> the gradient gives the change per hour. The minus means: the amount of water decreases – by 3 m³ per hour.')},
+{id:'s3', card:'sachlin', lv:'g', type:'mc', title:SP(R`b) Bedeutung von \(b\)`, R`b) Meaning of \(b\)`),
+ q:SP(R`Was bedeutet \(b = 48\) im Sachzusammenhang?`, R`What does \(b = 48\) mean in context?`),
+ options:[{t:SP('Zu Beginn sind 48 m³ Wasser im Pool.', 'At the start there are 48 m³ of water in the pool.'),ok:1},{t:SP('Pro Stunde werden 48 m³ abgepumpt.', '48 m³ are pumped out per hour.')},{t:SP('Nach 48 Stunden ist der Pool leer.', 'After 48 hours the pool is empty.')},{t:SP('Am Ende sind noch 48 m³ Wasser im Pool.', 'At the end there are still 48 m³ of water in the pool.')}],
+ hint:SP(R`\(b\) ist der Funktionswert an der Stelle \(x = 0\). Welcher Zeitpunkt ist das?`, R`\(b\) is the function value at \(x = 0\). Which point in time is that?`),
+ sol:SP(R`<b>Lösung:</b> \(v(0) = 48\). Zum Zeitpunkt \(x = 0\), also zu Beginn, sind 48 m³ Wasser im Pool.`, R`<b>Solution:</b> \(v(0) = 48\). At time \(x = 0\), i.e. at the start, there are 48 m³ of water in the pool.`)},
+{id:'s4', card:'sachlin', lv:'g', type:'input', title:SP('c) Wann ist der Pool leer?', 'c) When is the pool empty?'),
+ q:SP('Berechne, nach wie vielen Stunden der Pool leer ist.', 'Calculate after how many hours the pool is empty.'),
  fields:[FU(R`\(x =\)`,16,['h','min','m³'],'h')],
- hint:'Überlege, welchen Wert die Funktion hat, wenn der Pool leer ist.',
- tips:['„Leer“ heißt: Die Wassermenge ist 0. Setze den Funktionsterm gleich 0 und löse nach x auf.'],
- sol:R`<b>Musterlösung</b><br>\(-3x + 48 = 0 \Rightarrow -3x = -48 \Rightarrow x = 16\)<br><i>Antwortsatz:</i> Nach 16 Stunden ist der Pool leer.`},
-{type:'ctx', card:'sachlin', lv:'f', html:R`<b>Tablet-Akku:</b> Der Akku eines Tablets entlädt sich gleichmäßig. Zwei Stunden nach dem Einschalten zeigt er noch 84 %, nach fünf Stunden noch 66 %. Die lineare Funktion \(z\) gibt den Ladezustand (in %) nach \(x\) Stunden an.`},
-{id:'s5', card:'sachlin', lv:'f', type:'input', title:'a) Funktionsgleichung aufstellen',
- q:R`Bestimme \(m\) und \(b\) in \(z(x) = mx + b\).`,
+ hint:SP('Überlege, welchen Wert die Funktion hat, wenn der Pool leer ist.', 'Think about what value the function has when the pool is empty.'),
+ tips:[SP('„Leer“ heißt: Die Wassermenge ist 0. Setze den Funktionsterm gleich 0 und löse nach x auf.', '"Empty" means: the amount of water is 0. Set the function expression equal to 0 and solve for x.')],
+ sol:SP(R`<b>Musterlösung</b><br>\(-3x + 48 = 0 \Rightarrow -3x = -48 \Rightarrow x = 16\)<br><i>Antwortsatz:</i> Nach 16 Stunden ist der Pool leer.`, R`<b>Model solution</b><br>\(-3x + 48 = 0 \Rightarrow -3x = -48 \Rightarrow x = 16\)<br><i>Answer sentence:</i> after 16 hours the pool is empty.`)},
+{type:'ctx', card:'sachlin', lv:'f', html:SP(R`<b>Tablet-Akku:</b> Der Akku eines Tablets entlädt sich gleichmäßig. Zwei Stunden nach dem Einschalten zeigt er noch 84 %, nach fünf Stunden noch 66 %. Die lineare Funktion \(z\) gibt den Ladezustand (in %) nach \(x\) Stunden an.`, R`<b>Tablet battery:</b> a tablet's battery discharges at a constant rate. Two hours after switching on it still shows 84 %, after five hours 66 %. The linear function \(z\) gives the charge (in %) after \(x\) hours.`)},
+{id:'s5', card:'sachlin', lv:'f', type:'input', title:SP('a) Funktionsgleichung aufstellen', 'a) Setting up the equation'),
+ q:SP(R`Bestimme \(m\) und \(b\) in \(z(x) = mx + b\).`, R`Find \(m\) and \(b\) in \(z(x) = mx + b\).`),
  fields:[F(R`\(m =\)`,-6), F(R`\(b =\)`,96)],
  hint:'Prüfe die rot markierten Felder.',
- tips:['Schreibe die beiden Angaben als Punkte (Zeit | Ladezustand).',R`Bestimme zuerst \(m\), dann \(b\) durch Einsetzen eines Punktes.`],
- sol:R`<b>Musterlösung</b><br>Punkte: \((2|84)\) und \((5|66)\)<br>\(m = \dfrac{66 - 84}{5 - 2} = \dfrac{-18}{3} = -6\)<br>\(84 = -6 \cdot 2 + b \Rightarrow b = 96\), also \(z(x) = -6x + 96\)`},
-{id:'s6', card:'sachlin', lv:'f', type:'input', title:'b) Ein Viertel',
- q:'Berechne, nach welcher Zeit der Akku nur noch ein Viertel seines Anfangswerts anzeigt.',
+ tips:[SP('Schreibe die beiden Angaben als Punkte (Zeit | Ladezustand).', 'Write the two pieces of information as points (time | charge).'),SP(R`Bestimme zuerst \(m\), dann \(b\) durch Einsetzen eines Punktes.`, R`First find \(m\), then \(b\) by substituting a point.`)],
+ sol:SP(R`<b>Musterlösung</b><br>Punkte: \((2|84)\) und \((5|66)\)<br>\(m = \dfrac{66 - 84}{5 - 2} = \dfrac{-18}{3} = -6\)<br>\(84 = -6 \cdot 2 + b \Rightarrow b = 96\), also \(z(x) = -6x + 96\)`, R`<b>Model solution</b><br>Points: \((2|84)\) and \((5|66)\)<br>\(m = \dfrac{66 - 84}{5 - 2} = \dfrac{-18}{3} = -6\)<br>\(84 = -6 \cdot 2 + b \Rightarrow b = 96\), so \(z(x) = -6x + 96\)`)},
+{id:'s6', card:'sachlin', lv:'f', type:'input', title:SP('b) Ein Viertel', 'b) A quarter'),
+ q:SP('Berechne, nach welcher Zeit der Akku nur noch ein Viertel seines Anfangswerts anzeigt.', 'Calculate after what time the battery shows only a quarter of its starting value.'),
  fields:[FU(R`\(x =\)`,12,['h','min','%'],'h')],
- hint:'Prüfe, welchen Ladezustand du gleich dem Funktionsterm gesetzt hast.',
- tips:['Den Anfangswert findest du in deiner Funktionsgleichung.','Berechne ein Viertel davon, setze diesen Wert mit dem Funktionsterm gleich und löse nach x auf.'],
- sol:R`<b>Musterlösung</b><br>Anfangswert: 96 %; ein Viertel: \(96 : 4 = 24\)<br>\(-6x + 96 = 24 \Rightarrow -6x = -72 \Rightarrow x = 12\)<br><i>Antwortsatz:</i> Nach 12 Stunden zeigt der Akku nur noch ein Viertel (24 %) an.`},
-{id:'s7', card:'sachlin', lv:'f', type:'mc', title:'c) Zweites Tablet',
- q:R`Ein zweites Tablet wird gleichzeitig eingeschaltet. Es startet mit 80 % und verliert pro Stunde 4 Prozentpunkte. Welche Funktion \(k\) beschreibt seinen Ladezustand?`,
+ hint:SP('Prüfe, welchen Ladezustand du gleich dem Funktionsterm gesetzt hast.', 'Check which charge you set equal to the function expression.'),
+ tips:[SP('Den Anfangswert findest du in deiner Funktionsgleichung.', 'You find the starting value in your equation.'),SP('Berechne ein Viertel davon, setze diesen Wert mit dem Funktionsterm gleich und löse nach x auf.', 'Work out a quarter of it, set this value equal to the function expression and solve for x.')],
+ sol:SP(R`<b>Musterlösung</b><br>Anfangswert: 96 %; ein Viertel: \(96 : 4 = 24\)<br>\(-6x + 96 = 24 \Rightarrow -6x = -72 \Rightarrow x = 12\)<br><i>Antwortsatz:</i> Nach 12 Stunden zeigt der Akku nur noch ein Viertel (24 %) an.`, R`<b>Model solution</b><br>Starting value: 96 %; a quarter: \(96 : 4 = 24\)<br>\(-6x + 96 = 24 \Rightarrow -6x = -72 \Rightarrow x = 12\)<br><i>Answer sentence:</i> after 12 hours the battery shows only a quarter (24 %).`)},
+{id:'s7', card:'sachlin', lv:'f', type:'mc', title:SP('c) Zweites Tablet', 'c) A second tablet'),
+ q:SP(R`Ein zweites Tablet wird gleichzeitig eingeschaltet. Es startet mit 80 % und verliert pro Stunde 4 Prozentpunkte. Welche Funktion \(k\) beschreibt seinen Ladezustand?`, R`A second tablet is switched on at the same time. It starts at 80 % and loses 4 percentage points per hour. Which function \(k\) describes its charge?`),
  options:[{t:R`\(k(x) = -4x + 80\)`,ok:1},{t:R`\(k(x) = 4x + 80\)`},{t:R`\(k(x) = -80x + 4\)`},{t:R`\(k(x) = -4x - 80\)`}],
- hint:'Welche Angabe ist die Änderung pro Stunde, welche der Startwert? Und nimmt der Ladezustand zu oder ab?',
- sol:R`<b>Lösung:</b> Startwert \(b = 80\), Änderung pro Stunde \(m = -4\) (Abnahme): \(k(x) = -4x + 80\).`},
-{id:'s8', card:'sachlin', lv:'f', type:'input', title:'d) Gleicher Ladezustand',
- q:'Berechne, nach welcher Zeit beide Tablets denselben Ladezustand haben, und gib diesen an.',
+ hint:SP('Welche Angabe ist die Änderung pro Stunde, welche der Startwert? Und nimmt der Ladezustand zu oder ab?', 'Which value is the change per hour, which the starting value? And does the charge increase or decrease?'),
+ sol:SP(R`<b>Lösung:</b> Startwert \(b = 80\), Änderung pro Stunde \(m = -4\) (Abnahme): \(k(x) = -4x + 80\).`, R`<b>Solution:</b> starting value \(b = 80\), change per hour \(m = -4\) (decrease): \(k(x) = -4x + 80\).`)},
+{id:'s8', card:'sachlin', lv:'f', type:'input', title:SP('d) Gleicher Ladezustand', 'd) Same charge'),
+ q:SP('Berechne, nach welcher Zeit beide Tablets denselben Ladezustand haben, und gib diesen an.', 'Calculate after what time both tablets have the same charge and give this charge.'),
  fields:[FU('Zeitpunkt:',8,['h','min','%'],'h'), FU('Ladezustand:',48,['%','h','min'],'%')],
  hint:'Prüfe die rot markierten Felder.',
- tips:['Gleicher Ladezustand heißt: Beide Funktionsterme haben denselben Wert. Setze sie gleich.','Den Ladezustand erhältst du, wenn du die gefundene Zeit in eine der beiden Funktionen einsetzt.'],
- sol:R`<b>Musterlösung</b><br>\(-6x + 96 = -4x + 80 \quad | +6x - 80\)<br>\(16 = 2x \Rightarrow x = 8\)<br>\(z(8) = -6 \cdot 8 + 96 = 48\)<br><i>Antwortsatz:</i> Nach 8 Stunden zeigen beide Tablets 48 % an.`},
+ tips:[SP('Gleicher Ladezustand heißt: Beide Funktionsterme haben denselben Wert. Setze sie gleich.', 'Same charge means: both function expressions have the same value. Set them equal.'),SP('Den Ladezustand erhältst du, wenn du die gefundene Zeit in eine der beiden Funktionen einsetzt.', 'You get the charge by substituting the time you found into one of the two functions.')],
+ sol:SP(R`<b>Musterlösung</b><br>\(-6x + 96 = -4x + 80 \quad | +6x - 80\)<br>\(16 = 2x \Rightarrow x = 8\)<br>\(z(8) = -6 \cdot 8 + 96 = 48\)<br><i>Antwortsatz:</i> Nach 8 Stunden zeigen beide Tablets 48 % an.`, R`<b>Model solution</b><br>\(-6x + 96 = -4x + 80 \quad | +6x - 80\)<br>\(16 = 2x \Rightarrow x = 8\)<br>\(z(8) = -6 \cdot 8 + 96 = 48\)<br><i>Answer sentence:</i> after 8 hours both tablets show 48 %.`)},
 
 /* ---------- 6 Rechnen mit f(x) = ax² ---------- */
-{id:'a1', card:'parabel', lv:'g', type:'tf', labels:['liegt darauf','liegt nicht darauf'], title:'Punktprobe',
- q:R`Gegeben ist \(f(x) = 3x^2\). Prüfe rechnerisch, ob die Punkte auf dem Graphen von \(f\) liegen.`,
+{id:'a1', card:'parabel', lv:'g', type:'tf', labels:[SP('liegt darauf', 'lies on it'),SP('liegt nicht darauf', 'does not lie on it')], title:SP('Punktprobe', 'Point test'),
+ q:SP(R`Gegeben ist \(f(x) = 3x^2\). Prüfe rechnerisch, ob die Punkte auf dem Graphen von \(f\) liegen.`, R`\(f(x) = 3x^2\) is given. Check by calculation whether the points lie on the graph of \(f\).`),
  statements:[{t:R`\(A(2|12)\)`,ok:true},{t:R`\(B(-3|27)\)`,ok:true},{t:R`\(C(-2|{-12})\)`,ok:false},{t:R`\(D(4|36)\)`,ok:false}],
- hint:'Setze den x-Wert in f ein und vergleiche das Ergebnis mit dem y-Wert des Punktes.',
- sol:R`<b>Musterlösung</b><br>\(f(2) = 3 \cdot 4 = 12\) → \(A\) liegt darauf<br>\(f(-3) = 3 \cdot 9 = 27\) → \(B\) liegt darauf<br>\(f(-2) = 12 \neq -12\) → \(C\) nicht<br>\(f(4) = 3 \cdot 16 = 48 \neq 36\) → \(D\) nicht`},
-{id:'a2', card:'parabel', lv:'g', type:'input', anyOrder:true, title:'x-Werte berechnen',
- q:R`Berechne für \(f(x) = 3x^2\) die x-Werte, für die \(f(x) = 75\) gilt.`,
+ hint:SP('Setze den x-Wert in f ein und vergleiche das Ergebnis mit dem y-Wert des Punktes.', 'Substitute the x-value into f and compare the result with the y-value of the point.'),
+ sol:SP(R`<b>Musterlösung</b><br>\(f(2) = 3 \cdot 4 = 12\) → \(A\) liegt darauf<br>\(f(-3) = 3 \cdot 9 = 27\) → \(B\) liegt darauf<br>\(f(-2) = 12 \neq -12\) → \(C\) nicht<br>\(f(4) = 3 \cdot 16 = 48 \neq 36\) → \(D\) nicht`, R`<b>Model solution</b><br>\(f(2) = 3 \cdot 4 = 12\) → \(A\) lies on it<br>\(f(-3) = 3 \cdot 9 = 27\) → \(B\) lies on it<br>\(f(-2) = 12 \neq -12\) → \(C\) does not<br>\(f(4) = 3 \cdot 16 = 48 \neq 36\) → \(D\) does not`)},
+{id:'a2', card:'parabel', lv:'g', type:'input', anyOrder:true, title:SP('x-Werte berechnen', 'Calculating x-values'),
+ q:SP(R`Berechne für \(f(x) = 3x^2\) die x-Werte, für die \(f(x) = 75\) gilt.`, R`For \(f(x) = 3x^2\) calculate the x-values for which \(f(x) = 75\).`),
  fields:[F(R`\(x_1 =\)`,5), F(R`\(x_2 =\)`,-5)],
  hint:'Prüfe die rot markierten Felder.',
- tips:[R`Stelle \(3x^2 = 75\) nach \(x^2\) um.`,'Beim Wurzelziehen gibt es zwei Lösungen – eine positive und eine negative.'],
- sol:R`<b>Musterlösung</b><br>\(3x^2 = 75 \quad | :3\)<br>\(x^2 = 25\)<br>\(x_1 = 5\), \(x_2 = -5\)`},
-{id:'a3', card:'parabel', lv:'g', type:'input', title:R`Streckfaktor \(a\) bestimmen`,
- q:R`Der Graph von \(g(x) = ax^2\) verläuft durch \(R(2|{-6})\). Bestimme \(a\).`,
+ tips:[SP(R`Stelle \(3x^2 = 75\) nach \(x^2\) um.`, R`Rearrange \(3x^2 = 75\) for \(x^2\).`),SP('Beim Wurzelziehen gibt es zwei Lösungen – eine positive und eine negative.', 'When taking the root there are two solutions – a positive one and a negative one.')],
+ sol:SP(R`<b>Musterlösung</b><br>\(3x^2 = 75 \quad | :3\)<br>\(x^2 = 25\)<br>\(x_1 = 5\), \(x_2 = -5\)`, R`<b>Model solution</b><br>\(3x^2 = 75 \quad | :3\)<br>\(x^2 = 25\)<br>\(x_1 = 5\), \(x_2 = -5\)`)},
+{id:'a3', card:'parabel', lv:'g', type:'input', title:SP(R`Streckfaktor \(a\) bestimmen`, R`Finding the stretch factor \(a\)`),
+ q:SP(R`Der Graph von \(g(x) = ax^2\) verläuft durch \(R(2|{-6})\). Bestimme \(a\).`, R`The graph of \(g(x) = ax^2\) passes through \(R(2|{-6})\). Find \(a\).`),
  fields:[F(R`\(a =\)`,-1.5)],
- hint:'Prüfe das Einsetzen und das Umstellen.',
- tips:[R`Setze die Koordinaten von \(R\) in \(g(x) = ax^2\) ein: den x-Wert für \(x\), den y-Wert für \(g(x)\).`,R`Löse die entstandene Gleichung nach \(a\) auf.`],
- sol:R`<b>Musterlösung</b><br>\(-6 = a \cdot 2^2 = 4a \quad | :4\)<br>\(a = -1{,}5\), also \(g(x) = -1{,}5x^2\)`},
-{id:'a4', card:'parabel', lv:'g', type:'mc', title:'Verlauf beschreiben',
- q:R`Wie verläuft der Graph von \(g(x) = -1{,}5x^2\) im Vergleich zur Normalparabel?`,
+ hint:SP('Prüfe das Einsetzen und das Umstellen.', 'Check the substitution and the rearranging.'),
+ tips:[SP(R`Setze die Koordinaten von \(R\) in \(g(x) = ax^2\) ein: den x-Wert für \(x\), den y-Wert für \(g(x)\).`, R`Substitute the coordinates of \(R\) into \(g(x) = ax^2\): the x-value for \(x\), the y-value for \(g(x)\).`),SP(R`Löse die entstandene Gleichung nach \(a\) auf.`, R`Solve the resulting equation for \(a\).`)],
+ sol:SP(R`<b>Musterlösung</b><br>\(-6 = a \cdot 2^2 = 4a \quad | :4\)<br>\(a = -1{,}5\), also \(g(x) = -1{,}5x^2\)`, R`<b>Model solution</b><br>\(-6 = a \cdot 2^2 = 4a \quad | :4\)<br>\(a = -1.5\), so \(g(x) = -1.5x^2\)`)},
+{id:'a4', card:'parabel', lv:'g', type:'mc', title:SP('Verlauf beschreiben', 'Describing the shape'),
+ q:SP(R`Wie verläuft der Graph von \(g(x) = -1{,}5x^2\) im Vergleich zur Normalparabel?`, R`What does the graph of \(g(x) = -1.5x^2\) look like compared with the standard parabola?`),
  options:descOpts(2),
- hint:R`Prüfe nacheinander: Was sagt das Vorzeichen von \(a\), was sagt der Betrag von \(a\)?`,
- sol:R`<b>Lösung:</b> \(a = -1{,}5\) ist negativ → nach unten geöffnet. \(|a| = 1{,}5 > 1\) → gestreckt (schmaler).`},
-{id:'a5', card:'parabel', lv:'f', type:'tf', labels:['liegt darauf','liegt nicht darauf'], title:'Punktprobe',
- q:R`Gegeben ist \(f(x) = -2{,}5x^2\). Prüfe rechnerisch, ob die Punkte auf dem Graphen von \(f\) liegen.`,
- statements:[{t:R`\(P(2|{-10})\)`,ok:true},{t:R`\(Q(-3|22{,}5)\)`,ok:false},{t:R`\(R(-1|{-2{,}5})\)`,ok:true},{t:R`\(S(0{,}4|{-0{,}4})\)`,ok:true}],
- hint:'Setze den x-Wert ein und vergleiche. Achte darauf, dass du erst quadrierst und dann mit −2,5 multiplizierst.',
- sol:R`<b>Musterlösung</b><br>\(f(2) = -2{,}5 \cdot 4 = -10\) → \(P\) liegt darauf<br>\(f(-3) = -2{,}5 \cdot 9 = -22{,}5 \neq 22{,}5\) → \(Q\) nicht<br>\(f(-1) = -2{,}5\) → \(R\) liegt darauf<br>\(f(0{,}4) = -2{,}5 \cdot 0{,}16 = -0{,}4\) → \(S\) liegt darauf`},
-{id:'a6', card:'parabel', lv:'f', type:'input', anyOrder:true, title:'x-Werte berechnen',
- q:R`Gegeben ist \(f(x) = 0{,}8x^2\). Berechne die x-Werte der Punkte auf dem Graphen, die den y-Wert 20 haben.`,
+ hint:SP(R`Prüfe nacheinander: Was sagt das Vorzeichen von \(a\), was sagt der Betrag von \(a\)?`, R`Check one after the other: what does the sign of \(a\) tell you, what does the absolute value of \(a\) tell you?`),
+ sol:SP(R`<b>Lösung:</b> \(a = -1{,}5\) ist negativ → nach unten geöffnet. \(|a| = 1{,}5 > 1\) → gestreckt (schmaler).`, R`<b>Solution:</b> \(a = -1.5\) is negative → opens downwards. \(|a| = 1.5 > 1\) → stretched (narrower).`)},
+{id:'a5', card:'parabel', lv:'f', type:'tf', labels:[SP('liegt darauf', 'lies on it'),SP('liegt nicht darauf', 'does not lie on it')], title:SP('Punktprobe', 'Point test'),
+ q:SP(R`Gegeben ist \(f(x) = -2{,}5x^2\). Prüfe rechnerisch, ob die Punkte auf dem Graphen von \(f\) liegen.`, R`\(f(x) = -2.5x^2\) is given. Check by calculation whether the points lie on the graph of \(f\).`),
+ statements:[{t:R`\(P(2|{-10})\)`,ok:true},{t:SP(R`\(Q(-3|22{,}5)\)`, R`\(Q(-3|22.5)\)`),ok:false},{t:SP(R`\(R(-1|{-2{,}5})\)`, R`\(R(-1|{-2.5})\)`),ok:true},{t:SP(R`\(S(0{,}4|{-0{,}4})\)`, R`\(S(0.4|{-0.4})\)`),ok:true}],
+ hint:SP('Setze den x-Wert ein und vergleiche. Achte darauf, dass du erst quadrierst und dann mit −2,5 multiplizierst.', 'Substitute the x-value and compare. Make sure you square first and then multiply by −2.5.'),
+ sol:SP(R`<b>Musterlösung</b><br>\(f(2) = -2{,}5 \cdot 4 = -10\) → \(P\) liegt darauf<br>\(f(-3) = -2{,}5 \cdot 9 = -22{,}5 \neq 22{,}5\) → \(Q\) nicht<br>\(f(-1) = -2{,}5\) → \(R\) liegt darauf<br>\(f(0{,}4) = -2{,}5 \cdot 0{,}16 = -0{,}4\) → \(S\) liegt darauf`, R`<b>Model solution</b><br>\(f(2) = -2.5 \cdot 4 = -10\) → \(P\) lies on it<br>\(f(-3) = -2.5 \cdot 9 = -22.5 \neq 22.5\) → \(Q\) does not<br>\(f(-1) = -2.5\) → \(R\) lies on it<br>\(f(0.4) = -2.5 \cdot 0.16 = -0.4\) → \(S\) lies on it`)},
+{id:'a6', card:'parabel', lv:'f', type:'input', anyOrder:true, title:SP('x-Werte berechnen', 'Calculating x-values'),
+ q:SP(R`Gegeben ist \(f(x) = 0{,}8x^2\). Berechne die x-Werte der Punkte auf dem Graphen, die den y-Wert 20 haben.`, R`\(f(x) = 0.8x^2\) is given. Calculate the x-values of the points on the graph that have the y-value 20.`),
  fields:[F(R`\(x_1 =\)`,5), F(R`\(x_2 =\)`,-5)],
  hint:'Prüfe die rot markierten Felder.',
- tips:[R`Setze \(f(x) = 20\) und stelle nach \(x^2\) um.`,'Denke an beide Lösungen.'],
- sol:R`<b>Musterlösung</b><br>\(0{,}8x^2 = 20 \quad | :0{,}8\)<br>\(x^2 = 25\)<br>\(x_1 = 5\), \(x_2 = -5\)`},
-{id:'a7', card:'parabel', lv:'f', type:'input', title:R`Streckfaktor \(a\) bestimmen`,
- q:R`Der Graph von \(g(x) = ax^2\) verläuft durch \(R(-6|9)\). Bestimme \(a\).`,
+ tips:[SP(R`Setze \(f(x) = 20\) und stelle nach \(x^2\) um.`, R`Set \(f(x) = 20\) and rearrange for \(x^2\).`),SP('Denke an beide Lösungen.', 'Remember both solutions.')],
+ sol:SP(R`<b>Musterlösung</b><br>\(0{,}8x^2 = 20 \quad | :0{,}8\)<br>\(x^2 = 25\)<br>\(x_1 = 5\), \(x_2 = -5\)`, R`<b>Model solution</b><br>\(0.8x^2 = 20 \quad | :0.8\)<br>\(x^2 = 25\)<br>\(x_1 = 5\), \(x_2 = -5\)`)},
+{id:'a7', card:'parabel', lv:'f', type:'input', title:SP(R`Streckfaktor \(a\) bestimmen`, R`Finding the stretch factor \(a\)`),
+ q:SP(R`Der Graph von \(g(x) = ax^2\) verläuft durch \(R(-6|9)\). Bestimme \(a\).`, R`The graph of \(g(x) = ax^2\) passes through \(R(-6|9)\). Find \(a\).`),
  fields:[F(R`\(a =\)`,0.25)],
- hint:'Prüfe das Einsetzen. Achte auf das Quadrieren der negativen Zahl.',
- tips:[R`Setze \(R\) in \(g(x) = ax^2\) ein.`,R`Das Quadrat einer negativen Zahl ist positiv.`],
- sol:R`<b>Musterlösung</b><br>\(9 = a \cdot (-6)^2 = 36a \quad | :36\)<br>\(a = \dfrac{9}{36} = 0{,}25\)`},
-{id:'a8', card:'parabel', lv:'f', type:'mc', title:'Verlauf beschreiben',
- q:R`Wie verläuft der Graph von \(g(x) = 0{,}25x^2\) im Vergleich zur Normalparabel?`,
+ hint:SP('Prüfe das Einsetzen. Achte auf das Quadrieren der negativen Zahl.', 'Check the substitution. Pay attention to squaring the negative number.'),
+ tips:[SP(R`Setze \(R\) in \(g(x) = ax^2\) ein.`, R`Substitute \(R\) into \(g(x) = ax^2\).`),SP(R`Das Quadrat einer negativen Zahl ist positiv.`, R`The square of a negative number is positive.`)],
+ sol:SP(R`<b>Musterlösung</b><br>\(9 = a \cdot (-6)^2 = 36a \quad | :36\)<br>\(a = \dfrac{9}{36} = 0{,}25\)`, R`<b>Model solution</b><br>\(9 = a \cdot (-6)^2 = 36a \quad | :36\)<br>\(a = \dfrac{9}{36} = 0.25\)`)},
+{id:'a8', card:'parabel', lv:'f', type:'mc', title:SP('Verlauf beschreiben', 'Describing the shape'),
+ q:SP(R`Wie verläuft der Graph von \(g(x) = 0{,}25x^2\) im Vergleich zur Normalparabel?`, R`What does the graph of \(g(x) = 0.25x^2\) look like compared with the standard parabola?`),
  options:descOpts(1),
- hint:R`Prüfe nacheinander: Was sagt das Vorzeichen von \(a\), was sagt der Betrag von \(a\)?`,
- sol:R`<b>Lösung:</b> \(a = 0{,}25 > 0\) → nach oben geöffnet; \(0{,}25 < 1\) → gestaucht (breiter).`},
-{id:'a9', card:'parabel', lv:'f', type:'input', title:'Parabel trifft Gerade',
- q:R`Der Graph von \(h(x) = ax^2\) und die Gerade \(k(x) = -x + 4\) haben einen gemeinsamen Punkt mit der x-Koordinate \(-2\). Bestimme die y-Koordinate dieses Punktes und \(a\).`,
+ hint:SP(R`Prüfe nacheinander: Was sagt das Vorzeichen von \(a\), was sagt der Betrag von \(a\)?`, R`Check one after the other: what does the sign of \(a\) tell you, what does the absolute value of \(a\) tell you?`),
+ sol:SP(R`<b>Lösung:</b> \(a = 0{,}25 > 0\) → nach oben geöffnet; \(0{,}25 < 1\) → gestaucht (breiter).`, R`<b>Solution:</b> \(a = 0.25 > 0\) → opens upwards; \(0.25 < 1\) → compressed (wider).`)},
+{id:'a9', card:'parabel', lv:'f', type:'input', title:SP('Parabel trifft Gerade', 'Parabola meets line'),
+ q:SP(R`Der Graph von \(h(x) = ax^2\) und die Gerade \(k(x) = -x + 4\) haben einen gemeinsamen Punkt mit der x-Koordinate \(-2\). Bestimme die y-Koordinate dieses Punktes und \(a\).`, R`The graph of \(h(x) = ax^2\) and the line \(k(x) = -x + 4\) have a common point with the x-coordinate \(-2\). Find the y-coordinate of this point and \(a\).`),
  fields:[F('y-Koordinate:',6), F(R`\(a =\)`,1.5)],
  hint:'Prüfe die rot markierten Felder.',
- tips:[R`Der gemeinsame Punkt liegt auch auf der Geraden. Mit \(k\) bestimmst du seine y-Koordinate.`,R`Diesen Punkt setzt du anschließend in \(h(x) = ax^2\) ein.`],
- sol:R`<b>Musterlösung</b><br>\(k(-2) = -(-2) + 4 = 6\), gemeinsamer Punkt \((-2|6)\)<br>\(6 = a \cdot (-2)^2 = 4a \Rightarrow a = 1{,}5\)`},
+ tips:[SP(R`Der gemeinsame Punkt liegt auch auf der Geraden. Mit \(k\) bestimmst du seine y-Koordinate.`, R`The common point also lies on the line. You find its y-coordinate with \(k\).`),SP(R`Diesen Punkt setzt du anschließend in \(h(x) = ax^2\) ein.`, R`Then substitute this point into \(h(x) = ax^2\).`)],
+ sol:SP(R`<b>Musterlösung</b><br>\(k(-2) = -(-2) + 4 = 6\), gemeinsamer Punkt \((-2|6)\)<br>\(6 = a \cdot (-2)^2 = 4a \Rightarrow a = 1{,}5\)`, R`<b>Model solution</b><br>\(k(-2) = -(-2) + 4 = 6\), common point \((-2|6)\)<br>\(6 = a \cdot (-2)^2 = 4a \Rightarrow a = 1.5\)`)},
 
 /* ---------- 7 Parabeln im Sachzusammenhang ---------- */
-{type:'ctx', card:'sachpar', lv:'g', fig:'schuessel', html:R`<b>Satellitenschüssel:</b> Der Querschnitt einer Satellitenschüssel hat die Form einer Parabel \(f(x) = ax^2\). Der tiefste Punkt liegt im Ursprung (1 Einheit ≙ 1 cm). Die Schüssel ist am Rand 40 cm breit und 10 cm tief.`},
-{id:'q1', card:'sachpar', lv:'g', type:'mc', title:'a) Randpunkt',
- q:'Welcher Punkt beschreibt den rechten Rand der Schüssel?',
+{type:'ctx', card:'sachpar', lv:'g', fig:'schuessel', html:SP(R`<b>Satellitenschüssel:</b> Der Querschnitt einer Satellitenschüssel hat die Form einer Parabel \(f(x) = ax^2\). Der tiefste Punkt liegt im Ursprung (1 Einheit ≙ 1 cm). Die Schüssel ist am Rand 40 cm breit und 10 cm tief.`, R`<b>Satellite dish:</b> the cross-section of a satellite dish has the shape of a parabola \(f(x) = ax^2\). The lowest point is at the origin (1 unit ≙ 1 cm). The dish is 40 cm wide at the rim and 10 cm deep.`)},
+{id:'q1', card:'sachpar', lv:'g', type:'mc', title:SP('a) Randpunkt', 'a) Point on the rim'),
+ q:SP('Welcher Punkt beschreibt den rechten Rand der Schüssel?', 'Which point describes the right-hand rim of the dish?'),
  options:[{t:R`\((20|10)\)`,ok:1},{t:R`\((40|10)\)`},{t:R`\((10|20)\)`},{t:R`\((10|40)\)`}],
- hint:'Die Breite verteilt sich auf beide Seiten der y-Achse. Welche Angabe gehört zur x-, welche zur y-Koordinate?',
- sol:R`<b>Lösung:</b> Die 40 cm Breite verteilen sich je zur Hälfte auf links und rechts → x-Wert 20. Die Tiefe 10 cm ist die Höhe des Randes über dem tiefsten Punkt → y-Wert 10. Also \((20|10)\).`},
-{id:'q2', card:'sachpar', lv:'g', type:'input', title:'a) Funktionsgleichung',
- q:R`Bestimme \(a\) in \(f(x) = ax^2\).`,
+ hint:SP('Die Breite verteilt sich auf beide Seiten der y-Achse. Welche Angabe gehört zur x-, welche zur y-Koordinate?', 'The width is split between both sides of the y-axis. Which value belongs to the x-coordinate, which to the y-coordinate?'),
+ sol:SP(R`<b>Lösung:</b> Die 40 cm Breite verteilen sich je zur Hälfte auf links und rechts → x-Wert 20. Die Tiefe 10 cm ist die Höhe des Randes über dem tiefsten Punkt → y-Wert 10. Also \((20|10)\).`, R`<b>Solution:</b> the 40 cm width is split half to the left and half to the right → x-value 20. The depth of 10 cm is the height of the rim above the lowest point → y-value 10. So \((20|10)\).`)},
+{id:'q2', card:'sachpar', lv:'g', type:'input', title:SP('a) Funktionsgleichung', 'a) Equation'),
+ q:SP(R`Bestimme \(a\) in \(f(x) = ax^2\).`, R`Find \(a\) in \(f(x) = ax^2\).`),
  fields:[F(R`\(a =\)`,0.025)],
- hint:'Prüfe das Einsetzen des Randpunkts und das Umstellen.',
- tips:[R`Setze den Randpunkt in \(f(x) = ax^2\) ein und löse nach \(a\) auf.`],
- sol:R`<b>Musterlösung</b><br>\(10 = a \cdot 20^2 = 400a \quad | :400\)<br>\(a = 0{,}025\), also \(f(x) = 0{,}025x^2\)`},
-{id:'q3', card:'sachpar', lv:'g', type:'table', title:'b) Wertetabelle',
- q:R`Vervollständige die Wertetabelle für \(f(x) = 0{,}025x^2\).`,
+ hint:SP('Prüfe das Einsetzen des Randpunkts und das Umstellen.', 'Check the substitution of the rim point and the rearranging.'),
+ tips:[SP(R`Setze den Randpunkt in \(f(x) = ax^2\) ein und löse nach \(a\) auf.`, R`Substitute the rim point into \(f(x) = ax^2\) and solve for \(a\).`)],
+ sol:SP(R`<b>Musterlösung</b><br>\(10 = a \cdot 20^2 = 400a \quad | :400\)<br>\(a = 0{,}025\), also \(f(x) = 0{,}025x^2\)`, R`<b>Model solution</b><br>\(10 = a \cdot 20^2 = 400a \quad | :400\)<br>\(a = 0.025\), so \(f(x) = 0.025x^2\)`)},
+{id:'q3', card:'sachpar', lv:'g', type:'table', title:SP('b) Wertetabelle', 'b) Table of values'),
+ q:SP(R`Vervollständige die Wertetabelle für \(f(x) = 0{,}025x^2\).`, R`Complete the table of values for \(f(x) = 0.025x^2\).`),
  xs:[-20,-15,-10,-5,0,5,10,15,20],
  rows:[{label:R`\(f(x)\)`, ans:[10,5.625,2.5,0.625,0,0.625,2.5,5.625,10]}],
- hint:'Prüfe die rot markierten Felder: erst quadrieren, dann mit 0,025 multiplizieren.',
- tips:['Die Tabelle ist symmetrisch. Du musst nur die Hälfte wirklich ausrechnen.'],
- sol:R`<b>Musterlösung</b><br>\(f(20) = 0{,}025 \cdot 400 = 10\); \(f(15) = 0{,}025 \cdot 225 = 5{,}625\); \(f(10) = 0{,}025 \cdot 100 = 2{,}5\); \(f(5) = 0{,}025 \cdot 25 = 0{,}625\); \(f(0) = 0\). Für negative x-Werte ergeben sich dieselben Werte.`},
-{id:'q4', card:'sachpar', lv:'g', type:'input', title:'c) Höhe neben der Mitte',
- q:'Berechne, wie hoch die Schüssel 10 cm neben der Mitte ist.',
- fields:[FU('Höhe:',2.5,['cm','cm²','m'],'cm')],
- hint:'Welche Koordinate ist hier gegeben, welche gesucht?',
- tips:['Der Abstand zur Mitte ist der x-Wert. Setze ihn in die Funktion ein.'],
- sol:R`<b>Musterlösung</b><br>\(f(10) = 0{,}025 \cdot 10^2 = 2{,}5\)<br><i>Antwortsatz:</i> 10 cm neben der Mitte ist die Schüssel 2,5 cm hoch.`},
-{id:'q5', card:'sachpar', lv:'g', type:'input', title:'d) Breite in bestimmter Höhe',
- q:'Berechne, wie breit die Schüssel in 6,4 cm Höhe ist.',
+ hint:SP('Prüfe die rot markierten Felder: erst quadrieren, dann mit 0,025 multiplizieren.', 'Check the fields marked red: first square, then multiply by 0.025.'),
+ tips:[SP('Die Tabelle ist symmetrisch. Du musst nur die Hälfte wirklich ausrechnen.', 'The table is symmetrical. You only really have to work out half of it.')],
+ sol:SP(R`<b>Musterlösung</b><br>\(f(20) = 0{,}025 \cdot 400 = 10\); \(f(15) = 0{,}025 \cdot 225 = 5{,}625\); \(f(10) = 0{,}025 \cdot 100 = 2{,}5\); \(f(5) = 0{,}025 \cdot 25 = 0{,}625\); \(f(0) = 0\). Für negative x-Werte ergeben sich dieselben Werte.`, R`<b>Model solution</b><br>\(f(20) = 0.025 \cdot 400 = 10\); \(f(15) = 0.025 \cdot 225 = 5.625\); \(f(10) = 0.025 \cdot 100 = 2.5\); \(f(5) = 0.025 \cdot 25 = 0.625\); \(f(0) = 0\). The negative x-values give the same values.`)},
+{id:'q4', card:'sachpar', lv:'g', type:'input', title:SP('c) Höhe neben der Mitte', 'c) Height next to the middle'),
+ q:SP('Berechne, wie hoch die Schüssel 10 cm neben der Mitte ist.', 'Calculate how high the dish is 10 cm from the middle.'),
+ fields:[FU(SP('Höhe:', 'Height:'),2.5,['cm','cm²','m'],'cm')],
+ hint:SP('Welche Koordinate ist hier gegeben, welche gesucht?', 'Which coordinate is given here, which are you looking for?'),
+ tips:[SP('Der Abstand zur Mitte ist der x-Wert. Setze ihn in die Funktion ein.', 'The distance from the middle is the x-value. Substitute it into the function.')],
+ sol:SP(R`<b>Musterlösung</b><br>\(f(10) = 0{,}025 \cdot 10^2 = 2{,}5\)<br><i>Antwortsatz:</i> 10 cm neben der Mitte ist die Schüssel 2,5 cm hoch.`, R`<b>Model solution</b><br>\(f(10) = 0.025 \cdot 10^2 = 2.5\)<br><i>Answer sentence:</i> 10 cm from the middle the dish is 2.5 cm high.`)},
+{id:'q5', card:'sachpar', lv:'g', type:'input', title:SP('d) Breite in bestimmter Höhe', 'd) Width at a certain height'),
+ q:SP('Berechne, wie breit die Schüssel in 6,4 cm Höhe ist.', 'Calculate how wide the dish is at a height of 6.4 cm.'),
  fields:[FU('Breite:',32,['cm','cm²','m'],'cm')],
- hint:'Prüfe, ob du den richtigen Wert gleichgesetzt hast und an beide Lösungen gedacht hast.',
- tips:[R`Hier ist die Höhe, also der y-Wert, gegeben. Setze \(f(x) = 6{,}4\).`,'Du erhältst zwei x-Werte. Die Breite ist der Abstand zwischen diesen beiden Stellen.'],
- sol:R`<b>Musterlösung</b><br>\(0{,}025x^2 = 6{,}4 \quad | :0{,}025\)<br>\(x^2 = 256 \Rightarrow x_1 = 16,\ x_2 = -16\)<br>Breite: \(16 - (-16) = 32\)<br><i>Antwortsatz:</i> In 6,4 cm Höhe ist die Schüssel 32 cm breit.`},
-{type:'ctx', card:'sachpar', lv:'f', fig:'bruecke', html:R`<b>Brückenbogen:</b> Ein Brückenbogen hat die Form einer nach unten geöffneten Parabel \(f(x) = ax^2\). Der höchste Punkt liegt im Ursprung (1 Einheit ≙ 1 m). Die beiden Fußpunkte liegen 12 m auseinander und 9 m tiefer als der höchste Punkt.`},
-{id:'q6', card:'sachpar', lv:'f', type:'input', title:'a) Funktionsgleichung',
- q:R`Bestimme \(a\) in \(f(x) = ax^2\).`,
+ hint:SP('Prüfe, ob du den richtigen Wert gleichgesetzt hast und an beide Lösungen gedacht hast.', 'Check whether you set the right value equal and thought of both solutions.'),
+ tips:[SP(R`Hier ist die Höhe, also der y-Wert, gegeben. Setze \(f(x) = 6{,}4\).`, R`Here the height, i.e. the y-value, is given. Set \(f(x) = 6.4\).`),SP('Du erhältst zwei x-Werte. Die Breite ist der Abstand zwischen diesen beiden Stellen.', 'You get two x-values. The width is the distance between these two places.')],
+ sol:SP(R`<b>Musterlösung</b><br>\(0{,}025x^2 = 6{,}4 \quad | :0{,}025\)<br>\(x^2 = 256 \Rightarrow x_1 = 16,\ x_2 = -16\)<br>Breite: \(16 - (-16) = 32\)<br><i>Antwortsatz:</i> In 6,4 cm Höhe ist die Schüssel 32 cm breit.`, R`<b>Model solution</b><br>\(0.025x^2 = 6.4 \quad | :0.025\)<br>\(x^2 = 256 \Rightarrow x_1 = 16,\ x_2 = -16\)<br>Width: \(16 - (-16) = 32\)<br><i>Answer sentence:</i> at a height of 6.4 cm the dish is 32 cm wide.`)},
+{type:'ctx', card:'sachpar', lv:'f', fig:'bruecke', html:SP(R`<b>Brückenbogen:</b> Ein Brückenbogen hat die Form einer nach unten geöffneten Parabel \(f(x) = ax^2\). Der höchste Punkt liegt im Ursprung (1 Einheit ≙ 1 m). Die beiden Fußpunkte liegen 12 m auseinander und 9 m tiefer als der höchste Punkt.`, R`<b>Bridge arch:</b> a bridge arch has the shape of a downward-opening parabola \(f(x) = ax^2\). The highest point is at the origin (1 unit ≙ 1 m). The two feet are 12 m apart and 9 m lower than the highest point.`)},
+{id:'q6', card:'sachpar', lv:'f', type:'input', title:SP('a) Funktionsgleichung', 'a) Equation'),
+ q:SP(R`Bestimme \(a\) in \(f(x) = ax^2\).`, R`Find \(a\) in \(f(x) = ax^2\).`),
  fields:[F(R`\(a =\)`,-0.25)],
- hint:'Prüfe die Koordinaten des Fußpunkts – besonders das Vorzeichen.',
- tips:['Lies aus dem Text die Koordinaten eines Fußpunkts ab. Liegt er ober- oder unterhalb der x-Achse?',R`Setze den Fußpunkt in \(f(x) = ax^2\) ein und löse nach \(a\) auf.`],
- sol:R`<b>Musterlösung</b><br>Fußpunkt \((6|{-9})\)<br>\(-9 = a \cdot 6^2 = 36a \Rightarrow a = -0{,}25\), also \(f(x) = -0{,}25x^2\)`},
-{id:'q7', card:'sachpar', lv:'f', type:'input', title:'b) Höhe über dem Boden',
- q:'Ein Vogel sitzt auf dem Bogen, waagerecht 2 m von der Mitte entfernt. Berechne, wie hoch über dem Boden er sitzt.',
- fields:[FU('Höhe über dem Boden:',8,['m','m²','cm'],'m')],
- hint:'Der Funktionswert gibt den Abstand zum höchsten Punkt an, nicht zum Boden.',
- tips:[R`Berechne zuerst \(f(2)\). Das sagt dir, wie weit der Punkt unter dem höchsten Punkt liegt.`,'Der Boden liegt 9 m unter dem höchsten Punkt. Bestimme daraus den Abstand zum Boden.'],
- sol:R`<b>Musterlösung</b><br>\(f(2) = -0{,}25 \cdot 4 = -1\) → 1 m unter dem höchsten Punkt<br>Abstand zum Boden: \(9 - 1 = 8\)<br><i>Antwortsatz:</i> Der Vogel sitzt 8 m über dem Boden.`},
-{id:'q8', card:'sachpar', lv:'f', type:'input', title:'c) Seil im Bogen',
- q:'4 m unterhalb des höchsten Punktes wird ein Seil waagerecht quer durch den Bogen gespannt. Berechne, wie lang das Seil ist.',
- fields:[FU('Länge des Seils:',8,['m','m²','cm'],'m')],
- hint:'Prüfe den y-Wert, den du eingesetzt hast, und denke an beide Lösungen.',
- tips:[R`„4 m unterhalb“ des Ursprungs bedeutet: \(f(x) = -4\).`,'Die beiden x-Werte geben die Enden des Seils an. Die Länge ist ihr Abstand.'],
- sol:R`<b>Musterlösung</b><br>\(-0{,}25x^2 = -4 \quad | :(-0{,}25)\)<br>\(x^2 = 16 \Rightarrow x_1 = 4,\ x_2 = -4\)<br>Länge: \(4 - (-4) = 8\)<br><i>Antwortsatz:</i> Das Seil ist 8 m lang.`},
+ hint:SP('Prüfe die Koordinaten des Fußpunkts – besonders das Vorzeichen.', 'Check the coordinates of the foot – especially the sign.'),
+ tips:[SP('Lies aus dem Text die Koordinaten eines Fußpunkts ab. Liegt er ober- oder unterhalb der x-Achse?', 'Read off the coordinates of one foot from the text. Is it above or below the x-axis?'),SP(R`Setze den Fußpunkt in \(f(x) = ax^2\) ein und löse nach \(a\) auf.`, R`Substitute the foot into \(f(x) = ax^2\) and solve for \(a\).`)],
+ sol:SP(R`<b>Musterlösung</b><br>Fußpunkt \((6|{-9})\)<br>\(-9 = a \cdot 6^2 = 36a \Rightarrow a = -0{,}25\), also \(f(x) = -0{,}25x^2\)`, R`<b>Model solution</b><br>Foot \((6|{-9})\)<br>\(-9 = a \cdot 6^2 = 36a \Rightarrow a = -0.25\), so \(f(x) = -0.25x^2\)`)},
+{id:'q7', card:'sachpar', lv:'f', type:'input', title:SP('b) Höhe über dem Boden', 'b) Height above the ground'),
+ q:SP('Ein Vogel sitzt auf dem Bogen, waagerecht 2 m von der Mitte entfernt. Berechne, wie hoch über dem Boden er sitzt.', 'A bird sits on the arch, 2 m horizontally from the middle. Calculate how high above the ground it sits.'),
+ fields:[FU(SP('Höhe über dem Boden:', 'Height above the ground:'),8,['m','m²','cm'],'m')],
+ hint:SP('Der Funktionswert gibt den Abstand zum höchsten Punkt an, nicht zum Boden.', 'The function value gives the distance from the highest point, not from the ground.'),
+ tips:[SP(R`Berechne zuerst \(f(2)\). Das sagt dir, wie weit der Punkt unter dem höchsten Punkt liegt.`, R`First calculate \(f(2)\). That tells you how far the point is below the highest point.`),SP('Der Boden liegt 9 m unter dem höchsten Punkt. Bestimme daraus den Abstand zum Boden.', 'The ground is 9 m below the highest point. Use this to find the distance from the ground.')],
+ sol:SP(R`<b>Musterlösung</b><br>\(f(2) = -0{,}25 \cdot 4 = -1\) → 1 m unter dem höchsten Punkt<br>Abstand zum Boden: \(9 - 1 = 8\)<br><i>Antwortsatz:</i> Der Vogel sitzt 8 m über dem Boden.`, R`<b>Model solution</b><br>\(f(2) = -0.25 \cdot 4 = -1\) → 1 m below the highest point<br>Distance from the ground: \(9 - 1 = 8\)<br><i>Answer sentence:</i> the bird sits 8 m above the ground.`)},
+{id:'q8', card:'sachpar', lv:'f', type:'input', title:SP('c) Seil im Bogen', 'c) Rope in the arch'),
+ q:SP('4 m unterhalb des höchsten Punktes wird ein Seil waagerecht quer durch den Bogen gespannt. Berechne, wie lang das Seil ist.', '4 m below the highest point a rope is stretched horizontally across the arch. Calculate how long the rope is.'),
+ fields:[FU(SP('Länge des Seils:', 'Length of the rope:'),8,['m','m²','cm'],'m')],
+ hint:SP('Prüfe den y-Wert, den du eingesetzt hast, und denke an beide Lösungen.', 'Check the y-value you substituted and remember both solutions.'),
+ tips:[SP(R`„4 m unterhalb“ des Ursprungs bedeutet: \(f(x) = -4\).`, R`"4 m below" the origin means: \(f(x) = -4\).`),SP('Die beiden x-Werte geben die Enden des Seils an. Die Länge ist ihr Abstand.', 'The two x-values give the ends of the rope. The length is the distance between them.')],
+ sol:SP(R`<b>Musterlösung</b><br>\(-0{,}25x^2 = -4 \quad | :(-0{,}25)\)<br>\(x^2 = 16 \Rightarrow x_1 = 4,\ x_2 = -4\)<br>Länge: \(4 - (-4) = 8\)<br><i>Antwortsatz:</i> Das Seil ist 8 m lang.`, R`<b>Model solution</b><br>\(-0.25x^2 = -4 \quad | :(-0.25)\)<br>\(x^2 = 16 \Rightarrow x_1 = 4,\ x_2 = -4\)<br>Length: \(4 - (-4) = 8\)<br><i>Answer sentence:</i> the rope is 8 m long.`)},
 
 /* ---------- 8 Wurzeln treffen Parabeln ---------- */
-{id:'b1', card:'begruenden', lv:'g', type:'input', title:R`\(a\) exakt bestimmen`,
- q:R`Der Punkt \(P(\sqrt{20}|5)\) liegt auf dem Graphen von \(f(x) = ax^2\). Berechne \(a\) exakt (als Bruch), ohne \(\sqrt{20}\) zu runden.`,
+{id:'b1', card:'begruenden', lv:'g', type:'input', title:SP(R`\(a\) exakt bestimmen`, R`Finding \(a\) exactly`),
+ q:SP(R`Der Punkt \(P(\sqrt{20}|5)\) liegt auf dem Graphen von \(f(x) = ax^2\). Berechne \(a\) exakt (als Bruch), ohne \(\sqrt{20}\) zu runden.`, R`The point \(P(\sqrt{20}|5)\) lies on the graph of \(f(x) = ax^2\). Calculate \(a\) exactly (as a fraction) without rounding \(\sqrt{20}\).`),
  fields:[FR(R`\(a =\)`,1/4)],
- hint:'Prüfe das Einsetzen. Was passiert, wenn man eine Wurzel quadriert?',
- tips:[R`Setze \(P\) in \(f(x) = ax^2\) ein.`,R`Quadrieren und Wurzelziehen heben sich auf: \((\sqrt{c})^2 = c\) für \(c \geq 0\).`],
- sol:R`<b>Musterlösung</b><br>\(5 = a \cdot (\sqrt{20})^2 = 20a \Rightarrow a = \dfrac{5}{20} = \dfrac{1}{4}\)`},
-{id:'b2', card:'begruenden', lv:'g', type:'input', title:R`\(a\) exakt bestimmen`,
- q:R`Der Punkt \(Q(\sqrt{5}|{-15})\) liegt auf dem Graphen von \(g(x) = ax^2\). Berechne \(a\).`,
+ hint:SP('Prüfe das Einsetzen. Was passiert, wenn man eine Wurzel quadriert?', 'Check the substitution. What happens when you square a root?'),
+ tips:[SP(R`Setze \(P\) in \(f(x) = ax^2\) ein.`, R`Substitute \(P\) into \(f(x) = ax^2\).`),SP(R`Quadrieren und Wurzelziehen heben sich auf: \((\sqrt{c})^2 = c\) für \(c \geq 0\).`, R`Squaring and taking the root cancel each other out: \((\sqrt{c})^2 = c\) for \(c \geq 0\).`)],
+ sol:SP(R`<b>Musterlösung</b><br>\(5 = a \cdot (\sqrt{20})^2 = 20a \Rightarrow a = \dfrac{5}{20} = \dfrac{1}{4}\)`, R`<b>Model solution</b><br>\(5 = a \cdot (\sqrt{20})^2 = 20a \Rightarrow a = \dfrac{5}{20} = \dfrac{1}{4}\)`)},
+{id:'b2', card:'begruenden', lv:'g', type:'input', title:SP(R`\(a\) exakt bestimmen`, R`Finding \(a\) exactly`),
+ q:SP(R`Der Punkt \(Q(\sqrt{5}|{-15})\) liegt auf dem Graphen von \(g(x) = ax^2\). Berechne \(a\).`, R`The point \(Q(\sqrt{5}|{-15})\) lies on the graph of \(g(x) = ax^2\). Calculate \(a\).`),
  fields:[F(R`\(a =\)`,-3)],
- hint:'Prüfe das Einsetzen und das Vorzeichen.',
- tips:[R`Setze \(Q\) ein und nutze \((\sqrt{c})^2 = c\).`],
- sol:R`<b>Musterlösung</b><br>\(-15 = a \cdot (\sqrt{5})^2 = 5a \Rightarrow a = -3\)`},
-{id:'b3', card:'begruenden', lv:'g', type:'mc', title:'x-Wert verdreifachen',
- q:R`Bei \(f(x) = ax^2\) wird der x-Wert verdreifacht. Was passiert mit dem y-Wert?`,
- options:[{t:'Er wird 9-mal so groß.',ok:1},{t:'Er wird 3-mal so groß.'},{t:'Er wird 6-mal so groß.'},{t:'Er wird 27-mal so groß.'}],
- hint:R`Probiere es mit einem Beispiel aus, z. B. \(f(x) = x^2\) mit \(x = 1\) und \(x = 3\).`,
- sol:R`<b>Lösung</b><br>Beispiel: \(f(1) = 1\), \(f(3) = 9\).<br>Allgemein: \(f(3x) = a \cdot (3x)^2 = a \cdot 9x^2 = 9 \cdot f(x)\). Der y-Wert wird 9-mal so groß.`},
-{id:'b4', card:'begruenden', lv:'f', type:'assign', mode:'pair', noInitialSolved:true, title:'Begründung ordnen',
- q:R`Bringe die Schritte der allgemeinen Begründung in die richtige Reihenfolge: „Wird bei \(f(x) = ax^2\) der x-Wert verdreifacht, so wird der y-Wert 9-mal so groß.“ Tippe einen Schritt an und dann den passenden Platz.`,
- targets:[{id:'p1',label:'1. Schritt'},{id:'p2',label:'2. Schritt'},{id:'p3',label:'3. Schritt'},{id:'p4',label:'4. Schritt'}],
+ hint:SP('Prüfe das Einsetzen und das Vorzeichen.', 'Check the substitution and the sign.'),
+ tips:[SP(R`Setze \(Q\) ein und nutze \((\sqrt{c})^2 = c\).`, R`Substitute \(Q\) and use \((\sqrt{c})^2 = c\).`)],
+ sol:SP(R`<b>Musterlösung</b><br>\(-15 = a \cdot (\sqrt{5})^2 = 5a \Rightarrow a = -3\)`, R`<b>Model solution</b><br>\(-15 = a \cdot (\sqrt{5})^2 = 5a \Rightarrow a = -3\)`)},
+{id:'b3', card:'begruenden', lv:'g', type:'mc', title:SP('x-Wert verdreifachen', 'Tripling the x-value'),
+ q:SP(R`Bei \(f(x) = ax^2\) wird der x-Wert verdreifacht. Was passiert mit dem y-Wert?`, R`For \(f(x) = ax^2\) the x-value is tripled. What happens to the y-value?`),
+ options:[{t:SP('Er wird 9-mal so groß.', 'It becomes 9 times as big.'),ok:1},{t:SP('Er wird 3-mal so groß.', 'It becomes 3 times as big.')},{t:SP('Er wird 6-mal so groß.', 'It becomes 6 times as big.')},{t:SP('Er wird 27-mal so groß.', 'It becomes 27 times as big.')}],
+ hint:SP(R`Probiere es mit einem Beispiel aus, z. B. \(f(x) = x^2\) mit \(x = 1\) und \(x = 3\).`, R`Try it with an example, e.g. \(f(x) = x^2\) with \(x = 1\) and \(x = 3\).`),
+ sol:SP(R`<b>Lösung</b><br>Beispiel: \(f(1) = 1\), \(f(3) = 9\).<br>Allgemein: \(f(3x) = a \cdot (3x)^2 = a \cdot 9x^2 = 9 \cdot f(x)\). Der y-Wert wird 9-mal so groß.`, R`<b>Solution</b><br>Example: \(f(1) = 1\), \(f(3) = 9\).<br>In general: \(f(3x) = a \cdot (3x)^2 = a \cdot 9x^2 = 9 \cdot f(x)\). The y-value becomes 9 times as big.`)},
+{id:'b4', card:'begruenden', lv:'f', type:'assign', mode:'pair', noInitialSolved:true, title:SP('Begründung ordnen', 'Ordering the reasoning'),
+ q:SP(R`Bringe die Schritte der allgemeinen Begründung in die richtige Reihenfolge: „Wird bei \(f(x) = ax^2\) der x-Wert verdreifacht, so wird der y-Wert 9-mal so groß.“ Tippe einen Schritt an und dann den passenden Platz.`, R`Put the steps of the general reasoning in the right order: "If the x-value of \(f(x) = ax^2\) is tripled, the y-value becomes 9 times as big." Tap a step and then the matching place.`),
+ targets:[{id:'p1',label:SP('1. Schritt', 'Step 1')},{id:'p2',label:SP('2. Schritt', 'Step 2')},{id:'p3',label:SP('3. Schritt', 'Step 3')},{id:'p4',label:SP('4. Schritt', 'Step 4')}],
  items:[{l:R`\(f(3x) = a \cdot (3x)^2\)`,to:'p1'},{l:R`\(= a \cdot 9x^2\)`,to:'p2'},{l:R`\(= 9 \cdot ax^2\)`,to:'p3'},{l:R`\(= 9 \cdot f(x)\)`,to:'p4'}],
- hint:'Die Reihenfolge stimmt noch nicht.',
- tips:['Am Anfang steht, was man einsetzt; am Ende steht, was man zeigen will.','Jeder Schritt verändert nur eine Kleinigkeit am vorherigen Term.'],
- sol:R`<b>Richtige Reihenfolge</b><br>\(f(3x) = a \cdot (3x)^2 = a \cdot 9x^2 = 9 \cdot ax^2 = 9 \cdot f(x)\)`},
-{id:'b5', card:'begruenden', lv:'f', type:'mc', title:'x-Wert halbieren',
- q:R`Bei \(f(x) = ax^2\) wird der x-Wert halbiert. Was passiert mit dem y-Wert?`,
- options:[{t:'Er wird geviertelt.',ok:1},{t:'Er wird halbiert.'},{t:'Er wird verdoppelt.'},{t:'Er bleibt gleich.'}],
- hint:'Teste mit einem Beispiel und begründe dann allgemein wie bei der Verdreifachung.',
- sol:R`<b>Lösung</b><br>\(f\left(\dfrac{x}{2}\right) = a \cdot \dfrac{x^2}{4} = \dfrac{1}{4} \cdot f(x)\). Der y-Wert wird geviertelt.`},
-{id:'b6', card:'begruenden', lv:'f', type:'mc', title:'Welcher Faktor?',
- q:R`Mit welcher Zahl muss man bei \(f(x) = ax^2\) den x-Wert multiplizieren, damit der y-Wert 5-mal so groß wird?`,
- options:[{t:R`mit \(\sqrt{5}\)`,ok:1},{t:R`mit \(5\)`},{t:R`mit \(25\)`},{t:R`mit \(2{,}5\)`}],
- hint:R`Nenne den gesuchten Faktor \(k\) und setze \(kx\) in \(f\) ein. Was muss dann für \(k^2\) gelten?`,
- sol:R`<b>Lösung</b><br>\(a \cdot (kx)^2 = k^2 \cdot ax^2\). Es soll \(k^2 = 5\) gelten, also \(k = \sqrt{5}\) (auch \(-\sqrt{5}\) ist möglich).`},
-{id:'b7', card:'begruenden', lv:'f', type:'input', title:'Ohne a zu kennen',
- q:R`Für eine Funktion \(f(x) = ax^2\) gilt \(f(2) = 6\). Bestimme \(f(6)\), ohne \(a\) auszurechnen.`,
+ hint:SP('Die Reihenfolge stimmt noch nicht.', 'The order is not right yet.'),
+ tips:[SP('Am Anfang steht, was man einsetzt; am Ende steht, was man zeigen will.', 'At the beginning is what you substitute; at the end is what you want to show.'),SP('Jeder Schritt verändert nur eine Kleinigkeit am vorherigen Term.', 'Each step changes only one small thing in the previous expression.')],
+ sol:SP(R`<b>Richtige Reihenfolge</b><br>\(f(3x) = a \cdot (3x)^2 = a \cdot 9x^2 = 9 \cdot ax^2 = 9 \cdot f(x)\)`, R`<b>Correct order</b><br>\(f(3x) = a \cdot (3x)^2 = a \cdot 9x^2 = 9 \cdot ax^2 = 9 \cdot f(x)\)`)},
+{id:'b5', card:'begruenden', lv:'f', type:'mc', title:SP('x-Wert halbieren', 'Halving the x-value'),
+ q:SP(R`Bei \(f(x) = ax^2\) wird der x-Wert halbiert. Was passiert mit dem y-Wert?`, R`For \(f(x) = ax^2\) the x-value is halved. What happens to the y-value?`),
+ options:[{t:SP('Er wird geviertelt.', 'It is divided by four.'),ok:1},{t:SP('Er wird halbiert.', 'It is halved.')},{t:SP('Er wird verdoppelt.', 'It is doubled.')},{t:SP('Er bleibt gleich.', 'It stays the same.')}],
+ hint:SP('Teste mit einem Beispiel und begründe dann allgemein wie bei der Verdreifachung.', 'Test with an example and then give a general reason as with tripling.'),
+ sol:SP(R`<b>Lösung</b><br>\(f\left(\dfrac{x}{2}\right) = a \cdot \dfrac{x^2}{4} = \dfrac{1}{4} \cdot f(x)\). Der y-Wert wird geviertelt.`, R`<b>Solution</b><br>\(f\left(\dfrac{x}{2}\right) = a \cdot \dfrac{x^2}{4} = \dfrac{1}{4} \cdot f(x)\). The y-value is divided by four.`)},
+{id:'b6', card:'begruenden', lv:'f', type:'mc', title:SP('Welcher Faktor?', 'Which factor?'),
+ q:SP(R`Mit welcher Zahl muss man bei \(f(x) = ax^2\) den x-Wert multiplizieren, damit der y-Wert 5-mal so groß wird?`, R`By which number must you multiply the x-value of \(f(x) = ax^2\) so that the y-value becomes 5 times as big?`),
+ options:[{t:SP(R`mit \(\sqrt{5}\)`, R`by \(\sqrt{5}\)`),ok:1},{t:SP(R`mit \(5\)`, R`by \(5\)`)},{t:SP(R`mit \(25\)`, R`by \(25\)`)},{t:SP(R`mit \(2{,}5\)`, R`by \(2.5\)`)}],
+ hint:SP(R`Nenne den gesuchten Faktor \(k\) und setze \(kx\) in \(f\) ein. Was muss dann für \(k^2\) gelten?`, R`Call the factor you are looking for \(k\) and substitute \(kx\) into \(f\). What must then hold for \(k^2\)?`),
+ sol:SP(R`<b>Lösung</b><br>\(a \cdot (kx)^2 = k^2 \cdot ax^2\). Es soll \(k^2 = 5\) gelten, also \(k = \sqrt{5}\) (auch \(-\sqrt{5}\) ist möglich).`, R`<b>Solution</b><br>\(a \cdot (kx)^2 = k^2 \cdot ax^2\). We need \(k^2 = 5\), so \(k = \sqrt{5}\) (\(-\sqrt{5}\) is also possible).`)},
+{id:'b7', card:'begruenden', lv:'f', type:'input', title:SP('Ohne a zu kennen', 'Without knowing a'),
+ q:SP(R`Für eine Funktion \(f(x) = ax^2\) gilt \(f(2) = 6\). Bestimme \(f(6)\), ohne \(a\) auszurechnen.`, R`For a function \(f(x) = ax^2\), \(f(2) = 6\). Find \(f(6)\) without working out \(a\).`),
  fields:[F(R`\(f(6) =\)`,54)],
- hint:'Nutze, wie sich der y-Wert verändert, wenn man den x-Wert vervielfacht.',
- tips:['Wie hängen die x-Werte 2 und 6 zusammen?','Überlege dann, mit welchem Faktor sich der y-Wert ändert.'],
- sol:R`<b>Musterlösung</b><br>\(6 = 3 \cdot 2\): Der x-Wert wird verdreifacht, also wird der y-Wert 9-mal so groß.<br>\(f(6) = 9 \cdot 6 = 54\)<br>Kontrolle: \(6 = 4a \Rightarrow a = 1{,}5\) und \(f(6) = 1{,}5 \cdot 36 = 54\)`},
+ hint:SP('Nutze, wie sich der y-Wert verändert, wenn man den x-Wert vervielfacht.', 'Use how the y-value changes when the x-value is multiplied.'),
+ tips:[SP('Wie hängen die x-Werte 2 und 6 zusammen?', 'How are the x-values 2 and 6 related?'),SP('Überlege dann, mit welchem Faktor sich der y-Wert ändert.', 'Then think about the factor by which the y-value changes.')],
+ sol:SP(R`<b>Musterlösung</b><br>\(6 = 3 \cdot 2\): Der x-Wert wird verdreifacht, also wird der y-Wert 9-mal so groß.<br>\(f(6) = 9 \cdot 6 = 54\)<br>Kontrolle: \(6 = 4a \Rightarrow a = 1{,}5\) und \(f(6) = 1{,}5 \cdot 36 = 54\)`, R`<b>Model solution</b><br>\(6 = 3 \cdot 2\): the x-value is tripled, so the y-value becomes 9 times as big.<br>\(f(6) = 9 \cdot 6 = 54\)<br>Check: \(6 = 4a \Rightarrow a = 1.5\) and \(f(6) = 1.5 \cdot 36 = 54\)`)},
 
 /* ---------- Wiederholung ---------- */
-{id:'e1', card:'wdh', lv:'g', type:'input', title:'Gleichungen lösen',
- q:'Löse die Gleichungen.',
+{id:'e1', card:'wdh', lv:'g', type:'input', title:SP('Gleichungen lösen', 'Solving equations'),
+ q:SP('Löse die Gleichungen.', 'Solve the equations.'),
  fields:[F(R`a) \(4x + 7 = 31\); \(x =\)`,6), F(R`b) \(-3x + 15 = 0\); \(x =\)`,5), F(R`c) \(2x - 9 = x + 4\); \(x =\)`,13)],
- hint:'Prüfe deine Umformungsschritte. Mach die Probe durch Einsetzen.',
- tips:['Bringe zuerst alle Zahlen ohne x auf eine Seite, dann teilst du durch die Zahl vor dem x.','Bei c) bringst du zuerst alle x-Terme auf eine Seite.'],
- sol:R`<b>Musterlösung</b><br>a) \(4x + 7 = 31 \;|{-7} \Rightarrow 4x = 24 \;|:4 \Rightarrow x = 6\)<br>b) \(-3x + 15 = 0 \;|{-15} \Rightarrow -3x = -15 \;|:(-3) \Rightarrow x = 5\)<br>c) \(2x - 9 = x + 4 \;|-x \Rightarrow x - 9 = 4 \;|+9 \Rightarrow x = 13\)`},
-{id:'e2', card:'wdh', lv:'g', type:'mc', title:'Richtiger Umformungsschritt',
- q:R`Welcher erste Umformungsschritt bei \(5x - 3 = 12\) ist richtig?`,
- options:[{t:R`\(|+3\), dann \(5x = 15\)`,ok:1},{t:R`\(|{-3}\), dann \(5x = 9\)`},{t:R`\(|{-5}\), dann \(x - 3 = 7\)`},{t:R`\(|:5\), dann \(x - 3 = 2{,}4\)`}],
- hint:'Was muss man tun, um „− 3“ auf der linken Seite verschwinden zu lassen? Und was passiert bei Division mit jedem Summanden?',
- sol:R`<b>Lösung:</b> \(5x - 3 = 12 \;|+3 \Rightarrow 5x = 15\). Danach \(|:5 \Rightarrow x = 3\). Teilt man sofort durch 5, muss man <i>jeden</i> Summanden teilen: \(x - 0{,}6 = 2{,}4\).`},
-{id:'e3', card:'wdh', lv:'f', type:'input', title:'Gleichungen lösen',
- q:'Löse die Gleichungen.',
- fields:[F(R`a) \(7x - 4 = 3x + 18\); \(x =\)`,5.5), F(R`b) \(2 \cdot (x - 3) = 10\); \(x =\)`,8), F(R`c) \(-0{,}5x + 6 = 2x - 4\); \(x =\)`,4)],
- hint:'Prüfe deine Umformungsschritte. Mach die Probe durch Einsetzen.',
- tips:['Löse bei b) zuerst die Klammer auf oder teile beide Seiten durch 2.','Bringe alle x-Terme auf die Seite, auf der danach ein positiver Faktor vor dem x steht.'],
- sol:R`<b>Musterlösung</b><br>a) \(7x - 4 = 3x + 18 \;|{-3}x \Rightarrow 4x - 4 = 18 \;|+4 \Rightarrow 4x = 22 \;|:4 \Rightarrow x = 5{,}5\)<br>b) \(2 \cdot (x - 3) = 10 \;|:2 \Rightarrow x - 3 = 5 \;|+3 \Rightarrow x = 8\)<br>c) \(-0{,}5x + 6 = 2x - 4 \;|+0{,}5x \Rightarrow 6 = 2{,}5x - 4 \;|+4 \Rightarrow 10 = 2{,}5x \;|:2{,}5 \Rightarrow x = 4\)`},
-{id:'e4', card:'wdh', lv:'f', type:'mc', title:'Welche Gleichung passt?',
- q:R`Welche Gleichung hat die Lösung \(x = -2\)?`,
+ hint:SP('Prüfe deine Umformungsschritte. Mach die Probe durch Einsetzen.', 'Check your steps. Check by substituting.'),
+ tips:[SP('Bringe zuerst alle Zahlen ohne x auf eine Seite, dann teilst du durch die Zahl vor dem x.', 'First bring all the numbers without x to one side, then divide by the number in front of x.'),SP('Bei c) bringst du zuerst alle x-Terme auf eine Seite.', 'In c) first bring all x terms to one side.')],
+ sol:SP(R`<b>Musterlösung</b><br>a) \(4x + 7 = 31 \;|{-7} \Rightarrow 4x = 24 \;|:4 \Rightarrow x = 6\)<br>b) \(-3x + 15 = 0 \;|{-15} \Rightarrow -3x = -15 \;|:(-3) \Rightarrow x = 5\)<br>c) \(2x - 9 = x + 4 \;|-x \Rightarrow x - 9 = 4 \;|+9 \Rightarrow x = 13\)`, R`<b>Model solution</b><br>a) \(4x + 7 = 31 \;|{-7} \Rightarrow 4x = 24 \;|:4 \Rightarrow x = 6\)<br>b) \(-3x + 15 = 0 \;|{-15} \Rightarrow -3x = -15 \;|:(-3) \Rightarrow x = 5\)<br>c) \(2x - 9 = x + 4 \;|-x \Rightarrow x - 9 = 4 \;|+9 \Rightarrow x = 13\)`)},
+{id:'e2', card:'wdh', lv:'g', type:'mc', title:SP('Richtiger Umformungsschritt', 'The correct step'),
+ q:SP(R`Welcher erste Umformungsschritt bei \(5x - 3 = 12\) ist richtig?`, R`Which first step for \(5x - 3 = 12\) is correct?`),
+ options:[{t:SP(R`\(|+3\), dann \(5x = 15\)`, R`\(|+3\), then \(5x = 15\)`),ok:1},{t:SP(R`\(|{-3}\), dann \(5x = 9\)`, R`\(|{-3}\), then \(5x = 9\)`)},{t:SP(R`\(|{-5}\), dann \(x - 3 = 7\)`, R`\(|{-5}\), then \(x - 3 = 7\)`)},{t:SP(R`\(|:5\), dann \(x - 3 = 2{,}4\)`, R`\(|:5\), then \(x - 3 = 2.4\)`)}],
+ hint:SP('Was muss man tun, um „− 3“ auf der linken Seite verschwinden zu lassen? Und was passiert bei Division mit jedem Summanden?', 'What do you have to do to make "− 3" disappear on the left-hand side? And what happens to each term when you divide?'),
+ sol:SP(R`<b>Lösung:</b> \(5x - 3 = 12 \;|+3 \Rightarrow 5x = 15\). Danach \(|:5 \Rightarrow x = 3\). Teilt man sofort durch 5, muss man <i>jeden</i> Summanden teilen: \(x - 0{,}6 = 2{,}4\).`, R`<b>Solution:</b> \(5x - 3 = 12 \;|+3 \Rightarrow 5x = 15\). Then \(|:5 \Rightarrow x = 3\). If you divide by 5 straight away, you must divide <i>every</i> term: \(x - 0.6 = 2.4\).`)},
+{id:'e3', card:'wdh', lv:'f', type:'input', title:SP('Gleichungen lösen', 'Solving equations'),
+ q:SP('Löse die Gleichungen.', 'Solve the equations.'),
+ fields:[F(R`a) \(7x - 4 = 3x + 18\); \(x =\)`,5.5), F(R`b) \(2 \cdot (x - 3) = 10\); \(x =\)`,8), F(SP(R`c) \(-0{,}5x + 6 = 2x - 4\); \(x =\)`, R`c) \(-0.5x + 6 = 2x - 4\); \(x =\)`),4)],
+ hint:SP('Prüfe deine Umformungsschritte. Mach die Probe durch Einsetzen.', 'Check your steps. Check by substituting.'),
+ tips:[SP('Löse bei b) zuerst die Klammer auf oder teile beide Seiten durch 2.', 'In b) first remove the bracket or divide both sides by 2.'),SP('Bringe alle x-Terme auf die Seite, auf der danach ein positiver Faktor vor dem x steht.', 'Bring all x terms to the side where there will then be a positive factor in front of x.')],
+ sol:SP(R`<b>Musterlösung</b><br>a) \(7x - 4 = 3x + 18 \;|{-3}x \Rightarrow 4x - 4 = 18 \;|+4 \Rightarrow 4x = 22 \;|:4 \Rightarrow x = 5{,}5\)<br>b) \(2 \cdot (x - 3) = 10 \;|:2 \Rightarrow x - 3 = 5 \;|+3 \Rightarrow x = 8\)<br>c) \(-0{,}5x + 6 = 2x - 4 \;|+0{,}5x \Rightarrow 6 = 2{,}5x - 4 \;|+4 \Rightarrow 10 = 2{,}5x \;|:2{,}5 \Rightarrow x = 4\)`, R`<b>Model solution</b><br>a) \(7x - 4 = 3x + 18 \;|{-3}x \Rightarrow 4x - 4 = 18 \;|+4 \Rightarrow 4x = 22 \;|:4 \Rightarrow x = 5.5\)<br>b) \(2 \cdot (x - 3) = 10 \;|:2 \Rightarrow x - 3 = 5 \;|+3 \Rightarrow x = 8\)<br>c) \(-0.5x + 6 = 2x - 4 \;|+0.5x \Rightarrow 6 = 2.5x - 4 \;|+4 \Rightarrow 10 = 2.5x \;|:2.5 \Rightarrow x = 4\)`)},
+{id:'e4', card:'wdh', lv:'f', type:'mc', title:SP('Welche Gleichung passt?', 'Which equation fits?'),
+ q:SP(R`Welche Gleichung hat die Lösung \(x = -2\)?`, R`Which equation has the solution \(x = -2\)?`),
  options:[{t:R`\(3x + 10 = 4\)`,ok:1},{t:R`\(3x - 10 = 4\)`},{t:R`\(-3x + 10 = 4\)`},{t:R`\(3x + 4 = 10\)`}],
- hint:R`Setze \(x = -2\) in jede Gleichung ein und prüfe, ob links und rechts dasselbe steht.`,
- sol:R`<b>Lösung</b><br>\(3 \cdot (-2) + 10 = -6 + 10 = 4\) ✓<br>\(3 \cdot (-2) - 10 = -16\); \(-3 \cdot (-2) + 10 = 16\); \(3 \cdot (-2) + 4 = -2\) – alle \(\neq\) rechte Seite.`},
-{id:'e5', card:'wdh', lv:'g', type:'input', title:'Prozentrechnung (K7-5)',
- q:'Berechne.',
- fields:[F('a) 15 % von 80 € sind',12,'€'), F('b) 24 von 60 Kindern sind',40,'%'), F('c) 30 % sind 45 €. Der Grundwert ist',150,'€')],
- hint:'Prozentwert, Prozentsatz oder Grundwert? Überlege zuerst, was gesucht ist.',
- tips:['a) Prozentwert = Grundwert · Prozentsatz: 80 · 0,15.','b) Prozentsatz = Prozentwert : Grundwert. c) Grundwert = Prozentwert : Prozentsatz: 45 : 0,30.'],
- sol:R`<b>Musterlösung</b><br>a) \(80 \cdot 0{,}15 = 12\) → 12 €<br>b) \(24 : 60 = 0{,}4 = 40\,\%\)<br>c) \(45 : 0{,}3 = 150\) → 150 €`},
-{id:'e6', card:'wdh', lv:'f', type:'input', title:'Binomische Formeln (K8-13)',
- q:'Ergänze die fehlenden Zahlen.',
+ hint:SP(R`Setze \(x = -2\) in jede Gleichung ein und prüfe, ob links und rechts dasselbe steht.`, R`Substitute \(x = -2\) into each equation and check whether the left and right sides are the same.`),
+ sol:SP(R`<b>Lösung</b><br>\(3 \cdot (-2) + 10 = -6 + 10 = 4\) ✓<br>\(3 \cdot (-2) - 10 = -16\); \(-3 \cdot (-2) + 10 = 16\); \(3 \cdot (-2) + 4 = -2\) – alle \(\neq\) rechte Seite.`, R`<b>Solution</b><br>\(3 \cdot (-2) + 10 = -6 + 10 = 4\) ✓<br>\(3 \cdot (-2) - 10 = -16\); \(-3 \cdot (-2) + 10 = 16\); \(3 \cdot (-2) + 4 = -2\) – all \(\neq\) right-hand side.`)},
+{id:'e5', card:'wdh', lv:'g', type:'input', title:SP('Prozentrechnung (K7-5)', 'Percentages (K7-5)'),
+ q:SP('Berechne.', 'Calculate.'),
+ fields:[F(SP('a) 15 % von 80 € sind', 'a) 15 % of €80 is'),12,'€'), F(SP('b) 24 von 60 Kindern sind', 'b) 24 of 60 children are'),40,'%'), F(SP('c) 30 % sind 45 €. Der Grundwert ist', 'c) 30 % is €45. The base value is'),150,'€')],
+ hint:SP('Prozentwert, Prozentsatz oder Grundwert? Überlege zuerst, was gesucht ist.', 'Percentage amount, percentage or base value? First think about what you are looking for.'),
+ tips:[SP('a) Prozentwert = Grundwert · Prozentsatz: 80 · 0,15.', 'a) Percentage amount = base value · percentage: 80 · 0.15.'),SP('b) Prozentsatz = Prozentwert : Grundwert. c) Grundwert = Prozentwert : Prozentsatz: 45 : 0,30.', 'b) Percentage = percentage amount : base value. c) Base value = percentage amount : percentage: 45 : 0.30.')],
+ sol:SP(R`<b>Musterlösung</b><br>a) \(80 \cdot 0{,}15 = 12\) → 12 €<br>b) \(24 : 60 = 0{,}4 = 40\,\%\)<br>c) \(45 : 0{,}3 = 150\) → 150 €`, R`<b>Model solution</b><br>a) \(80 \cdot 0.15 = 12\) → €12<br>b) \(24 : 60 = 0.4 = 40\,\%\)<br>c) \(45 : 0.3 = 150\) → €150`)},
+{id:'e6', card:'wdh', lv:'f', type:'input', title:SP('Binomische Formeln (K8-13)', 'Binomial formulas (K8-13)'),
+ q:SP('Ergänze die fehlenden Zahlen.', 'Fill in the missing numbers.'),
  fields:[F(R`a) \((x + 3)^2 = x^2 +\)`,6,R`\(x + 9\)`), F(R`b) \((2x - 5)^2 = 4x^2 -\)`,20,R`\(x + 25\)`), F(R`c) \((x + 4)(x - 4) = x^2 -\)`,16,'')],
- hint:'Erste, zweite oder dritte binomische Formel? Denk an das „doppelte Produkt“.',
- tips:[R`\((a + b)^2 = a^2 + 2ab + b^2\) und \((a - b)^2 = a^2 - 2ab + b^2\).`,R`\((a + b)(a - b) = a^2 - b^2\). Bei b) ist \(a = 2x\), also \(2ab = 2 \cdot 2x \cdot 5\).`],
- sol:R`<b>Musterlösung</b><br>a) \(2 \cdot x \cdot 3 = 6x\): \(x^2 + 6x + 9\)<br>b) \(2 \cdot 2x \cdot 5 = 20x\): \(4x^2 - 20x + 25\)<br>c) \(x^2 - 4^2 = x^2 - 16\)`},
-{id:'e7', card:'wdh', lv:'f', type:'input', title:'Lineares Gleichungssystem (K8-16)',
- q:R`Löse das Gleichungssystem \(\text{I: } x + y = 10\) und \(\text{II: } x - y = 4\).`,
+ hint:SP('Erste, zweite oder dritte binomische Formel? Denk an das „doppelte Produkt“.', 'First, second or third binomial formula? Remember the "double product".'),
+ tips:[SP(R`\((a + b)^2 = a^2 + 2ab + b^2\) und \((a - b)^2 = a^2 - 2ab + b^2\).`, R`\((a + b)^2 = a^2 + 2ab + b^2\) and \((a - b)^2 = a^2 - 2ab + b^2\).`),SP(R`\((a + b)(a - b) = a^2 - b^2\). Bei b) ist \(a = 2x\), also \(2ab = 2 \cdot 2x \cdot 5\).`, R`\((a + b)(a - b) = a^2 - b^2\). In b) \(a = 2x\), so \(2ab = 2 \cdot 2x \cdot 5\).`)],
+ sol:SP(R`<b>Musterlösung</b><br>a) \(2 \cdot x \cdot 3 = 6x\): \(x^2 + 6x + 9\)<br>b) \(2 \cdot 2x \cdot 5 = 20x\): \(4x^2 - 20x + 25\)<br>c) \(x^2 - 4^2 = x^2 - 16\)`, R`<b>Model solution</b><br>a) \(2 \cdot x \cdot 3 = 6x\): \(x^2 + 6x + 9\)<br>b) \(2 \cdot 2x \cdot 5 = 20x\): \(4x^2 - 20x + 25\)<br>c) \(x^2 - 4^2 = x^2 - 16\)`)},
+{id:'e7', card:'wdh', lv:'f', type:'input', title:SP('Lineares Gleichungssystem (K8-16)', 'System of linear equations (K8-16)'),
+ q:SP(R`Löse das Gleichungssystem \(\text{I: } x + y = 10\) und \(\text{II: } x - y = 4\).`, R`Solve the system \(\text{I: } x + y = 10\) and \(\text{II: } x - y = 4\).`),
  fields:[F(R`\(x =\)`,7), F(R`\(y =\)`,3)],
- hint:'Addiere die beiden Gleichungen – dann fällt y weg. Oder stelle eine Gleichung nach x um und setze ein.',
- tips:[R`I + II: \(2x = 14\).`,R`Setze \(x\) dann in I ein und berechne \(y\).`],
- sol:R`<b>Musterlösung</b><br>I + II: \(2x = 14 \Rightarrow x = 7\)<br>In I: \(7 + y = 10 \Rightarrow y = 3\)<br>Probe in II: \(7 - 3 = 4\) ✓`}
+ hint:SP('Addiere die beiden Gleichungen – dann fällt y weg. Oder stelle eine Gleichung nach x um und setze ein.', 'Add the two equations – then y disappears. Or rearrange one equation for x and substitute.'),
+ tips:[R`I + II: \(2x = 14\).`,SP(R`Setze \(x\) dann in I ein und berechne \(y\).`, R`Then substitute \(x\) into I and calculate \(y\).`)],
+ sol:SP(R`<b>Musterlösung</b><br>I + II: \(2x = 14 \Rightarrow x = 7\)<br>In I: \(7 + y = 10 \Rightarrow y = 3\)<br>Probe in II: \(7 - 3 = 4\) ✓`, R`<b>Model solution</b><br>I + II: \(2x = 14 \Rightarrow x = 7\)<br>In I: \(7 + y = 10 \Rightarrow y = 3\)<br>Check in II: \(7 - 3 = 4\) ✓`)}
 ];
 const REAL = TASKS.filter(t=>t.type!=='ctx');
 
@@ -720,7 +1045,7 @@ function buildCards(){
     if(c.id==='start'){ buildStart(s); }
     else if(c.id==='auswertung'){ const d=el('div',''); d.id='evbody'; s.appendChild(d); }
     else {
-      if(c.id==='wdh') s.appendChild(el('p','note','Hier wiederholst du Kernkompetenzen aus Klasse 7 und 8: Gleichungen lösen (K7-8) – das brauchst du beim Bestimmen von \\(b\\), bei Nullstellen und bei Schnittpunkten –, Prozentrechnung (K7-5), binomische Formeln (K8-13) und lineare Gleichungssysteme (K8-16).'));
+      if(c.id==='wdh') s.appendChild(el('p','note',SP('Hier wiederholst du Kernkompetenzen aus Klasse 7 und 8: Gleichungen lösen (K7-8) – das brauchst du beim Bestimmen von \\(b\\), bei Nullstellen und bei Schnittpunkten –, Prozentrechnung (K7-5), binomische Formeln (K8-13) und lineare Gleichungssysteme (K8-16).', 'Here you revise core skills from Years 7 and 8: solving equations (K7-8) – you need this for finding \\(b\\), for zeros and for points of intersection –, percentages (K7-5), binomial formulas (K8-13) and systems of linear equations (K8-16).')));
       const pg = el('div','pane pane-g'), pf = el('div','pane pane-f');
       TASKS.filter(t=>t.card===c.id).forEach(t=>{
         const node = t.type==='ctx' ? buildCtx(t) : buildTask(t);
@@ -740,24 +1065,24 @@ function buildCtx(t){
 }
 
 function buildStart(s){
-  s.appendChild(el('p','', 'Diese Seite bereitet dich auf die Klassenarbeit zu <b>Wurzeln, linearen Funktionen und Parabeln</b> vor. Die Aufgaben sind keine Kopie der Arbeit – sie trainieren die Fähigkeiten, die du dort brauchst.'));
-  s.appendChild(el('div','note','<b>Aufbau der Arbeit:</b> Die Karten 1 bis 4 gehören zum <b>hilfsmittelfreien Teil</b> – rechne dort ohne Taschenrechner. Die Karten 5 bis 8 gehören zum <b>Teil mit Taschenrechner</b>. Starte jeweils mit <b>Grundlagen</b> und wechsle dann zu <b>Fortgeschritten</b>.'));
-  s.appendChild(el('p','', '<b>In der Arbeit wichtig:</b> Schreibe deinen Rechenweg vollständig auf, formuliere bei Sachaufgaben einen Antwortsatz und achte auf die mathematische Schreibweise.'));
-  s.appendChild(el('h3','', 'Checkliste: Ich kann …'));
-  s.appendChild(el('p','', 'Schätze dich ein – und noch einmal am Ende.'));
+  s.appendChild(el('p','', SP('Diese Seite bereitet dich auf die Klassenarbeit zu <b>Wurzeln, linearen Funktionen und Parabeln</b> vor. Die Aufgaben sind keine Kopie der Arbeit – sie trainieren die Fähigkeiten, die du dort brauchst.', 'This page prepares you for the class test on <b>roots, linear functions and parabolas</b>. The tasks are not a copy of the test – they train the skills you need there.')));
+  s.appendChild(el('div','note',SP('<b>Aufbau der Arbeit:</b> Die Karten 1 bis 4 gehören zum <b>hilfsmittelfreien Teil</b> – rechne dort ohne Taschenrechner. Die Karten 5 bis 8 gehören zum <b>Teil mit Taschenrechner</b>. Starte jeweils mit <b>Grundlagen</b> und wechsle dann zu <b>Fortgeschritten</b>.', '<b>Structure of the test:</b> cards 1 to 4 belong to the <b>part without aids</b> – calculate there without a calculator. Cards 5 to 8 belong to the <b>part with a calculator</b>. Always start with <b>Basics</b> and then move on to <b>Advanced</b>.')));
+  s.appendChild(el('p','', SP('<b>In der Arbeit wichtig:</b> Schreibe deinen Rechenweg vollständig auf, formuliere bei Sachaufgaben einen Antwortsatz und achte auf die mathematische Schreibweise.', '<b>Important in the test:</b> write down your working in full, write an answer sentence for word problems and pay attention to correct mathematical notation.')));
+  s.appendChild(el('h3','', SP('Checkliste: Ich kann …', 'Checklist: I can …')));
+  s.appendChild(el('p','', SP('Schätze dich ein – und noch einmal am Ende.', 'Assess yourself – and again at the end.')));
   const list = el('div','cl');
-  [['Wurzeln ohne Taschenrechner berechnen','1'],
-   ['Wurzelgesetze anwenden und teilweise die Wurzel ziehen','2'],
-   ['Wertetabellen anlegen und Parabeln zeichnen','3'],
-   ['die Funktionsgleichung einer Geraden aus zwei Punkten aufstellen und die Nullstelle berechnen','4'],
-   ['lineare Funktionen in Sachaufgaben aufstellen, deuten und gleichsetzen','5'],
-   ['eine Punktprobe durchführen, \\(a\\) bestimmen und x-Werte berechnen','6'],
-   ['Parabeln in Sachaufgaben aufstellen und nutzen','7'],
-   ['Zusammenhänge bei \\(f(x) = ax^2\\) begründen','8']].forEach(([t,n])=>{
+  [[SP('Wurzeln ohne Taschenrechner berechnen', 'calculate roots without a calculator'),'1'],
+   [SP('Wurzelgesetze anwenden und teilweise die Wurzel ziehen', 'apply the laws of roots and take roots partially'),'2'],
+   [SP('Wertetabellen anlegen und Parabeln zeichnen', 'make tables of values and draw parabolas'),'3'],
+   [SP('die Funktionsgleichung einer Geraden aus zwei Punkten aufstellen und die Nullstelle berechnen', 'find the equation of a line from two points and calculate the zero'),'4'],
+   [SP('lineare Funktionen in Sachaufgaben aufstellen, deuten und gleichsetzen', 'set up, interpret and equate linear functions in word problems'),'5'],
+   [SP('eine Punktprobe durchführen, \\(a\\) bestimmen und x-Werte berechnen', 'carry out a point test, find \\(a\\) and calculate x-values'),'6'],
+   [SP('Parabeln in Sachaufgaben aufstellen und nutzen', 'set up and use parabolas in word problems'),'7'],
+   [SP('Zusammenhänge bei \\(f(x) = ax^2\\) begründen', 'give reasons for relationships in \\(f(x) = ax^2\\)'),'8']].forEach(([t,n])=>{
      const row = el('div','clrow');
-     row.appendChild(el('div','', t+' (Karte '+n+')'));
+     row.appendChild(el('div','', t+SP(' (Karte ', ' (card ')+n+')'));
      const bs = el('div','clbtns');
-     ['sicher','fast','noch nicht'].forEach(lbl=>{
+     ['sicher','fast',SP('noch nicht', 'not yet')].forEach(lbl=>{
        const b = el('button','clbtn',lbl); b.type='button';
        b.addEventListener('click',()=>{ const on=b.classList.contains('on'); bs.querySelectorAll('.clbtn').forEach(x=>x.classList.remove('on')); if(!on) b.classList.add('on'); });
        bs.appendChild(b);
@@ -766,8 +1091,8 @@ function buildStart(s){
   });
   s.appendChild(list);
   const help = el('div','help'); help.style.display='block';
-  const mb = el('button','hbtn','Das solltest du wissen – einblenden'); mb.type='button';
-  const merk = el('div','merk', R`
+  const mb = el('button','hbtn',SP('Das solltest du wissen – einblenden', 'What you should know – show')); mb.type='button';
+  const merk = el('div','merk', SP(R`
     <h4>Wurzeln</h4>
     <ul><li>\(\sqrt{a}\) ist die nicht negative Zahl, die quadriert \(a\) ergibt (\(a \geq 0\)).</li>
     <li>\(\sqrt{a} \cdot \sqrt{b} = \sqrt{a \cdot b}\) und \(\dfrac{\sqrt{a}}{\sqrt{b}} = \sqrt{\dfrac{a}{b}}\)</li>
@@ -785,11 +1110,29 @@ function buildStart(s){
     <li>\(|a| > 1\): gestreckt (schmaler); \(|a| < 1\): gestaucht (breiter)</li>
     <li>Punktprobe: x einsetzen und mit y vergleichen</li>
     <li>\(a\) bestimmen: Punkt einsetzen, \(a = \dfrac{y}{x^2}\)</li>
-    <li>x zu gegebenem y: \(x^2 = \dfrac{y}{a}\), zwei Lösungen (±)</li></ul>`);
+    <li>x zu gegebenem y: \(x^2 = \dfrac{y}{a}\), zwei Lösungen (±)</li></ul>`, R`
+    <h4>Roots</h4>
+    <ul><li>\(\sqrt{a}\) is the non-negative number that gives \(a\) when squared (\(a \geq 0\)).</li>
+    <li>\(\sqrt{a} \cdot \sqrt{b} = \sqrt{a \cdot b}\) and \(\dfrac{\sqrt{a}}{\sqrt{b}} = \sqrt{\dfrac{a}{b}}\)</li>
+    <li>Taking roots partially: \(\sqrt{50} = \sqrt{25 \cdot 2} = 5\sqrt{2}\)</li>
+    <li>Only add equal roots: \(2\sqrt{3} + 5\sqrt{3} = 7\sqrt{3}\)</li>
+    <li>Careful: \(\sqrt{9 + 16} \neq \sqrt{9} + \sqrt{16}\)</li></ul>
+    <h4>Linear functions \(f(x) = mx + b\)</h4>
+    <ul><li>\(m\): gradient, \(b\): y-intercept</li>
+    <li>Gradient from two points: \(m = \dfrac{y_2 - y_1}{x_2 - x_1}\)</li>
+    <li>\(b\): substitute a point into \(f(x) = mx + b\) and solve for \(b\)</li>
+    <li>Zero: set \(f(x) = 0\). Point of intersection: set both function expressions equal.</li></ul>
+    <h4>Parabolas \(f(x) = ax^2\)</h4>
+    <ul><li>Vertex \(S(0|0)\), symmetrical about the y-axis</li>
+    <li>\(a > 0\): opens upwards; \(a < 0\): opens downwards</li>
+    <li>\(|a| > 1\): stretched (narrower); \(|a| < 1\): compressed (wider)</li>
+    <li>Point test: substitute x and compare with y</li>
+    <li>Finding \(a\): substitute a point, \(a = \dfrac{y}{x^2}\)</li>
+    <li>x for a given y: \(x^2 = \dfrac{y}{a}\), two solutions (±)</li></ul>`));
   mb.addEventListener('click',()=>{
     const open = merk.style.display==='block';
     merk.style.display = open?'none':'block';
-    mb.textContent = open?'Das solltest du wissen – einblenden':'Das solltest du wissen – ausblenden';
+    mb.textContent = open?SP('Das solltest du wissen – einblenden', 'What you should know – show'):SP('Das solltest du wissen – ausblenden', 'What you should know – hide');
   });
   help.appendChild(mb); help.appendChild(merk);
   s.appendChild(help);
@@ -803,8 +1146,8 @@ function buildTask(t){
   box.appendChild(el('p','q',t.q));
   const area = el('div','answer'); box.appendChild(area);
   const br = el('div','btnrow');
-  const bc = el('button','btn check','Prüfen'); bc.type='button';
-  const bl = el('button','btn clear','Leeren'); bl.type='button'; bl.style.display='none';
+  const bc = el('button','btn check',SP('Prüfen', 'Check')); bc.type='button';
+  const bl = el('button','btn clear',SP('Leeren', 'Clear')); bl.type='button'; bl.style.display='none';
   br.appendChild(bc); br.appendChild(bl); box.appendChild(br);
   const fb = el('div','fb'); box.appendChild(fb);
   const help = buildHelp(t); box.appendChild(help);
@@ -820,26 +1163,26 @@ function buildHelp(t){
   const h = el('div','help'); h.style.display='none';
   const tipsWrap = el('div','tips');
   if(t.tips && t.tips.length){
-    const tb = el('button','hbtn','Tipp 1 anzeigen'); tb.type='button';
+    const tb = el('button','hbtn',SP('Tipp 1 anzeigen', 'Show hint 1')); tb.type='button';
     tb.addEventListener('click',()=>{
       const st = STATE[t.id];
       if(st.tipIdx >= t.tips.length) return;
-      const d = el('div','tip'); d.innerHTML = '<b>Tipp '+(st.tipIdx+1)+':</b> '+t.tips[st.tipIdx];
+      const d = el('div','tip'); d.innerHTML = SP('<b>Tipp ', '<b>Hint ')+(st.tipIdx+1)+':</b> '+t.tips[st.tipIdx];
       tipsWrap.appendChild(d); typeset(d);
       st.tipIdx++;
       if(st.tipIdx >= t.tips.length) tb.style.display='none';
-      else tb.textContent = 'Tipp '+(st.tipIdx+1)+' anzeigen';
+      else tb.textContent = SP('Tipp ', 'Tip ')+(st.tipIdx+1)+SP(' anzeigen', ' – show');
     });
     h.appendChild(tb);
   }
-  const solLbl = t.type==='assign' ? 'Richtige Lösung anzeigen' : 'Musterlösung anzeigen';
+  const solLbl = t.type==='assign' ? SP('Richtige Lösung anzeigen', 'Show the correct solution') : SP('Musterlösung anzeigen', 'Show model solution');
   const sb = el('button','hbtn', solLbl); sb.type='button';
   const sd = el('div','sol'); sd.style.display='none';
   sb.addEventListener('click',()=>{
     const open = sd.style.display==='block';
     if(!open && !sd.dataset.filled){ sd.innerHTML = t.sol; sd.dataset.filled='1'; typeset(sd); }
     sd.style.display = open?'none':'block';
-    sb.textContent = open ? solLbl : 'Lösung ausblenden';
+    sb.textContent = open ? solLbl : SP('Lösung ausblenden', 'Hide solution');
   });
   h.appendChild(sb); h.appendChild(tipsWrap); h.appendChild(sd);
   return h;
@@ -855,12 +1198,12 @@ function buildInput(t){
     const x = {f, ins:[], sel:null, ok:false};
     if(f.kind==='frac'){
       const fr = el('span','fracin'); const n = mkInput('num'), d = mkInput('den');
-      n.setAttribute('aria-label','Zähler'); d.setAttribute('aria-label','Nenner');
+      n.setAttribute('aria-label',SP('Zähler', 'numerator')); d.setAttribute('aria-label',SP('Nenner', 'denominator'));
       fr.appendChild(n); fr.appendChild(el('span','bar')); fr.appendChild(d);
       row.appendChild(fr); x.ins=[n,d];
     } else if(f.kind==='root'){
       const ro = el('span','rootin'); const k = mkInput('coef'), r = mkInput('radi');
-      k.setAttribute('aria-label','Zahl vor der Wurzel'); r.setAttribute('aria-label','Zahl unter der Wurzel');
+      k.setAttribute('aria-label',SP('Zahl vor der Wurzel', 'Number in front of the root')); r.setAttribute('aria-label',SP('Zahl unter der Wurzel', 'Number under the root'));
       const rad = el('span','rad'); rad.appendChild(r);
       ro.appendChild(k); ro.appendChild(el('span','rs','√')); ro.appendChild(rad);
       row.appendChild(ro); x.ins=[k,r];
@@ -868,7 +1211,7 @@ function buildInput(t){
       const i = mkInput(); row.appendChild(i); x.ins=[i];
       if(f.units){
         const sel = document.createElement('select');
-        sel.appendChild(new Option('Einheit …',''));
+        sel.appendChild(new Option(SP('Einheit …', 'Unit …'),''));
         shuffle(f.units.slice()).forEach(u=>sel.appendChild(new Option(u,u)));
         row.appendChild(sel); x.sel = sel;
       } else if(f.post){ row.appendChild(el('span','post',f.post)); }
@@ -892,7 +1235,7 @@ function setFieldState(x, ok){
 /* ---------- Multiple Choice ---------- */
 function buildMC(t){
   const wrap = el('div','mc');
-  if(t.multi) t._dom.area.appendChild(el('p','mcnote','Mehrere Antworten können richtig sein.'));
+  if(t.multi) t._dom.area.appendChild(el('p','mcnote',SP('Mehrere Antworten können richtig sein.', 'Several answers can be correct.')));
   // 1. einmal mischen  2. DOM erzeugen  3. erst dann Klick-Bindungen
   const opts = shuffle(t.options.slice());
   t._opts = opts.map(o=>{
@@ -913,7 +1256,7 @@ function buildMC(t){
 
 /* ---------- Wahr/Falsch-Liste ---------- */
 function buildTF(t){
-  const lab = t.labels || ['wahr','falsch'];
+  const lab = t.labels || [SP('wahr','true'),SP('falsch','false')];
   const wrap = el('div','tf');
   const rows = shuffle(t.statements.slice());
   t._tf = rows.map(s=>{
@@ -945,7 +1288,7 @@ function buildTable(t){
     tr.appendChild(el('th','',r.label));
     r.ans.forEach(a=>{
       const td = document.createElement('td'); const i = mkInput();
-      i.setAttribute('aria-label','Funktionswert'); td.appendChild(i); tr.appendChild(td);
+      i.setAttribute('aria-label',SP('Funktionswert', 'Function value')); td.appendChild(i); tr.appendChild(td);
       t._cells.push({inp:i, ans:a, ok:false});
     });
     tab.appendChild(tr);
@@ -957,7 +1300,7 @@ function buildTable(t){
 /* ---------- Punkte im Koordinatensystem setzen ---------- */
 function buildPlot(t){
   const p = t.plot;
-  const k = kos({xmin:p.xmin,xmax:p.xmax,ymin:p.ymin,ymax:p.ymax,u:p.u,ts:p.ts,gs:p.snap<1?p.snap:1,label:'Koordinatensystem zum Punktesetzen'});
+  const k = kos({xmin:p.xmin,xmax:p.xmax,ymin:p.ymin,ymax:p.ymax,u:p.u,ts:p.ts,gs:p.snap<1?p.snap:1,label:SP('Koordinatensystem zum Punktesetzen', 'Coordinate system for plotting points')});
   const box = el('div','figur kos plot', k.svg);
   t._dom.area.appendChild(box);
   const svg = box.querySelector('svg'), g = svg.querySelector('g.pts');
@@ -1018,7 +1361,7 @@ function buildAssign(t){
     return c;
   });
   t._pool = pool;
-  wrap.appendChild(el('p','', '<b>Vorrat:</b>'));
+  wrap.appendChild(el('p','', SP('<b>Vorrat:</b>', '<b>Pool:</b>')));
   wrap.appendChild(pool);
   wrap.appendChild(tg);
   t._dom.area.appendChild(wrap);
@@ -1053,7 +1396,7 @@ function check(t){
   if(res.ok){
     st.status = 'right';
     t._dom.bl.style.display = 'none';
-    setFb(t,'ok','✓ Richtig! '+(st.tries>1?'Gut korrigiert.':'Stark gemacht.'));
+    setFb(t,'ok',SP('✓ Richtig! ', '✓ Correct! ')+(st.tries>1?SP('Gut korrigiert.', 'Well corrected.'):SP('Stark gemacht.', 'Well done.')));
     if(t.type==='plot' && !t._plot.curve){
       const p=t.plot, xs=p.pts.map(q=>q[0]);
       t._plot.g.insertAdjacentHTML('beforebegin', curvePath(p.fn, Math.min(...xs)-0.4, Math.max(...xs)+0.4, t._plot.X, t._plot.Y, 'curve'));
@@ -1071,7 +1414,7 @@ function checkInput(t){
   for(const x of t._fields){
     if(x.ok) continue;
     if(x.ins.some(i=>i.value.trim()==='') || (x.sel && x.sel.value==='')){
-      setFb(t,'info','Bitte fülle alle Felder aus'+(t._fields.some(y=>y.sel)?' und wähle jede Einheit':'')+'.');
+      setFb(t,'info',SP('Bitte fülle alle Felder aus', 'Please fill in all the boxes')+(t._fields.some(y=>y.sel)?SP(' und wähle jede Einheit', ' and choose every unit'):'')+'.');
       return null;
     }
   }
@@ -1098,17 +1441,17 @@ function checkInput(t){
     if(x.ok) okCount++;
   });
   if(okCount === t._fields.length) return {ok:true};
-  let msg = 'Noch nicht ganz. ';
-  if(t._fields.length>1) msg += okCount+' von '+t._fields.length+' Feldern sind richtig. ';
+  let msg = SP('Noch nicht ganz. ', 'Not quite yet. ');
+  if(t._fields.length>1) msg += okCount+SP(' von ', ' of ')+t._fields.length+SP(' Feldern sind richtig. ', ' boxes are correct. ');
   if(rootNS>0) msg += ROOT_MSG+' ';
   if(numBad>rootNS) msg += t.hint+' ';
-  if(unitBad>0) msg += (numBad===0?'Die Zahlen stimmen. ':'')+UNIT_MSG;
+  if(unitBad>0) msg += (numBad===0?SP('Die Zahlen stimmen. ', 'The numbers are right. '):'')+UNIT_MSG;
   return {ok:false, msg:msg.trim()};
 }
 
 function checkMC(t){
   const sel = t._opts.filter(b=>b.classList.contains('sel'));
-  if(sel.length===0){ setFb(t,'info','Bitte wähle zuerst eine Antwort aus.'); return null; }
+  if(sel.length===0){ setFb(t,'info',SP('Bitte wähle zuerst eine Antwort aus.', 'Please choose an answer first.')); return null; }
   let allOk = true;
   t._opts.forEach(b=>{
     const isOk = b.dataset.ok==='1', isSel = b.classList.contains('sel');
@@ -1116,13 +1459,13 @@ function checkMC(t){
     if(isOk !== isSel) allOk = false;
   });
   if(allOk) return {ok:true};
-  let msg = 'Noch nicht richtig. ';
-  if(t.multi && sel.every(b=>b.dataset.ok==='1')) msg = 'Deine Auswahl ist richtig, aber unvollständig. ';
+  let msg = SP('Noch nicht richtig. ', 'Not right yet. ');
+  if(t.multi && sel.every(b=>b.dataset.ok==='1')) msg = SP('Deine Auswahl ist richtig, aber unvollständig. ', 'Your choice is correct, but incomplete. ');
   return {ok:false, msg: msg + t.hint};
 }
 
 function checkTF(t){
-  if(t._tf.some(r=>!r.ok && !r.btns.some(b=>b.classList.contains('sel')))){ setFb(t,'info','Bitte entscheide bei jeder Aussage.'); return null; }
+  if(t._tf.some(r=>!r.ok && !r.btns.some(b=>b.classList.contains('sel')))){ setFb(t,'info',SP('Bitte entscheide bei jeder Aussage.', 'Please decide for each statement.')); return null; }
   let bad=0;
   t._tf.forEach(r=>{
     if(r.ok) return;
@@ -1132,11 +1475,11 @@ function checkTF(t){
     r.ok = ok; if(!ok) bad++;
   });
   if(bad===0) return {ok:true};
-  return {ok:false, msg: t.hint+' Falsch eingeschätzt: '+bad+'.'};
+  return {ok:false, msg: t.hint+SP(' Falsch eingeschätzt: ', ' Judged wrongly: ')+bad+'.'};
 }
 
 function checkTable(t){
-  if(t._cells.some(c=>!c.ok && c.inp.value.trim()==='')){ setFb(t,'info','Bitte fülle alle Felder der Tabelle aus.'); return null; }
+  if(t._cells.some(c=>!c.ok && c.inp.value.trim()==='')){ setFb(t,'info',SP('Bitte fülle alle Felder der Tabelle aus.', 'Please fill in all the fields of the table.')); return null; }
   let bad=0;
   t._cells.forEach(c=>{
     if(c.ok) return;
@@ -1145,12 +1488,12 @@ function checkTable(t){
     c.ok = ok; if(!ok) bad++;
   });
   if(bad===0) return {ok:true};
-  return {ok:false, msg: 'Noch nicht ganz. '+(t._cells.length-bad)+' von '+t._cells.length+' Werten sind richtig. '+t.hint};
+  return {ok:false, msg: SP('Noch nicht ganz. ', 'Not quite yet. ')+(t._cells.length-bad)+SP(' von ', ' of ')+t._cells.length+SP(' Werten sind richtig. ', ' values are correct. ')+t.hint};
 }
 
 function checkPlot(t){
   const P = t._plot, need = t.plot.pts;
-  if(P.pts.length===0){ setFb(t,'info','Setze zuerst Punkte, indem du ins Koordinatensystem tippst.'); return null; }
+  if(P.pts.length===0){ setFb(t,'info',SP('Setze zuerst Punkte, indem du ins Koordinatensystem tippst.', 'First plot points by tapping in the coordinate system.')); return null; }
   let good=0, bad=0;
   P.pts.forEach(q=>{
     const ok = need.some(n=>near(n[0],q.x)&&near(n[1],q.y));
@@ -1158,15 +1501,15 @@ function checkPlot(t){
     ok ? good++ : bad++;
   });
   if(good===need.length && bad===0) return {ok:true};
-  let msg = 'Noch nicht ganz. '+good+' von '+need.length+' Punkten sind richtig gesetzt.';
-  if(bad>0) msg += ' '+bad+' Punkt'+(bad>1?'e liegen':' liegt')+' falsch (rot).';
+  let msg = SP('Noch nicht ganz. ', 'Not quite yet. ')+good+SP(' von ', ' of ')+need.length+SP(' Punkten sind richtig gesetzt.', ' points are plotted correctly.');
+  if(bad>0) msg += ' '+bad+SP((bad>1?' Punkte liegen':' Punkt liegt')+SP(' falsch (rot).', ' wrong (red).'), (bad>1?' points are':' point is')+' in the wrong place (red).');
   if(good+bad<need.length || good<need.length) msg += ' '+t.hint;
   return {ok:false, msg};
 }
 
 function checkAssign(t){
   const complete = Object.values(t._zones).every(z=>z.children.length===1);
-  if(!complete){ setFb(t,'info','Bitte belege zuerst jedes Feld.'); return null; }
+  if(!complete){ setFb(t,'info',SP('Bitte belege zuerst jedes Feld.', 'Please fill every place first.')); return null; }
   if(t._sel){ t._sel.classList.remove('sel'); t._sel=null; }
   let bad = 0;
   Object.entries(t._zones).forEach(([id,z])=>{
@@ -1178,7 +1521,7 @@ function checkAssign(t){
     });
   });
   if(bad===0) return {ok:true};
-  return {ok:false, msg: t.hint+' Falsch platziert: '+bad+'.'};
+  return {ok:false, msg: t.hint+SP(' Falsch platziert: ', ' Placed wrongly: ')+bad+'.'};
 }
 
 /* Leeren: einziges absichtliches Zurücksetzen – nur fehlerhafte Teile, Aufgabe wird wieder bedienbar */
@@ -1242,10 +1585,10 @@ function renderEval(){
   const right = REAL.filter(t=>STATE[t.id].status==='right').length;
   const first = REAL.filter(t=>STATE[t.id].status==='right' && STATE[t.id].tries===1).length;
   const wrong = REAL.filter(t=>STATE[t.id].status==='wrong').length;
-  let html = '<p class="sumbox">'+right+' von '+n+' Aufgaben gelöst ('+first+' davon gleich beim ersten Versuch).</p>';
+  let html = '<p class="sumbox">'+right+SP(' von ', ' of ')+n+SP(' Aufgaben gelöst (', ' tasks solved (')+first+SP(' davon gleich beim ersten Versuch).</p>', ' of them at the first attempt).</p>');
   const weak = CARDS.filter(c=>c.levels && REAL.some(t=>t.card===c.id && STATE[t.id].status!=='right'));
-  if(right===n) html += '<p class="note">Super! Du hast alles geschafft und bist gut vorbereitet. Schau dir zur Sicherheit noch einmal „Das solltest du wissen“ auf der Karte „Überblick“ an.</p>';
-  else html += '<p class="note"><b>Noch üben:</b> '+weak.map(c=>c.title.replace(/^\d\s/,'')).join(', ')+'.'+(wrong>0?' Falsch beantwortete Aufgaben kannst du mit „Leeren“ neu versuchen.':'')+'</p>';
+  if(right===n) html += SP('<p class="note">Super! Du hast alles geschafft und bist gut vorbereitet. Schau dir zur Sicherheit noch einmal „Das solltest du wissen“ auf der Karte „Überblick“ an.</p>', '<p class="note">Great! You have done everything and are well prepared. To be safe, have another look at "What you should know" on the "Overview" card.</p>');
+  else html += SP('<p class="note"><b>Noch üben:</b> ', '<p class="note"><b>Still to practise:</b> ')+weak.map(c=>c.title.replace(/^\d\s/,'')).join(', ')+'.'+(wrong>0?SP(' Falsch beantwortete Aufgaben kannst du mit „Leeren“ neu versuchen.', ' You can try wrongly answered tasks again with "Clear".'):'')+'</p>';
   body.innerHTML = html;
   CARDS.filter(c=>c.levels).forEach(c=>{
     const g = el('div','evgroup');
@@ -1253,15 +1596,15 @@ function renderEval(){
     REAL.filter(t=>t.card===c.id).forEach(t=>{
       const st = STATE[t.id];
       const row = el('div','evrow');
-      row.appendChild(el('span','lvtag', t.lv==='g'?'Grundlagen':'Fortgeschritten'));
+      row.appendChild(el('span','lvtag', t.lv==='g'?SP('Grundlagen', 'Basics'):SP('Fortgeschritten', 'Advanced')));
       row.appendChild(el('span','evname', t.title));
       let pill;
-      if(st.status==='right') pill = el('span','pill r', st.tries===1?'✓ richtig':'✓ richtig ('+st.tries+'. Versuch)');
-      else if(st.status==='wrong') pill = el('span','pill w','✗ noch falsch');
+      if(st.status==='right') pill = el('span','pill r', st.tries===1?'✓ richtig':'✓ richtig ('+st.tries+SP('. Versuch)', '. attempt)'));
+      else if(st.status==='wrong') pill = el('span','pill w',SP('✗ noch falsch', '✗ still wrong'));
       else pill = el('span','pill o','offen');
       row.appendChild(pill);
       if(st.status!=='right'){
-        const go = el('button','gobtn','zur Aufgabe'); go.type='button';
+        const go = el('button','gobtn',SP('zur Aufgabe', 'to the task')); go.type='button';
         go.addEventListener('click',()=>{
           setLevel(t.lv); showCard(t.card);
           document.getElementById('task-'+t.id).scrollIntoView({behavior:'smooth',block:'start'});
@@ -1283,10 +1626,237 @@ buildCards();
 showCard('start');
 const rex = document.getElementById('rex');
 rex.addEventListener('click',()=>rex.classList.toggle('open'));
+
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
+(function(){
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
+
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
+    }
+    return null;
+  }
+
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
+          }
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
+        }
+      }
+      aus += t.charAt(i); i++;
+    }
+    return aus;
+  }
+
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
+  }
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
+})();
 </script>
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Niveauwahl-Nachrüstung  (v1.3, 12.12.2026)
+     - v1.3: folgt nach der Stufenleiste nur Beiwerk ohne Aufgaben (z. B. „Aktuell: …“), zählt die
+       nächsthöhere Ebene als Leiste – sonst blieben die Aufgaben vor der Wahl sichtbar.
+     - v1.2: gewählte Stufenleisten bleiben nach dem Neuladen gewählt (sessionStorage 'aszym:<Datei>:nv'),
+       nur auf Seiten ohne Neulade-Schutz Stufe 2 (dort spielt der Klick-Baustein die Wahl nach).
+     - v1.1: klappt nichts mehr eigenmächtig auf (Seiten blenden Stufenleiste oder Karten selbst aus).
+     Lernseiten-Anweisung TEIL 2.3 („erst wählen, dann Aufgaben“) für BESTANDSSEITEN, deren
+     Stufen-Logik nicht einzeln umgebaut wird. Neue Seiten setzen die Regel selbst um.
+     Einfügen: UNVERÄNDERT direkt vor der Navigationsleiste (nach allen Seitenskripten).
+
+     Was er tut (nach dem load-Ereignis, vor dem Nachspielen des Neulade-Schutzes Stufe 2):
+       - findet die Stufen-Knöpfe (Text beginnt mit Grundlagen/Fortgeschritten/Profi/Experte,
+         auch mit Sternen oder Farbpunkt davor) und fasst sie nach ihrem Elternelement zu Gruppen,
+       - nimmt die Vorauswahl weg (Klassen active/aktiv/on/sel/selected/aG/aF/aP),
+       - setzt darüber „👇 Wähle die Schwierigkeitsstufe.“ (Oberstufe „Wählen Sie …“,
+         Englisch „Choose your level.“),
+       - blendet in der Karte alles aus, was nach der Stufenleiste kommt, bis eine Stufe getippt
+         wird; die Seite selbst zeigt dann wie bisher die gewählte Stufe,
+       - klappt eingeklappte Stufen-Menüs auf (Knöpfe müssen sichtbar sein).
+     Eine Leiste für die ganze Seite (nicht in einer Karte): dann warten alle Karten
+     (.card/.karte/.panel) auf die Wahl, die Reiter bleiben sichtbar.
+     ============================================================ -->
+<style>.nv-zu{display:none !important}.nv-hinweis{margin:10px 0 4px;font-weight:700;flex-basis:100%}</style>
+<script>
+(function(){
+  "use strict";
+  var RE = /^[\s⭐🌟★☆🟢🟡🟠🔴🟣🔵●○·\-–]*(Grundlagen?|Basis|Fortgeschritten|Profi|Experte|Basics|Advanced|Expert)(?![a-zäöüß])/;
+  var AKTIV = /^(active|aktiv|on|sel|selected|is-active|current|a[GFPgfp])$/;
+  var KARTE = /(^|\s)(card|karte|panel|level-card|aufgabe|tab-content|tabpanel)(\s|$)/i;
+  /* v1.3: nach der Leiste kommt nur noch Beiwerk (z. B. „Aktuell: Grundlagen“) – dann eine Ebene höher suchen */
+  var AUFG = 'input,textarea,select,button,[onclick],[contenteditable],.aufgabe,svg,canvas,iframe';
+  function nichtsDanach(el){
+    for (var n = el.nextElementSibling; n; n = n.nextElementSibling) {
+      if (/^(SCRIPT|STYLE)$/.test(n.tagName)) continue;
+      if (n.matches && n.matches(AUFG)) return false;
+      if (n.querySelector && n.querySelector(AUFG)) return false;
+    }
+    return true;
+  }
+  function txt(b){ var t = ''; try { t = b.innerText || b.textContent || ''; } catch (e) {} return t.trim(); }
+  function los(){
+    var alle = [].slice.call(document.querySelectorAll('button,[role="button"],a.pill,span.pill,div.pill'))
+      .filter(function(b){ return !b.closest('[class*="dino"],[id^="dino"]') && RE.test(txt(b) || (b.textContent || '').trim()); });
+    var gruppen = [];
+    alle.forEach(function(b){ var g = b.parentElement; if (gruppen.indexOf(g) < 0) gruppen.push(g); });
+    var en = !!(window.SPRACHE && window.SPRACHE.en), SIE = false;
+    try { var m = document.querySelector('meta[name="klasse"]'); SIE = !!m && /^(EF|Q1|Q2)$/.test(m.content); } catch (e) {}
+    var text = '👇 ' + (en ? 'Choose your level.' : (SIE ? 'Wählen Sie die Schwierigkeitsstufe.' : 'Wähle die Schwierigkeitsstufe.'));
+    /* v1.2: einmal gewählte Leisten merken – Seiten mit eigenem Stand stellen die Stufe selbst wieder her */
+    var NVK = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':nv', gew = [];
+    try { gew = JSON.parse(sessionStorage.getItem(NVK) || '[]') || []; } catch (e) { gew = []; }
+    gruppen.forEach(function(g){
+      var ks = alle.filter(function(b){ return b.parentElement === g; });
+      if (ks.length < 2) return;
+      var hk = g.closest('[id]'), sch = (hk ? hk.id : '') + '|' + ks.map(function(b){ return (b.textContent || '').replace(/\s+/g, ' ').trim(); }).join('/');
+      if (!window.NEULADESCHUTZ2 && gew.indexOf(sch) >= 0) {   /* mit Stufe 2 spielt der Klick-Baustein die Wahl selbst nach */   /* schon gewählt: Hinweis nur verborgen einsetzen, nichts zurücksetzen */
+        var bl = g;
+        while (bl.parentElement && nichtsDanach(bl) && !KARTE.test(bl.parentElement.className || '')) bl = bl.parentElement;
+        var h0 = document.createElement('p'); h0.className = 'nv-hinweis'; h0.textContent = text; h0.style.display = 'none';
+        bl.parentElement.insertBefore(h0, bl);
+        return;
+      }
+      ks.forEach(function(b){
+        [].slice.call(b.classList).forEach(function(c){ if (AKTIV.test(c)) b.classList.remove(c); });
+        if (b.getAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false');
+        if (b.getAttribute('aria-selected')) b.setAttribute('aria-selected', 'false');
+      });
+      /* Block = Stufenleiste samt Titel; was danach in der Karte kommt, wartet auf die Wahl */
+      var block = g;
+      while (block.parentElement && nichtsDanach(block) && !KARTE.test(block.parentElement.className || '')) block = block.parentElement;
+      var hw = document.createElement('p'); hw.className = 'nv-hinweis'; hw.textContent = text;
+      block.parentElement.insertBefore(hw, block);
+      var karte = block.parentElement, zu = [];
+      var global = karte === document.body || /^(MAIN|BODY)$/.test(karte.tagName) || !karte.closest || !(KARTE.test(karte.className || '') || karte.closest('.card,.karte,.panel,section,article'));
+      if (!global) for (var n = block.nextElementSibling; n; n = n.nextElementSibling) {
+        if (/^(SCRIPT|STYLE)$/.test(n.tagName) || n.querySelector && n.querySelector('.nv-hinweis')) continue;
+        n.classList.add('nv-zu'); zu.push(n);
+      }
+      else [].slice.call(document.querySelectorAll('.card,.karte,.panel')).forEach(function(k){   /* eine Leiste für die Seite */
+        if (k.contains(g) || k.parentElement.closest('.card,.karte,.panel') || k.closest('[class*="dino"]')) return;
+        k.classList.add('nv-zu'); zu.push(k);
+      });
+      ks.forEach(function(b){
+        b.addEventListener('click', function(){
+          if (gew.indexOf(sch) < 0) { gew.push(sch); try { sessionStorage.setItem(NVK, JSON.stringify(gew)); } catch (e) {} }
+          hw.style.display = 'none';
+          zu.forEach(function(n){ n.classList.remove('nv-zu'); });
+        });
+      });
+    });
+  }
+  window.addEventListener('load', los);
+  window.NIVEAUWAHL = { version: 1.3 };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Niveauwahl-Nachrüstung ============ -->
+<!-- ============================================================
+     BAUSTEIN: Navigationsleiste  (v8.2, 12.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
+     - v8.2: Fähnchen hängen am sichtbaren Dino-Bild (.dino-ikon, sonst #trex/.dino-ecke) –
+       auch auf Seiten ohne #trex und wenn der Dino nicht unten rechts steht; Lage und Größe
+       folgen dem Dino bei Scrollen, Größenänderung und Ein-/Ausblenden.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -1374,6 +1944,14 @@ rex.addEventListener('click',()=>rex.classList.toggle('open'));
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -1385,58 +1963,185 @@ rex.addEventListener('click',()=>rex.classList.toggle('open'));
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function dino(){
+      var l = document.querySelectorAll('.dino-ikon, #trex, .dino-ecke');
+      for (var i = 0; i < l.length; i++) { var r = l[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return l[i]; }
+      return l[0] || null;
+    }
+    function fahnen(){
+      if (!dino() || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+      var warte = false;
+      function lege(){
+        warte = false;
+        var z = dino(), r = z ? z.getBoundingClientRect() : null;
+        if (!r || r.width === 0 || r.height === 0) { d.style.display = 'none'; return; }
+        var g = Math.min(r.width, r.height);
+        d.style.display = ''; d.style.right = 'auto'; d.style.bottom = 'auto';
+        d.style.left = (r.left + (r.width - g) / 2) + 'px'; d.style.top = (r.top + r.height - g) + 'px';
+        d.style.width = d.style.height = g + 'px';
+        d.firstChild.style.width = d.firstChild.style.height = g + 'px';
+      }
+      function bald(){ if (!warte) { warte = true; requestAnimationFrame(lege); } }
+      lege();
+      window.addEventListener('resize', bald); window.addEventListener('scroll', bald, true);
+      try { new MutationObserver(bald).observe(document.body, { attributes: true, childList: true, subtree: true }); } catch (e) {}
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -1460,8 +2165,12 @@ rex.addEventListener('click',()=>rex.classList.toggle('open'));
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -1624,7 +2333,7 @@ rex.addEventListener('click',()=>rex.classList.toggle('open'));
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -1675,6 +2384,8 @@ rex.addEventListener('click',()=>rex.classList.toggle('open'));
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -1693,13 +2404,13 @@ rex.addEventListener('click',()=>rex.classList.toggle('open'));
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -1716,7 +2427,7 @@ rex.addEventListener('click',()=>rex.classList.toggle('open'));
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -1726,11 +2437,11 @@ rex.addEventListener('click',()=>rex.classList.toggle('open'));
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });
