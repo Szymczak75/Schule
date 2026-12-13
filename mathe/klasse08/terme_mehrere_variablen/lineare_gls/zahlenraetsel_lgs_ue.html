@@ -89,106 +89,350 @@
 })();
 </script>
 <!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Übung für Klasse 8 in drei Niveaustufen: Zahlen- und Ziffernrätsel mit linearen Gleichungssystemen aufstellen und lösen – mit Wiederholung, Auswertung und Bonusaufgabe zu drei Unbekannten.">
+<meta name="description-en" content="Practice for Year 8 at three difficulty levels: setting up and solving number and digit puzzles with systems of linear equations – with revision, an evaluation and a bonus task with three unknowns.">
+<meta name="keywords" content="Zahlenrätsel, Ziffernrätsel, LGS, Lineare Gleichungssysteme, Übung, Klasse 8">
+<meta name="typ" content="Übung">
+<meta name="klasse" content="8">
+<meta name="fach" content="mathe">
+<meta name="thema" content="Zahlenrätsel">
+<meta name="kernkompetenzen" content="K8-15, K8-16, K7-9">
+<meta name="oberthema" content="Lineare Gleichungssysteme">
 <title>Zahlenrätsel mit LGS – Übung Klasse 8</title>
 <script>
   MathJax = { tex: { inlineMath: [['$','$'],['\\(','\\)']] }, svg: { fontCache:'global' } };
 </script>
 <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
 <style>
-:root{--bg:#eef3fa;--surface:#ffffff;--card:#ffffff;--card2:#f1f5fb;--accent:#1f6fd6;--accent2:#0d8bbf;--accent3:#7c3aed;--green:#15803d;--red:#dc2626;--text:#1c2733;--muted:#5a6b7d;--border:#cdd9e8;--radius:16px;}
+:root{--bg:#f6f8fb;--surface:#ffffff;--card:#ffffff;--card2:#f6f8fb;--accent:#2f5fa6;--accent2:#2f5fa6;--accent3:#7c3aed;--green:#15803d;--red:#dc2626;--text:#1c2733;--muted:#5a6b7d;--border:#e6eefb;--radius:16px;}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
-body{font-family:'Nunito',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;padding:0 0 100px;font-size:17px;line-height:1.6;}
-.page-header{background:linear-gradient(135deg,#2b7fe0,#0d8bbf);border-bottom:3px solid #0a5fa3;padding:14px 18px;position:sticky;top:0;z-index:100;display:flex;align-items:center;gap:10px;color:#fff;}
-.page-header .tag{background:#fff;color:#0a5fa3;font-weight:800;font-size:11px;padding:3px 9px;border-radius:20px;letter-spacing:.5px;text-transform:uppercase;white-space:nowrap;}
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;padding:0 0 100px;font-size:17px;line-height:1.6;}
+.page-header{background:linear-gradient(135deg,#2f5fa6,#2f5fa6);border-bottom:3px solid #1f4680;padding:14px 18px;position:sticky;top:0;z-index:100;display:flex;align-items:center;gap:10px;color:#fff;}
+.page-header .tag{background:#fff;color:#1f4680;font-weight:800;font-size:16px;padding:3px 9px;border-radius:20px;letter-spacing:.5px;text-transform:uppercase;white-space:nowrap;}
 .page-header h1{font-size:17px;font-weight:800;flex:1;color:#fff;}
-.page-header .sub{color:rgba(255,255,255,.85);font-size:13px;font-weight:600;white-space:nowrap;}
-.progress-bar{height:4px;background:#d4e2f2;}
+.page-header .sub{color:rgba(255,255,255,.85);font-size:16px;font-weight:600;white-space:nowrap;}
+.progress-bar{height:4px;background:#e6eefb;}
 .progress-fill{height:100%;background:var(--accent);transition:width .4s ease;}
 .tab-nav{display:flex;overflow-x:auto;background:var(--surface);border-bottom:1px solid var(--border);scrollbar-width:none;}
 .tab-nav::-webkit-scrollbar{display:none;}
-.tab-btn{flex-shrink:0;padding:11px 14px;font-family:'Nunito',sans-serif;font-size:13px;font-weight:700;color:var(--muted);background:none;border:none;border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap;min-height:44px;transition:all .2s;}
+.tab-btn{flex-shrink:0;padding:11px 14px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px;font-weight:700;color:var(--muted);background:none;border:none;border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap;min-height:44px;transition:all .2s;}
 .tab-btn.active{color:var(--accent);border-bottom-color:var(--accent);}
 .tab-btn.done{color:var(--green);}
-.tab-btn.done::after{content:' ✓';font-size:11px;}
+.tab-btn.done::after{content:' ✓';font-size:16px;}
 .tab-btn.not-yet{opacity:.4;}
 .panel{display:none;padding:18px;max-width:720px;margin:0 auto;}
 .panel.active{display:block;}
 .level-bar{display:flex;gap:8px;margin-bottom:16px;background:var(--surface);border-radius:12px;padding:6px;}
-.lvl-btn{flex:1;padding:9px 8px;font-family:'Nunito',sans-serif;font-size:13px;font-weight:800;border:none;border-radius:8px;cursor:pointer;min-height:44px;background:transparent;color:var(--muted);transition:all .2s;}
+.lvl-btn{flex:1;padding:9px 8px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px;font-weight:800;border:none;border-radius:8px;cursor:pointer;min-height:44px;background:transparent;color:var(--muted);transition:all .2s;}
 .lvl-btn.on{background:var(--accent);color:#fff;}
 .level-content{display:none;}
 .level-content.on{display:block;}
 .card{background:var(--card);border-radius:var(--radius);padding:20px;margin-bottom:14px;border:1px solid var(--border);box-shadow:0 1px 3px rgba(20,50,90,.06);}
-.card.hl{border-color:var(--accent);border-left:5px solid var(--accent);background:#f3f8ff;}
-.card.bl{border-color:var(--accent2);border-left:5px solid var(--accent2);background:#eef9fd;}
+.card.hl{border-color:var(--accent);border-left:5px solid var(--accent);background:#f6f8fb;}
+.card.bl{border-color:var(--accent2);border-left:5px solid var(--accent2);background:#f6f8fb;}
 .card.pu{border-color:var(--accent3);border-left:5px solid var(--accent3);background:#f6f1ff;}
 .card.gn{border-color:var(--green);border-left:5px solid var(--green);background:#eefaf0;}
 .card.bonus{border:2px dashed var(--accent3);background:#f6f1ff;}
-h2{font-size:19px;font-weight:800;margin-bottom:12px;display:flex;align-items:center;gap:10px;color:#16314a;}
-h2 .num{background:var(--accent);color:#fff;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:900;flex-shrink:0;}
-h3{font-size:15px;font-weight:700;margin-bottom:8px;color:var(--accent2);}
+h2{font-size:19px;font-weight:800;margin-bottom:12px;display:flex;align-items:center;gap:10px;color:#22303f;}
+h2 .num{background:var(--accent);color:#fff;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:900;flex-shrink:0;}
+h3{font-size:16px;font-weight:700;margin-bottom:8px;color:var(--accent2);}
 p{margin-bottom:8px;}
-.puzzle-box{background:#fff8e8;border:2px solid #e8a93a;border-radius:12px;padding:16px;margin:12px 0;text-align:center;}
+.puzzle-box{background:#fdf3d9;border:2px solid #b8860b;border-radius:12px;padding:16px;margin:12px 0;text-align:center;}
 .puzzle-box .ptext{font-size:16px;font-weight:600;line-height:1.7;color:#3a3320;}
-.puzzle-box .ptext em{color:#b06a00;font-style:normal;font-weight:800;}
+.puzzle-box .ptext em{color:#b8860b;font-style:normal;font-weight:800;}
 .step-box{background:var(--card2);border-radius:10px;padding:13px;margin:10px 0;border-left:4px solid var(--accent2);}
-.step-box.yellow{border-left-color:#e8a93a;background:#fff8e8;}
+.step-box.yellow{border-left-color:#b8860b;background:#fdf3d9;}
 .step-box.green{border-left-color:var(--green);background:#eefaf0;}
-.math-block{background:#eef3fa;border:1px solid var(--border);border-radius:8px;padding:12px 16px;margin:8px 0;font-family:'Space Mono',monospace;font-size:14px;line-height:2;text-align:center;}
+.math-block{background:#f6f8fb;border:1px solid var(--border);border-radius:8px;padding:12px 16px;margin:8px 0;font-family:'Space Mono',monospace;font-size:16px;line-height:2;text-align:center;}
 .math-row{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;margin:2px 0;}
-.eq-label{color:var(--muted);font-size:12px;}
+.eq-label{color:var(--muted);font-size:16px;}
 .input-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0;}
-.input-row label{font-weight:700;font-size:15px;}
+.input-row label{font-weight:700;font-size:16px;}
 .math-input{background:#fff;border:2px solid var(--border);border-radius:8px;color:var(--text);font-family:'Space Mono',monospace;font-size:16px;padding:7px 10px;width:90px;text-align:center;min-height:44px;transition:border-color .2s;}
 .math-input:focus{outline:none;border-color:var(--accent2);}
 .math-input.ok{border-color:var(--green);background:#e3f6e8;}
 .math-input.err{border-color:var(--red);background:#fce4e4;}
-.qblock{background:#f7fafd;border-radius:12px;padding:16px;margin:12px 0;border:1px solid var(--border);}
-.qblock .qt{font-weight:700;margin-bottom:10px;font-size:15px;}
+.qblock{background:#f6f8fb;border-radius:12px;padding:16px;margin:12px 0;border:1px solid var(--border);}
+.qblock .qt{font-weight:700;margin-bottom:10px;font-size:16px;}
 .mc-opts{display:flex;flex-direction:column;gap:8px;}
-.mc-btn{background:#fff;border:2px solid var(--border);border-radius:9px;padding:12px 14px;text-align:left;font-family:'Nunito',sans-serif;font-size:15px;font-weight:600;color:var(--text);cursor:pointer;min-height:44px;transition:all .15s;}
+.mc-btn{background:#fff;border:2px solid var(--border);border-radius:9px;padding:12px 14px;text-align:left;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px;font-weight:600;color:var(--text);cursor:pointer;min-height:44px;transition:all .15s;}
 .mc-btn:active{transform:scale(.98);}
 .mc-btn.mc-ok{background:#15803d;border-color:#15803d;color:#fff;pointer-events:none;}
 .mc-btn.mc-err{background:#dc2626;border-color:#dc2626;color:#fff;}
 .mc-btn.mc-locked{pointer-events:none;opacity:.45;}
-.btn{background:var(--accent);color:#fff;border:none;border-radius:9px;padding:11px 20px;font-family:'Nunito',sans-serif;font-size:15px;font-weight:800;cursor:pointer;min-height:44px;transition:all .15s;}
+.btn{background:var(--accent);color:#fff;border:none;border-radius:9px;padding:11px 20px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px;font-weight:800;cursor:pointer;min-height:44px;transition:all .15s;}
 .btn:active{transform:scale(.97);opacity:.9;}
-.btn.sm{font-size:13px;padding:8px 14px;}
-.btn.leer{background:#fff;color:var(--red);border:2px solid var(--red);font-size:13px;padding:8px 14px;}
-.fb{border-radius:9px;padding:11px 14px;margin-top:8px;font-weight:700;font-size:14px;display:none;}
+.btn.sm{font-size:16px;padding:8px 14px;}
+.btn.leer{background:#fff;color:var(--red);border:2px solid var(--red);font-size:16px;padding:8px 14px;}
+.fb{border-radius:9px;padding:11px 14px;margin-top:8px;font-weight:700;font-size:16px;display:none;}
 .fb.ok{background:#15803d;border:2px solid #0f6b30;color:#fff;display:block;}
 .fb.err{background:#dc2626;border:2px solid #b91c1c;color:#fff;display:block;}
-.tipp-toggle{background:none;border:2px solid var(--accent3);color:var(--accent3);border-radius:8px;padding:7px 12px;font-family:'Nunito',sans-serif;font-size:13px;font-weight:700;cursor:pointer;min-height:44px;margin:8px 0 0;display:inline-flex;align-items:center;gap:5px;}
-.tipp-box{background:#f6f1ff;border:1px solid var(--accent3);border-radius:9px;padding:12px;margin-top:8px;font-size:14px;display:none;}
+.tipp-toggle{background:none;border:2px solid var(--accent3);color:var(--accent3);border-radius:8px;padding:7px 12px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px;font-weight:700;cursor:pointer;min-height:44px;margin:8px 0 0;display:inline-flex;align-items:center;gap:5px;}
+.tipp-box{background:#f6f1ff;border:1px solid var(--accent3);border-radius:9px;padding:12px;margin-top:8px;font-size:16px;display:none;}
 .tipp-box.open{display:block;}
-.tipp-box .tl{font-size:11px;font-weight:800;color:var(--accent3);letter-spacing:.5px;text-transform:uppercase;margin-bottom:4px;}
-.next-btn{display:none;width:100%;background:linear-gradient(135deg,var(--accent),#0d8bbf);color:#fff;border:none;border-radius:var(--radius);padding:17px;font-family:'Nunito',sans-serif;font-size:17px;font-weight:900;cursor:pointer;min-height:54px;margin-top:18px;text-align:center;box-shadow:0 4px 16px rgba(31,111,214,.25);}
+.tipp-box .tl{font-size:16px;font-weight:800;color:var(--accent3);letter-spacing:.5px;text-transform:uppercase;margin-bottom:4px;}
+.next-btn{display:none;width:100%;background:linear-gradient(135deg,var(--accent),#2f5fa6);color:#fff;border:none;border-radius:var(--radius);padding:17px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:17px;font-weight:900;cursor:pointer;min-height:54px;margin-top:18px;text-align:center;box-shadow:0 4px 16px rgba(31,111,214,.25);}
 .next-btn.visible{display:block;}
 .next-btn:active{transform:scale(.99);}
-.result-bar{background:var(--card2);border-radius:10px;padding:13px 15px;margin:7px 0;display:flex;align-items:center;gap:10px;font-weight:700;font-size:14px;border:1px solid var(--border);}
+.result-bar{background:var(--card2);border-radius:10px;padding:13px 15px;margin:7px 0;display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;border:1px solid var(--border);}
 .result-bar .dot{width:11px;height:11px;border-radius:50%;flex-shrink:0;}
 .dot.ok{background:var(--green);}
 .dot.err{background:var(--red);}
 .score-circle{width:96px;height:96px;border-radius:50%;border:4px solid var(--accent);display:flex;align-items:center;justify-content:center;flex-direction:column;margin:0 auto 16px;}
 .score-circle .sn{font-size:26px;font-weight:900;color:var(--accent);}
-.score-circle .sd{font-size:12px;color:var(--muted);font-weight:600;}
+.score-circle .sd{font-size:16px;color:var(--muted);font-weight:600;}
 .digit-vis{display:flex;align-items:center;justify-content:center;gap:5px;margin:10px 0;}
-.digit-box{width:46px;height:56px;background:#f1f5fb;border:2px solid var(--border);border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:900;font-family:'Space Mono',monospace;}
+.digit-box{width:46px;height:56px;background:#f6f8fb;border:2px solid var(--border);border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:900;font-family:'Space Mono',monospace;}
 .dz{border-color:var(--accent)!important;color:var(--accent)!important;font-size:17px!important;}
 .de{border-color:var(--accent2)!important;color:var(--accent2)!important;font-size:17px!important;}
 .df{border-color:var(--muted)!important;color:var(--muted)!important;}
 .dino{position:fixed;bottom:12px;right:14px;font-size:22px;cursor:pointer;z-index:200;user-select:none;}
-.dino-tip{display:none;position:absolute;bottom:130%;right:0;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:5px 9px;font-size:12px;font-weight:700;white-space:nowrap;color:var(--muted);box-shadow:0 2px 8px rgba(20,50,90,.12);}
+.dino-tip{display:none;position:absolute;bottom:130%;right:0;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:5px 9px;font-size:16px;font-weight:700;white-space:nowrap;color:var(--muted);box-shadow:0 2px 8px rgba(20,50,90,.12);}
 .dino:hover .dino-tip,.dino.show .dino-tip{display:block;}
 /* Aufgaben-Zähler-Badge */
-.aufg-badge{display:inline-block;background:var(--card2);border:1px solid var(--border);border-radius:20px;padding:2px 10px;font-size:12px;font-weight:700;color:var(--muted);margin-bottom:12px;}
+.aufg-badge{display:inline-block;background:var(--card2);border:1px solid var(--border);border-radius:20px;padding:2px 10px;font-size:16px;font-weight:700;color:var(--muted);margin-bottom:12px;}
 /* Bruchdarstellung – div-basiert (Pflicht laut Vorgaben) */
 .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;margin:0 .12em;line-height:1.05;}
 .frac>span{display:block;padding:0 .35em;}
 .frac>span:first-child{border-bottom:1.6px solid currentColor;}
 .eqline{display:inline-flex;align-items:center;flex-wrap:wrap;gap:.18em;font-size:16px;font-weight:600;}
-@media(max-width:520px){.panel{padding:12px;}.card{padding:14px;}.math-block{font-size:12px;}}
+@media(max-width:520px){.panel{padding:12px;}.card{padding:14px;}.math-block{font-size:16px;}}
 </style>
 <style id="dino-stil">
 /* Markenzeichen: feiernder Dino (Lernseiten-Anweisung 8.3) */
@@ -202,20 +446,20 @@ p{margin-bottom:8px;}
 <body>
 
 <div class="page-header">
-  <div class="tag">Mathe Kl. 8</div>
-  <h1>Zahlenrätsel mit LGS</h1>
-  <span class="sub">Übung</span>
+  <div class="tag"><span data-sp="de">Mathe Kl. 8</span><span data-sp="en">Maths Year 8</span></div>
+  <h1><span data-sp="de">Zahlenrätsel mit LGS</span><span data-sp="en">Number puzzles with SLE</span></h1>
+  <span class="sub"><span data-sp="de">Übung</span><span data-sp="en">Practice</span></span>
 </div>
 <div class="progress-bar"><div class="progress-fill" id="pgFill" style="width:4%"></div></div>
 
 
 <nav class="tab-nav">
-  <button class="tab-btn active"  id="tab0" onclick="goTab(0)">① Beziehungen</button>
-  <button class="tab-btn not-yet" id="tab1" onclick="goTab(1)">② Ziffern 2-stellig</button>
-  <button class="tab-btn not-yet" id="tab2" onclick="goTab(2)">③ Ziffern 3–4-stellig</button>
-  <button class="tab-btn not-yet" id="tab3" onclick="goTab(3)">④ Alles tauschen</button>
-  <button class="tab-btn not-yet" id="tab4" onclick="goTab(4)">↩ Rückblick</button>
-  <button class="tab-btn not-yet" id="tab5" onclick="goTab(5)">📊 Auswertung</button>
+  <button class="tab-btn active"  id="tab0" onclick="goTab(0)"><span data-sp="de">① Beziehungen</span><span data-sp="en">① Relations</span></button>
+  <button class="tab-btn not-yet" id="tab1" onclick="goTab(1)"><span data-sp="de">② Ziffern 2-stellig</span><span data-sp="en">② 2-digit numbers</span></button>
+  <button class="tab-btn not-yet" id="tab2" onclick="goTab(2)"><span data-sp="de">③ Ziffern 3–4-stellig</span><span data-sp="en">③ 3–4-digit numbers</span></button>
+  <button class="tab-btn not-yet" id="tab3" onclick="goTab(3)"><span data-sp="de">④ Alles tauschen</span><span data-sp="en">④ Swap everything</span></button>
+  <button class="tab-btn not-yet" id="tab4" onclick="goTab(4)"><span data-sp="de">↩ Wiederholung</span><span data-sp="en">↩ Revision</span></button>
+  <button class="tab-btn not-yet" id="tab5" onclick="goTab(5)"><span data-sp="de">📊 Auswertung</span><span data-sp="en">📊 Results</span></button>
   <button class="tab-btn not-yet" id="tab6" onclick="goTab(6)">★ Bonus</button>
 </nav>
 
@@ -224,44 +468,44 @@ p{margin-bottom:8px;}
      ══════════════════════════════════════ -->
 <div class="panel active" id="panel0">
   <div class="card hl">
-    <h2><span class="num">1</span> Zahlenrätsel: Beziehungen</h2>
-    <p>Keine Ziffern tauschen – Beziehungen zwischen den Zahlen selbst.</p>
+    <h2><span data-sp="de"><span class="num">1</span> Zahlenrätsel: Beziehungen</span><span data-sp="en"><span class="num">1</span> Number puzzles: relations</span></h2>
+    <p><span data-sp="de">Keine Ziffern tauschen – Beziehungen zwischen den Zahlen selbst.</span><span data-sp="en">No swapping of digits – relations between the numbers themselves.</span></p>
   </div>
   <div class="level-bar">
-    <button class="lvl-btn on" id="k2G_btn" onclick="setLvl('k2','G')">Grundlagen</button>
-    <button class="lvl-btn"    id="k2F_btn" onclick="setLvl('k2','F')">Fortgeschritten</button>
-    <button class="lvl-btn"    id="k2P_btn" onclick="setLvl('k2','P')">Profi</button>
+    <button class="lvl-btn" id="k2G_btn" onclick="setLvl('k2','G')"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+    <button class="lvl-btn"    id="k2F_btn" onclick="setLvl('k2','F')"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+    <button class="lvl-btn"    id="k2P_btn" onclick="setLvl('k2','P')"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
   </div>
   <!-- G -->
   <div class="level-content on" id="k2_G">
-    <div class="puzzle-box"><p class="ptext">Die Summe zweier Zahlen ist <em>30</em>.<br>Die größere Zahl ist doppelt so groß wie die kleinere.<br><strong>Wie heißen die Zahlen?</strong></p></div>
+    <div class="puzzle-box"><p class="ptext"><span data-sp="de">Die Summe zweier Zahlen ist <em>30</em>.<br>Die größere Zahl ist doppelt so groß wie die kleinere.<br><strong>Wie heißen die Zahlen?</strong></span><span data-sp="en">The sum of two numbers is <em>30</em>.<br>The larger number is twice as large as the smaller one.<br><strong>What are the numbers?</strong></span></p></div>
     <div class="card">
       <div class="qblock" id="k2G_q1">
-        <div class="qt">Welches LGS stimmt? (\(a\) = kleinere, \(b\) = größere)</div>
+        <div class="qt"><span data-sp="de">Welches LGS stimmt? (\(a\) = kleinere, \(b\) = größere)</span><span data-sp="en">Which SLE is correct? (\(a\) = smaller, \(b\) = larger)</span></div>
         <div class="mc-opts">
-          <button class="mc-btn" onclick="mcA('k2Gmc1',this,false)">\(a + b = 30\) und \(b = a + 2\)</button>
-          <button class="mc-btn" onclick="mcA('k2Gmc1',this,true)">\(a + b = 30\) und \(b = 2 \cdot a\)</button>
-          <button class="mc-btn" onclick="mcA('k2Gmc1',this,false)">\(a \cdot b = 30\) und \(b = 2 \cdot a\)</button>
-          <button class="mc-btn" onclick="mcA('k2Gmc1',this,false)">\(a - b = 30\) und \(b = 2 \cdot a\)</button>
+          <button class="mc-btn" onclick="mcA('k2Gmc1',this,false)"><span data-sp="de">\(a + b = 30\) und \(b = a + 2\)</span><span data-sp="en">\(a + b = 30\) and \(b = a + 2\)</span></button>
+          <button class="mc-btn" onclick="mcA('k2Gmc1',this,true)"><span data-sp="de">\(a + b = 30\) und \(b = 2 \cdot a\)</span><span data-sp="en">\(a + b = 30\) and \(b = 2 \cdot a\)</span></button>
+          <button class="mc-btn" onclick="mcA('k2Gmc1',this,false)"><span data-sp="de">\(a \cdot b = 30\) und \(b = 2 \cdot a\)</span><span data-sp="en">\(a \cdot b = 30\) and \(b = 2 \cdot a\)</span></button>
+          <button class="mc-btn" onclick="mcA('k2Gmc1',this,false)"><span data-sp="de">\(a - b = 30\) und \(b = 2 \cdot a\)</span><span data-sp="en">\(a - b = 30\) and \(b = 2 \cdot a\)</span></button>
         </div>
         <div class="fb" id="k2Gmc1_fb"></div>
       </div>
       <div class="qblock" id="k2G_q2" style="display:none">
-        <div class="qt">Löse das LGS:</div>
+        <div class="qt"><span data-sp="de">Löse das LGS:</span><span data-sp="en">Solve the SLE:</span></div>
         <div class="input-row"><label>\(a =\)</label><input class="math-input" id="k2G_a" type="number" inputmode="numeric" placeholder="?"></div>
-        <div class="input-row"><label>\(b =\)</label><input class="math-input" id="k2G_b" type="number" inputmode="numeric" placeholder="?"><button class="btn sm" onclick="chkTwo('k2G_a','k2G_b','k2G_sol',10,20,'k2G_q2')">Prüfen</button><button class="btn leer" id="leer_k2G_sol" style="display:none" onclick="clrTwo('k2G_a','k2G_b','k2G_sol','leer_k2G_sol')">Leeren</button></div>
+        <div class="input-row"><label>\(b =\)</label><input class="math-input" id="k2G_b" type="number" inputmode="numeric" placeholder="?"><button class="btn sm" onclick="chkTwo('k2G_a','k2G_b','k2G_sol',10,20,'k2G_q2')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="btn leer" id="leer_k2G_sol" style="display:none" onclick="clrTwo('k2G_a','k2G_b','k2G_sol','leer_k2G_sol')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="fb" id="k2G_sol"></div>
-        <button class="tipp-toggle" onclick="toggleT('k2G_t1')">💡 Tipp</button>
-        <div class="tipp-box" id="k2G_t1"><div class="tl">Tipp</div>Setze \(b=2a\) in (I): \(3a=30 \Rightarrow a=10\).</div>
+        <button class="tipp-toggle" onclick="toggleT('k2G_t1')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
+        <div class="tipp-box" id="k2G_t1"><div class="tl"><span data-sp="de">Tipp</span><span data-sp="en">Tip</span></div><span data-sp="de">Setze \(b=2a\) in (I): \(3a=30 \Rightarrow a=10\).</span><span data-sp="en">Substitute \(b=2a\) into (I): \(3a=30 \Rightarrow a=10\).</span></div>
       </div>
     </div>
   </div>
   <!-- F -->
   <div class="level-content" id="k2_F">
-    <div class="puzzle-box"><p class="ptext">Zwei Zahlen haben Summe <em>48</em>.<br>Die kleinere verdreifacht und von der größeren subtrahiert ergibt <em>8</em>.<br><strong>Wie heißen die Zahlen?</strong></p></div>
+    <div class="puzzle-box"><p class="ptext"><span data-sp="de">Zwei Zahlen haben Summe <em>48</em>.<br>Die kleinere verdreifacht und von der größeren subtrahiert ergibt <em>8</em>.<br><strong>Wie heißen die Zahlen?</strong></span><span data-sp="en">Two numbers have the sum <em>48</em>.<br>The smaller one tripled and subtracted from the larger one gives <em>8</em>.<br><strong>What are the numbers?</strong></span></p></div>
     <div class="card">
       <div class="qblock" id="k2F_q1">
-        <div class="qt">Welche Gleichung (II) stimmt?</div>
+        <div class="qt"><span data-sp="de">Welche Gleichung (II) stimmt?</span><span data-sp="en">Which equation (II) is correct?</span></div>
         <div class="mc-opts">
           <button class="mc-btn" onclick="mcA('k2Fmc1',this,false)">\(b + 3a = 8\)</button>
           <button class="mc-btn" onclick="mcA('k2Fmc1',this,true)">\(b - 3a = 8\)</button>
@@ -271,32 +515,32 @@ p{margin-bottom:8px;}
         <div class="fb" id="k2Fmc1_fb"></div>
       </div>
       <div class="qblock" id="k2F_q2" style="display:none">
-        <div class="qt">Löse:</div>
+        <div class="qt"><span data-sp="de">Löse:</span><span data-sp="en">Solve:</span></div>
         <div class="step-box"><div class="math-row"><span class="eq-label">(I)</span>\(a+b=48\)</div><div class="math-row"><span class="eq-label">(II)</span>\(b-3a=8\)</div></div>
         <div class="input-row"><label>\(a=\)</label><input class="math-input" id="k2F_a" type="number" inputmode="numeric" placeholder="?"></div>
-        <div class="input-row"><label>\(b=\)</label><input class="math-input" id="k2F_b" type="number" inputmode="numeric" placeholder="?"><button class="btn sm" onclick="chkTwo('k2F_a','k2F_b','k2F_sol',10,38,'k2F_q2')">Prüfen</button><button class="btn leer" id="leer_k2F_sol" style="display:none" onclick="clrTwo('k2F_a','k2F_b','k2F_sol','leer_k2F_sol')">Leeren</button></div>
+        <div class="input-row"><label>\(b=\)</label><input class="math-input" id="k2F_b" type="number" inputmode="numeric" placeholder="?"><button class="btn sm" onclick="chkTwo('k2F_a','k2F_b','k2F_sol',10,38,'k2F_q2')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="btn leer" id="leer_k2F_sol" style="display:none" onclick="clrTwo('k2F_a','k2F_b','k2F_sol','leer_k2F_sol')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="fb" id="k2F_sol"></div>
-        <button class="tipp-toggle" onclick="toggleT('k2F_t1')">💡 Tipp</button>
-        <div class="tipp-box" id="k2F_t1"><div class="tl">Tipp</div>Aus (I): \(b=48-a\). In (II): \(48-4a=8 \Rightarrow a=10\).</div>
+        <button class="tipp-toggle" onclick="toggleT('k2F_t1')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
+        <div class="tipp-box" id="k2F_t1"><div class="tl"><span data-sp="de">Tipp</span><span data-sp="en">Tip</span></div><span data-sp="de">Aus (I): \(b=48-a\). In (II): \(48-4a=8 \Rightarrow a=10\).</span><span data-sp="en">From (I): \(b=48-a\). In (II): \(48-4a=8 \Rightarrow a=10\).</span></div>
       </div>
     </div>
   </div>
   <!-- P -->
   <div class="level-content" id="k2_P">
-    <div class="puzzle-box"><p class="ptext">Das Dreifache einer Zahl minus die andere ergibt <em>7</em>.<br>Die erste plus das Vierfache der zweiten ergibt <em>24</em>.<br><strong>Bestimme beide Zahlen.</strong></p></div>
+    <div class="puzzle-box"><p class="ptext"><span data-sp="de">Das Dreifache einer Zahl minus die andere ergibt <em>7</em>.<br>Die erste plus das Vierfache der zweiten ergibt <em>24</em>.<br><strong>Bestimme beide Zahlen.</strong></span><span data-sp="en">Three times a number minus the other gives <em>7</em>.<br>The first plus four times the second gives <em>24</em>.<br><strong>Find both numbers.</strong></span></p></div>
     <div class="card">
-      <div class="step-box yellow"><strong>LGS</strong> (\(x\) = erste, \(y\) = zweite):<div class="math-block"><div class="math-row"><span class="eq-label">(I)</span>\(3x-y=7\)</div><div class="math-row"><span class="eq-label">(II)</span>\(x+4y=24\)</div></div></div>
+      <div class="step-box yellow"><strong><span data-sp="de">LGS</span><span data-sp="en">SLE</span></strong> <span data-sp="de">(\(x\) = erste, \(y\) = zweite):</span><span data-sp="en">(\(x\) = first, \(y\) = second):</span><div class="math-block"><div class="math-row"><span class="eq-label">(I)</span>\(3x-y=7\)</div><div class="math-row"><span class="eq-label">(II)</span>\(x+4y=24\)</div></div></div>
       <div class="qblock" id="k2P_q1">
-        <div class="qt">Löse das LGS:</div>
+        <div class="qt"><span data-sp="de">Löse das LGS:</span><span data-sp="en">Solve the SLE:</span></div>
         <div class="input-row"><label>\(x=\)</label><input class="math-input" id="k2P_x" type="number" inputmode="numeric" placeholder="?"></div>
-        <div class="input-row"><label>\(y=\)</label><input class="math-input" id="k2P_y" type="number" inputmode="numeric" placeholder="?"><button class="btn sm" onclick="chkTwo('k2P_x','k2P_y','k2P_sol',4,5,'k2P_q1')">Prüfen</button><button class="btn leer" id="leer_k2P_sol" style="display:none" onclick="clrTwo('k2P_x','k2P_y','k2P_sol','leer_k2P_sol')">Leeren</button></div>
+        <div class="input-row"><label>\(y=\)</label><input class="math-input" id="k2P_y" type="number" inputmode="numeric" placeholder="?"><button class="btn sm" onclick="chkTwo('k2P_x','k2P_y','k2P_sol',4,5,'k2P_q1')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="btn leer" id="leer_k2P_sol" style="display:none" onclick="clrTwo('k2P_x','k2P_y','k2P_sol','leer_k2P_sol')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="fb" id="k2P_sol"></div>
-        <button class="tipp-toggle" onclick="toggleT('k2P_t1')">💡 Tipp</button>
-        <div class="tipp-box" id="k2P_t1"><div class="tl">Tipp</div>Aus (I): \(y=3x-7\). In (II): \(13x=52 \Rightarrow x=4\).</div>
+        <button class="tipp-toggle" onclick="toggleT('k2P_t1')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
+        <div class="tipp-box" id="k2P_t1"><div class="tl"><span data-sp="de">Tipp</span><span data-sp="en">Tip</span></div><span data-sp="de">Aus (I): \(y=3x-7\). In (II): \(13x=52 \Rightarrow x=4\).</span><span data-sp="en">From (I): \(y=3x-7\). In (II): \(13x=52 \Rightarrow x=4\).</span></div>
       </div>
     </div>
   </div>
-  <button class="next-btn" id="next0" onclick="goTab(1)">Weiter zu Karte 2 →</button>
+  <button class="next-btn" id="next0" onclick="goTab(1)"><span data-sp="de">Weiter zu Karte 2 →</span><span data-sp="en">On to card 2 →</span></button>
 </div>
 
 <!-- ══════════════════════════════════════
@@ -304,79 +548,79 @@ p{margin-bottom:8px;}
      ══════════════════════════════════════ -->
 <div class="panel" id="panel1">
   <div class="card hl">
-    <h2><span class="num">2</span> Ziffern tauschen: zweistellig</h2>
-    <p>Klassisch: die beiden Ziffern einer zweistelligen Zahl werden vertauscht.</p>
+    <h2><span data-sp="de"><span class="num">2</span> Ziffern tauschen: zweistellig</span><span data-sp="en"><span class="num">2</span> Swapping digits: two-digit numbers</span></h2>
+    <p><span data-sp="de">Klassisch: die beiden Ziffern einer zweistelligen Zahl werden vertauscht.</span><span data-sp="en">The classic: the two digits of a two-digit number are swapped.</span></p>
   </div>
   <div class="level-bar">
-    <button class="lvl-btn on" id="p1G_btn" onclick="setLvl('p1','G')">Grundlagen</button>
-    <button class="lvl-btn"    id="p1F_btn" onclick="setLvl('p1','F')">Fortgeschritten</button>
-    <button class="lvl-btn"    id="p1P_btn" onclick="setLvl('p1','P')">Profi</button>
+    <button class="lvl-btn" id="p1G_btn" onclick="setLvl('p1','G')"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+    <button class="lvl-btn"    id="p1F_btn" onclick="setLvl('p1','F')"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+    <button class="lvl-btn"    id="p1P_btn" onclick="setLvl('p1','P')"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
   </div>
 
   <!-- G -->
   <div class="level-content on" id="p1_G">
     <div class="card bl">
-      <h3>Stellenwerte erinnern</h3>
+      <h3><span data-sp="de">Stellenwerte erinnern</span><span data-sp="en">Remember place values</span></h3>
       <div class="digit-vis"><div class="digit-box dz">z</div><div class="digit-box de">e</div></div>
-      <p style="text-align:center;font-size:14px;color:var(--muted)">Wert: \(10z+e\) &nbsp;|&nbsp; Vertauscht: \(10e+z\)</p>
+      <p style="text-align:center;font-size:16px;color:var(--muted)"><span data-sp="de">Wert: \(10z+e\) &nbsp;|&nbsp; Vertauscht: \(10e+z\)</span><span data-sp="en">Value: \(10z+e\) &nbsp;|&nbsp; Swapped: \(10e+z\)</span></p>
     </div>
-    <div class="puzzle-box"><p class="ptext">Die Ziffernsumme einer zweistelligen Zahl ist <em>13</em>.<br>Die Zahl mit vertauschten Ziffern ist um <em>27</em> kleiner.<br><strong>Wie heißt die Zahl?</strong></p></div>
+    <div class="puzzle-box"><p class="ptext"><span data-sp="de">Die Ziffernsumme einer zweistelligen Zahl ist <em>13</em>.<br>Die Zahl mit vertauschten Ziffern ist um <em>27</em> kleiner.<br><strong>Wie heißt die Zahl?</strong></span><span data-sp="en">The digit sum of a two-digit number is <em>13</em>.<br>The number with its digits swapped is <em>27</em> smaller.<br><strong>What is the number?</strong></span></p></div>
     <div class="card">
       <div class="qblock" id="p1G_q1">
-        <div class="qt">Welches LGS stimmt?</div>
+        <div class="qt"><span data-sp="de">Welches LGS stimmt?</span><span data-sp="en">Which SLE is correct?</span></div>
         <div class="mc-opts">
-          <button class="mc-btn" onclick="mcA('p1Gmc1',this,false)">\(z+e=13\) und \(10e+z=(10z+e)+27\)</button>
-          <button class="mc-btn" onclick="mcA('p1Gmc1',this,true)">\(z+e=13\) und \(10z+e=(10e+z)+27\)</button>
-          <button class="mc-btn" onclick="mcA('p1Gmc1',this,false)">\(z \cdot e=13\) und \(10z+e=(10e+z)+27\)</button>
+          <button class="mc-btn" onclick="mcA('p1Gmc1',this,false)"><span data-sp="de">\(z+e=13\) und \(10e+z=(10z+e)+27\)</span><span data-sp="en">\(z+e=13\) and \(10e+z=(10z+e)+27\)</span></button>
+          <button class="mc-btn" onclick="mcA('p1Gmc1',this,true)"><span data-sp="de">\(z+e=13\) und \(10z+e=(10e+z)+27\)</span><span data-sp="en">\(z+e=13\) and \(10z+e=(10e+z)+27\)</span></button>
+          <button class="mc-btn" onclick="mcA('p1Gmc1',this,false)"><span data-sp="de">\(z \cdot e=13\) und \(10z+e=(10e+z)+27\)</span><span data-sp="en">\(z \cdot e=13\) and \(10z+e=(10e+z)+27\)</span></button>
         </div>
         <div class="fb" id="p1Gmc1_fb"></div>
       </div>
       <div class="qblock" id="p1G_q2" style="display:none">
-        <div class="qt">Gleichung (II) vereinfacht: \(z-e=3\). Nenne die gesuchte Zahl:</div>
-        <div class="step-box green" style="font-size:14px">(I)+(II): \(2z=16 \Rightarrow z=8, e=5\)</div>
-        <div class="input-row"><label>Zahl =</label><input class="math-input" id="p1G_ans" type="number" inputmode="numeric" placeholder="??"><button class="btn sm" onclick="chkN('p1G_ans','p1G_fb2',85,'p1G_q2')">Prüfen</button><button class="btn leer" id="leer_p1G_fb2" style="display:none" onclick="clrI('p1G_ans','p1G_fb2','leer_p1G_fb2')">Leeren</button></div>
+        <div class="qt"><span data-sp="de">Gleichung (II) vereinfacht: \(z-e=3\). Nenne die gesuchte Zahl:</span><span data-sp="en">Equation (II) simplified: \(z-e=3\). Give the number you are looking for:</span></div>
+        <div class="step-box green" style="font-size:16px">(I)+(II): \(2z=16 \Rightarrow z=8, e=5\)</div>
+        <div class="input-row"><label><span data-sp="de">Zahl =</span><span data-sp="en">Number =</span></label><input class="math-input" id="p1G_ans" type="number" inputmode="numeric" placeholder="??"><button class="btn sm" onclick="chkN('p1G_ans','p1G_fb2',85,'p1G_q2')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="btn leer" id="leer_p1G_fb2" style="display:none" onclick="clrI('p1G_ans','p1G_fb2','leer_p1G_fb2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="fb" id="p1G_fb2"></div>
-        <button class="tipp-toggle" onclick="toggleT('p1G_t1')">💡 Tipp</button>
-        <div class="tipp-box" id="p1G_t1"><div class="tl">Tipp</div>\(z=8, e=5\) → Zahl = \(10\cdot8+5=85\). Probe: \(85-58=27\) ✓</div>
+        <button class="tipp-toggle" onclick="toggleT('p1G_t1')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
+        <div class="tipp-box" id="p1G_t1"><div class="tl"><span data-sp="de">Tipp</span><span data-sp="en">Tip</span></div><span data-sp="de">\(z=8, e=5\) → Zahl = \(10\cdot8+5=85\). Probe: \(85-58=27\) ✓</span><span data-sp="en">\(z=8, e=5\) → number = \(10\cdot8+5=85\). Check: \(85-58=27\) ✓</span></div>
       </div>
     </div>
   </div>
 
   <!-- F -->
   <div class="level-content" id="p1_F">
-    <div class="puzzle-box"><p class="ptext">Die Ziffernsumme einer zweistelligen Zahl ist <em>10</em>.<br>Die ursprüngliche Zahl ist um <em>54</em> größer als die Zahl mit vertauschten Ziffern.<br><strong>Wie heißt die Zahl?</strong></p></div>
+    <div class="puzzle-box"><p class="ptext"><span data-sp="de">Die Ziffernsumme einer zweistelligen Zahl ist <em>10</em>.<br>Die ursprüngliche Zahl ist um <em>54</em> größer als die Zahl mit vertauschten Ziffern.<br><strong>Wie heißt die Zahl?</strong></span><span data-sp="en">The digit sum of a two-digit number is <em>10</em>.<br>The original number is <em>54</em> larger than the number with its digits swapped.<br><strong>What is the number?</strong></span></p></div>
     <div class="card">
       <div class="qblock" id="p1F_q1">
-        <div class="qt">Stelle das LGS auf und löse es:</div>
-        <div class="step-box yellow" style="font-size:14px">
+        <div class="qt"><span data-sp="de">Stelle das LGS auf und löse es:</span><span data-sp="en">Set up the SLE and solve it:</span></div>
+        <div class="step-box yellow" style="font-size:16px">
           (I) \(z+e=10\) &nbsp;|&nbsp; (II) \((10z+e)-(10e+z)=54 \Rightarrow 9(z-e)=54 \Rightarrow z-e=6\)
         </div>
-        <div class="input-row"><label>Zahl =</label><input class="math-input" id="p1F_ans" type="number" inputmode="numeric" placeholder="??"><button class="btn sm" onclick="chkN('p1F_ans','p1F_fb',82,'p1F_q1')">Prüfen</button><button class="btn leer" id="leer_p1F_fb" style="display:none" onclick="clrI('p1F_ans','p1F_fb','leer_p1F_fb')">Leeren</button></div>
+        <div class="input-row"><label><span data-sp="de">Zahl =</span><span data-sp="en">Number =</span></label><input class="math-input" id="p1F_ans" type="number" inputmode="numeric" placeholder="??"><button class="btn sm" onclick="chkN('p1F_ans','p1F_fb',82,'p1F_q1')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="btn leer" id="leer_p1F_fb" style="display:none" onclick="clrI('p1F_ans','p1F_fb','leer_p1F_fb')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="fb" id="p1F_fb"></div>
-        <button class="tipp-toggle" onclick="toggleT('p1F_t1')">💡 Tipp</button>
-        <div class="tipp-box" id="p1F_t1"><div class="tl">Tipp – Addition</div>(I)+(II): \(2z=16 \Rightarrow z=8, e=2\). Zahl: \(82\). Probe: \(82-28=54\) ✓</div>
+        <button class="tipp-toggle" onclick="toggleT('p1F_t1')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
+        <div class="tipp-box" id="p1F_t1"><div class="tl"><span data-sp="de">Tipp – Addition</span><span data-sp="en">Tip – adding</span></div><span data-sp="de">(I)+(II): \(2z=16 \Rightarrow z=8, e=2\). Zahl: \(82\). Probe: \(82-28=54\) ✓</span><span data-sp="en">(I)+(II): \(2z=16 \Rightarrow z=8, e=2\). Number: \(82\). Check: \(82-28=54\) ✓</span></div>
       </div>
     </div>
   </div>
 
   <!-- P -->
   <div class="level-content" id="p1_P">
-    <div class="puzzle-box"><p class="ptext">Eine zweistellige Zahl ist um <em>36</em> größer als die Zahl mit vertauschten Ziffern.<br>Die Zehnerziffer ist das Dreifache der Einerziffer.<br><strong>Wie heißt die Zahl?</strong></p></div>
+    <div class="puzzle-box"><p class="ptext"><span data-sp="de">Eine zweistellige Zahl ist um <em>36</em> größer als die Zahl mit vertauschten Ziffern.<br>Die Zehnerziffer ist das Dreifache der Einerziffer.<br><strong>Wie heißt die Zahl?</strong></span><span data-sp="en">A two-digit number is <em>36</em> larger than the number with its digits swapped.<br>The tens digit is three times the units digit.<br><strong>What is the number?</strong></span></p></div>
     <div class="card">
       <div class="qblock" id="p1P_q1">
-        <div class="qt">Stelle das LGS auf und löse es:</div>
-        <div class="step-box yellow" style="font-size:14px">
+        <div class="qt"><span data-sp="de">Stelle das LGS auf und löse es:</span><span data-sp="en">Set up the SLE and solve it:</span></div>
+        <div class="step-box yellow" style="font-size:16px">
           (I) \(z = 3e\) &nbsp;|&nbsp; (II) \(10z+e-(10e+z)=36 \Rightarrow 9(z-e)=36 \Rightarrow z-e=4\)
         </div>
-        <div class="input-row"><label>Zahl =</label><input class="math-input" id="p1P_ans" type="number" inputmode="numeric" placeholder="??"><button class="btn sm" onclick="chkN('p1P_ans','p1P_fb',62,'p1P_q1')">Prüfen</button><button class="btn leer" id="leer_p1P_fb" style="display:none" onclick="clrI('p1P_ans','p1P_fb','leer_p1P_fb')">Leeren</button></div>
+        <div class="input-row"><label><span data-sp="de">Zahl =</span><span data-sp="en">Number =</span></label><input class="math-input" id="p1P_ans" type="number" inputmode="numeric" placeholder="??"><button class="btn sm" onclick="chkN('p1P_ans','p1P_fb',62,'p1P_q1')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="btn leer" id="leer_p1P_fb" style="display:none" onclick="clrI('p1P_ans','p1P_fb','leer_p1P_fb')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="fb" id="p1P_fb"></div>
-        <button class="tipp-toggle" onclick="toggleT('p1P_t1')">💡 Tipp</button>
-        <div class="tipp-box" id="p1P_t1"><div class="tl">Tipp</div>Setze \(z=3e\) in (II): \(3e-e=4 \Rightarrow e=2, z=6\). Zahl: \(62\). Probe: \(62-26=36\) ✓, \(6=3\cdot2\) ✓</div>
+        <button class="tipp-toggle" onclick="toggleT('p1P_t1')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
+        <div class="tipp-box" id="p1P_t1"><div class="tl"><span data-sp="de">Tipp</span><span data-sp="en">Tip</span></div><span data-sp="de">Setze \(z=3e\) in (II): \(3e-e=4 \Rightarrow e=2, z=6\). Zahl: \(62\). Probe: \(62-26=36\) ✓, \(6=3\cdot2\) ✓</span><span data-sp="en">Substitute \(z=3e\) into (II): \(3e-e=4 \Rightarrow e=2, z=6\). Number: \(62\). Check: \(62-26=36\) ✓, \(6=3\cdot2\) ✓</span></div>
       </div>
     </div>
   </div>
 
-  <button class="next-btn" id="next1" onclick="goTab(2)">Weiter zu Karte 3 →</button>
+  <button class="next-btn" id="next1" onclick="goTab(2)"><span data-sp="de">Weiter zu Karte 3 →</span><span data-sp="en">On to card 3 →</span></button>
 </div>
 
 <!-- ══════════════════════════════════════
@@ -384,30 +628,30 @@ p{margin-bottom:8px;}
      ══════════════════════════════════════ -->
 <div class="panel" id="panel2">
   <div class="card hl">
-    <h2><span class="num">3</span> Ziffern tauschen: 3– und 4-stellig</h2>
-    <p>Jetzt können auch fest stehende Ziffern beim Tauschen ihre Position wechseln.</p>
+    <h2><span data-sp="de"><span class="num">3</span> Ziffern tauschen: 3– und 4-stellig</span><span data-sp="en"><span class="num">3</span> Swapping digits: 3- and 4-digit numbers</span></h2>
+    <p><span data-sp="de">Jetzt können auch fest stehende Ziffern beim Tauschen ihre Position wechseln.</span><span data-sp="en">Now digits that stayed in place can also change position when swapping.</span></p>
   </div>
   <div class="level-bar">
-    <button class="lvl-btn on" id="p2G_btn" onclick="setLvl('p2','G')">Grundlagen</button>
-    <button class="lvl-btn"    id="p2F_btn" onclick="setLvl('p2','F')">Fortgeschritten</button>
-    <button class="lvl-btn"    id="p2P_btn" onclick="setLvl('p2','P')">Profi</button>
+    <button class="lvl-btn" id="p2G_btn" onclick="setLvl('p2','G')"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+    <button class="lvl-btn"    id="p2F_btn" onclick="setLvl('p2','F')"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+    <button class="lvl-btn"    id="p2P_btn" onclick="setLvl('p2','P')"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
   </div>
 
   <!-- G: dreistellig, erste↔zweite tauschen, dritte fest -->
   <div class="level-content on" id="p2_G">
     <div class="card bl">
-      <h3>Dreistellige Zahl – erste und zweite Ziffer tauschen</h3>
+      <h3><span data-sp="de">Dreistellige Zahl – erste und zweite Ziffer tauschen</span><span data-sp="en">Three-digit number – swap the first and second digit</span></h3>
       <div class="digit-vis">
         <div class="digit-box dz">z</div><div class="digit-box de">e</div><div class="digit-box df">5</div>
         <span style="font-size:20px;margin:0 8px;color:var(--muted)">→</span>
         <div class="digit-box de">e</div><div class="digit-box dz">z</div><div class="digit-box df">5</div>
       </div>
-      <p style="text-align:center;font-size:14px;color:var(--muted)">Original: \(100z+10e+5\) &nbsp;|&nbsp; Getauscht: \(100e+10z+5\)</p>
+      <p style="text-align:center;font-size:16px;color:var(--muted)"><span data-sp="de">Original: \(100z+10e+5\) &nbsp;|&nbsp; Getauscht: \(100e+10z+5\)</span><span data-sp="en">Original: \(100z+10e+5\) &nbsp;|&nbsp; Swapped: \(100e+10z+5\)</span></p>
     </div>
-    <div class="puzzle-box"><p class="ptext">Eine dreistellige Zahl endet auf <em>5</em>.<br>Die Summe der ersten beiden Ziffern ist <em>8</em>.<br>Tauscht man die ersten beiden Ziffern, wird die Zahl um <em>180</em> größer.<br><strong>Wie heißt die ursprüngliche Zahl?</strong></p></div>
+    <div class="puzzle-box"><p class="ptext"><span data-sp="de">Eine dreistellige Zahl endet auf <em>5</em>.<br>Die Summe der ersten beiden Ziffern ist <em>8</em>.<br>Tauscht man die ersten beiden Ziffern, wird die Zahl um <em>180</em> größer.<br><strong>Wie heißt die ursprüngliche Zahl?</strong></span><span data-sp="en">A three-digit number ends in <em>5</em>.<br>The sum of the first two digits is <em>8</em>.<br>If you swap the first two digits, the number becomes <em>180</em> larger.<br><strong>What is the original number?</strong></span></p></div>
     <div class="card">
       <div class="qblock" id="p2G_q1">
-        <div class="qt">Gleichung (II): Differenz der getauschten und ursprünglichen Zahl:<br>\((100e+10z+5)-(100z+10e+5)=180\), vereinfacht:</div>
+        <div class="qt"><span data-sp="de">Gleichung (II): Differenz der getauschten und ursprünglichen Zahl:<br>\((100e+10z+5)-(100z+10e+5)=180\), vereinfacht:</span><span data-sp="en">Equation (II): difference between the swapped and the original number:<br>\((100e+10z+5)-(100z+10e+5)=180\), simplified:</span></div>
         <div class="mc-opts">
           <button class="mc-btn" onclick="mcA('p2Gmc1',this,false)">\(e - z = 18\)</button>
           <button class="mc-btn" onclick="mcA('p2Gmc1',this,true)">\(e - z = 2\)</button>
@@ -417,11 +661,11 @@ p{margin-bottom:8px;}
         <div class="fb" id="p2Gmc1_fb"></div>
       </div>
       <div class="qblock" id="p2G_q2" style="display:none">
-        <div class="qt">Löse das LGS (\(z+e=8\) und \(e-z=2\)) und nenne die ursprüngliche Zahl:</div>
-        <div class="input-row"><label>Zahl =</label><input class="math-input" id="p2G_ans" type="number" inputmode="numeric" placeholder="???"><button class="btn sm" onclick="chkN('p2G_ans','p2G_fb2',355,'p2G_q2')">Prüfen</button><button class="btn leer" id="leer_p2G_fb2" style="display:none" onclick="clrI('p2G_ans','p2G_fb2','leer_p2G_fb2')">Leeren</button></div>
+        <div class="qt"><span data-sp="de">Löse das LGS (\(z+e=8\) und \(e-z=2\)) und nenne die ursprüngliche Zahl:</span><span data-sp="en">Solve the SLE (\(z+e=8\) and \(e-z=2\)) and give the original number:</span></div>
+        <div class="input-row"><label><span data-sp="de">Zahl =</span><span data-sp="en">Number =</span></label><input class="math-input" id="p2G_ans" type="number" inputmode="numeric" placeholder="???"><button class="btn sm" onclick="chkN('p2G_ans','p2G_fb2',355,'p2G_q2')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="btn leer" id="leer_p2G_fb2" style="display:none" onclick="clrI('p2G_ans','p2G_fb2','leer_p2G_fb2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="fb" id="p2G_fb2"></div>
-        <button class="tipp-toggle" onclick="toggleT('p2G_t1')">💡 Tipp</button>
-        <div class="tipp-box" id="p2G_t1"><div class="tl">Tipp</div>Addition: \(2e=10 \Rightarrow e=5, z=3\). Zahl: \(100\cdot3+10\cdot5+5=355\). Probe: \(535-355=180\) ✓</div>
+        <button class="tipp-toggle" onclick="toggleT('p2G_t1')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
+        <div class="tipp-box" id="p2G_t1"><div class="tl"><span data-sp="de">Tipp</span><span data-sp="en">Tip</span></div><span data-sp="de">Addition: \(2e=10 \Rightarrow e=5, z=3\). Zahl: \(100\cdot3+10\cdot5+5=355\). Probe: \(535-355=180\) ✓</span><span data-sp="en">Adding: \(2e=10 \Rightarrow e=5, z=3\). Number: \(100\cdot3+10\cdot5+5=355\). Check: \(535-355=180\) ✓</span></div>
       </div>
     </div>
   </div>
@@ -429,18 +673,18 @@ p{margin-bottom:8px;}
   <!-- F: vierstellig, erste↔letzte tauschen, mittlere fest -->
   <div class="level-content" id="p2_F">
     <div class="card bl">
-      <h3>Vierstellige Zahl – erste und letzte Ziffer tauschen</h3>
+      <h3><span data-sp="de">Vierstellige Zahl – erste und letzte Ziffer tauschen</span><span data-sp="en">Four-digit number – swap the first and last digit</span></h3>
       <div class="digit-vis">
         <div class="digit-box dz">z</div><div class="digit-box df">4</div><div class="digit-box df">4</div><div class="digit-box de">e</div>
         <span style="font-size:20px;margin:0 8px;color:var(--muted)">→</span>
         <div class="digit-box de">e</div><div class="digit-box df">4</div><div class="digit-box df">4</div><div class="digit-box dz">z</div>
       </div>
-      <p style="text-align:center;font-size:14px;color:var(--muted)">Original: \(1000z+440+e\) &nbsp;|&nbsp; Getauscht: \(1000e+440+z\)</p>
+      <p style="text-align:center;font-size:16px;color:var(--muted)"><span data-sp="de">Original: \(1000z+440+e\) &nbsp;|&nbsp; Getauscht: \(1000e+440+z\)</span><span data-sp="en">Original: \(1000z+440+e\) &nbsp;|&nbsp; Swapped: \(1000e+440+z\)</span></p>
     </div>
-    <div class="puzzle-box"><p class="ptext">Eine vierstellige Zahl hat die Form <em>z44e</em>.<br>Die Summe der Randstellen ist <em>11</em> (also \(z+e=11\)).<br>Tauscht man die erste und letzte Ziffer, wird die Zahl um <em>2997</em> größer.<br><strong>Wie heißt die ursprüngliche Zahl?</strong></p></div>
+    <div class="puzzle-box"><p class="ptext"><span data-sp="de">Eine vierstellige Zahl hat die Form <em>z44e</em>.<br>Die Summe der Randstellen ist <em>11</em> (also \(z+e=11\)).<br>Tauscht man die erste und letzte Ziffer, wird die Zahl um <em>2997</em> größer.<br><strong>Wie heißt die ursprüngliche Zahl?</strong></span><span data-sp="en">A four-digit number has the form <em>z44e</em>.<br>The sum of the outer digits is <em>11</em> (i.e. \(z+e=11\)).<br>If you swap the first and last digit, the number becomes <em>2997</em> larger.<br><strong>What is the original number?</strong></span></p></div>
     <div class="card">
       <div class="qblock" id="p2F_q1">
-        <div class="qt">Gleichung (II): \((1000e+440+z)-(1000z+440+e)=2997\), vereinfacht:</div>
+        <div class="qt"><span data-sp="de">Gleichung (II): \((1000e+440+z)-(1000z+440+e)=2997\), vereinfacht:</span><span data-sp="en">Equation (II): \((1000e+440+z)-(1000z+440+e)=2997\), simplified:</span></div>
         <div class="mc-opts">
           <button class="mc-btn" onclick="mcA('p2Fmc1',this,false)">\(e - z = 3\)</button>
           <button class="mc-btn" onclick="mcA('p2Fmc1',this,true)">\(999(e-z) = 2997 \Rightarrow e-z=3\)</button>
@@ -450,11 +694,11 @@ p{margin-bottom:8px;}
         <div class="fb" id="p2Fmc1_fb"></div>
       </div>
       <div class="qblock" id="p2F_q2" style="display:none">
-        <div class="qt">Löse \(z+e=11\) und \(e-z=3\). Wie heißt die ursprüngliche Zahl?</div>
-        <div class="input-row"><label>Zahl =</label><input class="math-input" id="p2F_ans" type="number" inputmode="numeric" placeholder="????"><button class="btn sm" onclick="chkN('p2F_ans','p2F_fb2',4447,'p2F_q2')">Prüfen</button><button class="btn leer" id="leer_p2F_fb2" style="display:none" onclick="clrI('p2F_ans','p2F_fb2','leer_p2F_fb2')">Leeren</button></div>
+        <div class="qt"><span data-sp="de">Löse \(z+e=11\) und \(e-z=3\). Wie heißt die ursprüngliche Zahl?</span><span data-sp="en">Solve \(z+e=11\) and \(e-z=3\). What is the original number?</span></div>
+        <div class="input-row"><label><span data-sp="de">Zahl =</span><span data-sp="en">Number =</span></label><input class="math-input" id="p2F_ans" type="number" inputmode="numeric" placeholder="????"><button class="btn sm" onclick="chkN('p2F_ans','p2F_fb2',4447,'p2F_q2')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="btn leer" id="leer_p2F_fb2" style="display:none" onclick="clrI('p2F_ans','p2F_fb2','leer_p2F_fb2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="fb" id="p2F_fb2"></div>
-        <button class="tipp-toggle" onclick="toggleT('p2F_t1')">💡 Tipp</button>
-        <div class="tipp-box" id="p2F_t1"><div class="tl">Tipp</div>Addition: \(2e=14 \Rightarrow e=7, z=4\). Zahl: \(4447\). Probe: \(7444-4447=2997\) ✓</div>
+        <button class="tipp-toggle" onclick="toggleT('p2F_t1')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
+        <div class="tipp-box" id="p2F_t1"><div class="tl"><span data-sp="de">Tipp</span><span data-sp="en">Tip</span></div><span data-sp="de">Addition: \(2e=14 \Rightarrow e=7, z=4\). Zahl: \(4447\). Probe: \(7444-4447=2997\) ✓</span><span data-sp="en">Adding: \(2e=14 \Rightarrow e=7, z=4\). Number: \(4447\). Check: \(7444-4447=2997\) ✓</span></div>
       </div>
     </div>
   </div>
@@ -462,37 +706,37 @@ p{margin-bottom:8px;}
   <!-- P: dreistellig, zyklische Verschiebung -->
   <div class="level-content" id="p2_P">
     <div class="card bl">
-      <h3>Dreistellige Zahl – zyklische Verschiebung</h3>
+      <h3><span data-sp="de">Dreistellige Zahl – zyklische Verschiebung</span><span data-sp="en">Three-digit number – cyclic shift</span></h3>
       <div class="digit-vis">
         <div class="digit-box dz">z</div><div class="digit-box de">e</div><div class="digit-box df">3</div>
         <span style="font-size:20px;margin:0 8px;color:var(--muted)">→</span>
         <div class="digit-box de">e</div><div class="digit-box df">3</div><div class="digit-box dz">z</div>
       </div>
-      <p style="text-align:center;font-size:14px;color:var(--muted)">Original: \(100z+10e+3\) &nbsp;|&nbsp; Zyklisch (erste nach hinten): \(100e+30+z\)</p>
+      <p style="text-align:center;font-size:16px;color:var(--muted)"><span data-sp="de">Original: \(100z+10e+3\) &nbsp;|&nbsp; Zyklisch (erste nach hinten): \(100e+30+z\)</span><span data-sp="en">Original: \(100z+10e+3\) &nbsp;|&nbsp; Cyclic (first digit to the end): \(100e+30+z\)</span></p>
     </div>
-    <div class="puzzle-box"><p class="ptext">Eine dreistellige Zahl endet auf <em>3</em>.<br>Die Summe der ersten beiden Ziffern ist <em>9</em>.<br>Schiebt man die erste Ziffer ans Ende (<em>zyklisch</em>), wird die Zahl um <em>81</em> größer.<br><strong>Wie heißt die ursprüngliche Zahl?</strong></p></div>
+    <div class="puzzle-box"><p class="ptext"><span data-sp="de">Eine dreistellige Zahl endet auf <em>3</em>.<br>Die Summe der ersten beiden Ziffern ist <em>9</em>.<br>Schiebt man die erste Ziffer ans Ende (<em>zyklisch</em>), wird die Zahl um <em>81</em> größer.<br><strong>Wie heißt die ursprüngliche Zahl?</strong></span><span data-sp="en">A three-digit number ends in <em>3</em>.<br>The sum of the first two digits is <em>9</em>.<br>If you move the first digit to the end (<em>cyclically</em>), the number becomes <em>81</em> larger.<br><strong>What is the original number?</strong></span></p></div>
     <div class="card">
       <div class="qblock" id="p2P_q1">
-        <div class="qt">Gleichung (II): \((100e+30+z)-(100z+10e+3)=81\), vereinfacht zu \(90e-99z+27=81\), also \(90e-99z=54\).<br>Mit \(z+e=9\) ergibt Einsetzung:</div>
+        <div class="qt"><span data-sp="de">Gleichung (II): \((100e+30+z)-(100z+10e+3)=81\), vereinfacht zu \(90e-99z+27=81\), also \(90e-99z=54\).<br>Mit \(z+e=9\) ergibt Einsetzung:</span><span data-sp="en">Equation (II): \((100e+30+z)-(100z+10e+3)=81\), simplified to \(90e-99z+27=81\), i.e. \(90e-99z=54\).<br>With \(z+e=9\) substituting gives:</span></div>
         <div class="mc-opts">
           <button class="mc-btn" onclick="mcA('p2Pmc1',this,false)">\(z=4, e=5\)</button>
-          <button class="mc-btn" onclick="mcA('p2Pmc1',this,true)">\(z=4, e=5\) – Zahl: 453</button>
-          <button class="mc-btn" onclick="mcA('p2Pmc1',this,false)">\(z=5, e=4\) – Zahl: 543</button>
-          <button class="mc-btn" onclick="mcA('p2Pmc1',this,false)">\(z=3, e=6\) – Zahl: 363</button>
+          <button class="mc-btn" onclick="mcA('p2Pmc1',this,true)"><span data-sp="de">\(z=4, e=5\) – Zahl: 453</span><span data-sp="en">\(z=4, e=5\) – number: 453</span></button>
+          <button class="mc-btn" onclick="mcA('p2Pmc1',this,false)"><span data-sp="de">\(z=5, e=4\) – Zahl: 543</span><span data-sp="en">\(z=5, e=4\) – number: 543</span></button>
+          <button class="mc-btn" onclick="mcA('p2Pmc1',this,false)"><span data-sp="de">\(z=3, e=6\) – Zahl: 363</span><span data-sp="en">\(z=3, e=6\) – number: 363</span></button>
         </div>
         <div class="fb" id="p2Pmc1_fb"></div>
       </div>
       <div class="qblock" id="p2P_q2" style="display:none">
-        <div class="qt">Wie heißt die gesuchte Zahl?</div>
-        <div class="input-row"><label>Zahl =</label><input class="math-input" id="p2P_ans" type="number" inputmode="numeric" placeholder="???"><button class="btn sm" onclick="chkN('p2P_ans','p2P_fb2',453,'p2P_q2')">Prüfen</button><button class="btn leer" id="leer_p2P_fb2" style="display:none" onclick="clrI('p2P_ans','p2P_fb2','leer_p2P_fb2')">Leeren</button></div>
+        <div class="qt"><span data-sp="de">Wie heißt die gesuchte Zahl?</span><span data-sp="en">What is the number you are looking for?</span></div>
+        <div class="input-row"><label><span data-sp="de">Zahl =</span><span data-sp="en">Number =</span></label><input class="math-input" id="p2P_ans" type="number" inputmode="numeric" placeholder="???"><button class="btn sm" onclick="chkN('p2P_ans','p2P_fb2',453,'p2P_q2')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="btn leer" id="leer_p2P_fb2" style="display:none" onclick="clrI('p2P_ans','p2P_fb2','leer_p2P_fb2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="fb" id="p2P_fb2"></div>
-        <button class="tipp-toggle" onclick="toggleT('p2P_t1')">💡 Tipp</button>
-        <div class="tipp-box" id="p2P_t1"><div class="tl">Probe</div>Zahl: \(453\). Zyklisch: \(534\). \(534-453=81\) ✓ &nbsp; \(4+5=9\) ✓</div>
+        <button class="tipp-toggle" onclick="toggleT('p2P_t1')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
+        <div class="tipp-box" id="p2P_t1"><div class="tl"><span data-sp="de">Probe</span><span data-sp="en">Check</span></div><span data-sp="de">Zahl: \(453\). Zyklisch: \(534\). \(534-453=81\) ✓</span><span data-sp="en">Number: \(453\). Cyclic: \(534\). \(534-453=81\) ✓</span> &nbsp; \(4+5=9\) ✓</div>
       </div>
     </div>
   </div>
 
-  <button class="next-btn" id="next2" onclick="goTab(3)">Weiter zu Karte 4 →</button>
+  <button class="next-btn" id="next2" onclick="goTab(3)"><span data-sp="de">Weiter zu Karte 4 →</span><span data-sp="en">On to card 4 →</span></button>
 </div>
 
 <!-- ══════════════════════════════════════
@@ -500,36 +744,36 @@ p{margin-bottom:8px;}
      ══════════════════════════════════════ -->
 <div class="panel" id="panel3">
   <div class="card hl">
-    <h2><span class="num">4</span> Alles tauschen: Spiegelung</h2>
-    <p>Alle Ziffern werden in umgekehrter Reihenfolge geschrieben – keine ist mehr „fest".</p>
+    <h2><span data-sp="de"><span class="num">4</span> Alles tauschen: Spiegelung</span><span data-sp="en"><span class="num">4</span> Swap everything: reversing</span></h2>
+    <p><span data-sp="de">Alle Ziffern werden in umgekehrter Reihenfolge geschrieben – keine ist mehr „fest".</span><span data-sp="en">All digits are written in reverse order – none stays "fixed" any more.</span></p>
   </div>
   <div class="level-bar">
-    <button class="lvl-btn on" id="p3G_btn" onclick="setLvl('p3','G')">Grundlagen</button>
-    <button class="lvl-btn"    id="p3F_btn" onclick="setLvl('p3','F')">Fortgeschritten</button>
-    <button class="lvl-btn"    id="p3P_btn" onclick="setLvl('p3','P')">Profi</button>
+    <button class="lvl-btn" id="p3G_btn" onclick="setLvl('p3','G')"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+    <button class="lvl-btn"    id="p3F_btn" onclick="setLvl('p3','F')"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+    <button class="lvl-btn"    id="p3P_btn" onclick="setLvl('p3','P')"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
   </div>
 
   <!-- G: zweistellig gespiegelt – anderes Rätsel als Karte 2 -->
   <div class="level-content on" id="p3_G">
     <div class="card bl">
-      <h3>Zweistellige Zahl komplett spiegeln</h3>
+      <h3><span data-sp="de">Zweistellige Zahl komplett spiegeln</span><span data-sp="en">Reversing a two-digit number completely</span></h3>
       <div class="digit-vis">
         <div class="digit-box dz">z</div><div class="digit-box de">e</div>
         <span style="font-size:20px;margin:0 8px;color:var(--muted)">→</span>
         <div class="digit-box de">e</div><div class="digit-box dz">z</div>
       </div>
     </div>
-    <div class="puzzle-box"><p class="ptext">Die Ziffernsumme einer zweistelligen Zahl ist <em>12</em>.<br>Die ursprüngliche Zahl ist um <em>18</em> größer als die gespiegelte.<br><strong>Wie heißt die Zahl?</strong></p></div>
+    <div class="puzzle-box"><p class="ptext"><span data-sp="de">Die Ziffernsumme einer zweistelligen Zahl ist <em>12</em>.<br>Die ursprüngliche Zahl ist um <em>18</em> größer als die gespiegelte.<br><strong>Wie heißt die Zahl?</strong></span><span data-sp="en">The digit sum of a two-digit number is <em>12</em>.<br>The original number is <em>18</em> larger than the reversed one.<br><strong>What is the number?</strong></span></p></div>
     <div class="card">
       <div class="qblock" id="p3G_q1">
-        <div class="qt">Stelle das LGS auf und löse es:</div>
-        <div class="step-box yellow" style="font-size:14px">
+        <div class="qt"><span data-sp="de">Stelle das LGS auf und löse es:</span><span data-sp="en">Set up the SLE and solve it:</span></div>
+        <div class="step-box yellow" style="font-size:16px">
           (I) \(z+e=12\) &nbsp;|&nbsp; (II) \((10z+e)-(10e+z)=18 \Rightarrow 9(z-e)=18 \Rightarrow z-e=2\)
         </div>
-        <div class="input-row"><label>Zahl =</label><input class="math-input" id="p3G_ans" type="number" inputmode="numeric" placeholder="??"><button class="btn sm" onclick="chkN('p3G_ans','p3G_fb',75,'p3G_q1')">Prüfen</button><button class="btn leer" id="leer_p3G_fb" style="display:none" onclick="clrI('p3G_ans','p3G_fb','leer_p3G_fb')">Leeren</button></div>
+        <div class="input-row"><label><span data-sp="de">Zahl =</span><span data-sp="en">Number =</span></label><input class="math-input" id="p3G_ans" type="number" inputmode="numeric" placeholder="??"><button class="btn sm" onclick="chkN('p3G_ans','p3G_fb',75,'p3G_q1')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="btn leer" id="leer_p3G_fb" style="display:none" onclick="clrI('p3G_ans','p3G_fb','leer_p3G_fb')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="fb" id="p3G_fb"></div>
-        <button class="tipp-toggle" onclick="toggleT('p3G_t1')">💡 Tipp</button>
-        <div class="tipp-box" id="p3G_t1"><div class="tl">Tipp</div>Addition: \(2z=14 \Rightarrow z=7, e=5\). Zahl: 75. Probe: \(75-57=18\) ✓</div>
+        <button class="tipp-toggle" onclick="toggleT('p3G_t1')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
+        <div class="tipp-box" id="p3G_t1"><div class="tl"><span data-sp="de">Tipp</span><span data-sp="en">Tip</span></div><span data-sp="de">Addition: \(2z=14 \Rightarrow z=7, e=5\). Zahl: 75. Probe: \(75-57=18\) ✓</span><span data-sp="en">Adding: \(2z=14 \Rightarrow z=7, e=5\). Number: 75. Check: \(75-57=18\) ✓</span></div>
       </div>
     </div>
   </div>
@@ -537,20 +781,20 @@ p{margin-bottom:8px;}
   <!-- F: dreistellig gespiegelt, mittlere Ziffer unbekannt -->
   <div class="level-content" id="p3_F">
     <div class="card bl">
-      <h3>Dreistellige Zahl komplett spiegeln</h3>
+      <h3><span data-sp="de">Dreistellige Zahl komplett spiegeln</span><span data-sp="en">Reversing a three-digit number completely</span></h3>
       <div class="digit-vis">
         <div class="digit-box dz">z</div><div class="digit-box" style="border-color:#f472b6;color:#f472b6;font-size:17px">m</div><div class="digit-box de">e</div>
         <span style="font-size:20px;margin:0 8px;color:var(--muted)">→</span>
         <div class="digit-box de">e</div><div class="digit-box" style="border-color:#f472b6;color:#f472b6;font-size:17px">m</div><div class="digit-box dz">z</div>
       </div>
-      <p style="text-align:center;font-size:14px;color:var(--muted)">Original: \(100z+10m+e\) &nbsp;|&nbsp; Gespiegelt: \(100e+10m+z\)<br>Die Mittelziffer \(m\) bleibt an ihrer Stelle!</p>
+      <p style="text-align:center;font-size:16px;color:var(--muted)"><span data-sp="de">Original: \(100z+10m+e\) &nbsp;|&nbsp; Gespiegelt: \(100e+10m+z\)<br>Die Mittelziffer \(m\) bleibt an ihrer Stelle!</span><span data-sp="en">Original: \(100z+10m+e\) &nbsp;|&nbsp; Reversed: \(100e+10m+z\)<br>The middle digit \(m\) stays in its place!</span></p>
     </div>
-    <div class="puzzle-box"><p class="ptext">Eine dreistellige Zahl hat Ziffernsumme <em>15</em> und Mittelziffer <em>5</em>.<br>Die gespiegelte Zahl ist um <em>396</em> größer.<br><strong>Wie heißt die ursprüngliche Zahl?</strong></p></div>
+    <div class="puzzle-box"><p class="ptext"><span data-sp="de">Eine dreistellige Zahl hat Ziffernsumme <em>15</em> und Mittelziffer <em>5</em>.<br>Die gespiegelte Zahl ist um <em>396</em> größer.<br><strong>Wie heißt die ursprüngliche Zahl?</strong></span><span data-sp="en">A three-digit number has the digit sum <em>15</em> and the middle digit <em>5</em>.<br>The reversed number is <em>396</em> larger.<br><strong>What is the original number?</strong></span></p></div>
     <div class="card">
       <div class="qblock" id="p3F_q1">
-        <div class="qt">Mit \(m=5\) gilt \(z+e=10\). Gleichung (II): gespiegelt minus original = 396.<br>\((100e+50+z)-(100z+50+e)=396 \Rightarrow 99(e-z)=396\), vereinfacht:</div>
+        <div class="qt"><span data-sp="de">Mit \(m=5\) gilt \(z+e=10\). Gleichung (II): gespiegelt minus original = 396.<br>\((100e+50+z)-(100z+50+e)=396 \Rightarrow 99(e-z)=396\), vereinfacht:</span><span data-sp="en">With \(m=5\) we have \(z+e=10\). Equation (II): reversed minus original = 396.<br>\((100e+50+z)-(100z+50+e)=396 \Rightarrow 99(e-z)=396\), simplified:</span></div>
         <div class="mc-opts">
-          <button class="mc-btn" onclick="mcA('p3Fmc1',this,false)">\(e-z=39{,}6\)</button>
+          <button class="mc-btn" onclick="mcA('p3Fmc1',this,false)"><span data-sp="de">\(e-z=39{,}6\)</span><span data-sp="en">\(e-z=39.6\)</span></button>
           <button class="mc-btn" onclick="mcA('p3Fmc1',this,true)">\(e-z=4\)</button>
           <button class="mc-btn" onclick="mcA('p3Fmc1',this,false)">\(z-e=4\)</button>
           <button class="mc-btn" onclick="mcA('p3Fmc1',this,false)">\(e-z=396\)</button>
@@ -558,11 +802,11 @@ p{margin-bottom:8px;}
         <div class="fb" id="p3Fmc1_fb"></div>
       </div>
       <div class="qblock" id="p3F_q2" style="display:none">
-        <div class="qt">Löse \(z+e=10\) und \(e-z=4\). Wie heißt die ursprüngliche Zahl?</div>
-        <div class="input-row"><label>Zahl =</label><input class="math-input" id="p3F_ans" type="number" inputmode="numeric" placeholder="???"><button class="btn sm" onclick="chkN('p3F_ans','p3F_fb2',357,'p3F_q2')">Prüfen</button><button class="btn leer" id="leer_p3F_fb2" style="display:none" onclick="clrI('p3F_ans','p3F_fb2','leer_p3F_fb2')">Leeren</button></div>
+        <div class="qt"><span data-sp="de">Löse \(z+e=10\) und \(e-z=4\). Wie heißt die ursprüngliche Zahl?</span><span data-sp="en">Solve \(z+e=10\) and \(e-z=4\). What is the original number?</span></div>
+        <div class="input-row"><label><span data-sp="de">Zahl =</span><span data-sp="en">Number =</span></label><input class="math-input" id="p3F_ans" type="number" inputmode="numeric" placeholder="???"><button class="btn sm" onclick="chkN('p3F_ans','p3F_fb2',357,'p3F_q2')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="btn leer" id="leer_p3F_fb2" style="display:none" onclick="clrI('p3F_ans','p3F_fb2','leer_p3F_fb2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="fb" id="p3F_fb2"></div>
-        <button class="tipp-toggle" onclick="toggleT('p3F_t1')">💡 Tipp</button>
-        <div class="tipp-box" id="p3F_t1"><div class="tl">Tipp</div>Addition: \(2e=14 \Rightarrow e=7, z=3\). Zahl: \(357\). Gespiegelt: \(753\). \(753-357=396\) ✓</div>
+        <button class="tipp-toggle" onclick="toggleT('p3F_t1')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
+        <div class="tipp-box" id="p3F_t1"><div class="tl"><span data-sp="de">Tipp</span><span data-sp="en">Tip</span></div><span data-sp="de">Addition: \(2e=14 \Rightarrow e=7, z=3\). Zahl: \(357\). Gespiegelt: \(753\). \(753-357=396\) ✓</span><span data-sp="en">Adding: \(2e=14 \Rightarrow e=7, z=3\). Number: \(357\). Reversed: \(753\). \(753-357=396\) ✓</span></div>
       </div>
     </div>
   </div>
@@ -570,27 +814,27 @@ p{margin-bottom:8px;}
   <!-- P: vierstellig z|3|3|e gespiegelt e|3|3|z -->
   <div class="level-content" id="p3_P">
     <div class="card bl">
-      <h3>Vierstellige Zahl komplett spiegeln</h3>
+      <h3><span data-sp="de">Vierstellige Zahl komplett spiegeln</span><span data-sp="en">Reversing a four-digit number completely</span></h3>
       <div class="digit-vis">
         <div class="digit-box dz">z</div><div class="digit-box df">3</div><div class="digit-box df">3</div><div class="digit-box de">e</div>
         <span style="font-size:20px;margin:0 8px;color:var(--muted)">→</span>
         <div class="digit-box de">e</div><div class="digit-box df">3</div><div class="digit-box df">3</div><div class="digit-box dz">z</div>
       </div>
-      <p style="text-align:center;font-size:14px;color:var(--muted)">Original: \(1000z+330+e\) &nbsp;|&nbsp; Gespiegelt: \(1000e+330+z\)</p>
+      <p style="text-align:center;font-size:16px;color:var(--muted)"><span data-sp="de">Original: \(1000z+330+e\) &nbsp;|&nbsp; Gespiegelt: \(1000e+330+z\)</span><span data-sp="en">Original: \(1000z+330+e\) &nbsp;|&nbsp; Reversed: \(1000e+330+z\)</span></p>
     </div>
-    <div class="puzzle-box"><p class="ptext">Eine Zahl hat die Form <em>z33e</em>.<br>Die Summe der Randziffern ist <em>9</em>.<br>Die gespiegelte Zahl (<em>e33z</em>) ist um <em>2997</em> größer.<br><strong>Wie heißt die ursprüngliche Zahl?</strong></p></div>
+    <div class="puzzle-box"><p class="ptext"><span data-sp="de">Eine Zahl hat die Form <em>z33e</em>.<br>Die Summe der Randziffern ist <em>9</em>.<br>Die gespiegelte Zahl (<em>e33z</em>) ist um <em>2997</em> größer.<br><strong>Wie heißt die ursprüngliche Zahl?</strong></span><span data-sp="en">A number has the form <em>z33e</em>.<br>The sum of the outer digits is <em>9</em>.<br>The reversed number (<em>e33z</em>) is <em>2997</em> larger.<br><strong>What is the original number?</strong></span></p></div>
     <div class="card">
       <div class="qblock" id="p3P_q1">
-        <div class="qt">Gleichung (II): \((1000e+330+z)-(1000z+330+e)=2997 \Rightarrow 999(e-z)=2997\).<br>Löse das LGS (\(z+e=9\), \(e-z=3\)) und nenne die ursprüngliche Zahl:</div>
-        <div class="input-row"><label>Zahl =</label><input class="math-input" id="p3P_ans" type="number" inputmode="numeric" placeholder="????"><button class="btn sm" onclick="chkN('p3P_ans','p3P_fb',3336,'p3P_q1')">Prüfen</button><button class="btn leer" id="leer_p3P_fb" style="display:none" onclick="clrI('p3P_ans','p3P_fb','leer_p3P_fb')">Leeren</button></div>
+        <div class="qt"><span data-sp="de">Gleichung (II): \((1000e+330+z)-(1000z+330+e)=2997 \Rightarrow 999(e-z)=2997\).<br>Löse das LGS (\(z+e=9\), \(e-z=3\)) und nenne die ursprüngliche Zahl:</span><span data-sp="en">Equation (II): \((1000e+330+z)-(1000z+330+e)=2997 \Rightarrow 999(e-z)=2997\).<br>Solve the SLE (\(z+e=9\), \(e-z=3\)) and give the original number:</span></div>
+        <div class="input-row"><label><span data-sp="de">Zahl =</span><span data-sp="en">Number =</span></label><input class="math-input" id="p3P_ans" type="number" inputmode="numeric" placeholder="????"><button class="btn sm" onclick="chkN('p3P_ans','p3P_fb',3336,'p3P_q1')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="btn leer" id="leer_p3P_fb" style="display:none" onclick="clrI('p3P_ans','p3P_fb','leer_p3P_fb')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="fb" id="p3P_fb"></div>
-        <button class="tipp-toggle" onclick="toggleT('p3P_t1')">💡 Tipp</button>
-        <div class="tipp-box" id="p3P_t1"><div class="tl">Tipp</div>Addition: \(2e=12 \Rightarrow e=6, z=3\). Zahl: \(3336\). Gespiegelt: \(6333\). \(6333-3336=2997\) ✓</div>
+        <button class="tipp-toggle" onclick="toggleT('p3P_t1')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
+        <div class="tipp-box" id="p3P_t1"><div class="tl"><span data-sp="de">Tipp</span><span data-sp="en">Tip</span></div><span data-sp="de">Addition: \(2e=12 \Rightarrow e=6, z=3\). Zahl: \(3336\). Gespiegelt: \(6333\). \(6333-3336=2997\) ✓</span><span data-sp="en">Adding: \(2e=12 \Rightarrow e=6, z=3\). Number: \(3336\). Reversed: \(6333\). \(6333-3336=2997\) ✓</span></div>
       </div>
     </div>
   </div>
 
-  <button class="next-btn" id="next3" onclick="goTab(4)">Weiter zum Rückblick →</button>
+  <button class="next-btn" id="next3" onclick="goTab(4)"><span data-sp="de">Weiter zur Wiederholung →</span><span data-sp="en">On to the revision →</span></button>
 </div>
 
 <!-- ══════════════════════════════════════
@@ -598,75 +842,75 @@ p{margin-bottom:8px;}
      ══════════════════════════════════════ -->
 <div class="panel" id="panel4">
   <div class="card hl">
-    <h2><span class="num">↩</span> Rückblick: Gleichungen mit Brüchen</h2>
-    <p>Löse die Gleichungen nach \(x\). Wähle dein Niveau – <strong>4 Aufgaben</strong> pro Stufe.</p>
+    <h2><span data-sp="de"><span class="num">↩</span> Wiederholung: Gleichungen mit Brüchen</span><span data-sp="en"><span class="num">↩</span> Revision: equations with fractions</span></h2>
+    <p><span data-sp="de">Löse die Gleichungen nach \(x\). Wähle dein Niveau – <strong>4 Aufgaben</strong> pro Stufe.</span><span data-sp="en">Solve the equations for \(x\). Choose your level – <strong>4 tasks</strong> per level.</span></p>
   </div>
   <div class="level-bar">
-    <button class="lvl-btn on" id="rbG_btn" onclick="setLvl('rb','G')">Grundlagen</button>
-    <button class="lvl-btn"    id="rbF_btn" onclick="setLvl('rb','F')">Fortgeschritten</button>
-    <button class="lvl-btn"    id="rbP_btn" onclick="setLvl('rb','P')">Profi</button>
+    <button class="lvl-btn" id="rbG_btn" onclick="setLvl('rb','G')"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+    <button class="lvl-btn"    id="rbF_btn" onclick="setLvl('rb','F')"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+    <button class="lvl-btn"    id="rbP_btn" onclick="setLvl('rb','P')"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
   </div>
 
   <!-- G -->
   <div class="level-content on" id="rb_G">
-    <div class="aufg-badge">4 Aufgaben · Grundlagen</div>
+    <div class="aufg-badge"><span data-sp="de">4 Aufgaben · Grundlagen</span><span data-sp="en">4 tasks · Basic</span></div>
     <div class="card">
-      <div class="qblock" id="rbG1"><div class="qt">Aufgabe 1: <span class="eqline"><span class="frac"><span>x</span><span>3</span></span> + 2 = 5</span></div><div class="input-row"><label>\(x=\)</label><input class="math-input" id="rbG1_i" type="number" inputmode="numeric" placeholder="?"><button class="btn sm" onclick="chkN('rbG1_i','rbG1_fb',9,'rbG1')">Prüfen</button><button class="btn leer" id="leer_rbG1_fb" style="display:none" onclick="clrI('rbG1_i','rbG1_fb','leer_rbG1_fb')">Leeren</button></div><div class="fb" id="rbG1_fb"></div><button class="tipp-toggle" onclick="toggleT('rbG1_t')">💡 Tipp</button><div class="tipp-box" id="rbG1_t"><div class="tl">Tipp</div><span class="eqline"><span class="frac"><span>x</span><span>3</span></span> = 3 ⟹ x = 9</span></div></div>
-      <div class="qblock" id="rbG2"><div class="qt">Aufgabe 2: <span class="eqline"><span class="frac"><span>x</span><span>5</span></span> − 1 = 3</span></div><div class="input-row"><label>\(x=\)</label><input class="math-input" id="rbG2_i" type="number" inputmode="numeric" placeholder="?"><button class="btn sm" onclick="chkN('rbG2_i','rbG2_fb',20,'rbG2')">Prüfen</button><button class="btn leer" id="leer_rbG2_fb" style="display:none" onclick="clrI('rbG2_i','rbG2_fb','leer_rbG2_fb')">Leeren</button></div><div class="fb" id="rbG2_fb"></div></div>
-      <div class="qblock" id="rbG3"><div class="qt">Aufgabe 3: <span class="eqline">2x + <span class="frac"><span>x</span><span>3</span></span> = 21</span></div><div class="input-row"><label>\(x=\)</label><input class="math-input" id="rbG3_i" type="number" inputmode="numeric" placeholder="?"><button class="btn sm" onclick="chkN('rbG3_i','rbG3_fb',9,'rbG3')">Prüfen</button><button class="btn leer" id="leer_rbG3_fb" style="display:none" onclick="clrI('rbG3_i','rbG3_fb','leer_rbG3_fb')">Leeren</button></div><div class="fb" id="rbG3_fb"></div><button class="tipp-toggle" onclick="toggleT('rbG3_t')">💡 Tipp</button><div class="tipp-box" id="rbG3_t"><div class="tl">Tipp – HN 3</div>Multipliziere mit 3: 6x + x = 63 ⟹ x = 9</div></div>
-      <div class="qblock" id="rbG4"><div class="qt">Aufgabe 4: <span class="eqline"><span class="frac"><span>x</span><span>2</span></span> + <span class="frac"><span>x</span><span>4</span></span> = 6</span></div><div class="input-row"><label>\(x=\)</label><input class="math-input" id="rbG4_i" type="number" inputmode="numeric" placeholder="?"><button class="btn sm" onclick="chkN('rbG4_i','rbG4_fb',8,'rbG4')">Prüfen</button><button class="btn leer" id="leer_rbG4_fb" style="display:none" onclick="clrI('rbG4_i','rbG4_fb','leer_rbG4_fb')">Leeren</button></div><div class="fb" id="rbG4_fb"></div><button class="tipp-toggle" onclick="toggleT('rbG4_t')">💡 Tipp</button><div class="tipp-box" id="rbG4_t"><div class="tl">Tipp – HN 4</div>\(2x+x=24 \Rightarrow 3x=24 \Rightarrow x=8\)</div></div>
+      <div class="qblock" id="rbG1"><div class="qt"><span data-sp="de">Aufgabe 1: <span class="eqline"><span class="frac"><span>x</span><span>3</span></span> + 2 = 5</span></span><span data-sp="en">Task 1: <span class="eqline"><span class="frac"><span>x</span><span>3</span></span> + 2 = 5</span></span></div><div class="input-row"><label>\(x=\)</label><input class="math-input" id="rbG1_i" type="number" inputmode="numeric" placeholder="?"><button class="btn sm" onclick="chkN('rbG1_i','rbG1_fb',9,'rbG1')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="btn leer" id="leer_rbG1_fb" style="display:none" onclick="clrI('rbG1_i','rbG1_fb','leer_rbG1_fb')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" id="rbG1_fb"></div><button class="tipp-toggle" onclick="toggleT('rbG1_t')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button><div class="tipp-box" id="rbG1_t"><div class="tl"><span data-sp="de">Tipp</span><span data-sp="en">Tip</span></div><span class="eqline"><span class="frac"><span>x</span><span>3</span></span> = 3 ⟹ x = 9</span></div></div>
+      <div class="qblock" id="rbG2"><div class="qt"><span data-sp="de">Aufgabe 2: <span class="eqline"><span class="frac"><span>x</span><span>5</span></span> − 1 = 3</span></span><span data-sp="en">Task 2: <span class="eqline"><span class="frac"><span>x</span><span>5</span></span> − 1 = 3</span></span></div><div class="input-row"><label>\(x=\)</label><input class="math-input" id="rbG2_i" type="number" inputmode="numeric" placeholder="?"><button class="btn sm" onclick="chkN('rbG2_i','rbG2_fb',20,'rbG2')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="btn leer" id="leer_rbG2_fb" style="display:none" onclick="clrI('rbG2_i','rbG2_fb','leer_rbG2_fb')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" id="rbG2_fb"></div></div>
+      <div class="qblock" id="rbG3"><div class="qt"><span data-sp="de">Aufgabe 3: <span class="eqline">2x + <span class="frac"><span>x</span><span>3</span></span> = 21</span></span><span data-sp="en">Task 3: <span class="eqline">2x + <span class="frac"><span>x</span><span>3</span></span> = 21</span></span></div><div class="input-row"><label>\(x=\)</label><input class="math-input" id="rbG3_i" type="number" inputmode="numeric" placeholder="?"><button class="btn sm" onclick="chkN('rbG3_i','rbG3_fb',9,'rbG3')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="btn leer" id="leer_rbG3_fb" style="display:none" onclick="clrI('rbG3_i','rbG3_fb','leer_rbG3_fb')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" id="rbG3_fb"></div><button class="tipp-toggle" onclick="toggleT('rbG3_t')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button><div class="tipp-box" id="rbG3_t"><div class="tl"><span data-sp="de">Tipp – HN 3</span><span data-sp="en">Tip – common denominator 3</span></div><span data-sp="de">Multipliziere mit 3: 6x + x = 63 ⟹ x = 9</span><span data-sp="en">Multiply by 3: 6x + x = 63 ⟹ x = 9</span></div></div>
+      <div class="qblock" id="rbG4"><div class="qt"><span data-sp="de">Aufgabe 4: <span class="eqline"><span class="frac"><span>x</span><span>2</span></span> + <span class="frac"><span>x</span><span>4</span></span> = 6</span></span><span data-sp="en">Task 4: <span class="eqline"><span class="frac"><span>x</span><span>2</span></span> + <span class="frac"><span>x</span><span>4</span></span> = 6</span></span></div><div class="input-row"><label>\(x=\)</label><input class="math-input" id="rbG4_i" type="number" inputmode="numeric" placeholder="?"><button class="btn sm" onclick="chkN('rbG4_i','rbG4_fb',8,'rbG4')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="btn leer" id="leer_rbG4_fb" style="display:none" onclick="clrI('rbG4_i','rbG4_fb','leer_rbG4_fb')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" id="rbG4_fb"></div><button class="tipp-toggle" onclick="toggleT('rbG4_t')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button><div class="tipp-box" id="rbG4_t"><div class="tl"><span data-sp="de">Tipp – HN 4</span><span data-sp="en">Tip – common denominator 4</span></div>\(2x+x=24 \Rightarrow 3x=24 \Rightarrow x=8\)</div></div>
     </div>
   </div>
 
   <!-- F -->
   <div class="level-content" id="rb_F">
-    <div class="aufg-badge">4 Aufgaben · Fortgeschritten</div>
+    <div class="aufg-badge"><span data-sp="de">4 Aufgaben · Fortgeschritten</span><span data-sp="en">4 tasks · Advanced</span></div>
     <div class="card">
-      <div class="qblock" id="rbF1"><div class="qt">Aufgabe 1: <span class="eqline"><span class="frac"><span>x + 4</span><span>3</span></span> = 6</span></div><div class="input-row"><label>\(x=\)</label><input class="math-input" id="rbF1_i" type="number" inputmode="numeric" placeholder="?"><button class="btn sm" onclick="chkN('rbF1_i','rbF1_fb',14,'rbF1')">Prüfen</button><button class="btn leer" id="leer_rbF1_fb" style="display:none" onclick="clrI('rbF1_i','rbF1_fb','leer_rbF1_fb')">Leeren</button></div><div class="fb" id="rbF1_fb"></div><button class="tipp-toggle" onclick="toggleT('rbF1_t')">💡 Tipp</button><div class="tipp-box" id="rbF1_t"><div class="tl">Tipp</div>\(x+4=18 \Rightarrow x=14\)</div></div>
-      <div class="qblock" id="rbF2"><div class="qt">Aufgabe 2: <span class="eqline">3x − <span class="frac"><span>x</span><span>2</span></span> = 10</span></div><div class="input-row"><label>\(x=\)</label><input class="math-input" id="rbF2_i" type="number" inputmode="numeric" placeholder="?"><button class="btn sm" onclick="chkN('rbF2_i','rbF2_fb',4,'rbF2')">Prüfen</button><button class="btn leer" id="leer_rbF2_fb" style="display:none" onclick="clrI('rbF2_i','rbF2_fb','leer_rbF2_fb')">Leeren</button></div><div class="fb" id="rbF2_fb"></div><button class="tipp-toggle" onclick="toggleT('rbF2_t')">💡 Tipp</button><div class="tipp-box" id="rbF2_t"><div class="tl">Tipp</div><span class="eqline"><span class="frac"><span>5x</span><span>2</span></span> = 10 ⟹ x = 4</span></div></div>
-      <div class="qblock" id="rbF3"><div class="qt">Aufgabe 3: <span class="eqline"><span class="frac"><span>2x − 3</span><span>4</span></span> = 5</span> <span style="font-size:13px;color:var(--muted)">(Dezimalzahl)</span></div><div class="input-row"><label>\(x=\)</label><input class="math-input" id="rbF3_i" type="number" inputmode="decimal" step="0.1" placeholder="?"><button class="btn sm" onclick="chkN('rbF3_i','rbF3_fb',11.5,'rbF3',true)">Prüfen</button><button class="btn leer" id="leer_rbF3_fb" style="display:none" onclick="clrI('rbF3_i','rbF3_fb','leer_rbF3_fb')">Leeren</button></div><div class="fb" id="rbF3_fb"></div><button class="tipp-toggle" onclick="toggleT('rbF3_t')">💡 Tipp</button><div class="tipp-box" id="rbF3_t"><div class="tl">Tipp</div>\(2x-3=20 \Rightarrow 2x=23 \Rightarrow x=11{,}5\)</div></div>
-      <div class="qblock" id="rbF4"><div class="qt">Aufgabe 4: <span class="eqline"><span class="frac"><span>5x − 2</span><span>3</span></span> = <span class="frac"><span>2x + 4</span><span>2</span></span></span></div><div class="input-row"><label>\(x=\)</label><input class="math-input" id="rbF4_i" type="number" inputmode="numeric" placeholder="?"><button class="btn sm" onclick="chkN('rbF4_i','rbF4_fb',4,'rbF4')">Prüfen</button><button class="btn leer" id="leer_rbF4_fb" style="display:none" onclick="clrI('rbF4_i','rbF4_fb','leer_rbF4_fb')">Leeren</button></div><div class="fb" id="rbF4_fb"></div><button class="tipp-toggle" onclick="toggleT('rbF4_t')">💡 Tipp</button><div class="tipp-box" id="rbF4_t"><div class="tl">Tipp – HN 6</div>\(2(5x-2)=3(2x+4) \Rightarrow 4x=16 \Rightarrow x=4\)</div></div>
+      <div class="qblock" id="rbF1"><div class="qt"><span data-sp="de">Aufgabe 1: <span class="eqline"><span class="frac"><span>x + 4</span><span>3</span></span> = 6</span></span><span data-sp="en">Task 1: <span class="eqline"><span class="frac"><span>x + 4</span><span>3</span></span> = 6</span></span></div><div class="input-row"><label>\(x=\)</label><input class="math-input" id="rbF1_i" type="number" inputmode="numeric" placeholder="?"><button class="btn sm" onclick="chkN('rbF1_i','rbF1_fb',14,'rbF1')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="btn leer" id="leer_rbF1_fb" style="display:none" onclick="clrI('rbF1_i','rbF1_fb','leer_rbF1_fb')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" id="rbF1_fb"></div><button class="tipp-toggle" onclick="toggleT('rbF1_t')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button><div class="tipp-box" id="rbF1_t"><div class="tl"><span data-sp="de">Tipp</span><span data-sp="en">Tip</span></div>\(x+4=18 \Rightarrow x=14\)</div></div>
+      <div class="qblock" id="rbF2"><div class="qt"><span data-sp="de">Aufgabe 2: <span class="eqline">3x − <span class="frac"><span>x</span><span>2</span></span> = 10</span></span><span data-sp="en">Task 2: <span class="eqline">3x − <span class="frac"><span>x</span><span>2</span></span> = 10</span></span></div><div class="input-row"><label>\(x=\)</label><input class="math-input" id="rbF2_i" type="number" inputmode="numeric" placeholder="?"><button class="btn sm" onclick="chkN('rbF2_i','rbF2_fb',4,'rbF2')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="btn leer" id="leer_rbF2_fb" style="display:none" onclick="clrI('rbF2_i','rbF2_fb','leer_rbF2_fb')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" id="rbF2_fb"></div><button class="tipp-toggle" onclick="toggleT('rbF2_t')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button><div class="tipp-box" id="rbF2_t"><div class="tl"><span data-sp="de">Tipp</span><span data-sp="en">Tip</span></div><span class="eqline"><span class="frac"><span>5x</span><span>2</span></span> = 10 ⟹ x = 4</span></div></div>
+      <div class="qblock" id="rbF3"><div class="qt"><span data-sp="de">Aufgabe 3: <span class="eqline"><span class="frac"><span>2x − 3</span><span>4</span></span> = 5</span> <span style="font-size:16px;color:var(--muted)">(Dezimalzahl)</span></span><span data-sp="en">Task 3: <span class="eqline"><span class="frac"><span>2x − 3</span><span>4</span></span> = 5</span> <span style="font-size:16px;color:var(--muted)">(decimal)</span></span></div><div class="input-row"><label>\(x=\)</label><input class="math-input" id="rbF3_i" type="number" inputmode="decimal" step="0.1" placeholder="?"><button class="btn sm" onclick="chkN('rbF3_i','rbF3_fb',11.5,'rbF3',true)"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="btn leer" id="leer_rbF3_fb" style="display:none" onclick="clrI('rbF3_i','rbF3_fb','leer_rbF3_fb')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" id="rbF3_fb"></div><button class="tipp-toggle" onclick="toggleT('rbF3_t')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button><div class="tipp-box" id="rbF3_t"><div class="tl"><span data-sp="de">Tipp</span><span data-sp="en">Tip</span></div><span data-sp="de">\(2x-3=20 \Rightarrow 2x=23 \Rightarrow x=11{,}5\)</span><span data-sp="en">\(2x-3=20 \Rightarrow 2x=23 \Rightarrow x=11.5\)</span></div></div>
+      <div class="qblock" id="rbF4"><div class="qt"><span data-sp="de">Aufgabe 4: <span class="eqline"><span class="frac"><span>5x − 2</span><span>3</span></span> = <span class="frac"><span>2x + 4</span><span>2</span></span></span></span><span data-sp="en">Task 4: <span class="eqline"><span class="frac"><span>5x − 2</span><span>3</span></span> = <span class="frac"><span>2x + 4</span><span>2</span></span></span></span></div><div class="input-row"><label>\(x=\)</label><input class="math-input" id="rbF4_i" type="number" inputmode="numeric" placeholder="?"><button class="btn sm" onclick="chkN('rbF4_i','rbF4_fb',4,'rbF4')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="btn leer" id="leer_rbF4_fb" style="display:none" onclick="clrI('rbF4_i','rbF4_fb','leer_rbF4_fb')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" id="rbF4_fb"></div><button class="tipp-toggle" onclick="toggleT('rbF4_t')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button><div class="tipp-box" id="rbF4_t"><div class="tl"><span data-sp="de">Tipp – HN 6</span><span data-sp="en">Tip – common denominator 6</span></div>\(2(5x-2)=3(2x+4) \Rightarrow 4x=16 \Rightarrow x=4\)</div></div>
     </div>
   </div>
 
   <!-- P -->
   <div class="level-content" id="rb_P">
-    <div class="aufg-badge">4 Aufgaben · Profi</div>
+    <div class="aufg-badge"><span data-sp="de">4 Aufgaben · Profi</span><span data-sp="en">4 tasks · Expert</span></div>
     <div class="card">
-      <div class="qblock" id="rbP1"><div class="qt">Aufgabe 1: <span class="eqline"><span class="frac"><span>x</span><span>2</span></span> + <span class="frac"><span>x</span><span>3</span></span> = 10</span></div><div class="input-row"><label>\(x=\)</label><input class="math-input" id="rbP1_i" type="number" inputmode="numeric" placeholder="?"><button class="btn sm" onclick="chkN('rbP1_i','rbP1_fb',12,'rbP1')">Prüfen</button><button class="btn leer" id="leer_rbP1_fb" style="display:none" onclick="clrI('rbP1_i','rbP1_fb','leer_rbP1_fb')">Leeren</button></div><div class="fb" id="rbP1_fb"></div><button class="tipp-toggle" onclick="toggleT('rbP1_t')">💡 Tipp</button><div class="tipp-box" id="rbP1_t"><div class="tl">Tipp – HN 6</div>\(3x+2x=60 \Rightarrow x=12\)</div></div>
-      <div class="qblock" id="rbP2"><div class="qt">Aufgabe 2: <span class="eqline"><span class="frac"><span>x</span><span>6</span></span> + <span class="frac"><span>x</span><span>4</span></span> = 5</span></div><div class="input-row"><label>\(x=\)</label><input class="math-input" id="rbP2_i" type="number" inputmode="numeric" placeholder="?"><button class="btn sm" onclick="chkN('rbP2_i','rbP2_fb',12,'rbP2')">Prüfen</button><button class="btn leer" id="leer_rbP2_fb" style="display:none" onclick="clrI('rbP2_i','rbP2_fb','leer_rbP2_fb')">Leeren</button></div><div class="fb" id="rbP2_fb"></div><button class="tipp-toggle" onclick="toggleT('rbP2_t')">💡 Tipp</button><div class="tipp-box" id="rbP2_t"><div class="tl">Tipp – HN 12</div>\(2x+3x=60 \Rightarrow x=12\)</div></div>
-      <div class="qblock" id="rbP3"><div class="qt">Aufgabe 3: <span class="eqline"><span class="frac"><span>3x + 1</span><span>2</span></span> − <span class="frac"><span>x − 3</span><span>4</span></span> = 7</span> <span style="font-size:13px;color:var(--muted)">(Dezimalzahl)</span></div><div class="input-row"><label>\(x=\)</label><input class="math-input" id="rbP3_i" type="number" inputmode="decimal" step="0.1" placeholder="?"><button class="btn sm" onclick="chkN('rbP3_i','rbP3_fb',4.6,'rbP3',true)">Prüfen</button><button class="btn leer" id="leer_rbP3_fb" style="display:none" onclick="clrI('rbP3_i','rbP3_fb','leer_rbP3_fb')">Leeren</button></div><div class="fb" id="rbP3_fb"></div><button class="tipp-toggle" onclick="toggleT('rbP3_t')">💡 Tipp</button><div class="tipp-box" id="rbP3_t"><div class="tl">Tipp – HN 4</div><span class="eqline">5x + 5 = 28 ⟹ x = <span class="frac"><span>23</span><span>5</span></span> = 4,6</span></div></div>
-      <div class="qblock" id="rbP4"><div class="qt">Aufgabe 4: <span class="eqline"><span class="frac"><span>x + 1</span><span>3</span></span> − <span class="frac"><span>x − 2</span><span>6</span></span> = <span class="frac"><span>x + 5</span><span>4</span></span></span></div><div class="input-row"><label>\(x=\)</label><input class="math-input" id="rbP4_i" type="number" inputmode="numeric" placeholder="?"><button class="btn sm" onclick="chkN('rbP4_i','rbP4_fb',-7,'rbP4')">Prüfen</button><button class="btn leer" id="leer_rbP4_fb" style="display:none" onclick="clrI('rbP4_i','rbP4_fb','leer_rbP4_fb')">Leeren</button></div><div class="fb" id="rbP4_fb"></div><button class="tipp-toggle" onclick="toggleT('rbP4_t')">💡 Tipp</button><div class="tipp-box" id="rbP4_t"><div class="tl">Tipp – HN 12</div>\(4(x+1)-2(x-2)=3(x+5) \Rightarrow 2x+8=3x+15 \Rightarrow x=-7\)</div></div>
+      <div class="qblock" id="rbP1"><div class="qt"><span data-sp="de">Aufgabe 1: <span class="eqline"><span class="frac"><span>x</span><span>2</span></span> + <span class="frac"><span>x</span><span>3</span></span> = 10</span></span><span data-sp="en">Task 1: <span class="eqline"><span class="frac"><span>x</span><span>2</span></span> + <span class="frac"><span>x</span><span>3</span></span> = 10</span></span></div><div class="input-row"><label>\(x=\)</label><input class="math-input" id="rbP1_i" type="number" inputmode="numeric" placeholder="?"><button class="btn sm" onclick="chkN('rbP1_i','rbP1_fb',12,'rbP1')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="btn leer" id="leer_rbP1_fb" style="display:none" onclick="clrI('rbP1_i','rbP1_fb','leer_rbP1_fb')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" id="rbP1_fb"></div><button class="tipp-toggle" onclick="toggleT('rbP1_t')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button><div class="tipp-box" id="rbP1_t"><div class="tl"><span data-sp="de">Tipp – HN 6</span><span data-sp="en">Tip – common denominator 6</span></div>\(3x+2x=60 \Rightarrow x=12\)</div></div>
+      <div class="qblock" id="rbP2"><div class="qt"><span data-sp="de">Aufgabe 2: <span class="eqline"><span class="frac"><span>x</span><span>6</span></span> + <span class="frac"><span>x</span><span>4</span></span> = 5</span></span><span data-sp="en">Task 2: <span class="eqline"><span class="frac"><span>x</span><span>6</span></span> + <span class="frac"><span>x</span><span>4</span></span> = 5</span></span></div><div class="input-row"><label>\(x=\)</label><input class="math-input" id="rbP2_i" type="number" inputmode="numeric" placeholder="?"><button class="btn sm" onclick="chkN('rbP2_i','rbP2_fb',12,'rbP2')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="btn leer" id="leer_rbP2_fb" style="display:none" onclick="clrI('rbP2_i','rbP2_fb','leer_rbP2_fb')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" id="rbP2_fb"></div><button class="tipp-toggle" onclick="toggleT('rbP2_t')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button><div class="tipp-box" id="rbP2_t"><div class="tl"><span data-sp="de">Tipp – HN 12</span><span data-sp="en">Tip – common denominator 12</span></div>\(2x+3x=60 \Rightarrow x=12\)</div></div>
+      <div class="qblock" id="rbP3"><div class="qt"><span data-sp="de">Aufgabe 3: <span class="eqline"><span class="frac"><span>3x + 1</span><span>2</span></span> − <span class="frac"><span>x − 3</span><span>4</span></span> = 7</span> <span style="font-size:16px;color:var(--muted)">(Dezimalzahl)</span></span><span data-sp="en">Task 3: <span class="eqline"><span class="frac"><span>3x + 1</span><span>2</span></span> − <span class="frac"><span>x − 3</span><span>4</span></span> = 7</span> <span style="font-size:16px;color:var(--muted)">(decimal)</span></span></div><div class="input-row"><label>\(x=\)</label><input class="math-input" id="rbP3_i" type="number" inputmode="decimal" step="0.1" placeholder="?"><button class="btn sm" onclick="chkN('rbP3_i','rbP3_fb',4.6,'rbP3',true)"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="btn leer" id="leer_rbP3_fb" style="display:none" onclick="clrI('rbP3_i','rbP3_fb','leer_rbP3_fb')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" id="rbP3_fb"></div><button class="tipp-toggle" onclick="toggleT('rbP3_t')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button><div class="tipp-box" id="rbP3_t"><div class="tl"><span data-sp="de">Tipp – HN 4</span><span data-sp="en">Tip – common denominator 4</span></div><span class="eqline">5x + 5 = 28 ⟹ x = <span class="frac"><span>23</span><span>5</span></span> <span data-sp="de">= 4,6</span><span data-sp="en">= 4.6</span></span></div></div>
+      <div class="qblock" id="rbP4"><div class="qt"><span data-sp="de">Aufgabe 4: <span class="eqline"><span class="frac"><span>x + 1</span><span>3</span></span> − <span class="frac"><span>x − 2</span><span>6</span></span> = <span class="frac"><span>x + 5</span><span>4</span></span></span></span><span data-sp="en">Task 4: <span class="eqline"><span class="frac"><span>x + 1</span><span>3</span></span> − <span class="frac"><span>x − 2</span><span>6</span></span> = <span class="frac"><span>x + 5</span><span>4</span></span></span></span></div><div class="input-row"><label>\(x=\)</label><input class="math-input" id="rbP4_i" type="number" inputmode="numeric" placeholder="?"><button class="btn sm" onclick="chkN('rbP4_i','rbP4_fb',-7,'rbP4')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="btn leer" id="leer_rbP4_fb" style="display:none" onclick="clrI('rbP4_i','rbP4_fb','leer_rbP4_fb')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div><div class="fb" id="rbP4_fb"></div><button class="tipp-toggle" onclick="toggleT('rbP4_t')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button><div class="tipp-box" id="rbP4_t"><div class="tl"><span data-sp="de">Tipp – HN 12</span><span data-sp="en">Tip – common denominator 12</span></div>\(4(x+1)-2(x-2)=3(x+5) \Rightarrow 2x+8=3x+15 \Rightarrow x=-7\)</div></div>
     </div>
   </div>
 
-  <button class="next-btn" id="next4" onclick="goTab(5)">Zur Auswertung →</button>
+  <button class="next-btn" id="next4" onclick="goTab(5)"><span data-sp="de">Zur Auswertung →</span><span data-sp="en">To the results →</span></button>
 </div>
 
 <!-- ══════════════════════════════════════
      PANEL 5 – AUSWERTUNG
      ══════════════════════════════════════ -->
 <div class="panel" id="panel5">
-  <div class="card hl"><h2><span class="num">📊</span> Auswertung</h2><p>Deine Ergebnisse auf einen Blick.</p></div>
-  <div class="card"><div class="score-circle"><span class="sn" id="score-num">–</span><span class="sd" id="score-denom">von –</span></div><div id="score-bars"></div></div>
-  <div class="card gn" id="bonus-hint" style="display:none;text-align:center"><p style="font-size:17px;font-weight:800;color:var(--green)">🌟 Stark! Schau dir den Bonus an!</p><p>Karte ★ wartet – ein Rätsel mit drei Unbekannten.</p></div>
-  <button class="next-btn visible" id="next5" onclick="goTab(6)">Weiter zum Bonus →</button>
+  <div class="card hl"><h2><span data-sp="de"><span class="num">📊</span> Auswertung</span><span data-sp="en"><span class="num">📊</span> Evaluation</span></h2><p><span data-sp="de">Deine Ergebnisse auf einen Blick.</span><span data-sp="en">Your results at a glance.</span></p></div>
+  <div class="card"><div class="score-circle"><span class="sn" id="score-num">–</span><span class="sd" id="score-denom"><span data-sp="de">von –</span><span data-sp="en">of –</span></span></div><div id="score-bars"></div></div>
+  <div class="card gn" id="bonus-hint" style="display:none;text-align:center"><p style="font-size:17px;font-weight:800;color:var(--green)"><span data-sp="de">🌟 Stark! Schau dir den Bonus an!</span><span data-sp="en">🌟 Great! Have a look at the bonus!</span></p><p><span data-sp="de">Karte ★ wartet – ein Rätsel mit drei Unbekannten.</span><span data-sp="en">Card ★ is waiting – a puzzle with three unknowns.</span></p></div>
+  <button class="next-btn visible" id="next5" onclick="goTab(6)"><span data-sp="de">Weiter zum Bonus →</span><span data-sp="en">On to the bonus →</span></button>
 </div>
 
 <!-- ══════════════════════════════════════
      PANEL 6 – BONUS
      ══════════════════════════════════════ -->
 <div class="panel" id="panel6">
-  <div class="card bonus"><h2><span style="color:var(--accent3)">★</span> Bonus: Drei Unbekannte</h2><p>Ein LGS mit <strong>drei</strong> Gleichungen – für echte Profis!</p></div>
-  <div class="puzzle-box" style="border-color:var(--accent3)"><p class="ptext">Eine dreistellige Zahl hat drei Ziffern \(a\), \(b\), \(c\).<br>Die Ziffernsumme ist <em>15</em>.<br>Die Hunderterstelle ist doppelt so groß wie die Einerstelle.<br>Die Zehnerstelle ist um <em>1</em> kleiner als die Einerstelle.<br><strong>Wie heißt die Zahl?</strong></p></div>
-  <div class="card pu"><h3>Das LGS</h3>
+  <div class="card bonus"><h2><span data-sp="de"><span style="color:var(--accent3)">★</span> Bonus: Drei Unbekannte</span><span data-sp="en"><span style="color:var(--accent3)">★</span> Bonus: three unknowns</span></h2><p><span data-sp="de">Ein LGS mit <strong>drei</strong> Gleichungen – für echte Profis!</span><span data-sp="en">An SLE with <strong>three</strong> equations – for real experts!</span></p></div>
+  <div class="puzzle-box" style="border-color:var(--accent3)"><p class="ptext"><span data-sp="de">Eine dreistellige Zahl hat drei Ziffern \(a\), \(b\), \(c\).<br>Die Ziffernsumme ist <em>15</em>.<br>Die Hunderterstelle ist doppelt so groß wie die Einerstelle.<br>Die Zehnerstelle ist um <em>1</em> kleiner als die Einerstelle.<br><strong>Wie heißt die Zahl?</strong></span><span data-sp="en">A three-digit number has three digits \(a\), \(b\), \(c\).<br>The digit sum is <em>15</em>.<br>The hundreds digit is twice as large as the units digit.<br>The tens digit is <em>1</em> smaller than the units digit.<br><strong>What is the number?</strong></span></p></div>
+  <div class="card pu"><h3><span data-sp="de">Das LGS</span><span data-sp="en">The SLE</span></h3>
     <div class="step-box" style="border-left-color:var(--accent3)">
       <div class="math-block"><div class="math-row"><span class="eq-label">(I)</span>\(a+b+c=15\)</div><div class="math-row"><span class="eq-label">(II)</span>\(a=2c\)</div><div class="math-row"><span class="eq-label">(III)</span>\(b=c-1\)</div></div>
     </div>
   </div>
   <div class="card">
     <div class="qblock" id="bonQ1">
-      <div class="qt">Setze (II) und (III) in (I) ein:</div>
+      <div class="qt"><span data-sp="de">Setze (II) und (III) in (I) ein:</span><span data-sp="en">Substitute (II) and (III) into (I):</span></div>
       <div class="mc-opts">
         <button class="mc-btn" onclick="mcA('bon1',this,true)">\(2c+(c-1)+c=15 \Rightarrow 4c-1=15 \Rightarrow 4c=16\)</button>
         <button class="mc-btn" onclick="mcA('bon1',this,false)">\(2c+c+c=15 \Rightarrow 4c=15\)</button>
@@ -675,21 +919,21 @@ p{margin-bottom:8px;}
       <div class="fb" id="bon1_fb"></div>
     </div>
     <div class="qblock" id="bonQ2" style="display:none">
-      <div class="qt">Was ist \(c\)?</div>
-      <div class="input-row"><label>\(c=\)</label><input class="math-input" id="bon_c" type="number" inputmode="numeric" min="0" max="9" placeholder="?"><button class="btn sm" onclick="chkN('bon_c','bon_fb2',4,'bonQ2')">Prüfen</button><button class="btn leer" id="leer_bon_fb2" style="display:none" onclick="clrI('bon_c','bon_fb2','leer_bon_fb2')">Leeren</button></div>
+      <div class="qt"><span data-sp="de">Was ist \(c\)?</span><span data-sp="en">What is \(c\)?</span></div>
+      <div class="input-row"><label>\(c=\)</label><input class="math-input" id="bon_c" type="number" inputmode="numeric" min="0" max="9" placeholder="?"><button class="btn sm" onclick="chkN('bon_c','bon_fb2',4,'bonQ2')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="btn leer" id="leer_bon_fb2" style="display:none" onclick="clrI('bon_c','bon_fb2','leer_bon_fb2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
       <div class="fb" id="bon_fb2"></div>
     </div>
     <div class="qblock" id="bonQ3" style="display:none">
-      <div class="qt">Berechne \(a=2c\) und \(b=c-1\), dann die Zahl \(\overline{abc}\):</div>
-      <div class="input-row"><label>Zahl =</label><input class="math-input" id="bon_ans" type="number" inputmode="numeric" placeholder="???"><button class="btn sm" onclick="chkN('bon_ans','bon_fb3',834,'bonQ3')">Prüfen</button><button class="btn leer" id="leer_bon_fb3" style="display:none" onclick="clrI('bon_ans','bon_fb3','leer_bon_fb3')">Leeren</button></div>
+      <div class="qt"><span data-sp="de">Berechne \(a=2c\) und \(b=c-1\), dann die Zahl \(\overline{abc}\):</span><span data-sp="en">Calculate \(a=2c\) and \(b=c-1\), then the number \(\overline{abc}\):</span></div>
+      <div class="input-row"><label><span data-sp="de">Zahl =</span><span data-sp="en">Number =</span></label><input class="math-input" id="bon_ans" type="number" inputmode="numeric" placeholder="???"><button class="btn sm" onclick="chkN('bon_ans','bon_fb3',834,'bonQ3')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="btn leer" id="leer_bon_fb3" style="display:none" onclick="clrI('bon_ans','bon_fb3','leer_bon_fb3')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
       <div class="fb" id="bon_fb3"></div>
-      <button class="tipp-toggle" onclick="toggleT('bon_t1')">💡 Tipp</button>
-      <div class="tipp-box" id="bon_t1"><div class="tl">Tipp</div>\(c=4 \Rightarrow a=8, b=3\). Zahl: \(834\).</div>
+      <button class="tipp-toggle" onclick="toggleT('bon_t1')"><span data-sp="de">💡 Tipp</span><span data-sp="en">💡 Hint</span></button>
+      <div class="tipp-box" id="bon_t1"><div class="tl"><span data-sp="de">Tipp</span><span data-sp="en">Tip</span></div><span data-sp="de">\(c=4 \Rightarrow a=8, b=3\). Zahl: \(834\).</span><span data-sp="en">\(c=4 \Rightarrow a=8, b=3\). Number: \(834\).</span></div>
     </div>
     <div class="card gn" id="bon-done" style="display:none;text-align:center;margin-top:12px">
       <div style="font-size:44px;margin-bottom:8px">🏆</div>
-      <div style="font-size:20px;font-weight:900;color:var(--accent)">Exzellent!</div>
-      <p style="margin-top:8px">Die gesuchte Zahl ist <strong style="color:var(--accent);font-size:22px">834</strong>.<br>Probe: \(8+3+4=15\) ✅ &nbsp; \(8=2\cdot4\) ✅ &nbsp; \(3=4-1\) ✅</p>
+      <div style="font-size:20px;font-weight:900;color:var(--accent)"><span data-sp="de">Exzellent!</span><span data-sp="en">Excellent!</span></div>
+      <p style="margin-top:8px"><span data-sp="de">Die gesuchte Zahl ist <strong style="color:var(--accent);font-size:22px">834</strong>.<br>Probe: \(8+3+4=15\) ✅ &nbsp; \(8=2\cdot4\) ✅ &nbsp; \(3=4-1\) ✅</span><span data-sp="en">The number you are looking for is <strong style="color:var(--accent);font-size:22px">834</strong>.<br>Check: \(8+3+4=15\) ✅ &nbsp; \(8=2\cdot4\) ✅ &nbsp; \(3=4-1\) ✅</span></p>
     </div>
   </div>
 </div>
@@ -726,7 +970,7 @@ function setLvl(grp,lvl){
 function setFb(id,type,html){
   const el=document.getElementById(id);
   el.className='fb '+(type==='ok'?'ok':'err'); el.innerHTML=html;
-  if(typeof MathJax!=='undefined') MathJax.typesetPromise([el]);
+  if(window.MathJax&&MathJax.typesetPromise){try{MathJax.typesetPromise([el]).catch(function(){});}catch(e){}}
 }
 function clrFb(id){const el=document.getElementById(id);el.className='fb';el.innerHTML='';}
 function toggleT(id){document.getElementById(id).classList.toggle('open');mjax();}
@@ -741,13 +985,13 @@ function chkN(iId,fbId,correct,scoreKey,isFloat){
   const leerId='leer_'+fbId; const tol=isFloat?0.06:0;
   if(!isNaN(val)&&Math.abs(val-correct)<=tol){
     inp.classList.remove('err'); inp.classList.add('ok');
-    setFb(fbId,'ok','✅ Richtig!');
+    setFb(fbId,'ok',SP('✅ Richtig!', '✅ Correct!'));
     if(document.getElementById(leerId)) document.getElementById(leerId).style.display='none';
     scores[scoreKey]={ok:true}; onCorrect(scoreKey);
   } else {
     inp.classList.remove('ok'); inp.classList.add('err');
-    const shown=isFloat?String(correct).replace('.',','):correct;
-    setFb(fbId,'err','❌ Nicht richtig. Richtige Antwort: '+shown);
+    const shown=isFloat?String(correct).replace('.', SP(',', '.')):correct;
+    setFb(fbId,'err',SP('❌ Nicht richtig. Richtige Antwort: ', '❌ Not right. Correct answer: ')+shown);
     if(document.getElementById(leerId)) document.getElementById(leerId).style.display='inline-flex';
     scores[scoreKey]={ok:false};
   }
@@ -760,13 +1004,13 @@ function chkTwo(id1,id2,fbId,c1,c2,scoreKey){
   if(v1===c1&&v2===c2){
     i1.classList.remove('err'); i2.classList.remove('err');
     i1.classList.add('ok'); i2.classList.add('ok');
-    setFb(fbId,'ok','✅ Korrekt!');
+    setFb(fbId,'ok',SP('✅ Korrekt!', '✅ Correct!'));
     if(document.getElementById(leerId)) document.getElementById(leerId).style.display='none';
     scores[scoreKey]={ok:true}; onCorrect(scoreKey);
   } else {
     if(v1!==c1){i1.classList.add('err');}
     if(v2!==c2){i2.classList.add('err');}
-    setFb(fbId,'err','❌ Noch nicht richtig. Erster Wert: '+c1+', zweiter: '+c2+'.');
+    setFb(fbId,'err',SP('❌ Noch nicht richtig. Erster Wert: ', '❌ Not right yet. First value: ')+c1+SP(', zweiter: ', ', second: ')+c2+'.');
     if(document.getElementById(leerId)) document.getElementById(leerId).style.display='inline-flex';
     scores[scoreKey]={ok:false};
   }
@@ -778,22 +1022,22 @@ function clrTwo(id1,id2,fbId,leerId){
 }
 
 const mcOkMsg={
-  'k2Gmc1':'✅ Genau!','k2Fmc1':'✅ Richtig! b − 3a = 8.',
-  'p1Gmc1':'✅ Korrekt! Die ursprüngliche Zahl ist größer.',
-  'p2Gmc1':'✅ Richtig! 90(e−z) = 180 → e−z = 2.',
-  'p2Fmc1':'✅ Korrekt! 999(e−z) = 2997 → e−z = 3.',
-  'p2Pmc1':'✅ Richtig! z=4, e=5 → Zahl: 453.',
-  'p3Fmc1':'✅ Genau! 99(e−z) = 396 → e−z = 4.',
-  'bon1':'✅ Richtig! 4c−1=15.'
+  'k2Gmc1':SP('✅ Genau!', '✅ Exactly!'),'k2Fmc1':SP('✅ Richtig! b − 3a = 8.', '✅ Correct! b − 3a = 8.'),
+  'p1Gmc1':SP('✅ Korrekt! Die ursprüngliche Zahl ist größer.', '✅ Correct! The original number is larger.'),
+  'p2Gmc1':SP('✅ Richtig! 90(e−z) = 180 → e−z = 2.', '✅ Correct! 90(e−z) = 180 → e−z = 2.'),
+  'p2Fmc1':SP('✅ Korrekt! 999(e−z) = 2997 → e−z = 3.', '✅ Correct! 999(e−z) = 2997 → e−z = 3.'),
+  'p2Pmc1':SP('✅ Richtig! z=4, e=5 → Zahl: 453.', '✅ Correct! z=4, e=5 → number: 453.'),
+  'p3Fmc1':SP('✅ Genau! 99(e−z) = 396 → e−z = 4.', '✅ Exactly! 99(e−z) = 396 → e−z = 4.'),
+  'bon1':SP('✅ Richtig! 4c−1=15.', '✅ Correct! 4c−1=15.')
 };
 const mcErrMsg={
-  'k2Gmc1':'❌ „Doppelt so groß": b = 2a.','k2Fmc1':'❌ Von der größeren subtrahiert: b − 3a.',
-  'p1Gmc1':'❌ Die ursprüngliche Zahl ist 27 größer als die vertauschte.',
-  'p2Gmc1':'❌ Diff = 90(e−z). 90(e−z)=180 → e−z=2.',
-  'p2Fmc1':'❌ Diff = 999(e−z). Teile 2997 durch 999.',
-  'p2Pmc1':'❌ Setze e=9−z in 90e−99z=54 ein und löse.',
-  'p3Fmc1':'❌ 99(e−z) = 396. Teile durch 99.',
-  'bon1':'❌ a=2c und b=c−1 einsetzen.'
+  'k2Gmc1':SP('❌ „Doppelt so groß": b = 2a.', '❌ "Twice as large": b = 2a.'),'k2Fmc1':SP('❌ Von der größeren subtrahiert: b − 3a.', '❌ Subtracted from the larger one: b − 3a.'),
+  'p1Gmc1':SP('❌ Die ursprüngliche Zahl ist 27 größer als die vertauschte.', '❌ The original number is 27 larger than the swapped one.'),
+  'p2Gmc1':SP('❌ Diff = 90(e−z). 90(e−z)=180 → e−z=2.', '❌ Difference = 90(e−z). 90(e−z)=180 → e−z=2.'),
+  'p2Fmc1':SP('❌ Diff = 999(e−z). Teile 2997 durch 999.', '❌ Difference = 999(e−z). Divide 2997 by 999.'),
+  'p2Pmc1':SP('❌ Setze e=9−z in 90e−99z=54 ein und löse.', '❌ Substitute e=9−z into 90e−99z=54 and solve.'),
+  'p3Fmc1':SP('❌ 99(e−z) = 396. Teile durch 99.', '❌ 99(e−z) = 396. Divide by 99.'),
+  'bon1':SP('❌ a=2c und b=c−1 einsetzen.', '❌ Substitute a=2c and b=c−1.')
 };
 const mcReveal={
   'k2Gmc1':()=>{show('k2G_q2');mjax();},
@@ -811,13 +1055,13 @@ function mcA(key,btn,correct){
   if(correct){
     mcDone[key]=true; btn.classList.add('mc-ok');
     btn.closest('.qblock').querySelectorAll('.mc-btn').forEach(b=>b.classList.add('mc-locked'));
-    setFb(fbId,'ok',mcOkMsg[key]||'✅ Richtig!');
+    setFb(fbId,'ok',mcOkMsg[key]||SP('✅ Richtig!', '✅ Correct!'));
     scores[key]={ok:true};
     if(mcReveal[key]) mcReveal[key]();
     onCorrect(key);
   } else {
     btn.classList.add('mc-err');
-    setFb(fbId,'err',mcErrMsg[key]||'❌ Nicht richtig.');
+    setFb(fbId,'err',mcErrMsg[key]||SP('❌ Nicht richtig.', '❌ Not right.'));
     setTimeout(()=>{btn.classList.remove('mc-err');clrFb(fbId);},1800);
   }
 }
@@ -836,27 +1080,27 @@ function onCorrect(key){
 
 function buildAuswertung(){
   const labels={
-    'k2Gmc1':'Beziehungen – LGS (G)','k2G_q2':'Beziehungen – lösen (G)',
-    'k2Fmc1':'Beziehungen – Gl. II (F)','k2F_q2':'Beziehungen – lösen (F)',
-    'k2P_q1':'Beziehungen – Profi',
-    'p1Gmc1':'2-stellig – LGS (G)','p1G_q2':'2-stellig – Zahl (G)',
-    'p1F_q1':'2-stellig – Fortgeschritten','p1P_q1':'2-stellig – Profi',
-    'p2Gmc1':'3-4-stellig – Gl. II (G)','p2G_q2':'3-4-stellig – Zahl (G)',
-    'p2Fmc1':'3-4-stellig – Gl. II (F)','p2F_q2':'3-4-stellig – Zahl (F)',
-    'p2Pmc1':'3-4-stellig – Lösung (P)','p2P_q2':'3-4-stellig – Zahl (P)',
-    'p3G_q1':'Spiegeln – Zahl (G)',
-    'p3Fmc1':'Spiegeln – Gl. II (F)','p3F_q2':'Spiegeln – Zahl (F)',
-    'p3P_q1':'Spiegeln – Zahl (P)',
-    'rbG1':'Rückblick G1','rbG2':'Rückblick G2','rbG3':'Rückblick G3','rbG4':'Rückblick G4',
-    'rbF1':'Rückblick F1','rbF2':'Rückblick F2','rbF3':'Rückblick F3','rbF4':'Rückblick F4',
-    'rbP1':'Rückblick P1','rbP2':'Rückblick P2','rbP3':'Rückblick P3','rbP4':'Rückblick P4'
+    'k2Gmc1':SP('Beziehungen – LGS (G)', 'Relations – SLE (B)'),'k2G_q2':SP('Beziehungen – lösen (G)', 'Relations – solving (B)'),
+    'k2Fmc1':SP('Beziehungen – Gl. II (F)', 'Relations – eq. II (A)'),'k2F_q2':SP('Beziehungen – lösen (F)', 'Relations – solving (A)'),
+    'k2P_q1':SP('Beziehungen – Profi', 'Relations – expert'),
+    'p1Gmc1':SP('2-stellig – LGS (G)', '2-digit – SLE (B)'),'p1G_q2':SP('2-stellig – Zahl (G)', '2-digit – number (B)'),
+    'p1F_q1':SP('2-stellig – Fortgeschritten', '2-digit – advanced'),'p1P_q1':SP('2-stellig – Profi', '2-digit – expert'),
+    'p2Gmc1':SP('3-4-stellig – Gl. II (G)', '3-4-digit – eq. II (B)'),'p2G_q2':SP('3-4-stellig – Zahl (G)', '3-4-digit – number (B)'),
+    'p2Fmc1':SP('3-4-stellig – Gl. II (F)', '3-4-digit – eq. II (A)'),'p2F_q2':SP('3-4-stellig – Zahl (F)', '3-4-digit – number (A)'),
+    'p2Pmc1':SP('3-4-stellig – Lösung (P)', '3-4-digit – solution (E)'),'p2P_q2':SP('3-4-stellig – Zahl (P)', '3-4-digit – number (E)'),
+    'p3G_q1':SP('Spiegeln – Zahl (G)', 'Reversing – number (B)'),
+    'p3Fmc1':SP('Spiegeln – Gl. II (F)', 'Reversing – eq. II (A)'),'p3F_q2':SP('Spiegeln – Zahl (F)', 'Reversing – number (A)'),
+    'p3P_q1':SP('Spiegeln – Zahl (P)', 'Reversing – number (E)'),
+    'rbG1':SP('Wiederholung G1', 'Revision B1'),'rbG2':SP('Wiederholung G2', 'Revision B2'),'rbG3':SP('Wiederholung G3', 'Revision B3'),'rbG4':SP('Wiederholung G4', 'Revision B4'),
+    'rbF1':SP('Wiederholung F1', 'Revision A1'),'rbF2':SP('Wiederholung F2', 'Revision A2'),'rbF3':SP('Wiederholung F3', 'Revision A3'),'rbF4':SP('Wiederholung F4', 'Revision A4'),
+    'rbP1':SP('Wiederholung P1', 'Revision E1'),'rbP2':SP('Wiederholung P2', 'Revision E2'),'rbP3':SP('Wiederholung P3', 'Revision E3'),'rbP4':SP('Wiederholung P4', 'Revision E4')
   };
   const done=Object.keys(scores).filter(k=>scores[k]!==undefined);
   const ok=done.filter(k=>scores[k].ok);
   document.getElementById('score-num').textContent=ok.length;
-  document.getElementById('score-denom').textContent='von '+done.length;
+  document.getElementById('score-denom').textContent=SP('von ', 'of ')+done.length;
   const cont=document.getElementById('score-bars'); cont.innerHTML='';
-  if(!done.length){cont.innerHTML='<p style="color:var(--muted);text-align:center">Noch keine Aufgaben bearbeitet.</p>';return;}
+  if(!done.length){cont.innerHTML=SP('<p style="color:var(--muted);text-align:center">Noch keine Aufgaben bearbeitet.</p>', '<p style="color:var(--muted);text-align:center">No tasks done yet.</p>');return;}
   done.forEach(k=>{
     const good=scores[k].ok;
     const bar=document.createElement('div'); bar.className='result-bar';
@@ -867,129 +1111,244 @@ function buildAuswertung(){
 }
 
 function show(id){const el=document.getElementById(id);if(el)el.style.display='block';}
-function mjax(){if(typeof MathJax!=='undefined')MathJax.typeset();}
+function mjax(){if(window.MathJax&&MathJax.typeset){try{MathJax.typeset();}catch(e){}}}
 let dinoTimer;
 function toggleDino(){
   const d=document.getElementById('dino'); d.classList.add('show');
   clearTimeout(dinoTimer); dinoTimer=setTimeout(()=>d.classList.remove('show'),2500);
 }
 document.addEventListener('DOMContentLoaded',mjax);
+
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
+(function(){
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
+
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
+    }
+    return null;
+  }
+
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
+          }
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
+        }
+      }
+      aus += t.charAt(i); i++;
+    }
+    return aus;
+  }
+
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
+  }
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
+})();
 </script>
 <!-- ============================================================
-     BAUSTEIN: Neulade-Schutz Stufe 1  (v1, 16.10.2026)
-     Lernseiten-Anweisung TEIL 6 (sessionStorage).
-     Für bestehende Seiten, die NICHT mit dem Baukasten (helfer.js)
-     gebaut wurden und noch keinen eigenen sessionStorage-Schutz haben.
-     Einfügen: UNVERÄNDERT vor dem Navigations-Baustein bzw. vor dem T-Rex.
-     Wird vom Nachrüst-Skript am Marker BAUSTEIN/ENDE BAUSTEIN erkannt.
+     BAUSTEIN: Niveauwahl-Nachrüstung  (v1.3, 12.12.2026)
+     - v1.3: folgt nach der Stufenleiste nur Beiwerk ohne Aufgaben (z. B. „Aktuell: …“), zählt die
+       nächsthöhere Ebene als Leiste – sonst blieben die Aufgaben vor der Wahl sichtbar.
+     - v1.2: gewählte Stufenleisten bleiben nach dem Neuladen gewählt (sessionStorage 'aszym:<Datei>:nv'),
+       nur auf Seiten ohne Neulade-Schutz Stufe 2 (dort spielt der Klick-Baustein die Wahl nach).
+     - v1.1: klappt nichts mehr eigenmächtig auf (Seiten blenden Stufenleiste oder Karten selbst aus).
+     Lernseiten-Anweisung TEIL 2.3 („erst wählen, dann Aufgaben“) für BESTANDSSEITEN, deren
+     Stufen-Logik nicht einzeln umgebaut wird. Neue Seiten setzen die Regel selbst um.
+     Einfügen: UNVERÄNDERT direkt vor der Navigationsleiste (nach allen Seitenskripten).
 
-     Leistet NUR Stufe 1: Feldwerte (input/textarea/select), Häkchen
-     (checkbox/radio) und die zuletzt offene Karte/Tab überstehen ein
-     Neuladen. Prüfergebnisse, MC-Markierungen und Zuordnungen kommen
-     NICHT zurück – dann erneut „Prüfen". Voller Schutz = Stufe 2 (Baukasten).
-
-     Eigenständig, greift nicht in die Seitenlogik ein:
-     - speichert bei jedem input/change/click (Leeren-Knöpfe inklusive),
-     - stellt beim Laden wieder her und per MutationObserver auch Felder,
-       die die Seite erst per JavaScript nachträglich erzeugt,
-     - Schlüssel pro Feld: id ODER name ODER data-k, sonst Positions-Index;
-       alle Zugriffe in try/catch; ausschließlich sessionStorage (TEIL 6).
+     Was er tut (nach dem load-Ereignis, vor dem Nachspielen des Neulade-Schutzes Stufe 2):
+       - findet die Stufen-Knöpfe (Text beginnt mit Grundlagen/Fortgeschritten/Profi/Experte,
+         auch mit Sternen oder Farbpunkt davor) und fasst sie nach ihrem Elternelement zu Gruppen,
+       - nimmt die Vorauswahl weg (Klassen active/aktiv/on/sel/selected/aG/aF/aP),
+       - setzt darüber „👇 Wähle die Schwierigkeitsstufe.“ (Oberstufe „Wählen Sie …“,
+         Englisch „Choose your level.“),
+       - blendet in der Karte alles aus, was nach der Stufenleiste kommt, bis eine Stufe getippt
+         wird; die Seite selbst zeigt dann wie bisher die gewählte Stufe,
+       - klappt eingeklappte Stufen-Menüs auf (Knöpfe müssen sichtbar sein).
+     Eine Leiste für die ganze Seite (nicht in einer Karte): dann warten alle Karten
+     (.card/.karte/.panel) auf die Wahl, die Reiter bleiben sichtbar.
      ============================================================ -->
+<style>.nv-zu{display:none !important}.nv-hinweis{margin:10px 0 4px;font-weight:700;flex-basis:100%}</style>
 <script>
 (function(){
   "use strict";
-  var SCHLUESSEL = 'aszym:' +
-    ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v1';
-
-  function lies(){
-    try { var r = sessionStorage.getItem(SCHLUESSEL); return r ? JSON.parse(r) : {}; }
-    catch (e) { return {}; }
-  }
-  function schreib(d){
-    try { sessionStorage.setItem(SCHLUESSEL, JSON.stringify(d)); } catch (e) {}
-  }
-
-  // Stabiler Schlüssel je Feld. Bevorzugt id/name/data-k; sonst Tag+Position.
-  function feldKey(el, idx){
-    if (el.id) return '#' + el.id;
-    if (el.name) return 'n:' + el.name + ':' + idx;
-    if (el.getAttribute('data-k')) return 'k:' + el.getAttribute('data-k') + ':' + idx;
-    return 't:' + el.tagName + ':' + idx;
-  }
-
-  function alleFelder(){
-    // Felder der Seite – ohne die der Navigationsleiste/Feedback-Box (dino-*).
-    var out = [];
-    var liste = document.querySelectorAll('input, textarea, select');
-    for (var i = 0; i < liste.length; i++){
-      var el = liste[i];
-      if (el.closest && el.closest('.dino-nav, .dino-fb, .dino-home')) continue;
-      if (el.type === 'button' || el.type === 'submit' || el.type === 'file'
-          || el.type === 'hidden') continue;
-      out.push(el);
+  var RE = /^[\s⭐🌟★☆🟢🟡🟠🔴🟣🔵●○·\-–]*(Grundlagen?|Basis|Fortgeschritten|Profi|Experte|Basics|Advanced|Expert)(?![a-zäöüß])/;
+  var AKTIV = /^(active|aktiv|on|sel|selected|is-active|current|a[GFPgfp])$/;
+  var KARTE = /(^|\s)(card|karte|panel|level-card|aufgabe|tab-content|tabpanel)(\s|$)/i;
+  /* v1.3: nach der Leiste kommt nur noch Beiwerk (z. B. „Aktuell: Grundlagen“) – dann eine Ebene höher suchen */
+  var AUFG = 'input,textarea,select,button,[onclick],[contenteditable],.aufgabe,svg,canvas,iframe';
+  function nichtsDanach(el){
+    for (var n = el.nextElementSibling; n; n = n.nextElementSibling) {
+      if (/^(SCRIPT|STYLE)$/.test(n.tagName)) continue;
+      if (n.matches && n.matches(AUFG)) return false;
+      if (n.querySelector && n.querySelector(AUFG)) return false;
     }
-    return out;
+    return true;
   }
-
-  function sichern(){
-    var d = lies();
-    d.__f = d.__f || {};
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], key = feldKey(el, i);
-      if (el.type === 'checkbox' || el.type === 'radio') d.__f[key] = { c: !!el.checked };
-      else d.__f[key] = { v: el.value };
-    }
-    var aktiv = document.querySelector('.tab.aktiv, [data-ziel].aktiv, .karte.aktiv[id]');
-    if (aktiv) d.__karte = aktiv.id || aktiv.getAttribute('data-ziel') || null;
-    schreib(d);
+  function txt(b){ var t = ''; try { t = b.innerText || b.textContent || ''; } catch (e) {} return t.trim(); }
+  function los(){
+    var alle = [].slice.call(document.querySelectorAll('button,[role="button"],a.pill,span.pill,div.pill'))
+      .filter(function(b){ return !b.closest('[class*="dino"],[id^="dino"]') && RE.test(txt(b) || (b.textContent || '').trim()); });
+    var gruppen = [];
+    alle.forEach(function(b){ var g = b.parentElement; if (gruppen.indexOf(g) < 0) gruppen.push(g); });
+    var en = !!(window.SPRACHE && window.SPRACHE.en), SIE = false;
+    try { var m = document.querySelector('meta[name="klasse"]'); SIE = !!m && /^(EF|Q1|Q2)$/.test(m.content); } catch (e) {}
+    var text = '👇 ' + (en ? 'Choose your level.' : (SIE ? 'Wählen Sie die Schwierigkeitsstufe.' : 'Wähle die Schwierigkeitsstufe.'));
+    /* v1.2: einmal gewählte Leisten merken – Seiten mit eigenem Stand stellen die Stufe selbst wieder her */
+    var NVK = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':nv', gew = [];
+    try { gew = JSON.parse(sessionStorage.getItem(NVK) || '[]') || []; } catch (e) { gew = []; }
+    gruppen.forEach(function(g){
+      var ks = alle.filter(function(b){ return b.parentElement === g; });
+      if (ks.length < 2) return;
+      var hk = g.closest('[id]'), sch = (hk ? hk.id : '') + '|' + ks.map(function(b){ return (b.textContent || '').replace(/\s+/g, ' ').trim(); }).join('/');
+      if (!window.NEULADESCHUTZ2 && gew.indexOf(sch) >= 0) {   /* mit Stufe 2 spielt der Klick-Baustein die Wahl selbst nach */   /* schon gewählt: Hinweis nur verborgen einsetzen, nichts zurücksetzen */
+        var bl = g;
+        while (bl.parentElement && nichtsDanach(bl) && !KARTE.test(bl.parentElement.className || '')) bl = bl.parentElement;
+        var h0 = document.createElement('p'); h0.className = 'nv-hinweis'; h0.textContent = text; h0.style.display = 'none';
+        bl.parentElement.insertBefore(h0, bl);
+        return;
+      }
+      ks.forEach(function(b){
+        [].slice.call(b.classList).forEach(function(c){ if (AKTIV.test(c)) b.classList.remove(c); });
+        if (b.getAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false');
+        if (b.getAttribute('aria-selected')) b.setAttribute('aria-selected', 'false');
+      });
+      /* Block = Stufenleiste samt Titel; was danach in der Karte kommt, wartet auf die Wahl */
+      var block = g;
+      while (block.parentElement && nichtsDanach(block) && !KARTE.test(block.parentElement.className || '')) block = block.parentElement;
+      var hw = document.createElement('p'); hw.className = 'nv-hinweis'; hw.textContent = text;
+      block.parentElement.insertBefore(hw, block);
+      var karte = block.parentElement, zu = [];
+      var global = karte === document.body || /^(MAIN|BODY)$/.test(karte.tagName) || !karte.closest || !(KARTE.test(karte.className || '') || karte.closest('.card,.karte,.panel,section,article'));
+      if (!global) for (var n = block.nextElementSibling; n; n = n.nextElementSibling) {
+        if (/^(SCRIPT|STYLE)$/.test(n.tagName) || n.querySelector && n.querySelector('.nv-hinweis')) continue;
+        n.classList.add('nv-zu'); zu.push(n);
+      }
+      else [].slice.call(document.querySelectorAll('.card,.karte,.panel')).forEach(function(k){   /* eine Leiste für die Seite */
+        if (k.contains(g) || k.parentElement.closest('.card,.karte,.panel') || k.closest('[class*="dino"]')) return;
+        k.classList.add('nv-zu'); zu.push(k);
+      });
+      ks.forEach(function(b){
+        b.addEventListener('click', function(){
+          if (gew.indexOf(sch) < 0) { gew.push(sch); try { sessionStorage.setItem(NVK, JSON.stringify(gew)); } catch (e) {} }
+          hw.style.display = 'none';
+          zu.forEach(function(n){ n.classList.remove('nv-zu'); });
+        });
+      });
+    });
   }
-
-  function herstellen(){
-    var d = lies();
-    if (!d.__f) return;
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], s = d.__f[feldKey(el, i)];
-      if (!s) continue;
-      try {
-        if (el.type === 'checkbox' || el.type === 'radio'){
-          if (typeof s.c === 'boolean' && el.checked !== s.c){
-            el.checked = s.c;
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-        } else if (typeof s.v === 'string' && el.value !== s.v){
-          el.value = s.v;
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      } catch (e) {}
-    }
-  }
-
-  // Laufendes Sichern – auch Klicks (Leeren-Knöpfe setzen nur value, feuern kein input).
-  document.addEventListener('input',  sichern, true);
-  document.addEventListener('change', sichern, true);
-  document.addEventListener('click',  function(){ setTimeout(sichern, 0); }, true);
-
-  function start(){
-    herstellen();
-    // Felder, die die Seite erst per JS nachträglich erzeugt, nachziehen.
-    try {
-      var mo = new MutationObserver(function(){ herstellen(); });
-      mo.observe(document.body, { childList: true, subtree: true });
-      // Beobachtung nach kurzer Einschwingzeit beenden (DOM ist dann aufgebaut).
-      setTimeout(function(){ try { mo.disconnect(); } catch (e) {} }, 4000);
-    } catch (e) {}
-  }
-  if (document.readyState === 'loading')
-    document.addEventListener('DOMContentLoaded', start);
-  else start();
+  window.addEventListener('load', los);
+  window.NIVEAUWAHL = { version: 1.3 };
 })();
 </script>
-<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 1 ============ -->
+<!-- ============ ENDE BAUSTEIN Niveauwahl-Nachrüstung ============ -->
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Navigationsleiste  (v8.2, 12.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
+     - v8.2: Fähnchen hängen am sichtbaren Dino-Bild (.dino-ikon, sonst #trex/.dino-ecke) –
+       auch auf Seiten ohne #trex und wenn der Dino nicht unten rechts steht; Lage und Größe
+       folgen dem Dino bei Scrollen, Größenänderung und Ein-/Ausblenden.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -1077,6 +1436,14 @@ document.addEventListener('DOMContentLoaded',mjax);
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -1088,58 +1455,185 @@ document.addEventListener('DOMContentLoaded',mjax);
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function dino(){
+      var l = document.querySelectorAll('.dino-ikon, #trex, .dino-ecke');
+      for (var i = 0; i < l.length; i++) { var r = l[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return l[i]; }
+      return l[0] || null;
+    }
+    function fahnen(){
+      if (!dino() || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+      var warte = false;
+      function lege(){
+        warte = false;
+        var z = dino(), r = z ? z.getBoundingClientRect() : null;
+        if (!r || r.width === 0 || r.height === 0) { d.style.display = 'none'; return; }
+        var g = Math.min(r.width, r.height);
+        d.style.display = ''; d.style.right = 'auto'; d.style.bottom = 'auto';
+        d.style.left = (r.left + (r.width - g) / 2) + 'px'; d.style.top = (r.top + r.height - g) + 'px';
+        d.style.width = d.style.height = g + 'px';
+        d.firstChild.style.width = d.firstChild.style.height = g + 'px';
+      }
+      function bald(){ if (!warte) { warte = true; requestAnimationFrame(lege); } }
+      lege();
+      window.addEventListener('resize', bald); window.addEventListener('scroll', bald, true);
+      try { new MutationObserver(bald).observe(document.body, { attributes: true, childList: true, subtree: true }); } catch (e) {}
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -1163,8 +1657,12 @@ document.addEventListener('DOMContentLoaded',mjax);
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -1327,7 +1825,7 @@ document.addEventListener('DOMContentLoaded',mjax);
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -1378,6 +1876,8 @@ document.addEventListener('DOMContentLoaded',mjax);
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -1396,13 +1896,13 @@ document.addEventListener('DOMContentLoaded',mjax);
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -1419,7 +1919,7 @@ document.addEventListener('DOMContentLoaded',mjax);
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -1429,11 +1929,11 @@ document.addEventListener('DOMContentLoaded',mjax);
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });
