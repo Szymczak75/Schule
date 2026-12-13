@@ -89,12 +89,248 @@
 })();
 </script>
 <!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>3D-Koordinatensystem & Vektoren – Übung</title>
 <meta name="description" content="Übung zu Koordinaten, Ortsvektoren und Vektorrechnung im 3D-Koordinatensystem.">
+<meta name="description-en" content="Practice on coordinates, position vectors and vector calculations in the 3D coordinate system.">
 <meta name="keywords" content="Vektoren, Koordinatensystem, Ortsvektor, Vektorrechnung, Skalare Multiplikation, Länge eines Vektors, Raumgeometrie">
 <meta name="typ" content="Übung">
-<meta name="klasse" content="10">
+<meta name="klasse" content="EF">
 <meta name="fach" content="mathe">
 <meta name="oberthema" content="Analytische Geometrie">
 <meta name="thema" content="3D-Koordinatensystem und Vektoren">
@@ -108,10 +344,10 @@
 <style>
 :root {
   --bg: #f6f8fb;
-  --bg2: #eef3fa;
+  --bg2: #f6f8fb;
   --bg3: #e6eefb;
   --card: #ffffff;
-  --card2: #eef3fa;
+  --card2: #f6f8fb;
   --accent: #2f5fa6;
   --accent2: #1f4680;
   --teal: #1f8a7a;
@@ -127,7 +363,7 @@
   --text: #22303f;
   --text2: #5a6b7d;
   --border: #dbe3ee;
-  --border2: #c3d2e3;
+  --border2: #e6eefb;
   --radius: 14px;
   --radius-sm: 8px;
 }
@@ -145,7 +381,7 @@ body {
 }
 
 header {
-  background: linear-gradient(135deg, #3b6cb5 0%, #1f4680 100%);
+  background: linear-gradient(135deg, #2f5fa6 0%, #1f4680 100%);
   border-bottom: 1px solid var(--border2);
   padding: 1.2rem 1.5rem 1rem;
   display: flex;
@@ -374,12 +610,12 @@ input.wrong { border-color: var(--red); background: var(--red-tint); }
   margin: 0 2px;
   font-size:1rem;
 }
-.frac span:first-child {
+.frac > span:first-child {
   border-bottom: 1.5px solid currentColor;
   padding: 0 2px 1px;
   line-height: 1.3;
 }
-.frac span:last-child { padding: 1px 2px 0; line-height: 1.3; }
+.frac > span:last-child { padding: 1px 2px 0; line-height: 1.3; }
 
 /* Punkt-Notation */
 .pkt {
@@ -569,7 +805,7 @@ input.wrong { border-color: var(--red); background: var(--red-tint); }
 }
 .kos-label { font-size:1rem; font-weight: 700; color: var(--accent2); margin-bottom: 0.6rem; }
 .kos { overflow-x: auto; }
-.kos svg { width: 100%; max-width: 420px; height: auto; display: block; margin: 0 auto; }
+.kos svg:not(mjx-container svg) { width: 100%; max-width: 420px; height: auto; display: block; margin: 0 auto; }
 .kos-hinweis { font-size:1rem; color: var(--text2); line-height: 1.6; margin-top: 0.6rem; }
 
 /* Leeren-Button (erscheint nur nach einem Fehler) */
@@ -604,7 +840,7 @@ input.wrong { border-color: var(--red); background: var(--red-tint); }
   cursor: pointer;
   touch-action: manipulation;
 }
-.ml-toggle:active { background: #f7e6bd; border-color: var(--amber-dark); }
+.ml-toggle:active { background: #fdf3d9; border-color: var(--amber-dark); }
 .ml-box {
   display: none;
   background: var(--amber-light);
@@ -844,49 +1080,50 @@ input[type="range"]::-webkit-slider-thumb {
 
 <header>
   <div class="header-left">
-    <h1>3D-Koordinatensystem & Vektoren</h1>
-    <p>Klasse 10 · Analytische Geometrie</p>
+    <h1><span data-sp="de">3D-Koordinatensystem & Vektoren</span><span data-sp="en">3D coordinate system & vectors</span></h1>
+    <p><span data-sp="de">EF · Analytische Geometrie</span><span data-sp="en">EF · Analytic geometry</span></p>
   </div>
   <span class="trex dino-ecke" onclick="toggleTrex()" ontouchstart="toggleTrex()"><img class="dino-ikon" src="data:image/webp;base64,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" alt="Dino" width="72" height="72" draggable="false"><span class="trex-tip">Made by ASzym</span></span>
 </header>
 
 <!-- Niveaustufen -->
 <div class="niveau-bar">
-  <span class="niveau-label">Niveau:</span>
-  <button class="niveau-btn active" id="btn-G" onclick="setNiveau('G')">Grundlagen</button>
-  <button class="niveau-btn" id="btn-F" onclick="setNiveau('F')">Fortgeschritten</button>
-  <button class="niveau-btn" id="btn-P" onclick="setNiveau('P')">Profi</button>
+  <span class="niveau-label"><span data-sp="de">Niveau:</span><span data-sp="en">Level:</span></span>
+  <button class="niveau-btn" id="btn-G" onclick="setNiveau('G')"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+  <button class="niveau-btn" id="btn-F" onclick="setNiveau('F')"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+  <button class="niveau-btn" id="btn-P" onclick="setNiveau('P')"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
 </div>
 
 <!-- Karten-Navigation -->
 <div class="karten-nav">
-  <button class="nav-btn active" onclick="zeigeKarte(0)" id="nav-0">📍 Koordinaten ablesen</button>
-  <button class="nav-btn" onclick="zeigeKarte(1)" id="nav-1">✏️ Punkte einzeichnen</button>
-  <button class="nav-btn" onclick="zeigeKarte(2)" id="nav-2">➡️ Vektoren</button>
-  <button class="nav-btn" onclick="zeigeKarte(3)" id="nav-3">🧮 Rechnen mit Vektoren</button>
-  <button class="nav-btn" onclick="zeigeKarte(4)" id="nav-4">⚡ Kombiniert</button>
-  <button class="nav-btn" onclick="zeigeKarte(5)" id="nav-5">↩️ Wiederholung</button>
-  <button class="nav-btn" onclick="zeigeKarte(6)" id="nav-6">🏆 Auswertung</button>
+  <button class="nav-btn active" onclick="zeigeKarte(0)" id="nav-0"><span data-sp="de">📍 Koordinaten ablesen</span><span data-sp="en">📍 Reading coordinates</span></button>
+  <button class="nav-btn" onclick="zeigeKarte(1)" id="nav-1"><span data-sp="de">✏️ Punkte einzeichnen</span><span data-sp="en">✏️ Plotting points</span></button>
+  <button class="nav-btn" onclick="zeigeKarte(2)" id="nav-2"><span data-sp="de">➡️ Vektoren</span><span data-sp="en">➡️ Vectors</span></button>
+  <button class="nav-btn" onclick="zeigeKarte(3)" id="nav-3"><span data-sp="de">🧮 Rechnen mit Vektoren</span><span data-sp="en">🧮 Calculating with vectors</span></button>
+  <button class="nav-btn" onclick="zeigeKarte(4)" id="nav-4"><span data-sp="de">⚡ Kombiniert</span><span data-sp="en">⚡ Combined</span></button>
+  <button class="nav-btn" onclick="zeigeKarte(5)" id="nav-5"><span data-sp="de">↩️ Wiederholung</span><span data-sp="en">↩️ Revision</span></button>
+  <button class="nav-btn" onclick="zeigeKarte(6)" id="nav-6"><span data-sp="de">🏆 Auswertung</span><span data-sp="en">🏆 Results</span></button>
 </div>
 
 <main>
 
 <!-- ======================= KARTE 0: KOORDINATEN ABLESEN ======================= -->
 <div class="karte active" id="karte-0">
-  <div class="karte-titel">📍 Koordinaten ablesen</div>
-  <div class="karte-untertitel">Lies Punkte im 3D-Koordinatensystem ab und gib ihre Koordinaten an.</div>
+  <div class="karte-titel"><span data-sp="de">📍 Koordinaten ablesen</span><span data-sp="en">📍 Reading coordinates</span></div>
+  <div class="karte-untertitel"><span data-sp="de">Lesen Sie Punkte im 3D-Koordinatensystem ab und geben Sie ihre Koordinaten an.</span><span data-sp="en">Read off points in the 3D coordinate system and give their coordinates.</span></div>
   <div class="op-tags">
-    <span class="op-tag ohne">✋ ohne Hilfsmittel</span>
-    <span class="op-tag rechnerisch">✏️ rechnerisch lösen</span>
+    <span data-sp="de"><span class="op-tag ohne">✋ ohne Hilfsmittel</span>
+    <span class="op-tag rechnerisch">✏️ rechnerisch lösen</span></span><span data-sp="en"><span class="op-tag ohne">✋ without aids</span>
+    <span class="op-tag rechnerisch">✏️ solve by calculation</span></span>
   </div>
 
   <div class="progress-wrap"><div class="progress-bar" id="pb-0"></div></div>
 
   <!-- 3D-Koordinatensystem (eigene Grafik, ohne externe Bibliothek) -->
   <div class="kos-box">
-    <div class="kos-label">Das räumliche Koordinatensystem – Achsen mit Einheiten</div>
+    <div class="kos-label"><span data-sp="de">Das räumliche Koordinatensystem – Achsen mit Einheiten</span><span data-sp="en">The spatial coordinate system – axes with units</span></div>
     <div class="kos">
-      <svg viewBox="0 0 360 300" role="img" aria-label="Dreidimensionales Koordinatensystem mit beschrifteten Achsen x1, x2 und x3 sowie dem Punkt P(3|4|3)">
+      <svg data-sp-attr='{"aria-label": "Three-dimensional coordinate system with labelled axes x1, x2 and x3 and the point P(3|4|3)"}' viewBox="0 0 360 300" role="img" aria-label="Dreidimensionales Koordinatensystem mit beschrifteten Achsen x1, x2 und x3 sowie dem Punkt P(3|4|3)">
         <defs>
           <marker id="pfeil" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M 0 0 L 10 5 L 0 10 z" fill="#22303f"></path>
@@ -933,44 +1170,45 @@ input[type="range"]::-webkit-slider-thumb {
         <line x1="194" y1="242" x2="194" y2="152" stroke="#2f5fa6" stroke-width="2" stroke-dasharray="5 4"></line>
         <circle cx="194" cy="152" r="6" fill="#2f5fa6"></circle>
         <text x="206" y="148" font-size="13" font-weight="700" fill="#2f5fa6">P(3|4|3)</text>
-        <text x="80"  y="274" font-size="11" fill="#2f5fa6">1. Schritt</text>
-        <text x="112" y="258" font-size="11" fill="#2f5fa6">2. Schritt</text>
-        <text x="202" y="226" font-size="11" fill="#2f5fa6">3. Schritt</text>
+        <text x="80"  y="274" font-size="11" fill="#2f5fa6"><tspan data-sp="de">1. Schritt</tspan><tspan data-sp="en">Step 1</tspan></text>
+        <text x="112" y="258" font-size="11" fill="#2f5fa6"><tspan data-sp="de">2. Schritt</tspan><tspan data-sp="en">Step 2</tspan></text>
+        <text x="202" y="226" font-size="11" fill="#2f5fa6"><tspan data-sp="de">3. Schritt</tspan><tspan data-sp="en">Step 3</tspan></text>
       </svg>
     </div>
     <p class="kos-hinweis">
-      So findest du einen Punkt: erst \(x_1\) Einheiten nach vorne, dann \(x_2\) Einheiten nach rechts,
-      zuletzt \(x_3\) Einheiten nach oben. Der gestrichelte Weg zeigt das für \(P(3\,|\,4\,|\,3)\).
+      <span data-sp="de">So finden Sie einen Punkt: erst \(x_1\) Einheiten nach vorne, dann \(x_2\) Einheiten nach rechts,
+      zuletzt \(x_3\) Einheiten nach oben. Der gestrichelte Weg zeigt das für \(P(3\,|\,4\,|\,3)\).</span><span data-sp="en">How to find a point: first \(x_1\) units forwards, then \(x_2\) units to the right,
+      finally \(x_3\) units upwards. The dashed path shows this for \(P(3\,|\,4\,|\,3)\).</span>
     </p>
   </div>
 
   <!-- Aufgabe 1 – Koordinaten angeben -->
   <div class="aufgabe" id="a0-1">
-    <div class="aufgabe-nr">Aufgabe 1</div>
+    <div class="aufgabe-nr"><span data-sp="de">Aufgabe 1</span><span data-sp="en">Task 1</span></div>
     <div class="aufgabe-text" id="a0-1-text"></div>
     <div id="a0-1-input"></div>
-    <button class="prüf-btn" onclick="prüfe('a0-1')">Prüfen</button>
-    <button class="leer-btn" id="clr-a0-1" onclick="leeren('a0-1')">Leeren</button>
-    <button class="tipp-btn" onclick="toggleTipp('t0-1')">💡 Hinweis</button>
+    <button class="prüf-btn" onclick="prüfe('a0-1')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+    <button class="leer-btn" id="clr-a0-1" onclick="leeren('a0-1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
+    <button class="tipp-btn" onclick="toggleTipp('t0-1')"><span data-sp="de">💡 Hinweis</span><span data-sp="en">💡 Hint</span></button>
     <div class="tipp-inhalt" id="t0-1"></div>
     <div class="feedback" id="fb-a0-1"></div>
   </div>
 
   <!-- Aufgabe 2 – Koordinaten angeben -->
   <div class="aufgabe" id="a0-2">
-    <div class="aufgabe-nr">Aufgabe 2</div>
+    <div class="aufgabe-nr"><span data-sp="de">Aufgabe 2</span><span data-sp="en">Task 2</span></div>
     <div class="aufgabe-text" id="a0-2-text"></div>
     <div id="a0-2-input"></div>
-    <button class="prüf-btn" onclick="prüfe('a0-2')">Prüfen</button>
-    <button class="leer-btn" id="clr-a0-2" onclick="leeren('a0-2')">Leeren</button>
-    <button class="tipp-btn" onclick="toggleTipp('t0-2')">💡 Hinweis</button>
+    <button class="prüf-btn" onclick="prüfe('a0-2')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+    <button class="leer-btn" id="clr-a0-2" onclick="leeren('a0-2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
+    <button class="tipp-btn" onclick="toggleTipp('t0-2')"><span data-sp="de">💡 Hinweis</span><span data-sp="en">💡 Hint</span></button>
     <div class="tipp-inhalt" id="t0-2"></div>
     <div class="feedback" id="fb-a0-2"></div>
   </div>
 
   <!-- Aufgabe 3 – MC -->
   <div class="aufgabe" id="a0-3">
-    <div class="aufgabe-nr">Aufgabe 3</div>
+    <div class="aufgabe-nr"><span data-sp="de">Aufgabe 3</span><span data-sp="en">Task 3</span></div>
     <div class="aufgabe-text" id="a0-3-text"></div>
     <div class="mc-grid" id="a0-3-mc"></div>
     <div class="feedback" id="fb-a0-3"></div>
@@ -980,47 +1218,49 @@ input[type="range"]::-webkit-slider-thumb {
 
 <!-- ======================= KARTE 1: PUNKTE EINZEICHNEN ======================= -->
 <div class="karte" id="karte-1">
-  <div class="karte-titel">✏️ Punkte und Vektoren</div>
-  <div class="karte-untertitel">Ordne Punkte ihren Ortsvektoren zu und übe das Ablesen im Grundriss.</div>
+  <div class="karte-titel"><span data-sp="de">✏️ Punkte und Vektoren</span><span data-sp="en">✏️ Points and vectors</span></div>
+  <div class="karte-untertitel"><span data-sp="de">Ordnen Sie Punkte ihren Ortsvektoren zu und üben Sie das Ablesen im Grundriss.</span><span data-sp="en">Match points to their position vectors and practise reading off the ground plan.</span></div>
   <div class="op-tags">
-    <span class="op-tag ohne">✋ ohne Hilfsmittel</span>
-    <span class="op-tag rechnerisch">✏️ rechnerisch lösen</span>
+    <span data-sp="de"><span class="op-tag ohne">✋ ohne Hilfsmittel</span>
+    <span class="op-tag rechnerisch">✏️ rechnerisch lösen</span></span><span data-sp="en"><span class="op-tag ohne">✋ without aids</span>
+    <span class="op-tag rechnerisch">✏️ solve by calculation</span></span>
   </div>
 
   <div class="progress-wrap"><div class="progress-bar" id="pb-1"></div></div>
 
   <!-- Antippen-Zuordnung: Ortsvektor → Punkt -->
   <div class="aufgabe" id="a1-1">
-    <div class="aufgabe-nr">Aufgabe 4 – Zuordnung</div>
+    <div class="aufgabe-nr"><span data-sp="de">Aufgabe 4 – Zuordnung</span><span data-sp="en">Task 4 – matching</span></div>
     <div class="aufgabe-text">
-      Tippe erst auf einen <strong>Ortsvektor</strong>, dann auf den passenden <strong>Punkt</strong> – das Paar wird gesetzt.
-      Ein erneuter Tipp auf ein gesetztes Element löst das Paar wieder. Wenn alle Paare stehen, tippe auf <strong>Prüfen</strong>.
+      <span data-sp="de">Tippen Sie erst auf einen <strong>Ortsvektor</strong>, dann auf den passenden <strong>Punkt</strong> – das Paar wird gesetzt.
+      Ein erneuter Tipp auf ein gesetztes Element löst das Paar wieder. Wenn alle Paare stehen, tippen Sie auf <strong>Prüfen</strong>.</span><span data-sp="en">First tap a <strong>position vector</strong>, then the matching <strong>point</strong> – the pair is set.
+      Tapping a set element again undoes the pair. When all pairs are set, tap <strong>Check</strong>.</span>
     </div>
     <div id="a1-zuordnung"></div>
-    <button class="prüf-btn" onclick="prüfeZuordnung()">Prüfen</button>
-    <button class="leer-btn" id="clr-a1-1" onclick="leereZuordnung()">Leeren</button>
-    <button class="tipp-btn" onclick="toggleTipp('t1-1')">💡 Hinweis</button>
+    <button class="prüf-btn" onclick="prüfeZuordnung()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+    <button class="leer-btn" id="clr-a1-1" onclick="leereZuordnung()"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
+    <button class="tipp-btn" onclick="toggleTipp('t1-1')"><span data-sp="de">💡 Hinweis</span><span data-sp="en">💡 Hint</span></button>
     <div class="tipp-inhalt" id="t1-1">
-      Der Ortsvektor eines Punktes hat genau dessen Koordinaten als Komponenten – achte besonders auf die Vorzeichen.
+      <span data-sp="de">Der Ortsvektor eines Punktes hat genau dessen Koordinaten als Komponenten – achten Sie besonders auf die Vorzeichen.</span><span data-sp="en">The position vector of a point has exactly its coordinates as components – pay particular attention to the signs.</span>
     </div>
     <div class="feedback" id="fb-a1-1"></div>
   </div>
 
   <!-- Aufgabe: Welche Koordinate hat der Punkt auf der x₂-Achse? -->
   <div class="aufgabe" id="a1-2">
-    <div class="aufgabe-nr">Aufgabe 5</div>
+    <div class="aufgabe-nr"><span data-sp="de">Aufgabe 5</span><span data-sp="en">Task 5</span></div>
     <div class="aufgabe-text" id="a1-2-text"></div>
     <div id="a1-2-input"></div>
-    <button class="prüf-btn" onclick="prüfe('a1-2')">Prüfen</button>
-    <button class="leer-btn" id="clr-a1-2" onclick="leeren('a1-2')">Leeren</button>
-    <button class="tipp-btn" onclick="toggleTipp('t1-2')">💡 Hinweis</button>
-    <div class="tipp-inhalt" id="t1-2">Punkte <strong>auf der x₂-Achse</strong> haben x₁ = 0 und x₃ = 0. Nur die x₂-Koordinate ist von null verschieden.</div>
+    <button class="prüf-btn" onclick="prüfe('a1-2')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+    <button class="leer-btn" id="clr-a1-2" onclick="leeren('a1-2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
+    <button class="tipp-btn" onclick="toggleTipp('t1-2')"><span data-sp="de">💡 Hinweis</span><span data-sp="en">💡 Hint</span></button>
+    <div class="tipp-inhalt" id="t1-2"><span data-sp="de">Punkte <strong>auf der x₂-Achse</strong> haben x₁ = 0 und x₃ = 0. Nur die x₂-Koordinate ist von null verschieden.</span><span data-sp="en">Points <strong>on the x₂-axis</strong> have x₁ = 0 and x₃ = 0. Only the x₂-coordinate is non-zero.</span></div>
     <div class="feedback" id="fb-a1-2"></div>
   </div>
 
   <!-- MC: Was ist ein Ortsvektor? -->
   <div class="aufgabe" id="a1-3">
-    <div class="aufgabe-nr">Aufgabe 6</div>
+    <div class="aufgabe-nr"><span data-sp="de">Aufgabe 6</span><span data-sp="en">Task 6</span></div>
     <div class="aufgabe-text" id="a1-3-text"></div>
     <div class="mc-grid" id="a1-3-mc"></div>
     <div class="feedback" id="fb-a1-3"></div>
@@ -1029,49 +1269,52 @@ input[type="range"]::-webkit-slider-thumb {
 
 <!-- ======================= KARTE 2: VEKTOREN ======================= -->
 <div class="karte" id="karte-2">
-  <div class="karte-titel">➡️ Verbindungsvektoren</div>
-  <div class="karte-untertitel">Berechne den Vektor \(\overrightarrow{AB}\) von Punkt A nach Punkt B.</div>
+  <div class="karte-titel"><span data-sp="de">➡️ Verbindungsvektoren</span><span data-sp="en">➡️ Connecting vectors</span></div>
+  <div class="karte-untertitel"><span data-sp="de">Berechnen Sie den Vektor \(\overrightarrow{AB}\) von Punkt A nach Punkt B.</span><span data-sp="en">Calculate the vector \(\overrightarrow{AB}\) from point A to point B.</span></div>
   <div class="op-tags">
-    <span class="op-tag ohne">✋ ohne Hilfsmittel</span>
-    <span class="op-tag rechnerisch">✏️ rechnerisch lösen</span>
+    <span data-sp="de"><span class="op-tag ohne">✋ ohne Hilfsmittel</span>
+    <span class="op-tag rechnerisch">✏️ rechnerisch lösen</span></span><span data-sp="en"><span class="op-tag ohne">✋ without aids</span>
+    <span class="op-tag rechnerisch">✏️ solve by calculation</span></span>
   </div>
 
   <div class="progress-wrap"><div class="progress-bar" id="pb-2"></div></div>
 
   <!-- Erklärungsbox -->
   <div style="background:rgba(47,95,166,0.08);border:1px solid rgba(47,95,166,0.25);border-radius:var(--radius);padding:1rem;margin-bottom:1rem;font-size:1rem;line-height:1.8;">
-    <strong>Merke:</strong> Der Vektor von A nach B ergibt sich als:<br>
+    <span data-sp="de"><strong>Merksatz:</strong> Der Vektor von A nach B ergibt sich als:<br>
     \(\overrightarrow{AB} = \vec{b} - \vec{a} = \begin{pmatrix} b_1 - a_1 \\ b_2 - a_2 \\ b_3 - a_3 \end{pmatrix}\)
-    <br>wobei \(\vec{a}\) und \(\vec{b}\) die Ortsvektoren von A und B sind.
+    <br>wobei \(\vec{a}\) und \(\vec{b}\) die Ortsvektoren von A und B sind.</span><span data-sp="en"><strong>Remember:</strong> the vector from A to B is:<br>
+    \(\overrightarrow{AB} = \vec{b} - \vec{a} = \begin{pmatrix} b_1 - a_1 \\ b_2 - a_2 \\ b_3 - a_3 \end{pmatrix}\)
+    <br>where \(\vec{a}\) and \(\vec{b}\) are the position vectors of A and B.</span>
   </div>
 
   <!-- Aufgabe 7 -->
   <div class="aufgabe" id="a2-1">
-    <div class="aufgabe-nr">Aufgabe 7</div>
+    <div class="aufgabe-nr"><span data-sp="de">Aufgabe 7</span><span data-sp="en">Task 7</span></div>
     <div class="aufgabe-text" id="a2-1-text"></div>
     <div id="a2-1-input"></div>
-    <button class="prüf-btn" onclick="prüfe('a2-1')">Prüfen</button>
-    <button class="leer-btn" id="clr-a2-1" onclick="leeren('a2-1')">Leeren</button>
-    <button class="tipp-btn" onclick="toggleTipp('t2-1')">💡 Hinweis</button>
+    <button class="prüf-btn" onclick="prüfe('a2-1')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+    <button class="leer-btn" id="clr-a2-1" onclick="leeren('a2-1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
+    <button class="tipp-btn" onclick="toggleTipp('t2-1')"><span data-sp="de">💡 Hinweis</span><span data-sp="en">💡 Hint</span></button>
     <div class="tipp-inhalt" id="t2-1"></div>
     <div class="feedback" id="fb-a2-1"></div>
   </div>
 
   <!-- Aufgabe 8 -->
   <div class="aufgabe" id="a2-2">
-    <div class="aufgabe-nr">Aufgabe 8</div>
+    <div class="aufgabe-nr"><span data-sp="de">Aufgabe 8</span><span data-sp="en">Task 8</span></div>
     <div class="aufgabe-text" id="a2-2-text"></div>
     <div id="a2-2-input"></div>
-    <button class="prüf-btn" onclick="prüfe('a2-2')">Prüfen</button>
-    <button class="leer-btn" id="clr-a2-2" onclick="leeren('a2-2')">Leeren</button>
-    <button class="tipp-btn" onclick="toggleTipp('t2-2')">💡 Hinweis</button>
+    <button class="prüf-btn" onclick="prüfe('a2-2')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+    <button class="leer-btn" id="clr-a2-2" onclick="leeren('a2-2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
+    <button class="tipp-btn" onclick="toggleTipp('t2-2')"><span data-sp="de">💡 Hinweis</span><span data-sp="en">💡 Hint</span></button>
     <div class="tipp-inhalt" id="t2-2"></div>
     <div class="feedback" id="fb-a2-2"></div>
   </div>
 
   <!-- Aufgabe 9 – MC -->
   <div class="aufgabe" id="a2-3">
-    <div class="aufgabe-nr">Aufgabe 9</div>
+    <div class="aufgabe-nr"><span data-sp="de">Aufgabe 9</span><span data-sp="en">Task 9</span></div>
     <div class="aufgabe-text" id="a2-3-text"></div>
     <div class="mc-grid" id="a2-3-mc"></div>
     <div class="feedback" id="fb-a2-3"></div>
@@ -1080,30 +1323,31 @@ input[type="range"]::-webkit-slider-thumb {
 
 <!-- ======================= KARTE 3: RECHNEN MIT VEKTOREN ======================= -->
 <div class="karte" id="karte-3">
-  <div class="karte-titel">🧮 Rechnen mit Vektoren</div>
-  <div class="karte-untertitel">Vektoraddition, Gegenvektor und Länge von Vektoren.</div>
+  <div class="karte-titel"><span data-sp="de">🧮 Rechnen mit Vektoren</span><span data-sp="en">🧮 Calculating with vectors</span></div>
+  <div class="karte-untertitel"><span data-sp="de">Vektoraddition, Gegenvektor und Länge von Vektoren.</span><span data-sp="en">Vector addition, opposite vector and length of vectors.</span></div>
   <div class="op-tags">
-    <span class="op-tag ohne">✋ ohne Hilfsmittel</span>
-    <span class="op-tag rechnerisch">✏️ rechnerisch lösen</span>
+    <span data-sp="de"><span class="op-tag ohne">✋ ohne Hilfsmittel</span>
+    <span class="op-tag rechnerisch">✏️ rechnerisch lösen</span></span><span data-sp="en"><span class="op-tag ohne">✋ without aids</span>
+    <span class="op-tag rechnerisch">✏️ solve by calculation</span></span>
   </div>
 
   <div class="progress-wrap"><div class="progress-bar" id="pb-3"></div></div>
 
   <!-- Aufgabe 10 – Addition -->
   <div class="aufgabe" id="a3-1">
-    <div class="aufgabe-nr">Aufgabe 10</div>
+    <div class="aufgabe-nr"><span data-sp="de">Aufgabe 10</span><span data-sp="en">Task 10</span></div>
     <div class="aufgabe-text" id="a3-1-text"></div>
     <div id="a3-1-input"></div>
-    <button class="prüf-btn" onclick="prüfe('a3-1')">Prüfen</button>
-    <button class="leer-btn" id="clr-a3-1" onclick="leeren('a3-1')">Leeren</button>
-    <button class="tipp-btn" onclick="toggleTipp('t3-1')">💡 Hinweis</button>
-    <div class="tipp-inhalt" id="t3-1">Addiere die Komponenten einzeln: \(\vec{a} + \vec{b} = \begin{pmatrix} a_1 + b_1 \\ a_2 + b_2 \\ a_3 + b_3 \end{pmatrix}\)</div>
+    <button class="prüf-btn" onclick="prüfe('a3-1')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+    <button class="leer-btn" id="clr-a3-1" onclick="leeren('a3-1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
+    <button class="tipp-btn" onclick="toggleTipp('t3-1')"><span data-sp="de">💡 Hinweis</span><span data-sp="en">💡 Hint</span></button>
+    <div class="tipp-inhalt" id="t3-1"><span data-sp="de">Addieren Sie die Komponenten einzeln: \(\vec{a} + \vec{b} = \begin{pmatrix} a_1 + b_1 \\ a_2 + b_2 \\ a_3 + b_3 \end{pmatrix}\)</span><span data-sp="en">Add the components separately: \(\vec{a} + \vec{b} = \begin{pmatrix} a_1 + b_1 \\ a_2 + b_2 \\ a_3 + b_3 \end{pmatrix}\)</span></div>
     <div class="feedback" id="fb-a3-1"></div>
   </div>
 
   <!-- Aufgabe 11 – Gegenvektor -->
   <div class="aufgabe" id="a3-2">
-    <div class="aufgabe-nr">Aufgabe 11 – MC</div>
+    <div class="aufgabe-nr"><span data-sp="de">Aufgabe 11 – MC</span><span data-sp="en">Task 11 – MC</span></div>
     <div class="aufgabe-text" id="a3-2-text"></div>
     <div class="mc-grid" id="a3-2-mc"></div>
     <div class="feedback" id="fb-a3-2"></div>
@@ -1111,12 +1355,12 @@ input[type="range"]::-webkit-slider-thumb {
 
   <!-- Aufgabe 12 – Länge -->
   <div class="aufgabe" id="a3-3">
-    <div class="aufgabe-nr">Aufgabe 12</div>
+    <div class="aufgabe-nr"><span data-sp="de">Aufgabe 12</span><span data-sp="en">Task 12</span></div>
     <div class="aufgabe-text" id="a3-3-text"></div>
     <div id="a3-3-input"></div>
-    <button class="prüf-btn" onclick="prüfe('a3-3')">Prüfen</button>
-    <button class="leer-btn" id="clr-a3-3" onclick="leeren('a3-3')">Leeren</button>
-    <button class="tipp-btn" onclick="toggleTipp('t3-3')">💡 Hinweis</button>
+    <button class="prüf-btn" onclick="prüfe('a3-3')"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+    <button class="leer-btn" id="clr-a3-3" onclick="leeren('a3-3')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
+    <button class="tipp-btn" onclick="toggleTipp('t3-3')"><span data-sp="de">💡 Hinweis</span><span data-sp="en">💡 Hint</span></button>
     <div class="tipp-inhalt" id="t3-3"></div>
     <div class="feedback" id="fb-a3-3"></div>
   </div>
@@ -1126,49 +1370,53 @@ input[type="range"]::-webkit-slider-thumb {
 
 <!-- ======================= KARTE 4: SKALARE MULT. + KOMBINIERT ======================= -->
 <div class="karte" id="karte-4">
-  <div class="karte-titel">⚡ Skalare Multiplikation &amp; Kombiniert</div>
-  <div class="karte-untertitel">Skalare Multiplikation und gemischte Aufgaben mit Addition, Subtraktion und Vielfachen.</div>
+  <div class="karte-titel"><span data-sp="de">⚡ Skalare Multiplikation &amp; Kombiniert</span><span data-sp="en">⚡ Scalar multiplication &amp; combined</span></div>
+  <div class="karte-untertitel"><span data-sp="de">Skalare Multiplikation und gemischte Aufgaben mit Addition, Subtraktion und Vielfachen.</span><span data-sp="en">Scalar multiplication and mixed tasks with addition, subtraction and multiples.</span></div>
   <div class="op-tags">
-    <span class="op-tag ohne">✋ ohne Hilfsmittel</span>
-    <span class="op-tag rechnerisch">✏️ rechnerisch lösen</span>
+    <span data-sp="de"><span class="op-tag ohne">✋ ohne Hilfsmittel</span>
+    <span class="op-tag rechnerisch">✏️ rechnerisch lösen</span></span><span data-sp="en"><span class="op-tag ohne">✋ without aids</span>
+    <span class="op-tag rechnerisch">✏️ solve by calculation</span></span>
   </div>
 
   <div class="progress-wrap"><div class="progress-bar" id="pb-4"></div></div>
 
   <!-- Merke-Box -->
   <div style="background:rgba(45,212,191,0.08);border:1px solid rgba(45,212,191,0.25);border-radius:var(--radius);padding:1rem;margin-bottom:1rem;font-size:1rem;line-height:1.9;">
-    <strong>Skalare Multiplikation:</strong><br>
+    <span data-sp="de"><strong>Skalare Multiplikation:</strong><br>
     \(r \cdot \vec{v} = r \cdot \begin{pmatrix} v_1 \\ v_2 \\ v_3 \end{pmatrix} = \begin{pmatrix} r \cdot v_1 \\ r \cdot v_2 \\ r \cdot v_3 \end{pmatrix}\)<br>
-    Jede Komponente wird mit dem Skalar \(r\) multipliziert.
+    Jede Komponente wird mit dem Skalar \(r\) multipliziert.</span><span data-sp="en"><strong>Scalar multiplication:</strong><br>
+    \(r \cdot \vec{v} = r \cdot \begin{pmatrix} v_1 \\ v_2 \\ v_3 \end{pmatrix} = \begin{pmatrix} r \cdot v_1 \\ r \cdot v_2 \\ r \cdot v_3 \end{pmatrix}\)<br>
+    Each component is multiplied by the scalar \(r\).</span>
   </div>
 
   <!-- Aufgabe A – reine skalare Mult. -->
   <div class="aufgabe" id="a4-1">
-    <div class="aufgabe-nr">Aufgabe 1 – Skalare Multiplikation</div>
+    <div class="aufgabe-nr"><span data-sp="de">Aufgabe 1 – Skalare Multiplikation</span><span data-sp="en">Task 1 – scalar multiplication</span></div>
     <div class="aufgabe-text">
-      Gegeben: \(\vec{v} = \begin{pmatrix} 2 \\ -1 \\ 4 \end{pmatrix}\)<br>
-      Berechne \(3 \cdot \vec{v}\).
+      <span data-sp="de">Gegeben: \(\vec{v} = \begin{pmatrix} 2 \\ -1 \\ 4 \end{pmatrix}\)<br>
+      Berechnen Sie \(3 \cdot \vec{v}\).</span><span data-sp="en">Given: \(\vec{v} = \begin{pmatrix} 2 \\ -1 \\ 4 \end{pmatrix}\)<br>
+      Calculate \(3 \cdot \vec{v}\).</span>
     </div>
     <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-top:0.5rem;">
-      <span style="font-size:1rem;">Ergebnis:</span>
+      <span style="font-size:1rem;"><span data-sp="de">Ergebnis:</span><span data-sp="en">Result:</span></span>
       <div style="display:flex;flex-direction:column;gap:0.2rem;border:1px solid var(--border2);border-radius:6px;padding:0.4rem 0.6rem;">
         <input type="number" id="a4-1-v1" inputmode="numeric" placeholder="?" step="1" style="width:65px">
         <input type="number" id="a4-1-v2" inputmode="numeric" placeholder="?" step="1" style="width:65px">
         <input type="number" id="a4-1-v3" inputmode="numeric" placeholder="?" step="1" style="width:65px">
       </div>
     </div>
-    <button class="prüf-btn" onclick="prüfeA4(1, [6,-3,12])">Prüfen</button>
-    <button class="leer-btn" id="clr-a4-1" onclick="leeren('a4-1')">Leeren</button>
-    <button class="tipp-btn" onclick="toggleTipp('t4-1k')">💡 Hinweis</button>
-    <div class="tipp-inhalt" id="t4-1k">Multipliziere jede Komponente mit 3: \(3 \cdot 2 = 6\), \(3 \cdot (-1) = -3\), \(3 \cdot 4 = 12\).</div>
+    <button class="prüf-btn" onclick="prüfeA4(1, [6,-3,12])"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+    <button class="leer-btn" id="clr-a4-1" onclick="leeren('a4-1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
+    <button class="tipp-btn" onclick="toggleTipp('t4-1k')"><span data-sp="de">💡 Hinweis</span><span data-sp="en">💡 Hint</span></button>
+    <div class="tipp-inhalt" id="t4-1k"><span data-sp="de">Multiplizieren Sie jede Komponente mit 3: \(3 \cdot 2 = 6\), \(3 \cdot (-1) = -3\), \(3 \cdot 4 = 12\).</span><span data-sp="en">Multiply each component by 3: \(3 \cdot 2 = 6\), \(3 \cdot (-1) = -3\), \(3 \cdot 4 = 12\).</span></div>
     <div class="feedback" id="fb-a4-1"></div>
   </div>
 
   <!-- Aufgabe B – MC skalare Mult. -->
   <div class="aufgabe" id="a4-2">
-    <div class="aufgabe-nr">Aufgabe 2 – MC</div>
+    <div class="aufgabe-nr"><span data-sp="de">Aufgabe 2 – MC</span><span data-sp="en">Task 2 – MC</span></div>
     <div class="aufgabe-text">
-      Welches Ergebnis hat \(-2 \cdot \begin{pmatrix} 3 \\ -5 \\ 1 \end{pmatrix}\)?
+      <span data-sp="de">Welches Ergebnis hat \(-2 \cdot \begin{pmatrix} 3 \\ -5 \\ 1 \end{pmatrix}\)?</span><span data-sp="en">What is the result of \(-2 \cdot \begin{pmatrix} 3 \\ -5 \\ 1 \end{pmatrix}\)?</span>
     </div>
     <div class="mc-grid" id="a4-2-mc">
       <button class="mc-btn" onclick="mcKombiniert(this,'a4-2',false)">\(\begin{pmatrix} -6 \\ -10 \\ -2 \end{pmatrix}\)</button>
@@ -1181,51 +1429,56 @@ input[type="range"]::-webkit-slider-thumb {
 
   <!-- Aufgabe C – kombiniert: Skalar + Addition -->
   <div class="aufgabe" id="a4-3">
-    <div class="aufgabe-nr">Aufgabe 3 – Kombiniert</div>
+    <div class="aufgabe-nr"><span data-sp="de">Aufgabe 3 – Kombiniert</span><span data-sp="en">Task 3 – combined</span></div>
     <div class="aufgabe-text">
-      Gegeben: \(\vec{a} = \begin{pmatrix} 1 \\ 3 \\ -2 \end{pmatrix}\) und \(\vec{b} = \begin{pmatrix} 4 \\ -1 \\ 5 \end{pmatrix}\)<br>
-      Berechne \(2 \cdot \vec{a} + \vec{b}\).
+      <span data-sp="de">Gegeben: \(\vec{a} = \begin{pmatrix} 1 \\ 3 \\ -2 \end{pmatrix}\) und \(\vec{b} = \begin{pmatrix} 4 \\ -1 \\ 5 \end{pmatrix}\)<br>
+      Berechnen Sie \(2 \cdot \vec{a} + \vec{b}\).</span><span data-sp="en">Given: \(\vec{a} = \begin{pmatrix} 1 \\ 3 \\ -2 \end{pmatrix}\) and \(\vec{b} = \begin{pmatrix} 4 \\ -1 \\ 5 \end{pmatrix}\)<br>
+      Calculate \(2 \cdot \vec{a} + \vec{b}\).</span>
     </div>
     <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-top:0.5rem;">
-      <span style="font-size:1rem;">Ergebnis:</span>
+      <span style="font-size:1rem;"><span data-sp="de">Ergebnis:</span><span data-sp="en">Result:</span></span>
       <div style="display:flex;flex-direction:column;gap:0.2rem;border:1px solid var(--border2);border-radius:6px;padding:0.4rem 0.6rem;">
         <input type="number" id="a4-3-v1" inputmode="numeric" placeholder="?" step="1" style="width:65px">
         <input type="number" id="a4-3-v2" inputmode="numeric" placeholder="?" step="1" style="width:65px">
         <input type="number" id="a4-3-v3" inputmode="numeric" placeholder="?" step="1" style="width:65px">
       </div>
     </div>
-    <button class="prüf-btn" onclick="prüfeA4(3, [6,5,1])">Prüfen</button>
-    <button class="leer-btn" id="clr-a4-3" onclick="leeren('a4-3')">Leeren</button>
-    <button class="tipp-btn" onclick="toggleTipp('t4-3k')">💡 Hinweis</button>
+    <button class="prüf-btn" onclick="prüfeA4(3, [6,5,1])"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+    <button class="leer-btn" id="clr-a4-3" onclick="leeren('a4-3')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
+    <button class="tipp-btn" onclick="toggleTipp('t4-3k')"><span data-sp="de">💡 Hinweis</span><span data-sp="en">💡 Hint</span></button>
     <div class="tipp-inhalt" id="t4-3k">
-      Schritt 1: \(2 \cdot \vec{a} = \begin{pmatrix} 2 \\ 6 \\ -4 \end{pmatrix}\)<br>
-      Schritt 2: Addiere \(\vec{b}\) komponentenweise.
+      <span data-sp="de">Schritt 1: \(2 \cdot \vec{a} = \begin{pmatrix} 2 \\ 6 \\ -4 \end{pmatrix}\)<br>
+      Schritt 2: Addieren Sie \(\vec{b}\) komponentenweise.</span><span data-sp="en">Step 1: \(2 \cdot \vec{a} = \begin{pmatrix} 2 \\ 6 \\ -4 \end{pmatrix}\)<br>
+      Step 2: add \(\vec{b}\) component by component.</span>
     </div>
     <div class="feedback" id="fb-a4-3"></div>
   </div>
 
   <!-- Aufgabe D – kombiniert: Skalar + Subtraktion (Fortgeschritten) -->
   <div class="aufgabe" id="a4-4" style="border-color:rgba(124,92,252,0.35);background:rgba(124,92,252,0.05);">
-    <div class="aufgabe-nr" style="color:var(--accent2);">Aufgabe 4 – Fortgeschritten ⚡</div>
+    <div class="aufgabe-nr" style="color:var(--accent2);"><span data-sp="de">Aufgabe 4 – Fortgeschritten ⚡</span><span data-sp="en">Task 4 – advanced ⚡</span></div>
     <div class="aufgabe-text">
-      Gegeben: \(\vec{u} = \begin{pmatrix} 6 \\ -2 \\ 4 \end{pmatrix}\) und \(\vec{w} = \begin{pmatrix} -1 \\ 3 \\ 2 \end{pmatrix}\)<br>
-      Berechne \(3 \cdot \vec{u} - 2 \cdot \vec{w}\).
+      <span data-sp="de">Gegeben: \(\vec{u} = \begin{pmatrix} 6 \\ -2 \\ 4 \end{pmatrix}\) und \(\vec{w} = \begin{pmatrix} -1 \\ 3 \\ 2 \end{pmatrix}\)<br>
+      Berechnen Sie \(3 \cdot \vec{u} - 2 \cdot \vec{w}\).</span><span data-sp="en">Given: \(\vec{u} = \begin{pmatrix} 6 \\ -2 \\ 4 \end{pmatrix}\) and \(\vec{w} = \begin{pmatrix} -1 \\ 3 \\ 2 \end{pmatrix}\)<br>
+      Calculate \(3 \cdot \vec{u} - 2 \cdot \vec{w}\).</span>
     </div>
     <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-top:0.5rem;">
-      <span style="font-size:1rem;">Ergebnis:</span>
+      <span style="font-size:1rem;"><span data-sp="de">Ergebnis:</span><span data-sp="en">Result:</span></span>
       <div style="display:flex;flex-direction:column;gap:0.2rem;border:1px solid var(--border2);border-radius:6px;padding:0.4rem 0.6rem;">
         <input type="number" id="a4-4-v1" inputmode="numeric" placeholder="?" step="1" style="width:65px">
         <input type="number" id="a4-4-v2" inputmode="numeric" placeholder="?" step="1" style="width:65px">
         <input type="number" id="a4-4-v3" inputmode="numeric" placeholder="?" step="1" style="width:65px">
       </div>
     </div>
-    <button class="prüf-btn" onclick="prüfeA4(4, [20,-12,8])">Prüfen</button>
-    <button class="leer-btn" id="clr-a4-4" onclick="leeren('a4-4')">Leeren</button>
-    <button class="tipp-btn" onclick="toggleTipp('t4-4k')">💡 Hinweis</button>
+    <button class="prüf-btn" onclick="prüfeA4(4, [20,-12,8])"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+    <button class="leer-btn" id="clr-a4-4" onclick="leeren('a4-4')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
+    <button class="tipp-btn" onclick="toggleTipp('t4-4k')"><span data-sp="de">💡 Hinweis</span><span data-sp="en">💡 Hint</span></button>
     <div class="tipp-inhalt" id="t4-4k">
-      Schritt 1: \(3 \cdot \vec{u} = \begin{pmatrix} 18 \\ -6 \\ 12 \end{pmatrix}\)<br>
+      <span data-sp="de">Schritt 1: \(3 \cdot \vec{u} = \begin{pmatrix} 18 \\ -6 \\ 12 \end{pmatrix}\)<br>
       Schritt 2: \(2 \cdot \vec{w} = \begin{pmatrix} -2 \\ 6 \\ 4 \end{pmatrix}\)<br>
-      Schritt 3: Subtrahiere komponentenweise.
+      Schritt 3: Subtrahieren Sie komponentenweise.</span><span data-sp="en">Step 1: \(3 \cdot \vec{u} = \begin{pmatrix} 18 \\ -6 \\ 12 \end{pmatrix}\)<br>
+      Step 2: \(2 \cdot \vec{w} = \begin{pmatrix} -2 \\ 6 \\ 4 \end{pmatrix}\)<br>
+      Step 3: subtract component by component.</span>
     </div>
     <div class="feedback" id="fb-a4-4"></div>
   </div>
@@ -1233,56 +1486,59 @@ input[type="range"]::-webkit-slider-thumb {
 </div>
 
 <div class="karte" id="karte-5">
-  <div class="karte-titel">↩️ Wiederholung <span class="wdh-badge">Pythagoras</span></div>
-  <div class="karte-untertitel">Aufgaben zu einem früheren Lehrplanthema.</div>
+  <div class="karte-titel"><span data-sp="de">↩️ Wiederholung <span class="wdh-badge">Pythagoras</span></span><span data-sp="en">↩️ Revision <span class="wdh-badge">Pythagoras</span></span></div>
+  <div class="karte-untertitel"><span data-sp="de">Aufgaben zu einem früheren Lehrplanthema.</span><span data-sp="en">Tasks on an earlier topic of the curriculum.</span></div>
   <div class="op-tags">
-    <span class="op-tag ohne">✋ ohne Hilfsmittel</span>
-    <span class="op-tag rechnerisch">✏️ rechnerisch lösen</span>
+    <span data-sp="de"><span class="op-tag ohne">✋ ohne Hilfsmittel</span>
+    <span class="op-tag rechnerisch">✏️ rechnerisch lösen</span></span><span data-sp="en"><span class="op-tag ohne">✋ without aids</span>
+    <span class="op-tag rechnerisch">✏️ solve by calculation</span></span>
   </div>
 
   <div class="progress-wrap"><div class="progress-bar" id="pb-5"></div></div>
 
   <!-- Aufgabe 13 – Pythagoras 2D -->
   <div class="aufgabe" id="a5-1">
-    <div class="aufgabe-nr">Aufgabe 13 – Pythagoras</div>
+    <div class="aufgabe-nr"><span data-sp="de">Aufgabe 13 – Pythagoras</span><span data-sp="en">Task 13 – Pythagoras</span></div>
     <div class="aufgabe-text">
-      Ein rechtwinkliges Dreieck hat die Katheten \(a = 3\) und \(b = 4\).<br>
-      Berechne die Länge der Hypotenuse \(c\).
+      <span data-sp="de">Ein rechtwinkliges Dreieck hat die Katheten \(a = 3\) und \(b = 4\).<br>
+      Berechnen Sie die Länge der Hypotenuse \(c\).</span><span data-sp="en">A right-angled triangle has the legs \(a = 3\) and \(b = 4\).<br>
+      Calculate the length of the hypotenuse \(c\).</span>
     </div>
     <div class="eingabe-row">
       <span class="eingabe-label">\(c =\)</span>
       <input type="number" id="wdh-1" inputmode="numeric" placeholder="?" step="0.1">
     </div>
-    <button class="leer-btn" id="clr-a5-1" onclick="leeren('a5-1')">Leeren</button>
-    <button class="prüf-btn" onclick="prüfeWdh1()">Prüfen</button>
-    <button class="tipp-btn" onclick="toggleTipp('t4-1')">💡 Hinweis</button>
-    <div class="tipp-inhalt" id="t4-1">Formel: \(c = \sqrt{a^2 + b^2}\). Berechne zuerst \(a^2 + b^2\).</div>
+    <button class="leer-btn" id="clr-a5-1" onclick="leeren('a5-1')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
+    <button class="prüf-btn" onclick="prüfeWdh1()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+    <button class="tipp-btn" onclick="toggleTipp('t4-1')"><span data-sp="de">💡 Hinweis</span><span data-sp="en">💡 Hint</span></button>
+    <div class="tipp-inhalt" id="t4-1"><span data-sp="de">Formel: \(c = \sqrt{a^2 + b^2}\). Berechnen Sie zuerst \(a^2 + b^2\).</span><span data-sp="en">Formula: \(c = \sqrt{a^2 + b^2}\). First calculate \(a^2 + b^2\).</span></div>
     <div class="feedback" id="fb-a5-1"></div>
   </div>
 
   <!-- Aufgabe 14 – Distanz zweier Punkte -->
   <div class="aufgabe" id="a5-2">
-    <div class="aufgabe-nr">Aufgabe 14 – Abstand zweier Punkte im Raum</div>
+    <div class="aufgabe-nr"><span data-sp="de">Aufgabe 14 – Abstand zweier Punkte im Raum</span><span data-sp="en">Task 14 – distance between two points in space</span></div>
     <div class="aufgabe-text">
-      Gegeben: \(A(1|2|2)\) und \(B(4|6|2)\).<br>
-      Berechne den Abstand \(|AB|\). (Ergebnis auf eine Dezimalstelle runden)
+      <span data-sp="de">Gegeben: \(A(1|2|2)\) und \(B(4|6|2)\).<br>
+      Berechnen Sie den Abstand \(|AB|\). (Ergebnis auf eine Dezimalstelle runden)</span><span data-sp="en">Given: \(A(1|2|2)\) and \(B(4|6|2)\).<br>
+      Calculate the distance \(|AB|\). (Round the result to one decimal place)</span>
     </div>
     <div class="eingabe-row">
       <span class="eingabe-label">\(|AB| =\)</span>
       <input type="number" id="wdh-2" inputmode="numeric" placeholder="?" step="0.1">
     </div>
-    <button class="leer-btn" id="clr-a5-2" onclick="leeren('a5-2')">Leeren</button>
-    <button class="prüf-btn" onclick="prüfeWdh2()">Prüfen</button>
-    <button class="tipp-btn" onclick="toggleTipp('t4-2')">💡 Hinweis</button>
-    <div class="tipp-inhalt" id="t4-2">Berechne zuerst \(\overrightarrow{AB}\), dann \(|\overrightarrow{AB}| = \sqrt{(b_1-a_1)^2 + (b_2-a_2)^2 + (b_3-a_3)^2}\).</div>
+    <button class="leer-btn" id="clr-a5-2" onclick="leeren('a5-2')"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button>
+    <button class="prüf-btn" onclick="prüfeWdh2()"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button>
+    <button class="tipp-btn" onclick="toggleTipp('t4-2')"><span data-sp="de">💡 Hinweis</span><span data-sp="en">💡 Hint</span></button>
+    <div class="tipp-inhalt" id="t4-2"><span data-sp="de">Berechnen Sie zuerst \(\overrightarrow{AB}\), dann \(|\overrightarrow{AB}| = \sqrt{(b_1-a_1)^2 + (b_2-a_2)^2 + (b_3-a_3)^2}\).</span><span data-sp="en">First calculate \(\overrightarrow{AB}\), then \(|\overrightarrow{AB}| = \sqrt{(b_1-a_1)^2 + (b_2-a_2)^2 + (b_3-a_3)^2}\).</span></div>
     <div class="feedback" id="fb-a5-2"></div>
   </div>
 
   <!-- Aufgabe 15 – MC Pythagoras -->
   <div class="aufgabe" id="a5-3">
-    <div class="aufgabe-nr">Aufgabe 15 – Richtig oder Falsch?</div>
+    <div class="aufgabe-nr"><span data-sp="de">Aufgabe 15 – Richtig oder Falsch?</span><span data-sp="en">Task 15 – true or false?</span></div>
     <div class="aufgabe-text">
-      Der Vektor \(\vec{v} = \begin{pmatrix} 3 \\ 0 \\ 4 \end{pmatrix}\) hat die Länge …
+      <span data-sp="de">Der Vektor \(\vec{v} = \begin{pmatrix} 3 \\ 0 \\ 4 \end{pmatrix}\) hat die Länge …</span><span data-sp="en">The vector \(\vec{v} = \begin{pmatrix} 3 \\ 0 \\ 4 \end{pmatrix}\) has the length …</span>
     </div>
     <div class="mc-grid">
       <button class="mc-btn" onclick="mcWdh(this, false)">3</button>
@@ -1296,21 +1552,21 @@ input[type="range"]::-webkit-slider-thumb {
 
 <!-- ======================= KARTE 5: AUSWERTUNG ======================= -->
 <div class="karte" id="karte-6">
-  <div class="karte-titel">🏆 Auswertung</div>
-  <div class="karte-untertitel">Dein Ergebnis im Überblick.</div>
+  <div class="karte-titel"><span data-sp="de">🏆 Auswertung</span><span data-sp="en">🏆 Results</span></div>
+  <div class="karte-untertitel"><span data-sp="de">Ihr Ergebnis im Überblick.</span><span data-sp="en">Your result at a glance.</span></div>
 
   <div class="auswertung-grid">
     <div class="stat-card">
       <div class="stat-zahl" id="stat-richtig" style="color:var(--green)">–</div>
-      <div class="stat-label">Richtig</div>
+      <div class="stat-label"><span data-sp="de">Richtig</span><span data-sp="en">Correct</span></div>
     </div>
     <div class="stat-card">
       <div class="stat-zahl" id="stat-falsch" style="color:var(--red)">–</div>
-      <div class="stat-label">Falsch</div>
+      <div class="stat-label"><span data-sp="de">Falsch</span><span data-sp="en">False</span></div>
     </div>
     <div class="stat-card">
       <div class="stat-zahl" id="stat-prozent" style="color:var(--accent)">–</div>
-      <div class="stat-label">Richtig</div>
+      <div class="stat-label"><span data-sp="de">Richtig</span><span data-sp="en">Correct</span></div>
     </div>
   </div>
 
@@ -1318,10 +1574,11 @@ input[type="range"]::-webkit-slider-thumb {
 </div>
 
 <!-- Weiter-Button -->
-<button id="weiter-btn" onclick="zeigeKarte(6)">🏆 Zur Auswertung →</button>
+<button id="weiter-btn" onclick="zeigeKarte(6)"><span data-sp="de">🏆 Zur Auswertung →</span><span data-sp="en">🏆 To the evaluation →</span></button>
 
 </main>
 
+<script>/* SPRACHE: Attribute (TEIL 3.9) */(function(){if(!window.SPRACHE||!SPRACHE.en)return;document.querySelectorAll('[data-sp-attr]').forEach(function(e){var m={};try{m=JSON.parse(e.getAttribute('data-sp-attr'));}catch(x){}Object.keys(m).forEach(function(k){if(k==='#text'){if(e.tagName==='TEXTAREA')e.value=m[k];else e.textContent=m[k];}else e.setAttribute(k,m[k]);});});})();</script>
 <script>
 // ==================== STATE ====================
 let niveau = 'G';
@@ -1334,31 +1591,31 @@ const aufgaben = {
   G: {
     // Karte 0
     'a0-1': {
-      text: 'Gib die Koordinaten des Punktes <span class="pkt">A(x₁|x₂|x₃)</span> an, wenn A bei x₁ = <strong>3</strong>, x₂ = <strong>2</strong> und x₃ = <strong>1</strong> liegt.',
+      text: SP('Geben Sie die Koordinaten des Punktes <span class="pkt">A(x₁|x₂|x₃)</span> an, wenn A bei x₁ = <strong>3</strong>, x₂ = <strong>2</strong> und x₃ = <strong>1</strong> liegt.', 'Give the coordinates of the point <span class="pkt">A(x₁|x₂|x₃)</span> if A is at x₁ = <strong>3</strong>, x₂ = <strong>2</strong> and x₃ = <strong>1</strong>.'),
       antwort: [3, 2, 1],
-      tipp: 'Gehe entlang der x₁-Achse 3 Einheiten, dann 2 entlang x₂, dann 1 nach oben (x₃).',
+      tipp: SP('Gehen Sie entlang der x₁-Achse 3 Einheiten, dann 2 entlang x₂, dann 1 nach oben (x₃).', 'Go 3 units along the x₁-axis, then 2 along x₂, then 1 upwards (x₃).'),
       typ: 'koord'
     },
     'a0-2': {
-      text: 'Welche Koordinaten hat der Punkt <span class="pkt">B</span> bei x₁ = <strong>−1</strong>, x₂ = <strong>4</strong>, x₃ = <strong>0</strong>?',
+      text: SP('Welche Koordinaten hat der Punkt <span class="pkt">B</span> bei x₁ = <strong>−1</strong>, x₂ = <strong>4</strong>, x₃ = <strong>0</strong>?', 'What are the coordinates of the point <span class="pkt">B</span> at x₁ = <strong>−1</strong>, x₂ = <strong>4</strong>, x₃ = <strong>0</strong>?'),
       antwort: [-1, 4, 0],
-      tipp: 'x₃ = 0 bedeutet: der Punkt liegt in der x₁x₂-Ebene (auf dem „Boden").',
+      tipp: SP('x₃ = 0 bedeutet: der Punkt liegt in der x₁x₂-Ebene (auf dem „Boden").', 'x₃ = 0 means: the point lies in the x₁x₂-plane (on the "floor").'),
       typ: 'koord'
     },
     'a0-3': {
-      text: 'Der Punkt <span class="pkt">C(0|0|5)</span> liegt auf …',
-      optionen: ['der x₁-Achse', 'der x₂-Achse', 'der x₃-Achse', 'im Ursprung'],
+      text: SP('Der Punkt <span class="pkt">C(0|0|5)</span> liegt auf …', 'The point <span class="pkt">C(0|0|5)</span> lies on …'),
+      optionen: [SP('der x₁-Achse', 'the x₁-axis'), SP('der x₂-Achse', 'the x₂-axis'), SP('der x₃-Achse', 'the x₃-axis'), SP('im Ursprung', 'at the origin')],
       richtig: 2
     },
     // Karte 1
     'a1-2': {
-      text: 'Der Punkt <span class="pkt">D</span> liegt auf der <strong>x₂-Achse</strong> mit x₂ = 6. Gib alle drei Koordinaten von D an.',
+      text: SP('Der Punkt <span class="pkt">D</span> liegt auf der <strong>x₂-Achse</strong> mit x₂ = 6. Geben Sie alle drei Koordinaten von D an.', 'The point <span class="pkt">D</span> lies on the <strong>x₂-axis</strong> with x₂ = 6. Give all three coordinates of D.'),
       antwort: [0, 6, 0],
-      tipp: 'Punkte auf der x₂-Achse haben x₁ = 0 und x₃ = 0.',
+      tipp: SP('Punkte auf der x₂-Achse haben x₁ = 0 und x₃ = 0.', 'Points on the x₂-axis have x₁ = 0 and x₃ = 0.'),
       typ: 'koord'
     },
     'a1-3': {
-      text: 'Was ist der <span data-tooltip="Verbindet den Ursprung O mit dem Punkt P">Ortsvektor</span> des Punktes <span class="pkt">P(2|−3|1)</span>?',
+      text: SP('Was ist der <span data-tooltip="Verbindet den Ursprung O mit dem Punkt P">Ortsvektor</span> des Punktes <span class="pkt">P(2|−3|1)</span>?', 'What is the <span data-tooltip="Connects the origin O to the point P">position vector</span> of the point <span class="pkt">P(2|−3|1)</span>?'),
       optionen: [
         '\\(\\overrightarrow{OP} = \\begin{pmatrix} -2 \\\\ 3 \\\\ -1 \\end{pmatrix}\\)',
         '\\(\\overrightarrow{OP} = \\begin{pmatrix} 2 \\\\ -3 \\\\ 1 \\end{pmatrix}\\)',
@@ -1369,36 +1626,36 @@ const aufgaben = {
     },
     // Karte 2
     'a2-1': {
-      text: 'Berechne den Vektor \\(\\overrightarrow{AB}\\) für <span class="pkt">A(1|2|3)</span> und <span class="pkt">B(4|5|7)</span>.',
+      text: SP('Berechnen Sie den Vektor \\(\\overrightarrow{AB}\\) für <span class="pkt">A(1|2|3)</span> und <span class="pkt">B(4|5|7)</span>.', 'Calculate the vector \\(\\overrightarrow{AB}\\) for <span class="pkt">A(1|2|3)</span> and <span class="pkt">B(4|5|7)</span>.'),
       antwort: [3, 3, 4],
       tipp: '\\(\\overrightarrow{AB} = \\begin{pmatrix} b_1 - a_1 \\\\ b_2 - a_2 \\\\ b_3 - a_3 \\end{pmatrix} = \\begin{pmatrix} 4-1 \\\\ 5-2 \\\\ 7-3 \\end{pmatrix}\\)',
       typ: 'vektor'
     },
     'a2-2': {
-      text: 'Berechne \\(\\overrightarrow{PQ}\\) für <span class="pkt">P(0|3|−1)</span> und <span class="pkt">Q(2|0|4)</span>.',
+      text: SP('Berechnen Sie \\(\\overrightarrow{PQ}\\) für <span class="pkt">P(0|3|−1)</span> und <span class="pkt">Q(2|0|4)</span>.', 'Calculate \\(\\overrightarrow{PQ}\\) for <span class="pkt">P(0|3|−1)</span> and <span class="pkt">Q(2|0|4)</span>.'),
       antwort: [2, -3, 5],
       tipp: '\\(\\overrightarrow{PQ} = \\begin{pmatrix} 2-0 \\\\ 0-3 \\\\ 4-(-1) \\end{pmatrix}\\)',
       typ: 'vektor'
     },
     'a2-3': {
-      text: 'Was gilt für \\(\\overrightarrow{AB}\\) und \\(\\overrightarrow{BA}\\)?',
+      text: SP('Was gilt für \\(\\overrightarrow{AB}\\) und \\(\\overrightarrow{BA}\\)?', 'What is true for \\(\\overrightarrow{AB}\\) and \\(\\overrightarrow{BA}\\)?'),
       optionen: [
-        'Sie sind gleich',
-        'Sie sind entgegengesetzt: \\(\\overrightarrow{BA} = -\\overrightarrow{AB}\\)',
-        'Ihre Längen sind verschieden',
-        'Sie haben dieselbe Richtung'
+        SP('Sie sind gleich', 'They are equal'),
+        SP('Sie sind entgegengesetzt: \\(\\overrightarrow{BA} = -\\overrightarrow{AB}\\)', 'They are opposite: \\(\\overrightarrow{BA} = -\\overrightarrow{AB}\\)'),
+        SP('Ihre Längen sind verschieden', 'Their lengths are different'),
+        SP('Sie haben dieselbe Richtung', 'They have the same direction')
       ],
       richtig: 1
     },
     // Karte 3
     'a3-1': {
-      text: 'Berechne \\(\\vec{a} + \\vec{b}\\) für \\(\\vec{a} = \\begin{pmatrix} 1 \\\\ -2 \\\\ 3 \\end{pmatrix}\\) und \\(\\vec{b} = \\begin{pmatrix} 4 \\\\ 5 \\\\ -1 \\end{pmatrix}\\).',
+      text: SP('Berechnen Sie \\(\\vec{a} + \\vec{b}\\) für \\(\\vec{a} = \\begin{pmatrix} 1 \\\\ -2 \\\\ 3 \\end{pmatrix}\\) und \\(\\vec{b} = \\begin{pmatrix} 4 \\\\ 5 \\\\ -1 \\end{pmatrix}\\).', 'Calculate \\(\\vec{a} + \\vec{b}\\) for \\(\\vec{a} = \\begin{pmatrix} 1 \\\\ -2 \\\\ 3 \\end{pmatrix}\\) and \\(\\vec{b} = \\begin{pmatrix} 4 \\\\ 5 \\\\ -1 \\end{pmatrix}\\).'),
       antwort: [5, 3, 2],
-      tipp: 'Addiere komponentenweise: \\(\\begin{pmatrix} 1+4 \\\\ -2+5 \\\\ 3+(-1) \\end{pmatrix}\\)',
+      tipp: SP('Addieren Sie komponentenweise: \\(\\begin{pmatrix} 1+4 \\\\ -2+5 \\\\ 3+(-1) \\end{pmatrix}\\)', 'Add component by component: \\(\\begin{pmatrix} 1+4 \\\\ -2+5 \\\\ 3+(-1) \\end{pmatrix}\\)'),
       typ: 'vektor'
     },
     'a3-2': {
-      text: 'Was ist der Gegenvektor von \\(\\vec{v} = \\begin{pmatrix} 2 \\\\ -5 \\\\ 3 \\end{pmatrix}\\)?',
+      text: SP('Was ist der Gegenvektor von \\(\\vec{v} = \\begin{pmatrix} 2 \\\\ -5 \\\\ 3 \\end{pmatrix}\\)?', 'What is the opposite vector of \\(\\vec{v} = \\begin{pmatrix} 2 \\\\ -5 \\\\ 3 \\end{pmatrix}\\)?'),
       optionen: [
         '\\(\\begin{pmatrix} 2 \\\\ -5 \\\\ 3 \\end{pmatrix}\\)',
         '\\(\\begin{pmatrix} -2 \\\\ 5 \\\\ -3 \\end{pmatrix}\\)',
@@ -1408,7 +1665,7 @@ const aufgaben = {
       richtig: 1
     },
     'a3-3': {
-      text: 'Berechne die Länge \\(|\\vec{v}|\\) für \\(\\vec{v} = \\begin{pmatrix} 0 \\\\ 4 \\\\ 3 \\end{pmatrix}\\).',
+      text: SP('Berechnen Sie die Länge \\(|\\vec{v}|\\) für \\(\\vec{v} = \\begin{pmatrix} 0 \\\\ 4 \\\\ 3 \\end{pmatrix}\\).', 'Calculate the length \\(|\\vec{v}|\\) for \\(\\vec{v} = \\begin{pmatrix} 0 \\\\ 4 \\\\ 3 \\end{pmatrix}\\).'),
       antwort: [5],
       tipp: '\\(|\\vec{v}| = \\sqrt{0^2 + 4^2 + 3^2} = \\sqrt{0 + 16 + 9} = \\sqrt{25}\\)',
       typ: 'zahl'
@@ -1417,30 +1674,30 @@ const aufgaben = {
 
   F: {
     'a0-1': {
-      text: 'Ein Punkt liegt bei x₁ = <strong>−2</strong>, x₂ = <strong>0</strong>, x₃ = <strong>3</strong>. Gib die Koordinaten an.',
+      text: SP('Ein Punkt liegt bei x₁ = <strong>−2</strong>, x₂ = <strong>0</strong>, x₃ = <strong>3</strong>. Geben Sie die Koordinaten an.', 'A point is at x₁ = <strong>−2</strong>, x₂ = <strong>0</strong>, x₃ = <strong>3</strong>. Give the coordinates.'),
       antwort: [-2, 0, 3],
-      tipp: 'x₂ = 0 bedeutet: der Punkt liegt in der x₁x₃-Ebene.',
+      tipp: SP('x₂ = 0 bedeutet: der Punkt liegt in der x₁x₃-Ebene.', 'x₂ = 0 means: the point lies in the x₁x₃-plane.'),
       typ: 'koord'
     },
     'a0-2': {
-      text: 'Welche Koordinaten hat der Punkt <span class="pkt">E</span> mit x₁ = <strong>−3</strong>, x₂ = <strong>−3</strong>, x₃ = <strong>4</strong>?',
+      text: SP('Welche Koordinaten hat der Punkt <span class="pkt">E</span> mit x₁ = <strong>−3</strong>, x₂ = <strong>−3</strong>, x₃ = <strong>4</strong>?', 'What are the coordinates of the point <span class="pkt">E</span> with x₁ = <strong>−3</strong>, x₂ = <strong>−3</strong>, x₃ = <strong>4</strong>?'),
       antwort: [-3, -3, 4],
-      tipp: 'Negative Koordinaten: Gehe in die negative Richtung der jeweiligen Achse.',
+      tipp: SP('Negative Koordinaten: Gehen Sie in die negative Richtung der jeweiligen Achse.', 'Negative coordinates: go in the negative direction of the respective axis.'),
       typ: 'koord'
     },
     'a0-3': {
-      text: 'Welcher Punkt liegt in der <span data-tooltip="Ebene mit x₃ = 0">x₁x₂-Ebene</span>?',
+      text: SP('Welcher Punkt liegt in der <span data-tooltip="Ebene mit x₃ = 0">x₁x₂-Ebene</span>?', 'Which point lies in the <span data-tooltip="Plane with x₃ = 0">x₁x₂-plane</span>?'),
       optionen: ['\\(A(1|2|3)\\)', '\\(B(0|4|0)\\)', '\\(C(3|1|0)\\)', '\\(D(0|0|2)\\)'],
       richtig: 2
     },
     'a1-2': {
-      text: 'Der Punkt <span class="pkt">F</span> liegt in der x₁x₃-Ebene mit x₁ = −2 und x₃ = 5. Gib alle Koordinaten an.',
+      text: SP('Der Punkt <span class="pkt">F</span> liegt in der x₁x₃-Ebene mit x₁ = −2 und x₃ = 5. Geben Sie alle Koordinaten an.', 'The point <span class="pkt">F</span> lies in the x₁x₃-plane with x₁ = −2 and x₃ = 5. Give all coordinates.'),
       antwort: [-2, 0, 5],
-      tipp: 'In der x₁x₃-Ebene gilt: x₂ = 0.',
+      tipp: SP('In der x₁x₃-Ebene gilt: x₂ = 0.', 'In the x₁x₃-plane: x₂ = 0.'),
       typ: 'koord'
     },
     'a1-3': {
-      text: 'Welcher Ortsvektor gehört zu <span class="pkt">P(−4|0|7)</span>?',
+      text: SP('Welcher Ortsvektor gehört zu <span class="pkt">P(−4|0|7)</span>?', 'Which position vector belongs to <span class="pkt">P(−4|0|7)</span>?'),
       optionen: [
         '\\(\\begin{pmatrix} 4 \\\\ 0 \\\\ 7 \\end{pmatrix}\\)',
         '\\(\\begin{pmatrix} -4 \\\\ 0 \\\\ 7 \\end{pmatrix}\\)',
@@ -1450,19 +1707,19 @@ const aufgaben = {
       richtig: 1
     },
     'a2-1': {
-      text: 'Berechne \\(\\overrightarrow{AB}\\) für <span class="pkt">A(−3|1|2)</span> und <span class="pkt">B(0|−2|5)</span>.',
+      text: SP('Berechnen Sie \\(\\overrightarrow{AB}\\) für <span class="pkt">A(−3|1|2)</span> und <span class="pkt">B(0|−2|5)</span>.', 'Calculate \\(\\overrightarrow{AB}\\) for <span class="pkt">A(−3|1|2)</span> and <span class="pkt">B(0|−2|5)</span>.'),
       antwort: [3, -3, 3],
       tipp: '\\(b_1 - a_1 = 0-(-3) = 3\\)',
       typ: 'vektor'
     },
     'a2-2': {
-      text: 'Berechne \\(\\overrightarrow{MN}\\) für <span class="pkt">M(2|−4|6)</span> und <span class="pkt">N(−1|0|−2)</span>.',
+      text: SP('Berechnen Sie \\(\\overrightarrow{MN}\\) für <span class="pkt">M(2|−4|6)</span> und <span class="pkt">N(−1|0|−2)</span>.', 'Calculate \\(\\overrightarrow{MN}\\) for <span class="pkt">M(2|−4|6)</span> and <span class="pkt">N(−1|0|−2)</span>.'),
       antwort: [-3, 4, -8],
-      tipp: 'Achtung: \\(-1 - 2 = -3\\) und \\(-2 - 6 = -8\\).',
+      tipp: SP('Achtung: \\(-1 - 2 = -3\\) und \\(-2 - 6 = -8\\).', 'Careful: \\(-1 - 2 = -3\\) and \\(-2 - 6 = -8\\).'),
       typ: 'vektor'
     },
     'a2-3': {
-      text: 'Welcher Vektor führt von <span class="pkt">A(2|−1|3)</span> zurück zum Ursprung <span class="pkt">O(0|0|0)</span>?',
+      text: SP('Welcher Vektor führt von <span class="pkt">A(2|−1|3)</span> zurück zum Ursprung <span class="pkt">O(0|0|0)</span>?', 'Which vector leads from <span class="pkt">A(2|−1|3)</span> back to the origin <span class="pkt">O(0|0|0)</span>?'),
       optionen: [
         '\\(\\begin{pmatrix} 2 \\\\ -1 \\\\ 3 \\end{pmatrix}\\)',
         '\\(\\begin{pmatrix} -2 \\\\ 1 \\\\ -3 \\end{pmatrix}\\)',
@@ -1472,13 +1729,13 @@ const aufgaben = {
       richtig: 1
     },
     'a3-1': {
-      text: 'Berechne \\(\\vec{u} - \\vec{w}\\) für \\(\\vec{u} = \\begin{pmatrix} 3 \\\\ 0 \\\\ -5 \\end{pmatrix}\\) und \\(\\vec{w} = \\begin{pmatrix} -1 \\\\ 4 \\\\ 2 \\end{pmatrix}\\).',
+      text: SP('Berechnen Sie \\(\\vec{u} - \\vec{w}\\) für \\(\\vec{u} = \\begin{pmatrix} 3 \\\\ 0 \\\\ -5 \\end{pmatrix}\\) und \\(\\vec{w} = \\begin{pmatrix} -1 \\\\ 4 \\\\ 2 \\end{pmatrix}\\).', 'Calculate \\(\\vec{u} - \\vec{w}\\) for \\(\\vec{u} = \\begin{pmatrix} 3 \\\\ 0 \\\\ -5 \\end{pmatrix}\\) and \\(\\vec{w} = \\begin{pmatrix} -1 \\\\ 4 \\\\ 2 \\end{pmatrix}\\).'),
       antwort: [4, -4, -7],
       tipp: '\\(\\vec{u} - \\vec{w} = \\begin{pmatrix} 3-(-1) \\\\ 0-4 \\\\ -5-2 \\end{pmatrix}\\)',
       typ: 'vektor'
     },
     'a3-2': {
-      text: 'Der Gegenvektor von \\(\\vec{a} = \\begin{pmatrix} -3 \\\\ 1 \\\\ 0 \\end{pmatrix}\\) ist …',
+      text: SP('Der Gegenvektor von \\(\\vec{a} = \\begin{pmatrix} -3 \\\\ 1 \\\\ 0 \\end{pmatrix}\\) ist …', 'The opposite vector of \\(\\vec{a} = \\begin{pmatrix} -3 \\\\ 1 \\\\ 0 \\end{pmatrix}\\) is …'),
       optionen: [
         '\\(\\begin{pmatrix} 3 \\\\ -1 \\\\ 0 \\end{pmatrix}\\)',
         '\\(\\begin{pmatrix} -3 \\\\ -1 \\\\ 0 \\end{pmatrix}\\)',
@@ -1488,7 +1745,7 @@ const aufgaben = {
       richtig: 0
     },
     'a3-3': {
-      text: 'Berechne die Länge des Vektors \\(\\vec{a} = \\begin{pmatrix} 2 \\\\ 3 \\\\ 6 \\end{pmatrix}\\). (Ergebnis als ganze Zahl)',
+      text: SP('Berechnen Sie die Länge des Vektors \\(\\vec{a} = \\begin{pmatrix} 2 \\\\ 3 \\\\ 6 \\end{pmatrix}\\). (Ergebnis als ganze Zahl)', 'Calculate the length of the vector \\(\\vec{a} = \\begin{pmatrix} 2 \\\\ 3 \\\\ 6 \\end{pmatrix}\\). (Result as a whole number)'),
       antwort: [7],
       tipp: '\\(|\\vec{a}| = \\sqrt{4 + 9 + 36} = \\sqrt{49} = ?\\)',
       typ: 'zahl'
@@ -1497,72 +1754,72 @@ const aufgaben = {
 
   P: {
     'a0-1': {
-      text: 'Die drei Eckpunkte eines Dreiecks haben die Koordinaten<br><span class="pkt">A(1|2|3)</span>, <span class="pkt">B(4|1|3)</span>, <span class="pkt">C(1|2|6)</span>.<br>Welche zwei Punkte haben dieselbe x₁x₂-Projektionslage?',
-      optionen: ['A und B', 'A und C', 'B und C', 'Alle drei'],
+      text: SP('Die drei Eckpunkte eines Dreiecks haben die Koordinaten<br><span class="pkt">A(1|2|3)</span>, <span class="pkt">B(4|1|3)</span>, <span class="pkt">C(1|2|6)</span>.<br>Welche zwei Punkte haben dieselbe x₁x₂-Projektionslage?', 'The three vertices of a triangle have the coordinates<br><span class="pkt">A(1|2|3)</span>, <span class="pkt">B(4|1|3)</span>, <span class="pkt">C(1|2|6)</span>.<br>Which two points have the same projection onto the x₁x₂-plane?'),
+      optionen: ['A und B', 'A und C', 'B und C', SP('Alle drei', 'All three')],
       richtig: 1
     },
     'a0-2': {
-      text: 'Gib die Koordinaten des Punktes an, der durch x₁ = <strong>−5</strong>, x₂ = <strong>2</strong>, x₃ = <strong>−3</strong> beschrieben wird.',
+      text: SP('Geben Sie die Koordinaten des Punktes an, der durch x₁ = <strong>−5</strong>, x₂ = <strong>2</strong>, x₃ = <strong>−3</strong> beschrieben wird.', 'Give the coordinates of the point described by x₁ = <strong>−5</strong>, x₂ = <strong>2</strong>, x₃ = <strong>−3</strong>.'),
       antwort: [-5, 2, -3],
-      tipp: 'Achte auf die Vorzeichen.',
+      tipp: SP('Achten Sie auf die Vorzeichen.', 'Pay attention to the signs.'),
       typ: 'koord'
     },
     'a0-3': {
-      text: 'Ein Punkt hat x₁ = x₂ = x₃. Er liegt auf …',
+      text: SP('Ein Punkt hat x₁ = x₂ = x₃. Er liegt auf …', 'A point has x₁ = x₂ = x₃. It lies on …'),
       optionen: [
-        'einer Koordinatenachse',
-        'der Raumdiagonale des Einheitswürfels',
-        'der x₁x₂-Ebene',
-        'keiner besonderen Lage'
+        SP('einer Koordinatenachse', 'a coordinate axis'),
+        SP('der Raumdiagonale des Einheitswürfels', 'the space diagonal of the unit cube'),
+        SP('der x₁x₂-Ebene', 'the x₁x₂-plane'),
+        SP('keiner besonderen Lage', 'no particular position')
       ],
       richtig: 1
     },
     'a1-2': {
-      text: 'Die Punkte A, B, C und D sollen ein Quadrat bilden. Drei Punkte sind bekannt:<br><span class="pkt">A(1|1|0)</span>, <span class="pkt">B(4|1|0)</span>, <span class="pkt">C(4|4|0)</span>.<br>Gib die Koordinaten von D an.',
+      text: SP('Die Punkte A, B, C und D sollen ein Quadrat bilden. Drei Punkte sind bekannt:<br><span class="pkt">A(1|1|0)</span>, <span class="pkt">B(4|1|0)</span>, <span class="pkt">C(4|4|0)</span>.<br>Geben Sie die Koordinaten von D an.', 'The points A, B, C and D are to form a square. Three points are known:<br><span class="pkt">A(1|1|0)</span>, <span class="pkt">B(4|1|0)</span>, <span class="pkt">C(4|4|0)</span>.<br>Give the coordinates of D.'),
       antwort: [1, 4, 0],
-      tipp: 'Beim Quadrat müssen die Seiten parallel und gleich lang sein.',
+      tipp: SP('Beim Quadrat müssen die Seiten parallel und gleich lang sein.', 'In a square the sides must be parallel and of equal length.'),
       typ: 'koord'
     },
     'a1-3': {
-      text: 'Welche Aussage über Ortsvektoren ist richtig?',
+      text: SP('Welche Aussage über Ortsvektoren ist richtig?', 'Which statement about position vectors is true?'),
       optionen: [
-        'Zwei verschiedene Punkte können denselben Ortsvektor haben',
-        'Der Ortsvektor zeigt immer vom Punkt zum Ursprung',
-        'Der Ortsvektor von \\(P(a|b|c)\\) ist \\(\\begin{pmatrix} a \\\\ b \\\\ c \\end{pmatrix}\\)',
-        'Ortsvektoren haben immer die Länge 1'
+        SP('Zwei verschiedene Punkte können denselben Ortsvektor haben', 'Two different points can have the same position vector'),
+        SP('Der Ortsvektor zeigt immer vom Punkt zum Ursprung', 'The position vector always points from the point to the origin'),
+        SP('Der Ortsvektor von \\(P(a|b|c)\\) ist \\(\\begin{pmatrix} a \\\\ b \\\\ c \\end{pmatrix}\\)', 'The position vector of \\(P(a|b|c)\\) is \\(\\begin{pmatrix} a \\\\ b \\\\ c \\end{pmatrix}\\)'),
+        SP('Ortsvektoren haben immer die Länge 1', 'Position vectors always have length 1')
       ],
       richtig: 2
     },
     'a2-1': {
-      text: 'Berechne \\(\\overrightarrow{AB}\\) für <span class="pkt">A(−4|7|−2)</span> und <span class="pkt">B(1|−3|8)</span>.',
+      text: SP('Berechnen Sie \\(\\overrightarrow{AB}\\) für <span class="pkt">A(−4|7|−2)</span> und <span class="pkt">B(1|−3|8)</span>.', 'Calculate \\(\\overrightarrow{AB}\\) for <span class="pkt">A(−4|7|−2)</span> and <span class="pkt">B(1|−3|8)</span>.'),
       antwort: [5, -10, 10],
       tipp: '\\(b_1 - a_1 = 1-(-4) = 5\\)',
       typ: 'vektor'
     },
     'a2-2': {
-      text: 'Punkt <span class="pkt">A(3|−1|4)</span> und <span class="pkt">B(x₁|2|0)</span>. Der Vektor \\(\\overrightarrow{AB}\\) hat die erste Komponente <strong>−5</strong>. Wie lautet x₁?',
+      text: SP('Punkt <span class="pkt">A(3|−1|4)</span> und <span class="pkt">B(x₁|2|0)</span>. Der Vektor \\(\\overrightarrow{AB}\\) hat die erste Komponente <strong>−5</strong>. Wie lautet x₁?', 'Point <span class="pkt">A(3|−1|4)</span> and <span class="pkt">B(x₁|2|0)</span>. The vector \\(\\overrightarrow{AB}\\) has the first component <strong>−5</strong>. What is x₁?'),
       antwort: [-2, null, null],
       tipp: '\\(x_1 - 3 = -5 \\Rightarrow x_1 = ?\\)',
       typ: 'zahl'
     },
     'a2-3': {
-      text: 'Welche Aussage ist über \\(\\overrightarrow{AB} + \\overrightarrow{BC}\\) richtig?',
+      text: SP('Welche Aussage ist über \\(\\overrightarrow{AB} + \\overrightarrow{BC}\\) richtig?', 'Which statement about \\(\\overrightarrow{AB} + \\overrightarrow{BC}\\) is true?'),
       optionen: [
         '\\(\\overrightarrow{AB} + \\overrightarrow{BC} = \\overrightarrow{BA}\\)',
         '\\(\\overrightarrow{AB} + \\overrightarrow{BC} = \\overrightarrow{AC}\\)',
         '\\(\\overrightarrow{AB} + \\overrightarrow{BC} = \\overrightarrow{CB}\\)',
-        'Das ist nicht definiert'
+        SP('Das ist nicht definiert', 'This is not defined')
       ],
       richtig: 1
     },
     'a3-1': {
-      text: 'Berechne \\(2 \\cdot \\vec{u} + \\vec{w}\\) für \\(\\vec{u} = \\begin{pmatrix} 1 \\\\ -2 \\\\ 3 \\end{pmatrix}\\) und \\(\\vec{w} = \\begin{pmatrix} 4 \\\\ 1 \\\\ -1 \\end{pmatrix}\\).',
+      text: SP('Berechnen Sie \\(2 \\cdot \\vec{u} + \\vec{w}\\) für \\(\\vec{u} = \\begin{pmatrix} 1 \\\\ -2 \\\\ 3 \\end{pmatrix}\\) und \\(\\vec{w} = \\begin{pmatrix} 4 \\\\ 1 \\\\ -1 \\end{pmatrix}\\).', 'Calculate \\(2 \\cdot \\vec{u} + \\vec{w}\\) for \\(\\vec{u} = \\begin{pmatrix} 1 \\\\ -2 \\\\ 3 \\end{pmatrix}\\) and \\(\\vec{w} = \\begin{pmatrix} 4 \\\\ 1 \\\\ -1 \\end{pmatrix}\\).'),
       antwort: [6, -3, 5],
-      tipp: 'Berechne erst \\(2 \\cdot \\vec{u} = \\begin{pmatrix} 2 \\\\ -4 \\\\ 6 \\end{pmatrix}\\), dann addiere \\(\\vec{w}\\).',
+      tipp: SP('Berechnen Sie erst \\(2 \\cdot \\vec{u} = \\begin{pmatrix} 2 \\\\ -4 \\\\ 6 \\end{pmatrix}\\), dann addieren Sie \\(\\vec{w}\\).', 'First calculate \\(2 \\cdot \\vec{u} = \\begin{pmatrix} 2 \\\\ -4 \\\\ 6 \\end{pmatrix}\\), then add \\(\\vec{w}\\).'),
       typ: 'vektor'
     },
     'a3-2': {
-      text: 'Der Vektor \\(\\vec{v}\\) hat den Gegenvektor \\(\\begin{pmatrix} 5 \\\\ -2 \\\\ 0 \\end{pmatrix}\\). Was ist \\(\\vec{v}\\)?',
+      text: SP('Der Vektor \\(\\vec{v}\\) hat den Gegenvektor \\(\\begin{pmatrix} 5 \\\\ -2 \\\\ 0 \\end{pmatrix}\\). Was ist \\(\\vec{v}\\)?', 'The vector \\(\\vec{v}\\) has the opposite vector \\(\\begin{pmatrix} 5 \\\\ -2 \\\\ 0 \\end{pmatrix}\\). What is \\(\\vec{v}\\)?'),
       optionen: [
         '\\(\\begin{pmatrix} 5 \\\\ -2 \\\\ 0 \\end{pmatrix}\\)',
         '\\(\\begin{pmatrix} -5 \\\\ 2 \\\\ 0 \\end{pmatrix}\\)',
@@ -1572,7 +1829,7 @@ const aufgaben = {
       richtig: 1
     },
     'a3-3': {
-      text: 'Berechne \\(|\\vec{v}|\\) für \\(\\vec{v} = \\begin{pmatrix} 1 \\\\ 2 \\\\ 2 \\end{pmatrix}\\). (Ganze Zahl)',
+      text: SP('Berechnen Sie \\(|\\vec{v}|\\) für \\(\\vec{v} = \\begin{pmatrix} 1 \\\\ 2 \\\\ 2 \\end{pmatrix}\\). (Ganze Zahl)', 'Calculate \\(|\\vec{v}|\\) for \\(\\vec{v} = \\begin{pmatrix} 1 \\\\ 2 \\\\ 2 \\end{pmatrix}\\). (Whole number)'),
       antwort: [3],
       tipp: '\\(\\sqrt{1+4+4} = \\sqrt{9} = ?\\)',
       typ: 'zahl'
@@ -1582,7 +1839,7 @@ const aufgaben = {
 
 // ==================== MATHJAX ====================
 function mjx(el) {
-  if (window.MathJax && MathJax.typesetPromise) {
+  if(window.MathJax&&MathJax.typesetPromise) {
     MathJax.typesetPromise(el ? [el] : undefined).catch(function(){});
   }
 }
@@ -1628,25 +1885,25 @@ function leeren(id) {
 // ==================== MUSTERLÖSUNG (erst nach einem Fehler) ====================
 const MUSTERLOESUNG = {
   'a0-1':
-    '<div class="ml-schritt"><span class="ml-label">1 · Schreibweise</span>Ein Punkt im Raum wird als \\(P(x_1\\,|\\,x_2\\,|\\,x_3)\\) geschrieben – immer in dieser Reihenfolge.</div>' +
-    '<div class="ml-schritt"><span class="ml-label">2 · Werte einsetzen</span>\\(x_1 = 3\\), \\(x_2 = 2\\), \\(x_3 = 1\\)</div>' +
-    '<div class="ml-schritt"><span class="ml-label">3 · Ergebnis</span>\\(A(3\\,|\\,2\\,|\\,1)\\)</div>',
+    SP('<div class="ml-schritt"><span class="ml-label">1 · Schreibweise</span>Ein Punkt im Raum wird als \\(P(x_1\\,|\\,x_2\\,|\\,x_3)\\) geschrieben – immer in dieser Reihenfolge.</div>', '<div class="ml-schritt"><span class="ml-label">1 · Notation</span>A point in space is written as \\(P(x_1\\,|\\,x_2\\,|\\,x_3)\\) – always in this order.</div>') +
+    SP('<div class="ml-schritt"><span class="ml-label">2 · Werte einsetzen</span>\\(x_1 = 3\\), \\(x_2 = 2\\), \\(x_3 = 1\\)</div>', '<div class="ml-schritt"><span class="ml-label">2 · Substitute values</span>\\(x_1 = 3\\), \\(x_2 = 2\\), \\(x_3 = 1\\)</div>') +
+    SP('<div class="ml-schritt"><span class="ml-label">3 · Ergebnis</span>\\(A(3\\,|\\,2\\,|\\,1)\\)</div>', '<div class="ml-schritt"><span class="ml-label">3 · Result</span>\\(A(3\\,|\\,2\\,|\\,1)\\)</div>'),
   'a0-2':
-    '<div class="ml-schritt"><span class="ml-label">1 · Werte ablesen</span>\\(x_1 = -1\\), \\(x_2 = 4\\), \\(x_3 = 0\\)</div>' +
-    '<div class="ml-schritt"><span class="ml-label">2 · Bedeutung von \\(x_3 = 0\\)</span>Der Punkt liegt in der \\(x_1x_2\\)-Ebene, also „auf dem Boden“.</div>' +
-    '<div class="ml-schritt"><span class="ml-label">3 · Ergebnis</span>\\(B(-1\\,|\\,4\\,|\\,0)\\)</div>',
+    SP('<div class="ml-schritt"><span class="ml-label">1 · Werte ablesen</span>\\(x_1 = -1\\), \\(x_2 = 4\\), \\(x_3 = 0\\)</div>', '<div class="ml-schritt"><span class="ml-label">1 · Read off values</span>\\(x_1 = -1\\), \\(x_2 = 4\\), \\(x_3 = 0\\)</div>') +
+    SP('<div class="ml-schritt"><span class="ml-label">2 · Bedeutung von \\(x_3 = 0\\)</span>Der Punkt liegt in der \\(x_1x_2\\)-Ebene, also „auf dem Boden“.</div>', '<div class="ml-schritt"><span class="ml-label">2 · Meaning of \\(x_3 = 0\\)</span>The point lies in the \\(x_1x_2\\)-plane, i.e. "on the floor".</div>') +
+    SP('<div class="ml-schritt"><span class="ml-label">3 · Ergebnis</span>\\(B(-1\\,|\\,4\\,|\\,0)\\)</div>', '<div class="ml-schritt"><span class="ml-label">3 · Result</span>\\(B(-1\\,|\\,4\\,|\\,0)\\)</div>'),
   'a1-2':
-    '<div class="ml-schritt"><span class="ml-label">1 · Lage auf einer Achse</span>Liegt ein Punkt auf der \\(x_2\\)-Achse, sind die beiden anderen Koordinaten null.</div>' +
-    '<div class="ml-schritt"><span class="ml-label">2 · Einsetzen</span>\\(x_1 = 0\\), \\(x_2 = 6\\), \\(x_3 = 0\\)</div>' +
-    '<div class="ml-schritt"><span class="ml-label">3 · Ergebnis</span>\\(D(0\\,|\\,6\\,|\\,0)\\)</div>',
+    SP('<div class="ml-schritt"><span class="ml-label">1 · Lage auf einer Achse</span>Liegt ein Punkt auf der \\(x_2\\)-Achse, sind die beiden anderen Koordinaten null.</div>', '<div class="ml-schritt"><span class="ml-label">1 · Position on an axis</span>If a point lies on the \\(x_2\\)-axis, the other two coordinates are zero.</div>') +
+    SP('<div class="ml-schritt"><span class="ml-label">2 · Einsetzen</span>\\(x_1 = 0\\), \\(x_2 = 6\\), \\(x_3 = 0\\)</div>', '<div class="ml-schritt"><span class="ml-label">2 · Substitute</span>\\(x_1 = 0\\), \\(x_2 = 6\\), \\(x_3 = 0\\)</div>') +
+    SP('<div class="ml-schritt"><span class="ml-label">3 · Ergebnis</span>\\(D(0\\,|\\,6\\,|\\,0)\\)</div>', '<div class="ml-schritt"><span class="ml-label">3 · Result</span>\\(D(0\\,|\\,6\\,|\\,0)\\)</div>'),
   'a5-1':
-    '<div class="ml-schritt"><span class="ml-label">1 · Formel</span>\\(c = \\sqrt{a^2 + b^2}\\)</div>' +
-    '<div class="ml-schritt"><span class="ml-label">2 · Quadrate</span>\\(3^2 = 9\\), \\(4^2 = 16\\)</div>' +
-    '<div class="ml-schritt"><span class="ml-label">3 · Ergebnis</span>\\(c = \\sqrt{9+16} = \\sqrt{25} = 5\\)</div>',
+    SP('<div class="ml-schritt"><span class="ml-label">1 · Formel</span>\\(c = \\sqrt{a^2 + b^2}\\)</div>', '<div class="ml-schritt"><span class="ml-label">1 · Formula</span>\\(c = \\sqrt{a^2 + b^2}\\)</div>') +
+    SP('<div class="ml-schritt"><span class="ml-label">2 · Quadrate</span>\\(3^2 = 9\\), \\(4^2 = 16\\)</div>', '<div class="ml-schritt"><span class="ml-label">2 · Squares</span>\\(3^2 = 9\\), \\(4^2 = 16\\)</div>') +
+    SP('<div class="ml-schritt"><span class="ml-label">3 · Ergebnis</span>\\(c = \\sqrt{9+16} = \\sqrt{25} = 5\\)</div>', '<div class="ml-schritt"><span class="ml-label">3 · Result</span>\\(c = \\sqrt{9+16} = \\sqrt{25} = 5\\)</div>'),
   'a5-2':
-    '<div class="ml-schritt"><span class="ml-label">1 · Verbindungsvektor</span>\\(\\overrightarrow{AB} = B - A = \\begin{pmatrix}3\\\\4\\\\0\\end{pmatrix}\\)</div>' +
-    '<div class="ml-schritt"><span class="ml-label">2 · Betrag</span>\\(|\\overrightarrow{AB}| = \\sqrt{3^2+4^2+0^2} = \\sqrt{25}\\)</div>' +
-    '<div class="ml-schritt"><span class="ml-label">3 · Ergebnis</span>\\(|AB| = 5{,}0\\)</div>'
+    SP('<div class="ml-schritt"><span class="ml-label">1 · Verbindungsvektor</span>\\(\\overrightarrow{AB} = B - A = \\begin{pmatrix}3\\\\4\\\\0\\end{pmatrix}\\)</div>', '<div class="ml-schritt"><span class="ml-label">1 · Connecting vector</span>\\(\\overrightarrow{AB} = B - A = \\begin{pmatrix}3\\\\4\\\\0\\end{pmatrix}\\)</div>') +
+    SP('<div class="ml-schritt"><span class="ml-label">2 · Betrag</span>\\(|\\overrightarrow{AB}| = \\sqrt{3^2+4^2+0^2} = \\sqrt{25}\\)</div>', '<div class="ml-schritt"><span class="ml-label">2 · Magnitude</span>\\(|\\overrightarrow{AB}| = \\sqrt{3^2+4^2+0^2} = \\sqrt{25}\\)</div>') +
+    SP('<div class="ml-schritt"><span class="ml-label">3 · Ergebnis</span>\\(|AB| = 5{,}0\\)</div>', '<div class="ml-schritt"><span class="ml-label">3 · Result</span>\\(|AB| = 5.0\\)</div>')
 };
 
 function zeigeMusterloesung(id, htmlDynamisch) {
@@ -1662,7 +1919,7 @@ function zeigeMusterloesung(id, htmlDynamisch) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'ml-toggle';
-    btn.textContent = '📖 Musterlösung mit Lösungsweg';
+    btn.textContent = SP('📖 Musterlösung mit Lösungsweg', '📖 Model solution with working');
     const body = document.createElement('div');
     body.className = 'ml-box';
     btn.addEventListener('click', function () { body.classList.toggle('show'); mjx(body); });
@@ -1693,8 +1950,8 @@ function musterloesungAusAufgabe(id) {
   else if (d.typ === 'vektor') erg = '\\(\\begin{pmatrix}' + d.antwort.join('\\\\') + '\\end{pmatrix}\\)';
   else erg = '\\(' + d.antwort[0] + '\\)';
   let html = '';
-  if (d.tipp) html += '<div class="ml-schritt"><span class="ml-label">1 · Rechenweg</span>' + d.tipp + '</div>';
-  html += '<div class="ml-schritt"><span class="ml-label">' + (d.tipp ? '2' : '1') + ' · Ergebnis</span>' + erg + '</div>';
+  if (d.tipp) html += SP('<div class="ml-schritt"><span class="ml-label">1 · Rechenweg</span>', '<div class="ml-schritt"><span class="ml-label">1 · Working</span>') + d.tipp + '</div>';
+  html += '<div class="ml-schritt"><span class="ml-label">' + (d.tipp ? '2' : '1') + SP(' · Ergebnis</span>', ' · Result</span>') + erg + '</div>';
   return html;
 }
 
@@ -1747,7 +2004,7 @@ function renderTextAufgabe(id, aufg) {
   textEl.innerHTML = aufg.text;
 
   if (aufg.typ === 'koord') {
-    inputEl.innerHTML = `
+    inputEl.innerHTML = SP(`
       <div class="eingabe-row">
         <span class="eingabe-label">Koordinaten:</span>
         <div class="koord-eingabe">
@@ -1759,9 +2016,21 @@ function renderTextAufgabe(id, aufg) {
           <input type="number" id="${id}-x3" inputmode="numeric" placeholder="x₃" step="1" style="width:60px">
           <span>)</span>
         </div>
-      </div>`;
+      </div>`, `
+      <div class="eingabe-row">
+        <span class="eingabe-label">Coordinates:</span>
+        <div class="koord-eingabe">
+          <span>(</span>
+          <input type="number" id="${id}-x1" inputmode="numeric" placeholder="x₁" step="1" style="width:60px">
+          <span>|</span>
+          <input type="number" id="${id}-x2" inputmode="numeric" placeholder="x₂" step="1" style="width:60px">
+          <span>|</span>
+          <input type="number" id="${id}-x3" inputmode="numeric" placeholder="x₃" step="1" style="width:60px">
+          <span>)</span>
+        </div>
+      </div>`);
   } else if (aufg.typ === 'vektor') {
-    inputEl.innerHTML = `
+    inputEl.innerHTML = SP(`
       <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-top:0.5rem;">
         <span style="font-size:1rem;">Ergebnis:</span>
         <div style="display:flex;flex-direction:column;gap:0.2rem;border:1px solid var(--border2);border-radius:6px;padding:0.4rem 0.6rem;">
@@ -1769,13 +2038,25 @@ function renderTextAufgabe(id, aufg) {
           <input type="number" id="${id}-v2" inputmode="numeric" placeholder="?" step="1" style="width:65px">
           <input type="number" id="${id}-v3" inputmode="numeric" placeholder="?" step="1" style="width:65px">
         </div>
-      </div>`;
+      </div>`, `
+      <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-top:0.5rem;">
+        <span style="font-size:1rem;">Result:</span>
+        <div style="display:flex;flex-direction:column;gap:0.2rem;border:1px solid var(--border2);border-radius:6px;padding:0.4rem 0.6rem;">
+          <input type="number" id="${id}-v1" inputmode="numeric" placeholder="?" step="1" style="width:65px">
+          <input type="number" id="${id}-v2" inputmode="numeric" placeholder="?" step="1" style="width:65px">
+          <input type="number" id="${id}-v3" inputmode="numeric" placeholder="?" step="1" style="width:65px">
+        </div>
+      </div>`);
   } else if (aufg.typ === 'zahl') {
-    inputEl.innerHTML = `
+    inputEl.innerHTML = SP(`
       <div class="eingabe-row">
         <span class="eingabe-label">Antwort:</span>
         <input type="number" id="${id}-val" inputmode="numeric" placeholder="?" step="0.1" style="width:80px">
-      </div>`;
+      </div>`, `
+      <div class="eingabe-row">
+        <span class="eingabe-label">Answer:</span>
+        <input type="number" id="${id}-val" inputmode="numeric" placeholder="?" step="0.1" style="width:80px">
+      </div>`);
   }
 }
 
@@ -1868,11 +2149,11 @@ function zeigeFeedback(id, korrekt, d) {
   fb.className = 'feedback show ' + (korrekt ? 'correct' : 'wrong');
 
   if (korrekt) {
-    fb.innerHTML = '✅ Richtig! Sehr gut.';
+    fb.innerHTML = SP('✅ Richtig! Sehr gut.', '✅ Correct! Very good.');
     zeigeLeeren(id, false);
     versteckeMusterloesung(id);
   } else {
-    fb.innerHTML = '❌ Noch nicht richtig. Die rot markierten Felder stimmen nicht – öffne den Hinweis oder klappe unten die Musterlösung auf.';
+    fb.innerHTML = SP('❌ Noch nicht richtig. Die rot markierten Felder stimmen nicht – öffnen Sie den Hinweis oder klappen Sie unten die Musterlösung auf.', '❌ Not right yet. The fields marked red are wrong – open the hint or open the model solution below.');
     zeigeLeeren(id, true);
     zeigeMusterloesung(id);
   }
@@ -1895,7 +2176,7 @@ function mcAntwort(id, gewählt, richtig, btn, container) {
   const fb = document.getElementById('fb-' + id);
   if (fb) {
     fb.className = 'feedback show ' + (gewählt === richtig ? 'correct' : 'wrong');
-    fb.innerHTML = gewählt === richtig ? '✅ Richtig!' : '❌ Falsch. Die richtige Antwort ist grün markiert.';
+    fb.innerHTML = gewählt === richtig ? SP('✅ Richtig!', '✅ Correct!') : SP('❌ Falsch. Die richtige Antwort ist grün markiert.', '❌ Wrong. The correct answer is marked green.');
   }
   updateProgress();
   prüfeWeiterButton();
@@ -1937,12 +2218,12 @@ function renderZuordnung() {
   const folgePKT = reihenfolgeFuer('zuordnung-pkt-' + niveau, data.length);
 
   let html = '<div class="zuordnung-spalten">' +
-    '<div><div class="zuordnung-kopf">Ortsvektoren</div><div id="ov-spalte">';
+    SP('<div><div class="zuordnung-kopf">Ortsvektoren</div><div id="ov-spalte">', '<div><div class="zuordnung-kopf">Position vectors</div><div id="ov-spalte">');
   folgeOV.forEach(function (i) {
     const v = data[i];
     html += '<button class="antippen-item" data-typ="ov" data-id="' + v.id + '" onclick="zuordnungTipp(this)">' + v.ov + '</button>';
   });
-  html += '</div></div><div><div class="zuordnung-kopf">Punkte</div><div id="pkt-spalte">';
+  html += SP('</div></div><div><div class="zuordnung-kopf">Punkte</div><div id="pkt-spalte">', '</div></div><div><div class="zuordnung-kopf">Points</div><div id="pkt-spalte">');
   folgePKT.forEach(function (i) {
     const p = data[i];
     html += '<button class="antippen-item" data-typ="pkt" data-id="' + p.id + '" onclick="zuordnungTipp(this)">' + p.punkt + '</button>';
@@ -2058,7 +2339,7 @@ function prüfeZuordnung() {
 
   if (gesetzt < data.length) {
     fb.className = 'feedback show wrong';
-    fb.innerHTML = '❌ Es fehlen noch Zuordnungen: ' + gesetzt + ' von ' + data.length + ' Paaren sind gesetzt.';
+    fb.innerHTML = SP('❌ Es fehlen noch Zuordnungen: ', '❌ Some matches are still missing: ') + gesetzt + SP(' von ', ' of ') + data.length + SP(' Paaren sind gesetzt.', ' pairs have been set.');
     return;
   }
 
@@ -2070,12 +2351,12 @@ function prüfeZuordnung() {
 
   fb.className = 'feedback show ' + (allesRichtig ? 'correct' : 'wrong');
   if (allesRichtig) {
-    fb.innerHTML = '✅ Alle ' + data.length + ' Paare korrekt zugeordnet!';
+    fb.innerHTML = SP('✅ Alle ', '✅ All ') + data.length + SP(' Paare korrekt zugeordnet!', ' pairs matched correctly!');
     versteckeMusterloesung('a1-1');
     zeigeLeeren('a1-1', false);
   } else {
-    fb.innerHTML = '❌ ' + richtig + ' von ' + data.length + ' Paaren stimmen. Die falschen Paare sind rot markiert – ' +
-                   'mit „Leeren“ kannst du die Aufgabe neu bearbeiten.';
+    fb.innerHTML = '❌ ' + richtig + SP(' von ', ' of ') + data.length + SP(' Paaren stimmen. Die falschen Paare sind rot markiert – ', ' pairs are right. The wrong pairs are marked red – ') +
+                   SP('mit „Leeren“ können Sie die Aufgabe neu bearbeiten.', 'you can work on the task again with "Clear".');
     zeigeLeeren('a1-1', true);
     zeigeMusterloesung('a1-1', zuordnungMusterloesung());
   }
@@ -2085,9 +2366,9 @@ function prüfeZuordnung() {
 
 function zuordnungMusterloesung() {
   const data = zuordnungDaten[niveau];
-  let html = '<div class="ml-schritt"><span class="ml-label">Regel</span>Der Ortsvektor \\(\\overrightarrow{OP}\\) eines Punktes \\(P(p_1\\,|\\,p_2\\,|\\,p_3)\\) hat genau dessen Koordinaten als Komponenten.</div>';
+  let html = SP('<div class="ml-schritt"><span class="ml-label">Regel</span>Der Ortsvektor \\(\\overrightarrow{OP}\\) eines Punktes \\(P(p_1\\,|\\,p_2\\,|\\,p_3)\\) hat genau dessen Koordinaten als Komponenten.</div>', '<div class="ml-schritt"><span class="ml-label">Rule</span>The position vector \\(\\overrightarrow{OP}\\) of a point \\(P(p_1\\,|\\,p_2\\,|\\,p_3)\\) has exactly its coordinates as components.</div>');
   data.forEach(function (d, i) {
-    html += '<div class="ml-schritt"><span class="ml-label">Paar ' + (i + 1) + '</span>' + d.punkt + ' gehört zu ' + d.ov + '</div>';
+    html += SP('<div class="ml-schritt"><span class="ml-label">Paar ', '<div class="ml-schritt"><span class="ml-label">Pair ') + (i + 1) + '</span>' + d.punkt + SP(' gehört zu ', ' belongs to ') + d.ov + '</div>';
   });
   return html;
 }
@@ -2112,7 +2393,7 @@ function prüfeWdh1() {
   document.getElementById('wdh-1').className = korrekt ? 'correct' : 'wrong';
   const fb = document.getElementById('fb-a5-1');
   fb.className = 'feedback show ' + (korrekt ? 'correct' : 'wrong');
-  fb.innerHTML = korrekt ? '✅ Richtig! \\(c = \\sqrt{9+16} = \\sqrt{25} = 5\\)' : '❌ Noch nicht richtig. Quadriere zuerst beide Katheten und addiere sie.';
+  fb.innerHTML = korrekt ? SP('✅ Richtig! \\(c = \\sqrt{9+16} = \\sqrt{25} = 5\\)', '✅ Correct! \\(c = \\sqrt{9+16} = \\sqrt{25} = 5\\)') : SP('❌ Noch nicht richtig. Quadrieren Sie zuerst beide Katheten und addieren Sie sie.', '❌ Not right yet. First square both legs and add them.');
   aufgabenStatus['a5-1'] = korrekt ? 'richtig' : 'falsch';
   if (korrekt) {
     zeigeLeeren('a5-1', false); versteckeMusterloesung('a5-1');
@@ -2128,7 +2409,7 @@ function prüfeWdh2() {
   document.getElementById('wdh-2').className = korrekt ? 'correct' : 'wrong';
   const fb = document.getElementById('fb-a5-2');
   fb.className = 'feedback show ' + (korrekt ? 'correct' : 'wrong');
-  fb.innerHTML = korrekt ? '✅ Richtig! \\(|AB| = \\sqrt{9+16+0} = 5\\)' : '❌ Noch nicht richtig. Bilde zuerst \\(\\overrightarrow{AB}\\) und dann seinen Betrag.';
+  fb.innerHTML = korrekt ? SP('✅ Richtig! \\(|AB| = \\sqrt{9+16+0} = 5\\)', '✅ Correct! \\(|AB| = \\sqrt{9+16+0} = 5\\)') : SP('❌ Noch nicht richtig. Bilden Sie zuerst \\(\\overrightarrow{AB}\\) und dann seinen Betrag.', '❌ Not right yet. First form \\(\\overrightarrow{AB}\\) and then its magnitude.');
   aufgabenStatus['a5-2'] = korrekt ? 'richtig' : 'falsch';
   if (korrekt) {
     zeigeLeeren('a5-2', false); versteckeMusterloesung('a5-2');
@@ -2151,7 +2432,7 @@ function mcWdh(btn, korrekt) {
   });
   const fb = document.getElementById('fb-a5-3');
   fb.className = 'feedback show ' + (korrekt ? 'correct' : 'wrong');
-  fb.innerHTML = korrekt ? '✅ Richtig! \\(\\sqrt{9+0+16} = 5\\)' : '❌ Falsch. Die richtige Antwort ist grün markiert.';
+  fb.innerHTML = korrekt ? SP('✅ Richtig! \\(\\sqrt{9+0+16} = 5\\)', '✅ Correct! \\(\\sqrt{9+0+16} = 5\\)') : SP('❌ Falsch. Die richtige Antwort ist grün markiert.', '❌ Wrong. The correct answer is marked green.');
   updateProgress(); prüfeWeiterButton();
   mjx(fb);
 }
@@ -2176,8 +2457,8 @@ function prüfeA4(nr, lösung) {
   if (fb) {
     fb.className = 'feedback show ' + (korrekt ? 'correct' : 'wrong');
     fb.innerHTML = korrekt
-      ? '✅ Richtig! Gut gemacht.'
-      : '❌ Noch nicht richtig. Prüfe jede Komponente einzeln – besonders die Vorzeichen.';
+      ? SP('✅ Richtig! Gut gemacht.', '✅ Correct! Well done.')
+      : SP('❌ Noch nicht richtig. Prüfen Sie jede Komponente einzeln – besonders die Vorzeichen.', '❌ Not right yet. Check each component separately – especially the signs.');
   }
   if (korrekt) {
     zeigeLeeren(id, false);
@@ -2189,8 +2470,8 @@ function prüfeA4(nr, lösung) {
     const tippEl = document.getElementById('t4-' + nr + 'k');
     const tippTxt = tippEl ? tippEl.innerHTML : '';
     zeigeMusterloesung(id,
-      (tippTxt ? '<div class="ml-schritt"><span class="ml-label">1 · Rechenweg</span>' + tippTxt + '</div>' : '') +
-      '<div class="ml-schritt"><span class="ml-label">' + (tippTxt ? '2' : '1') + ' · Ergebnis</span>\\(\\begin{pmatrix}' + lösung.join('\\\\') + '\\end{pmatrix}\\)</div>');
+      (tippTxt ? SP('<div class="ml-schritt"><span class="ml-label">1 · Rechenweg</span>', '<div class="ml-schritt"><span class="ml-label">1 · Working</span>') + tippTxt + '</div>' : '') +
+      '<div class="ml-schritt"><span class="ml-label">' + (tippTxt ? '2' : '1') + SP(' · Ergebnis</span>\\(\\begin{pmatrix}', ' · Result</span>\\(\\begin{pmatrix}') + lösung.join('\\\\') + '\\end{pmatrix}\\)</div>');
   }
   updateProgress(); prüfeWeiterButton();
   mjx(fb);
@@ -2207,7 +2488,7 @@ function mcKombiniert(btn, id, korrekt) {
   const fb = document.getElementById('fb-' + id);
   if (fb) {
     fb.className = 'feedback show ' + (korrekt ? 'correct' : 'wrong');
-    fb.innerHTML = korrekt ? '✅ Richtig!' : '❌ Falsch. Die markierte Antwort ist korrekt.';
+    fb.innerHTML = korrekt ? SP('✅ Richtig!', '✅ Correct!') : SP('❌ Falsch. Die markierte Antwort ist korrekt.', '❌ Wrong. The marked answer is correct.');
   }
   updateProgress(); prüfeWeiterButton();
   mjx();
@@ -2247,9 +2528,9 @@ function updateProgress() {
   if (total > 0) {
     const pct = Math.round(richtig/total*100);
     let msg = '';
-    if (pct >= 80) msg = '🎉 Hervorragend! Du hast das Thema gut verstanden.';
-    else if (pct >= 60) msg = '👍 Gut gemacht! Übe noch etwas die Fehleraufgaben.';
-    else msg = '📚 Weiterüben! Schaue dir die Tipps nochmal an.';
+    if (pct >= 80) msg = SP('🎉 Hervorragend! Sie haben das Thema gut verstanden.', '🎉 Excellent! You have understood the topic well.');
+    else if (pct >= 60) msg = SP('👍 Gut gemacht! Üben Sie die Fehleraufgaben noch etwas.', '👍 Well done! Practise the tasks you got wrong a bit more.');
+    else msg = SP('📚 Weiterüben! Schauen Sie sich die Tipps noch einmal an.', '📚 Keep practising! Have another look at the tips.');
     textEl.innerHTML = msg;
   }
 }
@@ -2263,7 +2544,7 @@ function prüfeWeiterButton() {
 
   const btn = document.getElementById('weiter-btn');
   if (alleKartenFertig) {
-    btn.textContent = '🏆 Zur Auswertung →';
+    btn.textContent = SP('🏆 Zur Auswertung →', '🏆 To the evaluation →');
     btn.onclick = function () { zeigeKarte(6); };
     btn.classList.add('sichtbar');
   } else if (aktiveKarte === 5) {
@@ -2273,7 +2554,7 @@ function prüfeWeiterButton() {
     const ids = karteAufgaben[aktiveKarte];
     if (ids && ids.every(id => aufgabenStatus[id])) {
       btn.classList.add('sichtbar');
-      btn.textContent = 'Nächste Karte →';
+      btn.textContent = SP('Nächste Karte →', 'Next card →');
       btn.onclick = () => {
         if (aktiveKarte < 5) zeigeKarte(aktiveKarte + 1);
         else zeigeKarte(6);
@@ -2406,122 +2687,237 @@ document.addEventListener('DOMContentLoaded', function() {
     mjx();
   }, 800);
 });
+
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
+(function(){
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
+
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
+    }
+    return null;
+  }
+
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
+          }
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
+        }
+      }
+      aus += t.charAt(i); i++;
+    }
+    return aus;
+  }
+
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
+  }
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
+})();
 </script>
 <!-- ============================================================
-     BAUSTEIN: Neulade-Schutz Stufe 1  (v1, 16.10.2026)
-     Lernseiten-Anweisung TEIL 6 (sessionStorage).
-     Für bestehende Seiten, die NICHT mit dem Baukasten (helfer.js)
-     gebaut wurden und noch keinen eigenen sessionStorage-Schutz haben.
-     Einfügen: UNVERÄNDERT vor dem Navigations-Baustein bzw. vor dem T-Rex.
-     Wird vom Nachrüst-Skript am Marker BAUSTEIN/ENDE BAUSTEIN erkannt.
+     BAUSTEIN: Niveauwahl-Nachrüstung  (v1.3, 12.12.2026)
+     - v1.3: folgt nach der Stufenleiste nur Beiwerk ohne Aufgaben (z. B. „Aktuell: …“), zählt die
+       nächsthöhere Ebene als Leiste – sonst blieben die Aufgaben vor der Wahl sichtbar.
+     - v1.2: gewählte Stufenleisten bleiben nach dem Neuladen gewählt (sessionStorage 'aszym:<Datei>:nv'),
+       nur auf Seiten ohne Neulade-Schutz Stufe 2 (dort spielt der Klick-Baustein die Wahl nach).
+     - v1.1: klappt nichts mehr eigenmächtig auf (Seiten blenden Stufenleiste oder Karten selbst aus).
+     Lernseiten-Anweisung TEIL 2.3 („erst wählen, dann Aufgaben“) für BESTANDSSEITEN, deren
+     Stufen-Logik nicht einzeln umgebaut wird. Neue Seiten setzen die Regel selbst um.
+     Einfügen: UNVERÄNDERT direkt vor der Navigationsleiste (nach allen Seitenskripten).
 
-     Leistet NUR Stufe 1: Feldwerte (input/textarea/select), Häkchen
-     (checkbox/radio) und die zuletzt offene Karte/Tab überstehen ein
-     Neuladen. Prüfergebnisse, MC-Markierungen und Zuordnungen kommen
-     NICHT zurück – dann erneut „Prüfen". Voller Schutz = Stufe 2 (Baukasten).
-
-     Eigenständig, greift nicht in die Seitenlogik ein:
-     - speichert bei jedem input/change/click (Leeren-Knöpfe inklusive),
-     - stellt beim Laden wieder her und per MutationObserver auch Felder,
-       die die Seite erst per JavaScript nachträglich erzeugt,
-     - Schlüssel pro Feld: id ODER name ODER data-k, sonst Positions-Index;
-       alle Zugriffe in try/catch; ausschließlich sessionStorage (TEIL 6).
+     Was er tut (nach dem load-Ereignis, vor dem Nachspielen des Neulade-Schutzes Stufe 2):
+       - findet die Stufen-Knöpfe (Text beginnt mit Grundlagen/Fortgeschritten/Profi/Experte,
+         auch mit Sternen oder Farbpunkt davor) und fasst sie nach ihrem Elternelement zu Gruppen,
+       - nimmt die Vorauswahl weg (Klassen active/aktiv/on/sel/selected/aG/aF/aP),
+       - setzt darüber „👇 Wähle die Schwierigkeitsstufe.“ (Oberstufe „Wählen Sie …“,
+         Englisch „Choose your level.“),
+       - blendet in der Karte alles aus, was nach der Stufenleiste kommt, bis eine Stufe getippt
+         wird; die Seite selbst zeigt dann wie bisher die gewählte Stufe,
+       - klappt eingeklappte Stufen-Menüs auf (Knöpfe müssen sichtbar sein).
+     Eine Leiste für die ganze Seite (nicht in einer Karte): dann warten alle Karten
+     (.card/.karte/.panel) auf die Wahl, die Reiter bleiben sichtbar.
      ============================================================ -->
+<style>.nv-zu{display:none !important}.nv-hinweis{margin:10px 0 4px;font-weight:700;flex-basis:100%}</style>
 <script>
 (function(){
   "use strict";
-  var SCHLUESSEL = 'aszym:' +
-    ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v1';
-
-  function lies(){
-    try { var r = sessionStorage.getItem(SCHLUESSEL); return r ? JSON.parse(r) : {}; }
-    catch (e) { return {}; }
-  }
-  function schreib(d){
-    try { sessionStorage.setItem(SCHLUESSEL, JSON.stringify(d)); } catch (e) {}
-  }
-
-  // Stabiler Schlüssel je Feld. Bevorzugt id/name/data-k; sonst Tag+Position.
-  function feldKey(el, idx){
-    if (el.id) return '#' + el.id;
-    if (el.name) return 'n:' + el.name + ':' + idx;
-    if (el.getAttribute('data-k')) return 'k:' + el.getAttribute('data-k') + ':' + idx;
-    return 't:' + el.tagName + ':' + idx;
-  }
-
-  function alleFelder(){
-    // Felder der Seite – ohne die der Navigationsleiste/Feedback-Box (dino-*).
-    var out = [];
-    var liste = document.querySelectorAll('input, textarea, select');
-    for (var i = 0; i < liste.length; i++){
-      var el = liste[i];
-      if (el.closest && el.closest('.dino-nav, .dino-fb, .dino-home')) continue;
-      if (el.type === 'button' || el.type === 'submit' || el.type === 'file'
-          || el.type === 'hidden') continue;
-      out.push(el);
+  var RE = /^[\s⭐🌟★☆🟢🟡🟠🔴🟣🔵●○·\-–]*(Grundlagen?|Basis|Fortgeschritten|Profi|Experte|Basics|Advanced|Expert)(?![a-zäöüß])/;
+  var AKTIV = /^(active|aktiv|on|sel|selected|is-active|current|a[GFPgfp])$/;
+  var KARTE = /(^|\s)(card|karte|panel|level-card|aufgabe|tab-content|tabpanel)(\s|$)/i;
+  /* v1.3: nach der Leiste kommt nur noch Beiwerk (z. B. „Aktuell: Grundlagen“) – dann eine Ebene höher suchen */
+  var AUFG = 'input,textarea,select,button,[onclick],[contenteditable],.aufgabe,svg,canvas,iframe';
+  function nichtsDanach(el){
+    for (var n = el.nextElementSibling; n; n = n.nextElementSibling) {
+      if (/^(SCRIPT|STYLE)$/.test(n.tagName)) continue;
+      if (n.matches && n.matches(AUFG)) return false;
+      if (n.querySelector && n.querySelector(AUFG)) return false;
     }
-    return out;
+    return true;
   }
-
-  function sichern(){
-    var d = lies();
-    d.__f = d.__f || {};
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], key = feldKey(el, i);
-      if (el.type === 'checkbox' || el.type === 'radio') d.__f[key] = { c: !!el.checked };
-      else d.__f[key] = { v: el.value };
-    }
-    var aktiv = document.querySelector('.tab.aktiv, [data-ziel].aktiv, .karte.aktiv[id]');
-    if (aktiv) d.__karte = aktiv.id || aktiv.getAttribute('data-ziel') || null;
-    schreib(d);
+  function txt(b){ var t = ''; try { t = b.innerText || b.textContent || ''; } catch (e) {} return t.trim(); }
+  function los(){
+    var alle = [].slice.call(document.querySelectorAll('button,[role="button"],a.pill,span.pill,div.pill'))
+      .filter(function(b){ return !b.closest('[class*="dino"],[id^="dino"]') && RE.test(txt(b) || (b.textContent || '').trim()); });
+    var gruppen = [];
+    alle.forEach(function(b){ var g = b.parentElement; if (gruppen.indexOf(g) < 0) gruppen.push(g); });
+    var en = !!(window.SPRACHE && window.SPRACHE.en), SIE = false;
+    try { var m = document.querySelector('meta[name="klasse"]'); SIE = !!m && /^(EF|Q1|Q2)$/.test(m.content); } catch (e) {}
+    var text = '👇 ' + (en ? 'Choose your level.' : (SIE ? 'Wählen Sie die Schwierigkeitsstufe.' : 'Wähle die Schwierigkeitsstufe.'));
+    /* v1.2: einmal gewählte Leisten merken – Seiten mit eigenem Stand stellen die Stufe selbst wieder her */
+    var NVK = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':nv', gew = [];
+    try { gew = JSON.parse(sessionStorage.getItem(NVK) || '[]') || []; } catch (e) { gew = []; }
+    gruppen.forEach(function(g){
+      var ks = alle.filter(function(b){ return b.parentElement === g; });
+      if (ks.length < 2) return;
+      var hk = g.closest('[id]'), sch = (hk ? hk.id : '') + '|' + ks.map(function(b){ return (b.textContent || '').replace(/\s+/g, ' ').trim(); }).join('/');
+      if (!window.NEULADESCHUTZ2 && gew.indexOf(sch) >= 0) {   /* mit Stufe 2 spielt der Klick-Baustein die Wahl selbst nach */   /* schon gewählt: Hinweis nur verborgen einsetzen, nichts zurücksetzen */
+        var bl = g;
+        while (bl.parentElement && nichtsDanach(bl) && !KARTE.test(bl.parentElement.className || '')) bl = bl.parentElement;
+        var h0 = document.createElement('p'); h0.className = 'nv-hinweis'; h0.textContent = text; h0.style.display = 'none';
+        bl.parentElement.insertBefore(h0, bl);
+        return;
+      }
+      ks.forEach(function(b){
+        [].slice.call(b.classList).forEach(function(c){ if (AKTIV.test(c)) b.classList.remove(c); });
+        if (b.getAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false');
+        if (b.getAttribute('aria-selected')) b.setAttribute('aria-selected', 'false');
+      });
+      /* Block = Stufenleiste samt Titel; was danach in der Karte kommt, wartet auf die Wahl */
+      var block = g;
+      while (block.parentElement && nichtsDanach(block) && !KARTE.test(block.parentElement.className || '')) block = block.parentElement;
+      var hw = document.createElement('p'); hw.className = 'nv-hinweis'; hw.textContent = text;
+      block.parentElement.insertBefore(hw, block);
+      var karte = block.parentElement, zu = [];
+      var global = karte === document.body || /^(MAIN|BODY)$/.test(karte.tagName) || !karte.closest || !(KARTE.test(karte.className || '') || karte.closest('.card,.karte,.panel,section,article'));
+      if (!global) for (var n = block.nextElementSibling; n; n = n.nextElementSibling) {
+        if (/^(SCRIPT|STYLE)$/.test(n.tagName) || n.querySelector && n.querySelector('.nv-hinweis')) continue;
+        n.classList.add('nv-zu'); zu.push(n);
+      }
+      else [].slice.call(document.querySelectorAll('.card,.karte,.panel')).forEach(function(k){   /* eine Leiste für die Seite */
+        if (k.contains(g) || k.parentElement.closest('.card,.karte,.panel') || k.closest('[class*="dino"]')) return;
+        k.classList.add('nv-zu'); zu.push(k);
+      });
+      ks.forEach(function(b){
+        b.addEventListener('click', function(){
+          if (gew.indexOf(sch) < 0) { gew.push(sch); try { sessionStorage.setItem(NVK, JSON.stringify(gew)); } catch (e) {} }
+          hw.style.display = 'none';
+          zu.forEach(function(n){ n.classList.remove('nv-zu'); });
+        });
+      });
+    });
   }
-
-  function herstellen(){
-    var d = lies();
-    if (!d.__f) return;
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], s = d.__f[feldKey(el, i)];
-      if (!s) continue;
-      try {
-        if (el.type === 'checkbox' || el.type === 'radio'){
-          if (typeof s.c === 'boolean' && el.checked !== s.c){
-            el.checked = s.c;
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-        } else if (typeof s.v === 'string' && el.value !== s.v){
-          el.value = s.v;
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      } catch (e) {}
-    }
-  }
-
-  // Laufendes Sichern – auch Klicks (Leeren-Knöpfe setzen nur value, feuern kein input).
-  document.addEventListener('input',  sichern, true);
-  document.addEventListener('change', sichern, true);
-  document.addEventListener('click',  function(){ setTimeout(sichern, 0); }, true);
-
-  function start(){
-    herstellen();
-    // Felder, die die Seite erst per JS nachträglich erzeugt, nachziehen.
-    try {
-      var mo = new MutationObserver(function(){ herstellen(); });
-      mo.observe(document.body, { childList: true, subtree: true });
-      // Beobachtung nach kurzer Einschwingzeit beenden (DOM ist dann aufgebaut).
-      setTimeout(function(){ try { mo.disconnect(); } catch (e) {} }, 4000);
-    } catch (e) {}
-  }
-  if (document.readyState === 'loading')
-    document.addEventListener('DOMContentLoaded', start);
-  else start();
+  window.addEventListener('load', los);
+  window.NIVEAUWAHL = { version: 1.3 };
 })();
 </script>
-<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 1 ============ -->
+<!-- ============ ENDE BAUSTEIN Niveauwahl-Nachrüstung ============ -->
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Navigationsleiste  (v8.2, 12.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
+     - v8.2: Fähnchen hängen am sichtbaren Dino-Bild (.dino-ikon, sonst #trex/.dino-ecke) –
+       auch auf Seiten ohne #trex und wenn der Dino nicht unten rechts steht; Lage und Größe
+       folgen dem Dino bei Scrollen, Größenänderung und Ein-/Ausblenden.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -2609,6 +3005,14 @@ document.addEventListener('DOMContentLoaded', function() {
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -2620,58 +3024,185 @@ document.addEventListener('DOMContentLoaded', function() {
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function dino(){
+      var l = document.querySelectorAll('.dino-ikon, #trex, .dino-ecke');
+      for (var i = 0; i < l.length; i++) { var r = l[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return l[i]; }
+      return l[0] || null;
+    }
+    function fahnen(){
+      if (!dino() || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+      var warte = false;
+      function lege(){
+        warte = false;
+        var z = dino(), r = z ? z.getBoundingClientRect() : null;
+        if (!r || r.width === 0 || r.height === 0) { d.style.display = 'none'; return; }
+        var g = Math.min(r.width, r.height);
+        d.style.display = ''; d.style.right = 'auto'; d.style.bottom = 'auto';
+        d.style.left = (r.left + (r.width - g) / 2) + 'px'; d.style.top = (r.top + r.height - g) + 'px';
+        d.style.width = d.style.height = g + 'px';
+        d.firstChild.style.width = d.firstChild.style.height = g + 'px';
+      }
+      function bald(){ if (!warte) { warte = true; requestAnimationFrame(lege); } }
+      lege();
+      window.addEventListener('resize', bald); window.addEventListener('scroll', bald, true);
+      try { new MutationObserver(bald).observe(document.body, { attributes: true, childList: true, subtree: true }); } catch (e) {}
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -2695,8 +3226,12 @@ document.addEventListener('DOMContentLoaded', function() {
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -2859,7 +3394,7 @@ document.addEventListener('DOMContentLoaded', function() {
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -2910,6 +3445,8 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -2928,13 +3465,13 @@ document.addEventListener('DOMContentLoaded', function() {
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -2951,7 +3488,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -2961,11 +3498,11 @@ document.addEventListener('DOMContentLoaded', function() {
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });
