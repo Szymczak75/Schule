@@ -89,25 +89,262 @@
 })();
 </script>
 <!-- ============ ENDE BAUSTEIN Dauer-Speicher ============ -->
+<!-- ============================================================
+     BAUSTEIN: Sprache  (v1, 11.12.2026)
+     Lernseiten-Anweisung TEIL 3.9. Macht eine Seite zweisprachig (Deutsch/Englisch).
+     Pflicht auf jeder neuen Seite außer in Sprachfächern (Englisch, Deutsch, Französisch,
+     Latein, Spanisch, Italienisch …), DaF/DaZ und EXAM-Seiten.
+     Einfügen: UNVERÄNDERT im <head> direkt nach dem Dauer-Speicher (ohne Dauer-Speicher
+     direkt nach <meta charset>) – vor jedem anderen Skript, damit nichts flackert.
+
+     Sprachwahl (gleich wie die Story-Engine ab v26, ein Schlüssel für die ganze Website):
+       1. ?lang=en bzw. ?lang=de in der Adresse (z. B. für Links in sozialen Netzwerken) –
+          wird für die weiteren Seiten im Tab gemerkt,
+       2. sonst die Wahl in diesem Tab (sessionStorage 'aszym:sprache'),
+       3. sonst die Gerätesprache: Deutsch → Deutsch, alles andere → Englisch.
+     Der Baustein setzt <html lang="de|en"> und auf Englisch den Tab-Titel aus
+     <meta name="titel-en" content="…"> (Pflicht-Meta-Tag zweisprachiger Seiten, auch für die Startseite). Den Umschalter (halbe Flagge 🇩🇪/🇬🇧) zeigt die
+     Navigationsleiste ab v8, sobald dieser Baustein in der Seite steht.
+
+     So schreibt die Seite ihre Texte:
+       - Statisch:  <p data-sp="de">Rechne aus.</p><p data-sp="en">Work out.</p>
+                    (auch <span data-sp="…">); das jeweils andere ist per CSS ausgeblendet.
+                    Gleicher Aufbau, gleiche Reihenfolge; Aufgabenfelder, Knöpfe mit Logik
+                    und SVG stehen nur EINMAL in der Seite, nur ihre Texte doppelt.
+       - Im Skript: SP('Richtig!', 'Correct!')  bzw.  SPRACHE.en  (true/false).
+       - Datenblöcke: var DATEN = {…, en: {…}};  DATEN = SPRACHE.mische(DATEN, DATEN.en);
+                    (Objekte Feld für Feld, Listen mit Objekten Eintrag für Eintrag, andere
+                    Listen ganz – wie STORY.en.)
+       - Wechsel:   SPRACHE.setze('en'|'de') speichert die Wahl und lädt die Seite neu;
+                    der Stand bleibt (sessionStorage).
+     Kein Übersetzungsdienst – alle Texte stehen fertig in der Seite (Anweisung 8.1).
+     ============================================================ -->
+<style>
+html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:none !important;}
+</style>
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:sprache', sp = 'de';
+  try { var q = new URLSearchParams(location.search).get('lang');
+        if (q === 'en' || q === 'de') { sp = q; try { sessionStorage.setItem(KEY, q); } catch (e) {} } else q = null; } catch (e) { q = null; }
+  if (!q) {
+    var s = null; try { s = sessionStorage.getItem(KEY); } catch (e) {}
+    if (s === 'en' || s === 'de') sp = s;
+    else { var l = ''; try { l = (navigator.languages && navigator.languages[0]) || navigator.language || ''; } catch (e) {}
+           sp = !l || /^de\b/i.test(l) ? 'de' : 'en'; }
+  }
+  try { document.documentElement.lang = sp; } catch (e) {}
+  function mische(a, b){
+    if (b === undefined || b === null) return a;
+    if (Array.isArray(b)) {
+      if (!Array.isArray(a) || !b.some(function(x){ return x && typeof x === 'object' && !Array.isArray(x); })) return b;
+      return a.map(function(x, i){ return mische(x, b[i]); });
+    }
+    if (typeof b === 'object' && a && typeof a === 'object' && !Array.isArray(a)) {
+      var o = {};
+      Object.keys(a).forEach(function(k){ if (k !== 'en') o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = mische(a[k], b[k]); });
+      return o;
+    }
+    return b;
+  }
+  function setze(neu){
+    if (neu !== 'en' && neu !== 'de') return;
+    var u = null; try { u = new URL(location.href); } catch (e) {}
+    try {
+      sessionStorage.setItem(KEY, neu);
+      if (u && u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+      location.reload();
+    } catch (e) { if (u) { u.searchParams.set('lang', neu); location.replace(u.toString()); } }
+  }
+  window.SPRACHE = { sp: sp, en: sp === 'en', mische: mische, setze: setze };
+  if (sp === 'en') document.addEventListener('DOMContentLoaded', function(){   /* Titel im Tab */
+    var m = document.querySelector('meta[name="titel-en"]');
+    if (m && m.content) document.title = m.content;
+  });
+  window.SP = function(de, en){ return sp === 'en' && en != null ? en : de; };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Sprache ============ -->
+<!-- ============================================================
+     BAUSTEIN: Neulade-Schutz Stufe 2  (v1, 12.12.2026)
+     Lernseiten-Anweisung TEIL 6.1. Voller Neulade-Schutz für BESTANDSSEITEN ohne eigenes
+     Status-Objekt: Feldwerte, Prüfergebnisse, MC-Markierungen, Zuordnungen, gewählte Stufe
+     und offene Karte kommen nach dem Neuladen zurück. Ersetzt Stufe 1
+     (baustein_neuladeschutz.html) – nie beide in einer Seite. Neue Seiten bekommen weiter ein
+     eigenes Status-Objekt (wie helfer.js), nicht diesen Baustein.
+     Einfügen: UNVERÄNDERT im <head> nach Dauer-Speicher und Sprach-Baustein, vor jedem
+     anderen Skript der Seite (Nachrüst-Skript nachruesten_neuladeschutz2.py).
+
+     So funktioniert es (Klick-Protokoll):
+       - Jede Bedienung in der Seite wird der Reihe nach mitgeschrieben: Klicks (auf Knöpfe,
+         Karten, MC, Antipp-Felder, auch auf Grafiken mit Lage im Element), Eingaben in Felder
+         (letzter Wert) und Enter in Feldern. Navigationsleiste, Dino und Feedback zählen nicht.
+       - Math.random liefert je Sitzung dieselbe Zufallsfolge (Startwert im Protokoll). So
+         entstehen nach dem Neuladen dieselben Zufallsaufgaben.
+       - Beim Laden spielt der Baustein das Protokoll nach (nach dem load-Ereignis). Kurze
+         setTimeout-Pausen der Seite (≤ 3 s) laufen dabei sofort; confirm() bekommt die
+         damalige Antwort, alert() bleibt stumm.
+       - Speicher: sessionStorage 'aszym:<Datei>:v2' (der Dauer-Speicher legt die 7-Tage-Kopie
+         an, ↺ in der Navigationsleiste löscht ihn mit). Höchstens 4000 Einträge.
+     Grenzen: Seiten mit eigenem sessionStorage-Stand (Stufe 2 der Seite) brauchen ihn nicht;
+     reines Ziehen mit pointerdown/pointermove wird nicht mitgeschrieben (Zeichenfeld hat
+     seinen eigenen Speicher). Nach dem Einsetzen einmal testen: bedienen, neu laden, gleich?
+     ============================================================ -->
+<script>
+(function(){
+  "use strict";
+  var KEY = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v2';
+  var MAX = 4000, ss = null, d = null, replay = false, aktuell = null;
+  try { ss = window.sessionStorage; } catch (e) {}
+  try { d = JSON.parse(ss.getItem(KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object' || !Array.isArray(d.e)) d = { s: (Math.random() * 4294967296) >>> 0, e: [] };
+  var alt = d.e.slice();
+  function sichern(){ try { ss.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+
+  /* 1. Zufall je Sitzung wiederholbar (mulberry32) */
+  var z = d.s >>> 0;
+  Math.random = function(){
+    z = (z + 0x6D2B79F5) >>> 0; var t = z;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /* 2. Elemente über ihren Weg ab <body> wiederfinden */
+  function weg(el){
+    var p = [];
+    while (el && el.nodeType === 1 && el !== document.body) {
+      var i = 0, s = el; while ((s = s.previousElementSibling)) i++;
+      p.unshift(i); el = el.parentElement;
+    }
+    return el === document.body ? p.join('.') : null;
+  }
+  function finde(w){
+    var el = document.body; if (w === '') return el;
+    var t = w.split('.');
+    for (var i = 0; i < t.length && el; i++) el = el.children[+t[i]];
+    return el || null;
+  }
+  function fremd(el){
+    return !el || !el.closest || !!el.closest('[class*="dino"],[id^="dino"],dialog,[data-nls-aus]');
+  }
+  var ZIEL = 'button,a,input,select,textarea,label,summary,option,[role="button"],[onclick],[tabindex],[data-k],[data-stufe],[data-s],[data-level],[data-lvl],[data-lv]';
+
+  /* 3. Mitschreiben */
+  function neu(x){ if (replay || d.e.length >= MAX) return; d.e.push(x); aktuell = x; sichern(); }
+  document.addEventListener('click', function(ev){
+    if (replay || !ev.isTrusted) return;
+    var t = ev.target; if (t && t.nodeType !== 1) t = t.parentElement;
+    if (fremd(t)) return;
+    var el = (t.closest && t.closest(ZIEL)) || t;
+    if (el.tagName === 'A') { var h = el.getAttribute('href') || ''; if (h && h.charAt(0) !== '#') return; }
+    if (el.tagName === 'LABEL' && el.control) return;   /* der Klick am Feld selbst wird mitgeschrieben */
+    var w = weg(el); if (w === null) return;
+    var x = { t: 'c', p: w }, r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width && r.height && el.closest('svg,canvas')) {
+      x.fx = +((ev.clientX - r.left) / r.width).toFixed(4); x.fy = +((ev.clientY - r.top) / r.height).toFixed(4);
+    }
+    neu(x);
+  }, true);
+  function wert(ev){
+    if (replay || !ev.isTrusted) return;
+    var el = ev.target;
+    if (!el || fremd(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'button' || el.type === 'submit' || el.type === 'file') return;
+    var w = weg(el); if (w === null) return;
+    var l = d.e[d.e.length - 1];
+    if (l && l.t === 'v' && l.p === w) { l.v = el.value; sichern(); return; }
+    neu({ t: 'v', p: w, v: el.value });
+  }
+  document.addEventListener('input', wert, true);
+  document.addEventListener('change', wert, true);
+  document.addEventListener('keydown', function(ev){
+    if (replay || !ev.isTrusted || ev.key !== 'Enter') return;
+    var el = ev.target; if (fremd(el) || !/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    var w = weg(el); if (w !== null) neu({ t: 'k', p: w });
+  }, true);
+
+  /* 4. confirm/alert: Antwort merken bzw. beim Nachspielen wiedergeben */
+  var conf0 = window.confirm, alrt0 = window.alert, antworten = [];
+  window.confirm = function(){
+    if (replay) return antworten.length ? antworten.shift() : true;
+    var a = conf0.apply(window, arguments);
+    if (aktuell) { (aktuell.a = aktuell.a || []).push(!!a); sichern(); }
+    return a;
+  };
+  window.alert = function(){ if (!replay) return alrt0.apply(window, arguments); };
+
+  /* 5. Nachspielen nach dem Laden der Seite */
+  var to0 = window.setTimeout, ct0 = window.clearTimeout, warte = [], nr = 1e9;
+  function los(){
+    if (!alt.length) return;
+    replay = true;
+    window.setTimeout = function(fn, ms){
+      if (typeof fn === 'function' && !(ms > 3000)) {
+        var id = nr++, a = Array.prototype.slice.call(arguments, 2);
+        warte.push({ id: id, f: function(){ fn.apply(window, a); } }); return id;
+      }
+      return to0.apply(window, arguments);
+    };
+    window.clearTimeout = function(id){
+      for (var i = 0; i < warte.length; i++) if (warte[i].id === id) { warte.splice(i, 1); return; }
+      return ct0.apply(window, arguments);
+    };
+    function leere(){ for (var n = 0; warte.length && n < 500; n++) { try { warte.shift().f(); } catch (e) {} } }
+    var feuer = function(el, typ, o){ try { el.dispatchEvent(new MouseEvent(typ, o)); } catch (e) {} };
+    alt.forEach(function(x){
+      var el = finde(x.p); if (!el) return;
+      antworten = (x.a || []).slice();
+      try {
+        if (x.t === 'v') {
+          el.value = x.v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (x.t === 'k') {
+          ['keydown', 'keypress', 'keyup'].forEach(function(k){
+            el.dispatchEvent(new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+          });
+        } else if (x.fx != null) {
+          var r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window,
+            clientX: r.left + x.fx * r.width, clientY: r.top + x.fy * r.height };
+          feuer(el, 'click', o);
+        } else if (typeof el.click === 'function') el.click();
+        else feuer(el, 'click', { bubbles: true, cancelable: true, view: window });
+      } catch (e) {}
+      leere();
+    });
+    window.setTimeout = to0; window.clearTimeout = ct0;
+    replay = false; antworten = [];
+    leere();
+  }
+  window.addEventListener('load', function(){ to0.call(window, los, 0); });
+  window.NEULADESCHUTZ2 = { version: 1, nachspielen: function(){ return replay; } };
+})();
+</script>
+<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 2 ============ -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Übung: Umkreis und Inkreis</title>
 <meta name="description" content="Übungsseite zu Umkreis und Inkreis: konstruieren, Eigenschaften von Umkreis und Inkreis zuordnen, Umkreismittelpunkt im Koordinatensystem bestimmen und mit dem Thales-Bezug rechnen. Mit Heft-Aufgaben.">
+<meta name="description-en" content="Practice page on the circumcircle and incircle: constructing them, matching properties of the circumcircle and incircle, finding the circumcentre in a coordinate system and calculating with the link to Thales. With tasks for your exercise book.">
 <meta name="keywords" content="Umkreis, Inkreis, Mittelsenkrechte, Winkelhalbierende, Umkreismittelpunkt, Konstruktion, Koordinaten, Geometrie">
 <meta name="typ" content="Übung">
 <meta name="klasse" content="8">
 <meta name="fach" content="mathe">
 <meta name="oberthema" content="Geometrie">
 <meta name="thema" content="Umkreis und Inkreis">
+<meta name="kernkompetenzen" content="K8-19, K8-18">
 <script>
   MathJax = { tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] }, svg: { fontCache: 'global' } };
 </script>
 <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
 <style>
   :root{
-    --kopf:#2E7BC4;--kopf-dunkel:#1F5C97;--kopf-hell:#E4F0FB;
-    --papier:#F7FAFD;--tinte:#23303B;--linie:#CFDCE8;
+    --kopf:#2f5fa6;--kopf-dunkel:#1f4680;--kopf-hell:#e6eefb;
+    --papier:#f6f8fb;--tinte:#23303B;--linie:#e6eefb;
     --erfolg:#1E7A3E;--fehler:#C0271E;--akzent:#7A4E8C;--karte:#FFFFFF;
-    --gitter:#D8E2EC;--achse:#5A6B7A;--umkreis:#1C6FB8;--inkreis:#1E7A3E;
+    --gitter:#D8E2EC;--achse:#5A6B7A;--umkreis:#2f5fa6;--inkreis:#1E7A3E;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
   html,body{margin:0;padding:0;}
@@ -117,14 +354,14 @@
 
   header{background:linear-gradient(180deg,var(--kopf),var(--kopf-dunkel));color:#fff;padding:1.4rem 1rem 1.6rem;box-shadow:0 2px 8px rgba(0,0,0,.12);}
   header .wrap{display:flex;flex-direction:column;gap:.25rem;}
-  .eyebrow{font-size:.85rem;letter-spacing:.14em;text-transform:uppercase;font-weight:700;opacity:.92;}
+  .eyebrow{font-size:1rem;letter-spacing:.14em;text-transform:uppercase;font-weight:700;opacity:.92;}
   header h1{margin:.1rem 0 0;font-size:1.6rem;line-height:1.15;}
   header p{margin:.3rem 0 0;font-size:1rem;opacity:.95;max-width:46rem;}
 
   nav.tabs{position:sticky;top:0;z-index:50;background:var(--papier);border-bottom:1px solid var(--linie);padding:.5rem 0;box-shadow:0 2px 6px rgba(0,0,0,.05);}
   .tabrow{display:flex;flex-wrap:wrap;gap:.4rem;}
-  .tab{border:1px solid var(--linie);background:#fff;color:var(--tinte);border-radius:.6rem;padding:.55rem .8rem;min-height:44px;font-size:.95rem;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:.45rem;transition:transform .08s ease,background .15s ease;}
-  .tab .num{background:var(--kopf-hell);color:var(--kopf-dunkel);border-radius:50%;width:1.6rem;height:1.6rem;display:flex;align-items:center;justify-content:center;font-size:.85rem;font-weight:800;flex:none;}
+  .tab{border:1px solid var(--linie);background:#fff;color:var(--tinte);border-radius:.6rem;padding:.55rem .8rem;min-height:44px;font-size:1rem;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:.45rem;transition:transform .08s ease,background .15s ease;}
+  .tab .num{background:var(--kopf-hell);color:var(--kopf-dunkel);border-radius:50%;width:1.6rem;height:1.6rem;display:flex;align-items:center;justify-content:center;font-size:1rem;font-weight:800;flex:none;}
   .tab.done .num{background:var(--erfolg);color:#fff;}
   .tab.active{background:var(--kopf);color:#fff;border-color:var(--kopf-dunkel);}
   .tab.active .num{background:#fff;color:var(--kopf-dunkel);}
@@ -138,10 +375,10 @@
   .panel h3{margin:1.2rem 0 .4rem;font-size:1.08rem;}
 
   .stufen{display:flex;flex-wrap:wrap;gap:.5rem;margin:.2rem 0 1rem;}
-  .stufe-btn{border:1.5px solid var(--linie);background:#fff;border-radius:2rem;padding:.5rem 1rem;min-height:44px;font-size:.95rem;font-weight:700;cursor:pointer;color:var(--tinte);transition:transform .08s ease;}
+  .stufe-btn{border:1.5px solid var(--linie);background:#fff;border-radius:2rem;padding:.5rem 1rem;min-height:44px;font-size:1rem;font-weight:700;cursor:pointer;color:var(--tinte);transition:transform .08s ease;}
   .stufe-btn:active{transform:scale(.97);}
   .stufe-btn.aktiv{background:var(--kopf);color:#fff;border-color:var(--kopf-dunkel);}
-  .stufe-hint{font-size:.85rem;color:var(--tinte);opacity:.65;margin-bottom:.6rem;}
+  .stufe-hint{font-size:1rem;color:var(--tinte);opacity:.65;margin-bottom:.6rem;}
 
   .ksys-box{background:#fff;border:1px solid var(--linie);border-radius:.8rem;padding:.8rem;margin:1rem 0;}
   .ksys{width:100%;height:auto;display:block;}
@@ -169,22 +406,22 @@
   /* Paare verbinden */
   .paare{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem;margin:1rem 0;}
   .paar-spalte{display:flex;flex-direction:column;gap:.5rem;}
-  .paar-titel{font-weight:700;color:var(--kopf-dunkel);font-size:.9rem;text-transform:uppercase;letter-spacing:.05em;}
-  .paar-item{border:1.5px solid var(--linie);background:#fff;border-radius:.6rem;padding:.7rem .8rem;min-height:48px;cursor:pointer;font-size:.98rem;display:flex;align-items:center;gap:.55rem;transition:transform .08s ease,border-color .15s;}
+  .paar-titel{font-weight:700;color:var(--kopf-dunkel);font-size:1rem;text-transform:uppercase;letter-spacing:.05em;}
+  .paar-item{border:1.5px solid var(--linie);background:#fff;border-radius:.6rem;padding:.7rem .8rem;min-height:48px;cursor:pointer;font-size:1rem;display:flex;align-items:center;gap:.55rem;transition:transform .08s ease,border-color .15s;}
   .paar-item:active{transform:scale(.98);}
   .paar-item.markiert{border-color:var(--akzent);background:#F3ECF6;box-shadow:0 0 0 2px rgba(122,78,140,.2);}
-  .paar-item .badge{flex:none;width:1.7rem;height:1.7rem;border-radius:50%;color:#fff;font-weight:800;font-size:.95rem;display:none;align-items:center;justify-content:center;}
+  .paar-item .badge{flex:none;width:1.7rem;height:1.7rem;border-radius:50%;color:#fff;font-weight:800;font-size:1rem;display:none;align-items:center;justify-content:center;}
   .paar-item.verbunden .badge{display:flex;}
-  .paar-item.paar-1{border-color:#1C6FB8;background:#EAF3FB;}
-  .paar-item.paar-1 .badge{background:#1C6FB8;}
+  .paar-item.paar-1{border-color:#2f5fa6;background:#e6eefb;}
+  .paar-item.paar-1 .badge{background:#2f5fa6;}
   .paar-item.paar-2{border-color:#1E7A3E;background:#EAF6EE;}
   .paar-item.paar-2 .badge{background:#1E7A3E;}
-  .paar-item.paar-3{border-color:#C8762A;background:#FBF0E4;}
-  .paar-item.paar-3 .badge{background:#C8762A;}
+  .paar-item.paar-3{border-color:#b8860b;background:#fdf3d9;}
+  .paar-item.paar-3 .badge{background:#b8860b;}
   .paar-item.paar-4{border-color:#7A4E8C;background:#F3ECF6;}
   .paar-item.paar-4 .badge{background:#7A4E8C;}
-  .paar-item.paar-5{border-color:#2E7BC4;background:#E4F0FB;}
-  .paar-item.paar-5 .badge{background:#2E7BC4;}
+  .paar-item.paar-5{border-color:#2f5fa6;background:#e6eefb;}
+  .paar-item.paar-5 .badge{background:#2f5fa6;}
   .paar-item.paar-6{border-color:#B0357A;background:#FBE8F2;}
   .paar-item.paar-6 .badge{background:#B0357A;}
 
@@ -205,7 +442,7 @@
   .feedback.gut{display:block;background:var(--erfolg);color:#fff;}
   .feedback.schlecht{display:block;background:var(--fehler);color:#fff;}
 
-  details.tipp{margin:.7rem 0 0;border:1px solid var(--linie);border-radius:.6rem;background:#FBFDFF;overflow:hidden;}
+  details.tipp{margin:.7rem 0 0;border:1px solid var(--linie);border-radius:.6rem;background:#f6f8fb;overflow:hidden;}
   details.tipp>summary{list-style:none;cursor:pointer;padding:.7rem .9rem;min-height:44px;display:flex;align-items:center;gap:.5rem;font-weight:700;color:var(--kopf-dunkel);}
   details.tipp>summary::-webkit-details-marker{display:none;}
   details.tipp>summary::before{content:'💡';}
@@ -215,14 +452,14 @@
   .tippstufe.show{display:block;}
   .tipp-mehr{margin-top:.5rem;}
 
-  .heft{background:#FEF6E9;border:2px solid #E8923C;border-radius:.9rem;padding:1rem 1.1rem;margin:1.4rem 0;}
-  .heft .htitel{display:flex;align-items:center;gap:.55rem;font-weight:800;color:#C8762A;font-size:1.12rem;margin-bottom:.3rem;}
+  .heft{background:#fdf3d9;border:2px solid #b8860b;border-radius:.9rem;padding:1rem 1.1rem;margin:1.4rem 0;}
+  .heft .htitel{display:flex;align-items:center;gap:.55rem;font-weight:800;color:#b8860b;font-size:1.12rem;margin-bottom:.3rem;}
   .heft .htitel .ic{font-size:1.4rem;}
   .heft ol{margin:.4rem 0 .2rem 1.2rem;padding:0;}
   .heft ol li{margin:.35rem 0;}
-  .heft .vorlegen{margin-top:.8rem;background:#fff;border:1px dashed #C8762A;border-radius:.6rem;padding:.6rem .8rem;font-size:.95rem;font-weight:600;color:#C8762A;display:flex;align-items:center;gap:.5rem;}
-  details.anleitung{margin:.7rem 0 .2rem;border:1px solid #E8923C;border-radius:.6rem;background:#fff;overflow:hidden;}
-  details.anleitung>summary{list-style:none;cursor:pointer;padding:.7rem .9rem;min-height:44px;display:flex;align-items:center;gap:.5rem;font-weight:700;color:#C8762A;}
+  .heft .vorlegen{margin-top:.8rem;background:#fff;border:1px dashed #b8860b;border-radius:.6rem;padding:.6rem .8rem;font-size:1rem;font-weight:600;color:#b8860b;display:flex;align-items:center;gap:.5rem;}
+  details.anleitung{margin:.7rem 0 .2rem;border:1px solid #b8860b;border-radius:.6rem;background:#fff;overflow:hidden;}
+  details.anleitung>summary{list-style:none;cursor:pointer;padding:.7rem .9rem;min-height:44px;display:flex;align-items:center;gap:.5rem;font-weight:700;color:#b8860b;}
   details.anleitung>summary::-webkit-details-marker{display:none;}
   details.anleitung>summary::before{content:'📋';}
   details.anleitung[open]>summary::before{content:'📖';}
@@ -242,10 +479,10 @@
   .weiter-wrap.show{display:block;animation:fade .4s ease;}
   a.weiter{display:inline-flex;align-items:center;gap:.6rem;justify-content:center;background:var(--erfolg);color:#fff;text-decoration:none;font-size:1.15rem;font-weight:800;padding:.9rem 2rem;min-height:44px;border-radius:.8rem;width:100%;max-width:30rem;box-shadow:0 3px 10px rgba(30,122,62,.3);}
   a.weiter:active{transform:scale(.98);}
-  .weiter-hint{font-size:.85rem;color:var(--tinte);opacity:.6;margin-top:.5rem;}
+  .weiter-hint{font-size:1rem;color:var(--tinte);opacity:.6;margin-top:.5rem;}
 
   #trex{position:fixed;bottom:.7rem;right:.7rem;font-size:1.7rem;cursor:pointer;z-index:60;user-select:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.25));}
-  #trex .bubble{position:absolute;bottom:2.1rem;right:0;white-space:nowrap;background:var(--tinte);color:#fff;font-size:.78rem;font-weight:600;padding:.35rem .6rem;border-radius:.5rem;opacity:0;pointer-events:none;transition:opacity .2s ease;}
+  #trex .bubble{position:absolute;bottom:2.1rem;right:0;white-space:nowrap;background:var(--tinte);color:#fff;font-size:1rem;font-weight:600;padding:.35rem .6rem;border-radius:.5rem;opacity:0;pointer-events:none;transition:opacity .2s ease;}
   #trex.show .bubble{opacity:1;}
 
   @media (max-width:560px){header h1{font-size:1.35rem;}.panel{padding:1.1rem .9rem 1.3rem;}.paare{grid-template-columns:1fr;gap:.5rem;}}
@@ -264,21 +501,21 @@
 
 <header>
   <div class="wrap">
-    <span class="eyebrow">Geometrie · Klasse 8 · Übung</span>
-    <h1>Umkreis und Inkreis – üben</h1>
-    <p>Konstruiere beide Kreise, ordne ihre Eigenschaften zu und bestimme den Umkreismittelpunkt im Koordinatensystem. Zu jeder Aufgabe gehört auch eine Aufgabe für dein Heft.</p>
+    <span class="eyebrow"><span data-sp="de">Geometrie · Klasse 8 · Übung</span><span data-sp="en">Geometry · Year 8 · Practice</span></span>
+    <h1><span data-sp="de">Umkreis und Inkreis – üben</span><span data-sp="en">Circumcircle and incircle – practice</span></h1>
+    <p><span data-sp="de">Konstruiere beide Kreise, ordne ihre Eigenschaften zu und bestimme den Umkreismittelpunkt im Koordinatensystem. Zu jeder Aufgabe gehört auch eine Aufgabe für dein Heft.</span><span data-sp="en">Construct both circles, match their properties and find the circumcentre in a coordinate system. Each task also comes with a task for your exercise book.</span></p>
   </div>
 </header>
 
 <nav class="tabs">
   <div class="wrap">
     <div class="tabrow" id="tabrow">
-      <button class="tab active" data-i="0"><span class="num">1</span>Konstruieren</button>
-      <button class="tab" data-i="1"><span class="num">2</span>Eigenschaften</button>
-      <button class="tab" data-i="2"><span class="num">3</span>Im Koordinatensystem</button>
-      <button class="tab" data-i="3"><span class="num">4</span>Umkreis &amp; Thales</button>
-      <button class="tab" data-i="4"><span class="num">5</span>Wiederholung</button>
-      <button class="tab" data-i="5"><span class="num">6</span>Auswertung</button>
+      <button class="tab active" data-i="0"><span data-sp="de"><span class="num">1</span>Konstruieren</span><span data-sp="en"><span class="num">1</span>Constructing</span></button>
+      <button class="tab" data-i="1"><span data-sp="de"><span class="num">2</span>Eigenschaften</span><span data-sp="en"><span class="num">2</span>Properties</span></button>
+      <button class="tab" data-i="2"><span data-sp="de"><span class="num">3</span>Im Koordinatensystem</span><span data-sp="en"><span class="num">3</span>In the coordinate system</span></button>
+      <button class="tab" data-i="3"><span data-sp="de"><span class="num">4</span>Umkreis &amp; Thales</span><span data-sp="en"><span class="num">4</span>Circumcircle &amp; Thales</span></button>
+      <button class="tab" data-i="4"><span data-sp="de"><span class="num">5</span>Wiederholung</span><span data-sp="en"><span class="num">5</span>Revision</span></button>
+      <button class="tab" data-i="5"><span data-sp="de"><span class="num">6</span>Auswertung</span><span data-sp="en"><span class="num">6</span>Evaluation</span></button>
     </div>
   </div>
 </nav>
@@ -288,94 +525,94 @@
   <!-- KARTE 1: Konstruieren -->
   <section class="card active" data-card="0">
     <div class="panel">
-      <h2>Aufgabe 1: Konstruieren im Heft</h2>
+      <h2><span data-sp="de">Aufgabe 1: Konstruieren im Heft</span><span data-sp="en">Task 1: Constructing in your exercise book</span></h2>
       <div class="stufen" data-stufen="a1">
-        <button class="stufe-btn aktiv" data-stufe="grund">Grundlagen</button>
-        <button class="stufe-btn" data-stufe="fortg">Fortgeschritten</button>
-        <button class="stufe-btn" data-stufe="profi">Profi</button>
+        <button class="stufe-btn" data-stufe="grund"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+        <button class="stufe-btn" data-stufe="fortg"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+        <button class="stufe-btn" data-stufe="profi"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
       </div>
-      <div class="stufe-hint">Diese Aufgabe konstruierst du im Heft. Die Eingabe dient zur Selbstkontrolle.</div>
+      <div class="stufe-hint"><span data-sp="de">Diese Aufgabe konstruierst du im Heft. Die Eingabe dient zur Selbstkontrolle.</span><span data-sp="en">You construct this task in your exercise book. The input is for checking yourself.</span></div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="a1-grund">
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Umkreis konstruieren</div>
-          <p>Zeichne ein Dreieck $ABC$ und konstruiere seinen <b>Umkreis</b>.</p>
-          <details class="anleitung"><summary>Schritt-für-Schritt-Anleitung anzeigen</summary><div class="ainhalt">
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Umkreis konstruieren</span><span data-sp="en"><span class="ic">✏️</span>Constructing the circumcircle</span></div>
+          <p><span data-sp="de">Zeichne ein Dreieck $ABC$ und konstruiere seinen <b>Umkreis</b>.</span><span data-sp="en">Draw a triangle $ABC$ and construct its <b>circumcircle</b>.</span></p>
+          <details class="anleitung"><summary><span data-sp="de">Schritt-für-Schritt-Anleitung anzeigen</span><span data-sp="en">Show step-by-step instructions</span></summary><div class="ainhalt">
             <ol>
-              <li>Zeichne ein Dreieck $ABC$ (nicht zu spitz).</li>
-              <li>Konstruiere die <b>Mittelsenkrechten</b> von zwei Seiten (mit Zirkelbögen).</li>
-              <li>Der Schnittpunkt ist der Umkreismittelpunkt $U$.</li>
-              <li>Stich den Zirkel in $U$ und zeichne den Kreis durch eine Ecke – er muss durch alle drei gehen.</li>
+              <li><span data-sp="de">Zeichne ein Dreieck $ABC$ (nicht zu spitz).</span><span data-sp="en">Draw a triangle $ABC$ (not too acute).</span></li>
+              <li><span data-sp="de">Konstruiere die <b>Mittelsenkrechten</b> von zwei Seiten (mit Zirkelbögen).</span><span data-sp="en">Construct the <b>perpendicular bisectors</b> of two sides (with compass arcs).</span></li>
+              <li><span data-sp="de">Der Schnittpunkt ist der Umkreismittelpunkt $U$.</span><span data-sp="en">The point of intersection is the circumcentre $U$.</span></li>
+              <li><span data-sp="de">Stich den Zirkel in $U$ und zeichne den Kreis durch eine Ecke – er muss durch alle drei gehen.</span><span data-sp="en">Put the compass point on $U$ and draw the circle through one vertex – it must pass through all three.</span></li>
             </ol>
           </div></details>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deine Umkreis-Konstruktion deiner Lehrkraft.</div>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deine Umkreis-Konstruktion deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your circumcircle construction to your teacher.</span></div>
         </div>
-        <p class="frage-zeile" style="font-weight:600;">Zur Kontrolle: Wodurch hast du den Mittelpunkt $U$ gefunden?</p>
+        <p class="frage-zeile" style="font-weight:600;"><span data-sp="de">Zur Kontrolle: Wodurch hast du den Mittelpunkt $U$ gefunden?</span><span data-sp="en">Check: how did you find the centre $U$?</span></p>
         <div class="mc" data-mc="a1-grund" data-correct="1">
-          <button data-opt="0">Durch den Schnittpunkt der Winkelhalbierenden.</button>
-          <button data-opt="1">Durch den Schnittpunkt der Mittelsenkrechten.</button>
-          <button data-opt="2">Durch den Schnittpunkt der Höhen.</button>
+          <button data-opt="0"><span data-sp="de">Durch den Schnittpunkt der Winkelhalbierenden.</span><span data-sp="en">As the point of intersection of the angle bisectors.</span></button>
+          <button data-opt="1"><span data-sp="de">Durch den Schnittpunkt der Mittelsenkrechten.</span><span data-sp="en">As the point of intersection of the perpendicular bisectors.</span></button>
+          <button data-opt="2"><span data-sp="de">Durch den Schnittpunkt der Höhen.</span><span data-sp="en">As the point of intersection of the altitudes.</span></button>
         </div>
         <div class="feedback" data-fb="a1-grund"></div>
-        <details class="tipp" data-tipp="a1-grund"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Der Umkreis geht durch die Ecken. Welche Linie beschreibt „gleicher Abstand zu zwei Ecken“?</div>
-          <div class="tippstufe" data-ts="1">Lösung: die Mittelsenkrechten.</div>
-          <button class="action tipp-mehr" data-mehr="a1-grund">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="a1-grund"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Der Umkreis geht durch die Ecken. Welche Linie beschreibt „gleicher Abstand zu zwei Ecken“?</span><span data-sp="en">The circumcircle passes through the vertices. Which line describes "the same distance from two vertices"?</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Lösung: die Mittelsenkrechten.</span><span data-sp="en">Solution: the perpendicular bisectors.</span></div>
+          <button class="action tipp-mehr" data-mehr="a1-grund"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
       </div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="a1-fortg" style="display:none;">
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Inkreis konstruieren</div>
-          <p>Zeichne ein Dreieck $ABC$ und konstruiere seinen <b>Inkreis</b>.</p>
-          <details class="anleitung"><summary>Schritt-für-Schritt-Anleitung anzeigen</summary><div class="ainhalt">
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Inkreis konstruieren</span><span data-sp="en"><span class="ic">✏️</span>Constructing the incircle</span></div>
+          <p><span data-sp="de">Zeichne ein Dreieck $ABC$ und konstruiere seinen <b>Inkreis</b>.</span><span data-sp="en">Draw a triangle $ABC$ and construct its <b>incircle</b>.</span></p>
+          <details class="anleitung"><summary><span data-sp="de">Schritt-für-Schritt-Anleitung anzeigen</span><span data-sp="en">Show step-by-step instructions</span></summary><div class="ainhalt">
             <ol>
-              <li>Zeichne ein Dreieck $ABC$.</li>
-              <li>Konstruiere die <b>Winkelhalbierenden</b> von zwei Winkeln.</li>
-              <li>Der Schnittpunkt ist der Inkreismittelpunkt $I$.</li>
-              <li>Fälle das <b>Lot</b> von $I$ auf eine Seite – der Abstand ist der Radius. Zeichne den Kreis um $I$.</li>
+              <li><span data-sp="de">Zeichne ein Dreieck $ABC$.</span><span data-sp="en">Draw a triangle $ABC$.</span></li>
+              <li><span data-sp="de">Konstruiere die <b>Winkelhalbierenden</b> von zwei Winkeln.</span><span data-sp="en">Construct the <b>angle bisectors</b> of two angles.</span></li>
+              <li><span data-sp="de">Der Schnittpunkt ist der Inkreismittelpunkt $I$.</span><span data-sp="en">The point of intersection is the incentre $I$.</span></li>
+              <li><span data-sp="de">Fälle das <b>Lot</b> von $I$ auf eine Seite – der Abstand ist der Radius. Zeichne den Kreis um $I$.</span><span data-sp="en">Drop the <b>perpendicular</b> from $I$ to one side – this distance is the radius. Draw the circle around $I$.</span></li>
             </ol>
           </div></details>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deine Inkreis-Konstruktion deiner Lehrkraft.</div>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deine Inkreis-Konstruktion deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your incircle construction to your teacher.</span></div>
         </div>
-        <p class="frage-zeile" style="font-weight:600;">Wie hast du den Radius des Inkreises bestimmt?</p>
+        <p class="frage-zeile" style="font-weight:600;"><span data-sp="de">Wie hast du den Radius des Inkreises bestimmt?</span><span data-sp="en">How did you find the radius of the incircle?</span></p>
         <div class="mc" data-mc="a1-fortg" data-correct="2">
-          <button data-opt="0">Als Abstand von $I$ zu einer Ecke.</button>
-          <button data-opt="1">Als Hälfte einer Dreiecksseite.</button>
-          <button data-opt="2">Als Lot (senkrechter Abstand) von $I$ auf eine Seite.</button>
+          <button data-opt="0"><span data-sp="de">Als Abstand von $I$ zu einer Ecke.</span><span data-sp="en">As the distance from $I$ to a vertex.</span></button>
+          <button data-opt="1"><span data-sp="de">Als Hälfte einer Dreiecksseite.</span><span data-sp="en">As half of one side of the triangle.</span></button>
+          <button data-opt="2"><span data-sp="de">Als Lot (senkrechter Abstand) von $I$ auf eine Seite.</span><span data-sp="en">As the perpendicular (shortest) distance from $I$ to one side.</span></button>
         </div>
         <div class="feedback" data-fb="a1-fortg"></div>
-        <details class="tipp" data-tipp="a1-fortg"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Der Inkreis berührt die Seiten. Der kürzeste Abstand eines Punktes zu einer Geraden ist immer das Lot.</div>
-          <div class="tippstufe" data-ts="1">Lösung: das Lot von $I$ auf eine Seite.</div>
-          <button class="action tipp-mehr" data-mehr="a1-fortg">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="a1-fortg"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Der Inkreis berührt die Seiten. Der kürzeste Abstand eines Punktes zu einer Geraden ist immer das Lot.</span><span data-sp="en">The incircle touches the sides. The shortest distance from a point to a line is always the perpendicular.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Lösung: das Lot von $I$ auf eine Seite.</span><span data-sp="en">Solution: the perpendicular from $I$ to one side.</span></div>
+          <button class="action tipp-mehr" data-mehr="a1-fortg"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
       </div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="a1-profi" style="display:none;">
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Beide Kreise – und eine Entdeckung</div>
-          <p>Zeichne ein <b>stumpfwinkliges</b> Dreieck $ABC$ und konstruiere <b>Umkreis und Inkreis</b> in dieselbe Zeichnung.</p>
-          <details class="anleitung"><summary>Schritt-für-Schritt-Anleitung anzeigen</summary><div class="ainhalt">
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Beide Kreise – und eine Entdeckung</span><span data-sp="en"><span class="ic">✏️</span>Both circles – and a discovery</span></div>
+          <p><span data-sp="de">Zeichne ein <b>stumpfwinkliges</b> Dreieck $ABC$ und konstruiere <b>Umkreis und Inkreis</b> in dieselbe Zeichnung.</span><span data-sp="en">Draw an <b>obtuse</b> triangle $ABC$ and construct the <b>circumcircle and incircle</b> in the same drawing.</span></p>
+          <details class="anleitung"><summary><span data-sp="de">Schritt-für-Schritt-Anleitung anzeigen</span><span data-sp="en">Show step-by-step instructions</span></summary><div class="ainhalt">
             <ol>
-              <li>Zeichne ein stumpfwinkliges Dreieck (ein Winkel über $90^\circ$).</li>
-              <li>Konstruiere den Umkreis (Mittelsenkrechten) und den Inkreis (Winkelhalbierende).</li>
-              <li>Achte darauf, wo der Umkreismittelpunkt $U$ liegt.</li>
+              <li><span data-sp="de">Zeichne ein stumpfwinkliges Dreieck (ein Winkel über $90^\circ$).</span><span data-sp="en">Draw an obtuse triangle (one angle over $90^\circ$).</span></li>
+              <li><span data-sp="de">Konstruiere den Umkreis (Mittelsenkrechten) und den Inkreis (Winkelhalbierende).</span><span data-sp="en">Construct the circumcircle (perpendicular bisectors) and the incircle (angle bisectors).</span></li>
+              <li><span data-sp="de">Achte darauf, wo der Umkreismittelpunkt $U$ liegt.</span><span data-sp="en">Pay attention to where the circumcentre $U$ lies.</span></li>
             </ol>
           </div></details>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deine Zeichnung deiner Lehrkraft.</div>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deine Zeichnung deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your drawing to your teacher.</span></div>
         </div>
-        <p class="frage-zeile" style="font-weight:600;">Was beobachtest du beim Umkreismittelpunkt $U$?</p>
+        <p class="frage-zeile" style="font-weight:600;"><span data-sp="de">Was beobachtest du beim Umkreismittelpunkt $U$?</span><span data-sp="en">What do you notice about the circumcentre $U$?</span></p>
         <div class="mc" data-mc="a1-profi" data-correct="0">
-          <button data-opt="0">$U$ liegt <b>außerhalb</b> des Dreiecks (weil es stumpfwinklig ist).</button>
-          <button data-opt="1">$U$ liegt genau auf einer Ecke.</button>
-          <button data-opt="2">$U$ fällt mit dem Inkreismittelpunkt $I$ zusammen.</button>
+          <button data-opt="0"><span data-sp="de">$U$ liegt <b>außerhalb</b> des Dreiecks (weil es stumpfwinklig ist).</span><span data-sp="en">$U$ lies <b>outside</b> the triangle (because it is obtuse).</span></button>
+          <button data-opt="1"><span data-sp="de">$U$ liegt genau auf einer Ecke.</span><span data-sp="en">$U$ lies exactly on a vertex.</span></button>
+          <button data-opt="2"><span data-sp="de">$U$ fällt mit dem Inkreismittelpunkt $I$ zusammen.</span><span data-sp="en">$U$ coincides with the incentre $I$.</span></button>
         </div>
         <div class="feedback" data-fb="a1-profi"></div>
-        <details class="tipp" data-tipp="a1-profi"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Erinnere dich an die Lernseite: Bei welchen Dreiecken wandert $U$ nach außen?</div>
-          <div class="tippstufe" data-ts="1">Lösung: Bei stumpfwinkligen Dreiecken liegt $U$ außerhalb. Der Inkreismittelpunkt $I$ bleibt dagegen innen.</div>
-          <button class="action tipp-mehr" data-mehr="a1-profi">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="a1-profi"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Erinnere dich an die Lernseite: Bei welchen Dreiecken wandert $U$ nach außen?</span><span data-sp="en">Remember the learning page: for which triangles does $U$ move outside?</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Lösung: Bei stumpfwinkligen Dreiecken liegt $U$ außerhalb. Der Inkreismittelpunkt $I$ bleibt dagegen innen.</span><span data-sp="en">Solution: for obtuse triangles $U$ lies outside. The incentre $I$, on the other hand, always stays inside.</span></div>
+          <button class="action tipp-mehr" data-mehr="a1-profi"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
       </div>
     </div>
@@ -384,21 +621,21 @@
   <!-- KARTE 2: Eigenschaften zuordnen -->
   <section class="card" data-card="1">
     <div class="panel">
-      <h2>Aufgabe 2: Umkreis oder Inkreis?</h2>
-      <div class="stufe-hint">Tippe links eine Eigenschaft an, dann rechts den passenden Kreis – so entsteht ein Paar. Jede Eigenschaft gehört zu genau einem Kreis.</div>
+      <h2><span data-sp="de">Aufgabe 2: Umkreis oder Inkreis?</span><span data-sp="en">Task 2: Circumcircle or incircle?</span></h2>
+      <div class="stufe-hint"><span data-sp="de">Tippe links eine Eigenschaft an, dann rechts den passenden Kreis – so entsteht ein Paar. Jede Eigenschaft gehört zu genau einem Kreis.</span><span data-sp="en">Tap a property on the left, then the matching circle on the right – this makes a pair. Each property belongs to exactly one circle.</span></div>
 
       <div class="paare" id="paare-box">
-        <div class="paar-spalte" id="paare-links"><div class="paar-titel">Eigenschaft</div></div>
-        <div class="paar-spalte" id="paare-rechts"><div class="paar-titel">Gehört zu …</div></div>
+        <div class="paar-spalte" id="paare-links"><div class="paar-titel"><span data-sp="de">Eigenschaft</span><span data-sp="en">Property</span></div></div>
+        <div class="paar-spalte" id="paare-rechts"><div class="paar-titel"><span data-sp="de">Gehört zu …</span><span data-sp="en">Belongs to …</span></div></div>
       </div>
-      <div class="btnrow"><button class="action" id="paare-pruef">Prüfen</button><button class="action leeren" id="paare-leeren" style="display:none;">Neu beginnen</button></div>
+      <div class="btnrow"><button class="action" id="paare-pruef"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" id="paare-leeren" style="display:none;"><span data-sp="de">Neu beginnen</span><span data-sp="en">Start again</span></button></div>
       <div class="feedback" data-fb="paare"></div>
-      <details class="tipp"><summary>Tipp anzeigen</summary><div class="tippinhalt"><p>Der <b>Umkreis</b> hat mit den <b>Ecken</b> zu tun (Mittelsenkrechten, geht durch Ecken, kann außen liegen). Der <b>Inkreis</b> hat mit den <b>Seiten</b> zu tun (Winkelhalbierende, berührt Seiten, liegt immer innen).</p></div></details>
+      <details class="tipp"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt"><p><span data-sp="de">Der <b>Umkreis</b> hat mit den <b>Ecken</b> zu tun (Mittelsenkrechten, geht durch Ecken, kann außen liegen). Der <b>Inkreis</b> hat mit den <b>Seiten</b> zu tun (Winkelhalbierende, berührt Seiten, liegt immer innen).</span><span data-sp="en">The <b>circumcircle</b> is about the <b>vertices</b> (perpendicular bisectors, passes through the vertices, can lie outside). The <b>incircle</b> is about the <b>sides</b> (angle bisectors, touches the sides, always lies inside).</span></p></div></details>
 
       <div class="heft">
-        <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-        <p>Zeichne eine zweispaltige Tabelle „Umkreis | Inkreis“ und trage alle sechs Eigenschaften in die richtige Spalte ein.</p>
-        <div class="vorlegen"><span>👩‍🏫</span> Zeige deine Tabelle deiner Lehrkraft.</div>
+        <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+        <p><span data-sp="de">Zeichne eine zweispaltige Tabelle „Umkreis | Inkreis“ und trage alle sechs Eigenschaften in die richtige Spalte ein.</span><span data-sp="en">Draw a two-column table "circumcircle | incircle" and write all six properties in the right column.</span></p>
+        <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deine Tabelle deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your table to your teacher.</span></div>
       </div>
     </div>
   </section>
@@ -406,86 +643,86 @@
   <!-- KARTE 3: Koordinatensystem -->
   <section class="card" data-card="2">
     <div class="panel">
-      <h2>Aufgabe 3: Umkreismittelpunkt im Koordinatensystem</h2>
+      <h2><span data-sp="de">Aufgabe 3: Umkreismittelpunkt im Koordinatensystem</span><span data-sp="en">Task 3: The circumcentre in a coordinate system</span></h2>
       <div class="stufen" data-stufen="a3">
-        <button class="stufe-btn aktiv" data-stufe="grund">Grundlagen</button>
-        <button class="stufe-btn" data-stufe="fortg">Fortgeschritten</button>
-        <button class="stufe-btn" data-stufe="profi">Profi</button>
+        <button class="stufe-btn" data-stufe="grund"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+        <button class="stufe-btn" data-stufe="fortg"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+        <button class="stufe-btn" data-stufe="profi"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
       </div>
-      <div class="stufe-hint">Tippe auf eine Stufe zum Wechseln. Dein Stand pro Stufe bleibt erhalten.</div>
+      <div class="stufe-hint"><span data-sp="de">Tippe auf eine Stufe zum Wechseln. Dein Stand pro Stufe bleibt erhalten.</span><span data-sp="en">Tap a level to switch. Your progress at each level is kept.</span></div>
 
-      <div class="ksys-box"><svg class="ksys" id="ksys-a3" viewBox="0 0 360 360" role="img" aria-label="Koordinatensystem zu Aufgabe 3"></svg></div>
+      <div class="ksys-box"><svg data-sp-attr='{"aria-label": "Coordinate system for task 3"}' class="ksys" id="ksys-a3" viewBox="0 0 360 360" role="img" aria-label="Koordinatensystem zu Aufgabe 3"></svg></div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="a3-grund">
         <div class="arbeitsauftrag">
-          <p>Das Dreieck $A(2|2)$, $B(10|2)$, $C(2|8)$ hat bei $A$ einen <b>rechten Winkel</b>. Der Umkreismittelpunkt liegt dann in der Mitte der Hypotenuse $\overline{BC}$.</p>
+          <p><span data-sp="de">Das Dreieck $A(2|2)$, $B(10|2)$, $C(2|8)$ hat bei $A$ einen <b>rechten Winkel</b>. Der Umkreismittelpunkt liegt dann in der Mitte der Hypotenuse $\overline{BC}$.</span><span data-sp="en">The triangle $A(2|2)$, $B(10|2)$, $C(2|8)$ has a <b>right angle</b> at $A$. The circumcentre then lies at the midpoint of the hypotenuse $\overline{BC}$.</span></p>
         </div>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Zeichne das Dreieck und den Umkreis ins Koordinatensystem. Prüfe mit dem Zirkel, dass der Kreis um $U(6|5)$ durch alle drei Ecken geht.</p>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deine Zeichnung deiner Lehrkraft.</div>
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Zeichne das Dreieck und den Umkreis ins Koordinatensystem. Prüfe mit dem Zirkel, dass der Kreis um $U(6|5)$ durch alle drei Ecken geht.</span><span data-sp="en">Draw the triangle and the circumcircle in the coordinate system. Check with your compass that the circle around $U(6|5)$ passes through all three vertices.</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deine Zeichnung deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your drawing to your teacher.</span></div>
         </div>
         <div class="frage-zeile">
-          <label>Umkreismittelpunkt $U$:</label>
+          <label><span data-sp="de">Umkreismittelpunkt $U$:</span><span data-sp="en">Circumcentre $U$:</span></label>
           <span class="koord-eingabe"><span class="kl">(</span><input data-k="a3-grund-x" inputmode="decimal"><span class="sep">|</span><input data-k="a3-grund-y" inputmode="decimal"><span class="kl">)</span></span>
         </div>
-        <div class="btnrow"><button class="action" data-pruef="a3-grund">Prüfen</button><button class="action leeren" data-leeren="a3-grund" style="display:none;">Leeren</button></div>
+        <div class="btnrow"><button class="action" data-pruef="a3-grund"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" data-leeren="a3-grund" style="display:none;"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="feedback" data-fb="a3-grund"></div>
-        <details class="tipp" data-tipp="a3-grund"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Die Hypotenuse ist die längste Seite, sie liegt dem rechten Winkel gegenüber – hier $\overline{BC}$.</div>
-          <div class="tippstufe" data-ts="1">Mittle die Koordinaten von $B(10|2)$ und $C(2|8)$: $\left(\frac{10+2}{2}\,\middle|\,\frac{2+8}{2}\right)$.</div>
-          <div class="tippstufe" data-ts="2">Lösung: $U(6|5)$.</div>
-          <button class="action tipp-mehr" data-mehr="a3-grund">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="a3-grund"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Die Hypotenuse ist die längste Seite, sie liegt dem rechten Winkel gegenüber – hier $\overline{BC}$.</span><span data-sp="en">The hypotenuse is the longest side; it lies opposite the right angle – here $\overline{BC}$.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Mittle die Koordinaten von $B(10|2)$ und $C(2|8)$: $\left(\frac{10+2}{2}\,\middle|\,\frac{2+8}{2}\right)$.</span><span data-sp="en">Average the coordinates of $B(10|2)$ and $C(2|8)$: $\left(\frac{10+2}{2}\,\middle|\,\frac{2+8}{2}\right)$.</span></div>
+          <div class="tippstufe" data-ts="2"><span data-sp="de">Lösung: $U(6|5)$.</span><span data-sp="en">Solution: $U(6|5)$.</span></div>
+          <button class="action tipp-mehr" data-mehr="a3-grund"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
       </div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="a3-fortg" style="display:none;">
         <div class="arbeitsauftrag">
-          <p>Das Dreieck $A(0|0)$, $B(6|0)$, $C(0|8)$ ist rechtwinklig bei $A$.</p>
+          <p><span data-sp="de">Das Dreieck $A(0|0)$, $B(6|0)$, $C(0|8)$ ist rechtwinklig bei $A$.</span><span data-sp="en">The triangle $A(0|0)$, $B(6|0)$, $C(0|8)$ has a right angle at $A$.</span></p>
         </div>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Zeichne das Dreieck und den Umkreis. Bestätige durch Nachmessen, dass $U$ zu allen drei Ecken den Abstand $5$ hat.</p>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deine Zeichnung deiner Lehrkraft.</div>
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Zeichne das Dreieck und den Umkreis. Bestätige durch Nachmessen, dass $U$ zu allen drei Ecken den Abstand $5$ hat.</span><span data-sp="en">Draw the triangle and the circumcircle. Confirm by measuring that $U$ is at distance $5$ from all three vertices.</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deine Zeichnung deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your drawing to your teacher.</span></div>
         </div>
         <div class="frage-zeile">
-          <label>Umkreismittelpunkt $U$:</label>
+          <label><span data-sp="de">Umkreismittelpunkt $U$:</span><span data-sp="en">Circumcentre $U$:</span></label>
           <span class="koord-eingabe"><span class="kl">(</span><input data-k="a3-fortg-x" inputmode="decimal"><span class="sep">|</span><input data-k="a3-fortg-y" inputmode="decimal"><span class="kl">)</span></span>
         </div>
         <div class="frage-zeile">
-          <label>Umkreisradius $r$: &nbsp;$r =$</label>
+          <label><span data-sp="de">Umkreisradius $r$: &nbsp;$r =$</span><span data-sp="en">Circumradius $r$: &nbsp;$r =$</span></label>
           <input class="einzel" data-k="a3-fortg-r" inputmode="decimal">
         </div>
-        <div class="btnrow"><button class="action" data-pruef="a3-fortg">Prüfen</button><button class="action leeren" data-leeren="a3-fortg" style="display:none;">Leeren</button></div>
+        <div class="btnrow"><button class="action" data-pruef="a3-fortg"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" data-leeren="a3-fortg" style="display:none;"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="feedback" data-fb="a3-fortg"></div>
-        <details class="tipp" data-tipp="a3-fortg"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">$U$ ist die Mitte der Hypotenuse $\overline{BC}$. Mittle die Koordinaten von $B(6|0)$ und $C(0|8)$.</div>
-          <div class="tippstufe" data-ts="1">Der Radius ist der Abstand von $U$ zu einer Ecke – am einfachsten zur Ecke $A(0|0)$.</div>
-          <div class="tippstufe" data-ts="2">Lösung: $U(3|4)$, $r=\sqrt{3^2+4^2}=5$.</div>
-          <button class="action tipp-mehr" data-mehr="a3-fortg">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="a3-fortg"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">$U$ ist die Mitte der Hypotenuse $\overline{BC}$. Mittle die Koordinaten von $B(6|0)$ und $C(0|8)$.</span><span data-sp="en">$U$ is the midpoint of the hypotenuse $\overline{BC}$. Average the coordinates of $B(6|0)$ and $C(0|8)$.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Der Radius ist der Abstand von $U$ zu einer Ecke – am einfachsten zur Ecke $A(0|0)$.</span><span data-sp="en">The radius is the distance from $U$ to a vertex – easiest to the vertex $A(0|0)$.</span></div>
+          <div class="tippstufe" data-ts="2"><span data-sp="de">Lösung: $U(3|4)$, $r=\sqrt{3^2+4^2}=5$.</span><span data-sp="en">Solution: $U(3|4)$, $r=\sqrt{3^2+4^2}=5$.</span></div>
+          <button class="action tipp-mehr" data-mehr="a3-fortg"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
       </div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="a3-profi" style="display:none;">
         <div class="arbeitsauftrag">
-          <p>Das Dreieck $A(0|2)$, $B(8|2)$, $C(2|8)$ ist <b>nicht</b> rechtwinklig. Bestimme den Umkreismittelpunkt.</p>
+          <p><span data-sp="de">Das Dreieck $A(0|2)$, $B(8|2)$, $C(2|8)$ ist <b>nicht</b> rechtwinklig. Bestimme den Umkreismittelpunkt.</span><span data-sp="en">The triangle $A(0|2)$, $B(8|2)$, $C(2|8)$ is <b>not</b> right-angled. Find the circumcentre.</span></p>
         </div>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Konstruiere die Mittelsenkrechten von $\overline{AB}$ und $\overline{AC}$ im Koordinatensystem und bestimme so $U(4|4)$. Zeichne den Umkreis.</p>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deine Konstruktion deiner Lehrkraft.</div>
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Konstruiere die Mittelsenkrechten von $\overline{AB}$ und $\overline{AC}$ im Koordinatensystem und bestimme so $U(4|4)$. Zeichne den Umkreis.</span><span data-sp="en">Construct the perpendicular bisectors of $\overline{AB}$ and $\overline{AC}$ in the coordinate system and so find $U(4|4)$. Draw the circumcircle.</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deine Konstruktion deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your construction to your teacher.</span></div>
         </div>
         <div class="frage-zeile">
-          <label>Umkreismittelpunkt $U$:</label>
+          <label><span data-sp="de">Umkreismittelpunkt $U$:</span><span data-sp="en">Circumcentre $U$:</span></label>
           <span class="koord-eingabe"><span class="kl">(</span><input data-k="a3-profi-x" inputmode="decimal"><span class="sep">|</span><input data-k="a3-profi-y" inputmode="decimal"><span class="kl">)</span></span>
         </div>
-        <div class="btnrow"><button class="action" data-pruef="a3-profi">Prüfen</button><button class="action leeren" data-leeren="a3-profi" style="display:none;">Leeren</button></div>
+        <div class="btnrow"><button class="action" data-pruef="a3-profi"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" data-leeren="a3-profi" style="display:none;"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="feedback" data-fb="a3-profi"></div>
-        <details class="tipp" data-tipp="a3-profi"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Hier hilft kein Hypotenusen-Trick. $U$ hat zu allen Ecken denselben Abstand – nutze die Mittelsenkrechten.</div>
-          <div class="tippstufe" data-ts="1">Die Mittelsenkrechte von $\overline{AB}$ ist die Senkrechte durch die Mitte $(4|2)$, also die Linie $x=4$. $U$ liegt darauf, hat also die x-Koordinate $4$.</div>
-          <div class="tippstufe" data-ts="2">Die y-Koordinate findest du über „gleicher Abstand zu $A$ und $C$“. Lösung: $U(4|4)$.</div>
-          <button class="action tipp-mehr" data-mehr="a3-profi">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="a3-profi"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Hier hilft kein Hypotenusen-Trick. $U$ hat zu allen Ecken denselben Abstand – nutze die Mittelsenkrechten.</span><span data-sp="en">The hypotenuse trick doesn't help here. $U$ is the same distance from all vertices – use the perpendicular bisectors.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Die Mittelsenkrechte von $\overline{AB}$ ist die Senkrechte durch die Mitte $(4|2)$, also die Linie $x=4$. $U$ liegt darauf, hat also die x-Koordinate $4$.</span><span data-sp="en">The perpendicular bisector of $\overline{AB}$ is the vertical line through the midpoint $(4|2)$, i.e. the line $x=4$. $U$ lies on it, so it has the x-coordinate $4$.</span></div>
+          <div class="tippstufe" data-ts="2"><span data-sp="de">Die y-Koordinate findest du über „gleicher Abstand zu $A$ und $C$“. Lösung: $U(4|4)$.</span><span data-sp="en">You find the y-coordinate from "the same distance from $A$ and $C$". Solution: $U(4|4)$.</span></div>
+          <button class="action tipp-mehr" data-mehr="a3-profi"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
       </div>
     </div>
@@ -494,88 +731,88 @@
   <!-- KARTE 4: Umkreis & Thales -->
   <section class="card" data-card="3">
     <div class="panel">
-      <h2>Aufgabe 4: Umkreis beim rechtwinkligen Dreieck</h2>
+      <h2><span data-sp="de">Aufgabe 4: Umkreis beim rechtwinkligen Dreieck</span><span data-sp="en">Task 4: The circumcircle of a right-angled triangle</span></h2>
       <div class="stufen" data-stufen="a4">
-        <button class="stufe-btn aktiv" data-stufe="grund">Grundlagen</button>
-        <button class="stufe-btn" data-stufe="fortg">Fortgeschritten</button>
-        <button class="stufe-btn" data-stufe="profi">Profi</button>
+        <button class="stufe-btn" data-stufe="grund"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+        <button class="stufe-btn" data-stufe="fortg"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+        <button class="stufe-btn" data-stufe="profi"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
       </div>
-      <div class="stufe-hint">Beim rechtwinkligen Dreieck steckt der Thaleskreis dahinter: Die Hypotenuse ist der Durchmesser, der Umkreisradius also die halbe Hypotenuse.</div>
+      <div class="stufe-hint"><span data-sp="de">Beim rechtwinkligen Dreieck steckt der Thaleskreis dahinter: Die Hypotenuse ist der Durchmesser, der Umkreisradius also die halbe Hypotenuse.</span><span data-sp="en">Behind the right-angled triangle is the Thales circle: the hypotenuse is the diameter, so the circumradius is half the hypotenuse.</span></div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="a4-grund">
         <div class="arbeitsauftrag">
-          <p>Ein rechtwinkliges Dreieck hat die Hypotenuse $\overline{AB}=10\text{ cm}$.</p>
+          <p><span data-sp="de">Ein rechtwinkliges Dreieck hat die Hypotenuse $\overline{AB}=10\text{ cm}$.</span><span data-sp="en">A right-angled triangle has the hypotenuse $\overline{AB}=10\text{ cm}$.</span></p>
         </div>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Begründe in einem Satz, warum der Umkreismittelpunkt eines rechtwinkligen Dreiecks genau auf der Mitte der Hypotenuse liegt. Verwende das Wort „Thaleskreis“.</p>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deinen Satz deiner Lehrkraft.</div>
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Begründe in einem Satz, warum der Umkreismittelpunkt eines rechtwinkligen Dreiecks genau auf der Mitte der Hypotenuse liegt. Verwende das Wort „Thaleskreis“.</span><span data-sp="en">Explain in one sentence why the circumcentre of a right-angled triangle lies exactly at the midpoint of the hypotenuse. Use the words "Thales circle".</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deinen Satz deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your sentence to your teacher.</span></div>
         </div>
         <div class="frage-zeile">
-          <label>Wie groß ist der Umkreisradius? &nbsp;$r =$</label>
+          <label><span data-sp="de">Wie groß ist der Umkreisradius? &nbsp;$r =$</span><span data-sp="en">How big is the circumradius? &nbsp;$r =$</span></label>
           <input class="einzel" data-k="a4-grund-r" inputmode="decimal"><span class="einheit">cm</span>
         </div>
-        <div class="btnrow"><button class="action" data-pruef="a4-grund">Prüfen</button><button class="action leeren" data-leeren="a4-grund" style="display:none;">Leeren</button></div>
+        <div class="btnrow"><button class="action" data-pruef="a4-grund"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" data-leeren="a4-grund" style="display:none;"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="feedback" data-fb="a4-grund"></div>
-        <details class="tipp" data-tipp="a4-grund"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Der Umkreis eines rechtwinkligen Dreiecks ist der Thaleskreis. Sein Durchmesser ist die Hypotenuse.</div>
-          <div class="tippstufe" data-ts="1">Der Radius ist die Hälfte des Durchmessers.</div>
-          <div class="tippstufe" data-ts="2">Lösung: $r=10\text{ cm}:2=5\text{ cm}$.</div>
-          <button class="action tipp-mehr" data-mehr="a4-grund">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="a4-grund"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Der Umkreis eines rechtwinkligen Dreiecks ist der Thaleskreis. Sein Durchmesser ist die Hypotenuse.</span><span data-sp="en">The circumcircle of a right-angled triangle is the Thales circle. Its diameter is the hypotenuse.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Der Radius ist die Hälfte des Durchmessers.</span><span data-sp="en">The radius is half of the diameter.</span></div>
+          <div class="tippstufe" data-ts="2"><span data-sp="de">Lösung: $r=10\text{ cm}:2=5\text{ cm}$.</span><span data-sp="en">Solution: $r=10\text{ cm}:2=5\text{ cm}$.</span></div>
+          <button class="action tipp-mehr" data-mehr="a4-grund"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
       </div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="a4-fortg" style="display:none;">
         <div class="arbeitsauftrag">
-          <p>Der Umkreis eines rechtwinkligen Dreiecks hat den Radius $r=6\text{ cm}$.</p>
+          <p><span data-sp="de">Der Umkreis eines rechtwinkligen Dreiecks hat den Radius $r=6\text{ cm}$.</span><span data-sp="en">The circumcircle of a right-angled triangle has the radius $r=6\text{ cm}$.</span></p>
         </div>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Zeichne den Thaleskreis mit Radius $6\text{ cm}$, markiere einen Durchmesser als Hypotenuse $\overline{AB}$ und wähle einen Punkt $C$ auf dem Kreis. Miss die Hypotenuse $\overline{AB}$ nach.</p>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deine Zeichnung deiner Lehrkraft.</div>
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Zeichne den Thaleskreis mit Radius $6\text{ cm}$, markiere einen Durchmesser als Hypotenuse $\overline{AB}$ und wähle einen Punkt $C$ auf dem Kreis. Miss die Hypotenuse $\overline{AB}$ nach.</span><span data-sp="en">Draw the Thales circle with radius $6\text{ cm}$, mark a diameter as the hypotenuse $\overline{AB}$ and choose a point $C$ on the circle. Measure the hypotenuse $\overline{AB}$.</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deine Zeichnung deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your drawing to your teacher.</span></div>
         </div>
         <div class="frage-zeile">
-          <label>Wie lang ist die Hypotenuse $\overline{AB}$? &nbsp;$=$</label>
+          <label><span data-sp="de">Wie lang ist die Hypotenuse $\overline{AB}$? &nbsp;$=$</span><span data-sp="en">How long is the hypotenuse $\overline{AB}$? &nbsp;$=$</span></label>
           <input class="einzel" data-k="a4-fortg-r" inputmode="decimal"><span class="einheit">cm</span>
         </div>
-        <div class="btnrow"><button class="action" data-pruef="a4-fortg">Prüfen</button><button class="action leeren" data-leeren="a4-fortg" style="display:none;">Leeren</button></div>
+        <div class="btnrow"><button class="action" data-pruef="a4-fortg"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" data-leeren="a4-fortg" style="display:none;"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="feedback" data-fb="a4-fortg"></div>
-        <details class="tipp" data-tipp="a4-fortg"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Die Hypotenuse ist der Durchmesser des Thaleskreises.</div>
-          <div class="tippstufe" data-ts="1">Der Durchmesser ist doppelt so lang wie der Radius.</div>
-          <div class="tippstufe" data-ts="2">Lösung: $\overline{AB}=2\cdot 6\text{ cm}=12\text{ cm}$.</div>
-          <button class="action tipp-mehr" data-mehr="a4-fortg">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="a4-fortg"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Die Hypotenuse ist der Durchmesser des Thaleskreises.</span><span data-sp="en">The hypotenuse is the diameter of the Thales circle.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Der Durchmesser ist doppelt so lang wie der Radius.</span><span data-sp="en">The diameter is twice as long as the radius.</span></div>
+          <div class="tippstufe" data-ts="2"><span data-sp="de">Lösung: $\overline{AB}=2\cdot 6\text{ cm}=12\text{ cm}$.</span><span data-sp="en">Solution: $\overline{AB}=2\cdot 6\text{ cm}=12\text{ cm}$.</span></div>
+          <button class="action tipp-mehr" data-mehr="a4-fortg"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
       </div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="a4-profi" style="display:none;">
         <div class="arbeitsauftrag">
-          <p>Der Umkreis eines rechtwinkligen Dreiecks hat den Radius $r=6{,}5\text{ cm}$. Eine Kathete ist $5\text{ cm}$ lang. Gesucht ist die andere Kathete – <b>durch Konstruktion und Messen</b>.</p>
+          <p><span data-sp="de">Der Umkreis eines rechtwinkligen Dreiecks hat den Radius $r=6{,}5\text{ cm}$. Eine Kathete ist $5\text{ cm}$ lang. Gesucht ist die andere Kathete – <b>durch Konstruktion und Messen</b>.</span><span data-sp="en">The circumcircle of a right-angled triangle has the radius $r=6.5\text{ cm}$. One leg is $5\text{ cm}$ long. You are looking for the other leg – <b>by constructing and measuring</b>.</span></p>
         </div>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Konstruiere das Dreieck und miss die fehlende Kathete:</p>
-          <details class="anleitung"><summary>Schritt-für-Schritt-Anleitung anzeigen</summary><div class="ainhalt">
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Konstruiere das Dreieck und miss die fehlende Kathete:</span><span data-sp="en">Construct the triangle and measure the missing leg:</span></p>
+          <details class="anleitung"><summary><span data-sp="de">Schritt-für-Schritt-Anleitung anzeigen</span><span data-sp="en">Show step-by-step instructions</span></summary><div class="ainhalt">
             <ol>
-              <li>Zeichne den Thaleskreis mit Radius $6{,}5\text{ cm}$. Der Durchmesser ist die Hypotenuse $\overline{AB}=13\text{ cm}$.</li>
-              <li>Zeichne um $A$ einen Kreisbogen mit Radius $5\text{ cm}$ (die gegebene Kathete).</li>
-              <li>Der Schnittpunkt mit dem Thaleskreis ist die Ecke $C$. Verbinde $C$ mit $A$ und $B$ – bei $C$ entsteht automatisch der rechte Winkel.</li>
-              <li>Miss die zweite Kathete $\overline{BC}$ aus.</li>
+              <li><span data-sp="de">Zeichne den Thaleskreis mit Radius $6{,}5\text{ cm}$. Der Durchmesser ist die Hypotenuse $\overline{AB}=13\text{ cm}$.</span><span data-sp="en">Draw the Thales circle with radius $6.5\text{ cm}$. The diameter is the hypotenuse $\overline{AB}=13\text{ cm}$.</span></li>
+              <li><span data-sp="de">Zeichne um $A$ einen Kreisbogen mit Radius $5\text{ cm}$ (die gegebene Kathete).</span><span data-sp="en">Draw an arc with radius $5\text{ cm}$ (the given leg) around $A$.</span></li>
+              <li><span data-sp="de">Der Schnittpunkt mit dem Thaleskreis ist die Ecke $C$. Verbinde $C$ mit $A$ und $B$ – bei $C$ entsteht automatisch der rechte Winkel.</span><span data-sp="en">Its intersection with the Thales circle is the vertex $C$. Join $C$ to $A$ and $B$ – a right angle automatically appears at $C$.</span></li>
+              <li><span data-sp="de">Miss die zweite Kathete $\overline{BC}$ aus.</span><span data-sp="en">Measure the second leg $\overline{BC}$.</span></li>
             </ol>
           </div></details>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deine Konstruktion deiner Lehrkraft.</div>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deine Konstruktion deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your construction to your teacher.</span></div>
         </div>
         <div class="frage-zeile">
-          <label>Gemessene Länge der zweiten Kathete $\overline{BC}$: &nbsp;$\approx$</label>
+          <label><span data-sp="de">Gemessene Länge der zweiten Kathete $\overline{BC}$: &nbsp;$\approx$</span><span data-sp="en">Measured length of the second leg $\overline{BC}$: &nbsp;$\approx$</span></label>
           <input class="einzel" data-k="a4-profi-k" inputmode="decimal"><span class="einheit">cm</span>
         </div>
-        <div class="btnrow"><button class="action" data-pruef="a4-profi">Prüfen</button><button class="action leeren" data-leeren="a4-profi" style="display:none;">Leeren</button></div>
+        <div class="btnrow"><button class="action" data-pruef="a4-profi"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" data-leeren="a4-profi" style="display:none;"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="feedback" data-fb="a4-profi"></div>
-        <details class="tipp" data-tipp="a4-profi"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Die Hypotenuse ist der Durchmesser des Thaleskreises: $\overline{AB}=2\cdot 6{,}5\text{ cm}=13\text{ cm}$.</div>
-          <div class="tippstufe" data-ts="1">Die Ecke $C$ findest du als Schnittpunkt: Bogen um $A$ mit $5\text{ cm}$ trifft den Thaleskreis.</div>
-          <div class="tippstufe" data-ts="2">Wenn du sauber konstruierst, misst du für $\overline{BC}$ ungefähr $12\text{ cm}$.</div>
-          <button class="action tipp-mehr" data-mehr="a4-profi">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="a4-profi"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Die Hypotenuse ist der Durchmesser des Thaleskreises: $\overline{AB}=2\cdot 6{,}5\text{ cm}=13\text{ cm}$.</span><span data-sp="en">The hypotenuse is the diameter of the Thales circle: $\overline{AB}=2\cdot 6.5\text{ cm}=13\text{ cm}$.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Die Ecke $C$ findest du als Schnittpunkt: Bogen um $A$ mit $5\text{ cm}$ trifft den Thaleskreis.</span><span data-sp="en">You find the vertex $C$ as a point of intersection: the arc around $A$ with $5\text{ cm}$ meets the Thales circle.</span></div>
+          <div class="tippstufe" data-ts="2"><span data-sp="de">Wenn du sauber konstruierst, misst du für $\overline{BC}$ ungefähr $12\text{ cm}$.</span><span data-sp="en">If you construct accurately, you measure about $12\text{ cm}$ for $\overline{BC}$.</span></div>
+          <button class="action tipp-mehr" data-mehr="a4-profi"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
       </div>
     </div>
@@ -584,77 +821,77 @@
   <!-- KARTE 5: Wiederholung -->
   <section class="card" data-card="4">
     <div class="panel">
-      <h2>Wiederholung: Mitte einer Strecke</h2>
-      <p>Für den Umkreismittelpunkt brauchst du die Mitte einer Strecke. Das wiederholst du hier.</p>
+      <h2><span data-sp="de">Wiederholung: Mitte einer Strecke</span><span data-sp="en">Revision: midpoint of a line segment</span></h2>
+      <p><span data-sp="de">Für den Umkreismittelpunkt brauchst du die Mitte einer Strecke. Das wiederholst du hier.</span><span data-sp="en">For the circumcentre you need the midpoint of a line segment. You revise that here.</span></p>
       <div class="stufen" data-stufen="w">
-        <button class="stufe-btn aktiv" data-stufe="grund">Grundlagen</button>
-        <button class="stufe-btn" data-stufe="fortg">Fortgeschritten</button>
-        <button class="stufe-btn" data-stufe="profi">Profi</button>
+        <button class="stufe-btn" data-stufe="grund"><span data-sp="de">Grundlagen</span><span data-sp="en">Basics</span></button>
+        <button class="stufe-btn" data-stufe="fortg"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
+        <button class="stufe-btn" data-stufe="profi"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
       </div>
-      <div class="stufe-hint">Tippe auf eine Stufe zum Wechseln. Dein Stand pro Stufe bleibt erhalten.</div>
+      <div class="stufe-hint"><span data-sp="de">Tippe auf eine Stufe zum Wechseln. Dein Stand pro Stufe bleibt erhalten.</span><span data-sp="en">Tap a level to switch. Your progress at each level is kept.</span></div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="w-grund">
-        <div class="arbeitsauftrag"><p>Gegeben sind $P(2|3)$ und $Q(10|3)$.</p></div>
+        <div class="arbeitsauftrag"><p><span data-sp="de">Gegeben sind $P(2|3)$ und $Q(10|3)$.</span><span data-sp="en">$P(2|3)$ and $Q(10|3)$ are given.</span></p></div>
         <div class="frage-zeile">
-          <label>Mitte von $\overline{PQ}$:</label>
+          <label><span data-sp="de">Mitte von $\overline{PQ}$:</span><span data-sp="en">Midpoint of $\overline{PQ}$:</span></label>
           <span class="koord-eingabe"><span class="kl">(</span><input data-k="w-grund-x" inputmode="decimal"><span class="sep">|</span><input data-k="w-grund-y" inputmode="decimal"><span class="kl">)</span></span>
         </div>
-        <div class="btnrow"><button class="action" data-pruef="w-grund">Prüfen</button><button class="action leeren" data-leeren="w-grund" style="display:none;">Leeren</button></div>
+        <div class="btnrow"><button class="action" data-pruef="w-grund"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" data-leeren="w-grund" style="display:none;"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="feedback" data-fb="w-grund"></div>
-        <details class="tipp" data-tipp="w-grund"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Mittle die x-Werte und die y-Werte einzeln.</div>
-          <div class="tippstufe" data-ts="1">Lösung: $(6|3)$.</div>
-          <button class="action tipp-mehr" data-mehr="w-grund">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="w-grund"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Mittle die x-Werte und die y-Werte einzeln.</span><span data-sp="en">Average the x-values and the y-values separately.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Lösung: $(6|3)$.</span><span data-sp="en">Solution: $(6|3)$.</span></div>
+          <button class="action tipp-mehr" data-mehr="w-grund"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Konstruiere die Mittelsenkrechte von $\overline{PQ}$ mit Zirkel und Lineal und überprüfe den Mittelpunkt.</p>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deine Konstruktion deiner Lehrkraft.</div>
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Konstruiere die Mittelsenkrechte von $\overline{PQ}$ mit Zirkel und Lineal und überprüfe den Mittelpunkt.</span><span data-sp="en">Construct the perpendicular bisector of $\overline{PQ}$ with compass and ruler and check the midpoint.</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deine Konstruktion deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your construction to your teacher.</span></div>
         </div>
       </div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="w-fortg" style="display:none;">
-        <div class="arbeitsauftrag"><p>Gegeben sind $P(1|2)$ und $Q(7|8)$.</p></div>
+        <div class="arbeitsauftrag"><p><span data-sp="de">Gegeben sind $P(1|2)$ und $Q(7|8)$.</span><span data-sp="en">$P(1|2)$ and $Q(7|8)$ are given.</span></p></div>
         <div class="frage-zeile">
-          <label>Mitte von $\overline{PQ}$:</label>
+          <label><span data-sp="de">Mitte von $\overline{PQ}$:</span><span data-sp="en">Midpoint of $\overline{PQ}$:</span></label>
           <span class="koord-eingabe"><span class="kl">(</span><input data-k="w-fortg-x" inputmode="decimal"><span class="sep">|</span><input data-k="w-fortg-y" inputmode="decimal"><span class="kl">)</span></span>
         </div>
-        <div class="btnrow"><button class="action" data-pruef="w-fortg">Prüfen</button><button class="action leeren" data-leeren="w-fortg" style="display:none;">Leeren</button></div>
+        <div class="btnrow"><button class="action" data-pruef="w-fortg"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" data-leeren="w-fortg" style="display:none;"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="feedback" data-fb="w-fortg"></div>
-        <details class="tipp" data-tipp="w-fortg"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Mittle die x-Werte und die y-Werte einzeln.</div>
-          <div class="tippstufe" data-ts="1">Lösung: $(4|5)$.</div>
-          <button class="action tipp-mehr" data-mehr="w-fortg">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="w-fortg"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Mittle die x-Werte und die y-Werte einzeln.</span><span data-sp="en">Average the x-values and the y-values separately.</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Lösung: $(4|5)$.</span><span data-sp="en">Solution: $(4|5)$.</span></div>
+          <button class="action tipp-mehr" data-mehr="w-fortg"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Zeichne $\overline{PQ}$ und die Mittelsenkrechte. Prüfe, ob dein berechneter Mittelpunkt darauf liegt.</p>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deine Konstruktion deiner Lehrkraft.</div>
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Zeichne $\overline{PQ}$ und die Mittelsenkrechte. Prüfe, ob dein berechneter Mittelpunkt darauf liegt.</span><span data-sp="en">Draw $\overline{PQ}$ and the perpendicular bisector. Check whether your calculated midpoint lies on it.</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deine Konstruktion deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your construction to your teacher.</span></div>
         </div>
       </div>
 
       <div class="stufe-inhalt" data-stufe-inhalt="w-profi" style="display:none;">
-        <div class="arbeitsauftrag"><p>Gegeben sind $P(-3|1)$ und $Q(5|7)$.</p></div>
+        <div class="arbeitsauftrag"><p><span data-sp="de">Gegeben sind $P(-3|1)$ und $Q(5|7)$.</span><span data-sp="en">$P(-3|1)$ and $Q(5|7)$ are given.</span></p></div>
         <div class="frage-zeile">
-          <label>Mitte von $\overline{PQ}$:</label>
+          <label><span data-sp="de">Mitte von $\overline{PQ}$:</span><span data-sp="en">Midpoint of $\overline{PQ}$:</span></label>
           <span class="koord-eingabe"><span class="kl">(</span><input data-k="w-profi-x" inputmode="decimal"><span class="sep">|</span><input data-k="w-profi-y" inputmode="decimal"><span class="kl">)</span></span>
         </div>
         <div class="frage-zeile">
-          <label>Länge $\overline{PQ}$: &nbsp;$=$</label>
+          <label><span data-sp="de">Länge $\overline{PQ}$: &nbsp;$=$</span><span data-sp="en">Length $\overline{PQ}$: &nbsp;$=$</span></label>
           <input class="einzel" data-k="w-profi-l" inputmode="decimal">
         </div>
-        <div class="btnrow"><button class="action" data-pruef="w-profi">Prüfen</button><button class="action leeren" data-leeren="w-profi" style="display:none;">Leeren</button></div>
+        <div class="btnrow"><button class="action" data-pruef="w-profi"><span data-sp="de">Prüfen</span><span data-sp="en">Check</span></button><button class="action leeren" data-leeren="w-profi" style="display:none;"><span data-sp="de">Leeren</span><span data-sp="en">Clear</span></button></div>
         <div class="feedback" data-fb="w-profi"></div>
-        <details class="tipp" data-tipp="w-profi"><summary>Tipp anzeigen</summary><div class="tippinhalt">
-          <div class="tippstufe" data-ts="0">Mitte: x- und y-Werte mitteln (auch bei negativen Zahlen).</div>
-          <div class="tippstufe" data-ts="1">Länge mit Pythagoras: von $P$ zu $Q$ sind es $8$ nach rechts und $6$ nach oben. $\overline{PQ}=\sqrt{8^2+6^2}$.</div>
-          <div class="tippstufe" data-ts="2">Lösung: Mitte $(1|4)$, $\overline{PQ}=\sqrt{64+36}=\sqrt{100}=10$.</div>
-          <button class="action tipp-mehr" data-mehr="w-profi">Nächster Tipp ▸</button>
+        <details class="tipp" data-tipp="w-profi"><summary><span data-sp="de">Tipp anzeigen</span><span data-sp="en">Show tip</span></summary><div class="tippinhalt">
+          <div class="tippstufe" data-ts="0"><span data-sp="de">Mitte: x- und y-Werte mitteln (auch bei negativen Zahlen).</span><span data-sp="en">Midpoint: average the x- and y-values (also with negative numbers).</span></div>
+          <div class="tippstufe" data-ts="1"><span data-sp="de">Länge mit Pythagoras: von $P$ zu $Q$ sind es $8$ nach rechts und $6$ nach oben. $\overline{PQ}=\sqrt{8^2+6^2}$.</span><span data-sp="en">Length with Pythagoras: from $P$ to $Q$ it is $8$ to the right and $6$ up. $\overline{PQ}=\sqrt{8^2+6^2}$.</span></div>
+          <div class="tippstufe" data-ts="2"><span data-sp="de">Lösung: Mitte $(1|4)$, $\overline{PQ}=\sqrt{64+36}=\sqrt{100}=10$.</span><span data-sp="en">Solution: midpoint $(1|4)$, $\overline{PQ}=\sqrt{64+36}=\sqrt{100}=10$.</span></div>
+          <button class="action tipp-mehr" data-mehr="w-profi"><span data-sp="de">Nächster Tipp ▸</span><span data-sp="en">Next tip ▸</span></button>
         </div></details>
         <div class="heft">
-          <div class="htitel"><span class="ic">✏️</span>Jetzt du – im Heft</div>
-          <p>Zeichne $\overline{PQ}$ ins Koordinatensystem, konstruiere die Mittelsenkrechte und kontrolliere Mittelpunkt und Länge.</p>
-          <div class="vorlegen"><span>👩‍🏫</span> Zeige deine Zeichnung deiner Lehrkraft.</div>
+          <div class="htitel"><span data-sp="de"><span class="ic">✏️</span>Jetzt du – im Heft</span><span data-sp="en"><span class="ic">✏️</span>Your turn – in your exercise book</span></div>
+          <p><span data-sp="de">Zeichne $\overline{PQ}$ ins Koordinatensystem, konstruiere die Mittelsenkrechte und kontrolliere Mittelpunkt und Länge.</span><span data-sp="en">Draw $\overline{PQ}$ in the coordinate system, construct the perpendicular bisector and check the midpoint and the length.</span></p>
+          <div class="vorlegen"><span data-sp="de"><span>👩‍🏫</span> Zeige deine Zeichnung deiner Lehrkraft.</span><span data-sp="en"><span>👩‍🏫</span> Show your drawing to your teacher.</span></div>
         </div>
       </div>
     </div>
@@ -663,27 +900,28 @@
   <!-- KARTE 6: Auswertung -->
   <section class="card" data-card="5">
     <div class="panel">
-      <h2>Deine Auswertung</h2>
-      <p>Hier siehst du, wie viele Aufgaben du in der aktuell gewählten Stufe richtig gelöst hast.</p>
-      <div class="score" id="score-text">– von – Aufgaben gelöst</div>
+      <h2><span data-sp="de">Deine Auswertung</span><span data-sp="en">Your results</span></h2>
+      <p><span data-sp="de">Hier siehst du, wie viele Aufgaben du in der aktuell gewählten Stufe richtig gelöst hast.</span><span data-sp="en">Here you can see how many tasks you have solved correctly at the level currently selected.</span></p>
+      <div class="score" id="score-text"><span data-sp="de">– von – Aufgaben gelöst</span><span data-sp="en">– of – tasks solved</span></div>
       <div class="balken"><div id="score-bar"></div></div>
       <div id="ausw-liste"></div>
       <div class="merk">
-        <h3>Das kannst du jetzt</h3>
-        <p>Du kannst Umkreis und Inkreis <b>konstruieren</b>, ihre Eigenschaften sicher <b>unterscheiden</b>, den Umkreismittelpunkt im Koordinatensystem <b>bestimmen</b> und den Zusammenhang zum <b>Thaleskreis</b> nutzen. In der nächsten Stunde geht es um den <b>Schwerpunkt</b> des Dreiecks.</p>
+        <h3><span data-sp="de">Das kannst du jetzt</span><span data-sp="en">What you can do now</span></h3>
+        <p><span data-sp="de">Du kannst Umkreis und Inkreis <b>konstruieren</b>, ihre Eigenschaften sicher <b>unterscheiden</b>, den Umkreismittelpunkt im Koordinatensystem <b>bestimmen</b> und den Zusammenhang zum <b>Thaleskreis</b> nutzen. In der nächsten Stunde geht es um den <b>Schwerpunkt</b> des Dreiecks.</span><span data-sp="en">You can <b>construct</b> the circumcircle and incircle, reliably <b>tell</b> their properties <b>apart</b>, <b>find</b> the circumcentre in a coordinate system and use the link to the <b>Thales circle</b>. The next lesson is about the <b>centroid</b> of a triangle.</span></p>
       </div>
     </div>
   </section>
 
   <div class="weiter-wrap" id="weiterwrap">
-    <a class="weiter" href="#">Übung abgeschlossen ✓</a>
-    <div class="weiter-hint">Du hast alle Aufgaben dieser Übung bearbeitet.</div>
+    <a class="weiter" href="https://szymczak75.github.io/Schule/dino_hub.html?klasse=8"><span data-sp="de">Übung abgeschlossen ✓</span><span data-sp="en">Practice finished ✓</span></a>
+    <div class="weiter-hint"><span data-sp="de">Du hast alle Aufgaben dieser Übung bearbeitet.</span><span data-sp="en">You have worked through all the tasks in this practice.</span></div>
   </div>
 
 </main>
 
 <div class="dino-ecke" id="trex" title="Made by ASzym"><img class="dino-ikon" src="data:image/webp;base64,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" alt="Dino" width="72" height="72" draggable="false"><span class="bubble">Made by ASzym</span></div>
 
+<script>/* SPRACHE: Attribute (TEIL 3.9) */(function(){if(!window.SPRACHE||!SPRACHE.en)return;document.querySelectorAll('[data-sp-attr]').forEach(function(e){var m={};try{m=JSON.parse(e.getAttribute('data-sp-attr'));}catch(x){}Object.keys(m).forEach(function(k){if(k==='#text'){if(e.tagName==='TEXTAREA')e.value=m[k];else e.textContent=m[k];}else e.setAttribute(k,m[k]);});});})();</script>
 <script>
 (function(){
   "use strict";
@@ -730,7 +968,7 @@
     // Dreieck
     if(opts.dreieck){
       const d=opts.dreieck.map(p=>`${X(p.x)},${Y(p.y)}`).join(' ');
-      g+=`<polygon points="${d}" fill="rgba(28,111,184,.08)" stroke="#1C6FB8" stroke-width="2"/>`;
+      g+=`<polygon points="${d}" fill="rgba(28,111,184,.08)" stroke="#2f5fa6" stroke-width="2"/>`;
     }
     // Punkte als Kreuze
     (opts.punkte||[]).forEach(p=>{const cx=X(p.x),cy=Y(p.y),s=6,col=p.farbe||'#23303B';
@@ -747,16 +985,16 @@
   /* Paare-Daten */
   const PAARE_DATEN={
     links:[
-      {id:'L5',txt:'Berührt alle drei Seiten'},
-      {id:'L1',txt:'Schnittpunkt der Mittelsenkrechten'},
-      {id:'L6',txt:'Liegt immer innen'},
-      {id:'L2',txt:'Geht durch alle drei Ecken'},
-      {id:'L3',txt:'Mittelpunkt kann außerhalb des Dreiecks liegen'},
-      {id:'L4',txt:'Schnittpunkt der Winkelhalbierenden'}
+      {id:'L5',txt:SP('Berührt alle drei Seiten', 'Touches all three sides')},
+      {id:'L1',txt:SP('Schnittpunkt der Mittelsenkrechten', 'Point of intersection of the perpendicular bisectors')},
+      {id:'L6',txt:SP('Liegt immer innen', 'Always lies inside')},
+      {id:'L2',txt:SP('Geht durch alle drei Ecken', 'Passes through all three vertices')},
+      {id:'L3',txt:SP('Mittelpunkt kann außerhalb des Dreiecks liegen', 'Centre can lie outside the triangle')},
+      {id:'L4',txt:SP('Schnittpunkt der Winkelhalbierenden', 'Point of intersection of the angle bisectors')}
     ],
     rechts:[
-      {id:'R-IN',txt:'Inkreis'},
-      {id:'R-UM',txt:'Umkreis'}
+      {id:'R-IN',txt:SP('Inkreis', 'Incircle')},
+      {id:'R-UM',txt:SP('Umkreis', 'Circumcircle')}
     ],
     // mehrere links zu einem rechts: Lösung als Map L->R
     loesung:{'L1':'R-UM','L2':'R-UM','L3':'R-UM','L4':'R-IN','L5':'R-IN','L6':'R-IN'},
@@ -813,9 +1051,9 @@
         if(v===null){alleGefuellt=false;alleRichtig=false;continue;}
         if(Math.abs(v-felder[f])>tol+1e-9) alleRichtig=false;
       }
-      if(!alleGefuellt){fb.className='feedback schlecht';fb.textContent='Bitte fülle alle Felder aus.';return;}
-      if(alleRichtig){State.status[key]='gut';fb.className='feedback gut';fb.textContent='✅ Richtig! Saubere Arbeit.';leerBtn.style.display='none';}
-      else{State.status[key]='schlecht';fb.className='feedback schlecht';fb.innerHTML='❌ Das stimmt noch nicht. Nutze den Tipp und korrigiere mit „Leeren“.';leerBtn.style.display='inline-block';}
+      if(!alleGefuellt){fb.className='feedback schlecht';fb.textContent=SP('Bitte fülle alle Felder aus.', 'Please fill in all the fields.');return;}
+      if(alleRichtig){State.status[key]='gut';fb.className='feedback gut';fb.textContent=SP('✅ Richtig! Saubere Arbeit.', '✅ Correct! Well done.');leerBtn.style.display='none';}
+      else{State.status[key]='schlecht';fb.className='feedback schlecht';fb.innerHTML=SP('❌ Das stimmt noch nicht. Nutze den Tipp und korrigiere mit „Leeren“.', '❌ That\'s not right yet. Use the tip and correct it with "Clear".');leerBtn.style.display='inline-block';}
       checkComplete();
     });
   });
@@ -839,8 +1077,8 @@
         if(State.status[key]==='gut')return;
         const opt=+btn.dataset.opt;
         group.querySelectorAll('button').forEach(b=>b.classList.add('disabled'));
-        if(opt===correct){btn.classList.add('richtig');State.status[key]='gut';fb.className='feedback gut';fb.textContent='✅ Richtig!';}
-        else{btn.classList.add('falsch');group.querySelector('[data-opt="'+correct+'"]').classList.add('richtig');State.status[key]='schlecht';fb.className='feedback schlecht';fb.innerHTML='❌ Nicht ganz – die richtige Antwort ist grün markiert.';}
+        if(opt===correct){btn.classList.add('richtig');State.status[key]='gut';fb.className='feedback gut';fb.textContent=SP('✅ Richtig!', '✅ Correct!');}
+        else{btn.classList.add('falsch');group.querySelector('[data-opt="'+correct+'"]').classList.add('richtig');State.status[key]='schlecht';fb.className='feedback schlecht';fb.innerHTML=SP('❌ Nicht ganz – die richtige Antwort ist grün markiert.', '❌ Not quite – the correct answer is marked green.');}
         checkComplete();
       });
     });
@@ -889,7 +1127,7 @@
   document.getElementById('paare-pruef').addEventListener('click',()=>{
     const fb=document.querySelector('[data-fb="paare"]');
     const anzahl=Object.keys(State.paare.verbunden).length;
-    if(anzahl<PAARE_DATEN.links.length){fb.className='feedback schlecht';fb.textContent='Ordne zuerst alle sechs Eigenschaften einem Kreis zu.';return;}
+    if(anzahl<PAARE_DATEN.links.length){fb.className='feedback schlecht';fb.textContent=SP('Ordne zuerst alle sechs Eigenschaften einem Kreis zu.', 'First match all six properties to a circle.');return;}
     let allesRichtig=true;
     for(const lk in PAARE_DATEN.loesung){if(State.paare.verbunden[lk]!==PAARE_DATEN.loesung[lk])allesRichtig=false;}
     State.paare.geprueft=true;
@@ -899,8 +1137,8 @@
       li.style.borderColor=richtig?'#1E7A3E':'#C0271E'; li.style.background=richtig?'#EAF6EE':'#FBE9E8';
       const bd=li.querySelector('.badge'); if(bd){bd.style.background=richtig?'#1E7A3E':'#C0271E';bd.textContent=richtig?'✓':'✗';}
     });
-    if(allesRichtig){State.status['paare']='gut';fb.className='feedback gut';fb.textContent='✅ Alle Eigenschaften richtig zugeordnet!';}
-    else{State.status['paare']='schlecht';fb.className='feedback schlecht';fb.innerHTML='❌ Die rot markierten Zuordnungen stimmen noch nicht. Tippe „Neu beginnen“ und versuch es noch einmal.';document.getElementById('paare-leeren').style.display='inline-block';}
+    if(allesRichtig){State.status['paare']='gut';fb.className='feedback gut';fb.textContent=SP('✅ Alle Eigenschaften richtig zugeordnet!', '✅ All properties matched correctly!');}
+    else{State.status['paare']='schlecht';fb.className='feedback schlecht';fb.innerHTML=SP('❌ Die rot markierten Zuordnungen stimmen noch nicht. Tippe „Neu beginnen“ und versuch es noch einmal.', '❌ The matches marked red are not right yet. Tap "Start again" and try once more.');document.getElementById('paare-leeren').style.display='inline-block';}
     checkComplete();
   });
   document.getElementById('paare-leeren').addEventListener('click',()=>{
@@ -927,19 +1165,19 @@
   /* Auswertung */
   function aufgKey(grp){ if(grp==='a2') return 'paare'; return grp+'-'+State.stufe[grp]; }
   function renderAuswertung(){
-    const namen={a1:'Aufgabe 1 – Konstruieren',a2:'Aufgabe 2 – Eigenschaften zuordnen',a3:'Aufgabe 3 – Koordinatensystem',a4:'Aufgabe 4 – Umkreis & Thales',w:'Wiederholung – Mitte einer Strecke'};
+    const namen={a1:SP('Aufgabe 1 – Konstruieren', 'Task 1 – Constructing'),a2:SP('Aufgabe 2 – Eigenschaften zuordnen', 'Task 2 – Matching properties'),a3:SP('Aufgabe 3 – Koordinatensystem', 'Task 3 – Coordinate system'),a4:SP('Aufgabe 4 – Umkreis & Thales', 'Task 4 – Circumcircle &amp; Thales'),w:SP('Wiederholung – Mitte einer Strecke', 'Revision – midpoint of a line segment')};
     let html='',geloest=0,gesamt=0;
     ['a1','a2','a3','a4','w'].forEach(grp=>{
       const key=aufgKey(grp); const st=State.status[key]; gesamt++;
-      let ic='⬜',txt='noch nicht bearbeitet';
-      if(st==='gut'){ic='✅';txt='richtig gelöst';geloest++;}
+      let ic='⬜',txt=SP('noch nicht bearbeitet', 'not done yet');
+      if(st==='gut'){ic='✅';txt=SP('richtig gelöst', 'solved correctly');geloest++;}
       else if(st==='schlecht'){ic='❌';txt='noch nicht richtig';}
       let sName='';
-      if(grp!=='a2'){const s=State.stufe[grp];sName=' · Stufe: '+(s==='grund'?'Grundlagen':(s==='fortg'?'Fortgeschritten':'Profi'));}
-      html+=`<div class="ausw-zeile"><span class="ausw-ic">${ic}</span><div><b>${namen[grp]}</b><br><span style="opacity:.7;font-size:.92rem;">${txt}${sName}</span></div></div>`;
+      if(grp!=='a2'){const s=State.stufe[grp];sName=SP(' · Stufe: ', ' · Level: ')+(s==='grund'?SP('Grundlagen', 'Basics'):(s==='fortg'?SP('Fortgeschritten', 'Advanced'):SP('Profi', 'Expert')));}
+      html+=`<div class="ausw-zeile"><span class="ausw-ic">${ic}</span><div><b>${namen[grp]}</b><br><span style="opacity:.7;font-size:1rem;">${txt}${sName}</span></div></div>`;
     });
     document.getElementById('ausw-liste').innerHTML=html;
-    document.getElementById('score-text').textContent=geloest+' von '+gesamt+' Aufgaben gelöst';
+    document.getElementById('score-text').textContent=geloest+SP(' von ', ' of ')+gesamt+SP(' Aufgaben gelöst', ' tasks solved');
     document.getElementById('score-bar').style.width=Math.round(geloest/gesamt*100)+'%';
   }
 
@@ -959,122 +1197,237 @@
 
   if(window.MathJax&&MathJax.startup&&MathJax.startup.promise){MathJax.startup.promise.then(()=>MathJax.typesetPromise());}
 })();
+
+/* =============================================================================
+   BAUSTEIN: MathJax-Notfall-Anzeige  (MATHJAX-FALLBACK)
+   Gepflegt im Wartungs-Projekt. Unverändert ans ENDE des Seiten-Skripts kopieren
+   (in die Seite hinein – nie per <script src> verlinken, TEIL 8.1).
+   Voraussetzung auf der Seite: das .frac-CSS mit Kind-Selektoren (TEIL 7.2):
+     .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;
+           margin:0 .2em;line-height:1.15;}
+     .frac > span{display:block;padding:0 .35em;}
+     .frac > span:first-child{border-bottom:1.8px solid currentColor;padding-bottom:.1em;}
+     .frac > span:last-child{padding-top:.1em;}
+   ========================================================================== */
+/* =============================================================================
+   Notfall-Anzeige für Formeln (MATHJAX-FALLBACK)
+   Lädt MathJax nicht (Schul-WLAN, Vorschau, Offline-Kopie), blieben sonst
+   \( ... \) als Rohtext mit Backslashes stehen. Dann werden die TeX-Ausdrücke
+   hier in lesbares HTML gewandelt: √ mit Klammer, Brüche als .frac-Konstrukt
+   (kein Schrägstrich!), Hoch-/Tiefstellungen als sup/sub, Sonderzeichen direkt.
+   Ist MathJax da, passiert nichts.
+   ========================================================================== */
+(function(){
+  var AUF = '\u0001', ZU = '\u0002';   /* Platzhalter fuer { } aus \left\{ */
+
+  function leseGruppe(t, i){
+    if (t.charAt(i) !== '{') return null;
+    var tiefe = 0;
+    for (var j = i; j < t.length; j++){
+      if (t.charAt(j) === '{') tiefe++;
+      else if (t.charAt(j) === '}'){ tiefe--; if (tiefe === 0) return [t.slice(i+1, j), j+1]; }
+    }
+    return null;
+  }
+
+  function strukturen(t){
+    var aus = '', i = 0;
+    while (i < t.length){
+      var m = /^\\(dfrac|tfrac|frac|sqrt)/.exec(t.slice(i));
+      if (m){
+        var a = leseGruppe(t, i + m[0].length);
+        if (a){
+          if (m[1] === 'sqrt'){
+            var inn = strukturen(a[0]);
+            aus += /^[0-9A-Za-z]+$/.test(a[0]) ? '√' + inn : '√(' + inn + ')';
+            i = a[1]; continue;
+          }
+          var b = leseGruppe(t, a[1]);
+          if (b){
+            aus += '<span class="frac"><span>' + strukturen(a[0]) + '</span><span>'
+                 + strukturen(b[0]) + '</span></span>';
+            i = b[1]; continue;
+          }
+        }
+      }
+      aus += t.charAt(i); i++;
+    }
+    return aus;
+  }
+
+  function texHtml(t){
+    t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    t = t.replace(/\\rightarrow/g, '→').replace(/\\leftarrow/g, '←')
+         .replace(/\\Rightarrow/g, '⇒').replace(/\\Leftarrow/g, '⇐')
+         .replace(/\\left\\\{/g, AUF).replace(/\\right\\\}/g, ZU)
+         .replace(/\\left(?![a-zA-Z])/g, '').replace(/\\right(?![a-zA-Z])/g, '')
+         .replace(/\\\{/g, AUF).replace(/\\\}/g, ZU);
+    t = t.replace(/\\cdot/g, '·').replace(/\\times/g, '·')
+         .replace(/\\approx/g, '≈').replace(/\\neq/g, '≠')
+         .replace(/\\leq/g, '≤').replace(/\\le\b/g, '≤')
+         .replace(/\\geq/g, '≥').replace(/\\ge\b/g, '≥')
+         .replace(/\\pm/g, '±').replace(/\\mp/g, '∓')
+         .replace(/\\ldots/g, '…').replace(/\\dots/g, '…')
+         .replace(/\\to\b/g, '→')
+         .replace(/\\infty/g, '∞')
+         .replace(/\\pi/g, 'π').replace(/\\alpha/g, 'α')
+         .replace(/\\beta/g, 'β').replace(/\\gamma/g, 'γ')
+         .replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+         .replace(/\\min/g, 'min').replace(/\\max/g, 'max')
+         .replace(/\\text\{([^{}]*)\}/g, '$1')
+         .replace(/\\mathrm\{([^{}]*)\}/g, '$1');
+    t = strukturen(t);
+    t = t.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>')
+         .replace(/\^(-?[0-9A-Za-z])/g, '<sup>$1</sup>')
+         .replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
+         .replace(/_(-?[0-9A-Za-z])/g, '<sub>$1</sub>');
+    t = t.replace(/\{,\}/g, ',').replace(/\\,/g, ' ').replace(/\\;/g, ' ')
+         .replace(/\\ /g, ' ').replace(/[{}]/g, '')
+         .replace(new RegExp(AUF, 'g'), '{').replace(new RegExp(ZU, 'g'), '}');
+    return t;
+  }
+
+  function mathNotfall(){
+    if (window.MathJax && window.MathJax.typesetPromise) return;  /* MathJax ist da */
+    var lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(n){
+        var tag = n.parentNode && n.parentNode.nodeName;
+        if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.indexOf('\\(') > -1 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    var treffer = [], n;
+    while ((n = lauf.nextNode())) treffer.push(n);
+    treffer.forEach(function(k){
+      var teile = k.nodeValue.split(/\\\(([\s\S]+?)\\\)/);
+      if (teile.length < 2) return;
+      var html = '';
+      for (var i = 0; i < teile.length; i++){
+        html += (i % 2)
+          ? '<span class="tex-ersatz">' + texHtml(teile[i]) + '</span>'
+          : teile[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var huelle = document.createElement('span');
+      huelle.innerHTML = html;
+      var frag = document.createDocumentFragment();
+      while (huelle.firstChild) frag.appendChild(huelle.firstChild);
+      k.parentNode.replaceChild(frag, k);
+    });
+  }
+  window.addEventListener('load', function(){ setTimeout(mathNotfall, 3500); });
+})();
 </script>
 <!-- ============================================================
-     BAUSTEIN: Neulade-Schutz Stufe 1  (v1, 16.10.2026)
-     Lernseiten-Anweisung TEIL 6 (sessionStorage).
-     Für bestehende Seiten, die NICHT mit dem Baukasten (helfer.js)
-     gebaut wurden und noch keinen eigenen sessionStorage-Schutz haben.
-     Einfügen: UNVERÄNDERT vor dem Navigations-Baustein bzw. vor dem T-Rex.
-     Wird vom Nachrüst-Skript am Marker BAUSTEIN/ENDE BAUSTEIN erkannt.
+     BAUSTEIN: Niveauwahl-Nachrüstung  (v1.3, 12.12.2026)
+     - v1.3: folgt nach der Stufenleiste nur Beiwerk ohne Aufgaben (z. B. „Aktuell: …“), zählt die
+       nächsthöhere Ebene als Leiste – sonst blieben die Aufgaben vor der Wahl sichtbar.
+     - v1.2: gewählte Stufenleisten bleiben nach dem Neuladen gewählt (sessionStorage 'aszym:<Datei>:nv'),
+       nur auf Seiten ohne Neulade-Schutz Stufe 2 (dort spielt der Klick-Baustein die Wahl nach).
+     - v1.1: klappt nichts mehr eigenmächtig auf (Seiten blenden Stufenleiste oder Karten selbst aus).
+     Lernseiten-Anweisung TEIL 2.3 („erst wählen, dann Aufgaben“) für BESTANDSSEITEN, deren
+     Stufen-Logik nicht einzeln umgebaut wird. Neue Seiten setzen die Regel selbst um.
+     Einfügen: UNVERÄNDERT direkt vor der Navigationsleiste (nach allen Seitenskripten).
 
-     Leistet NUR Stufe 1: Feldwerte (input/textarea/select), Häkchen
-     (checkbox/radio) und die zuletzt offene Karte/Tab überstehen ein
-     Neuladen. Prüfergebnisse, MC-Markierungen und Zuordnungen kommen
-     NICHT zurück – dann erneut „Prüfen". Voller Schutz = Stufe 2 (Baukasten).
-
-     Eigenständig, greift nicht in die Seitenlogik ein:
-     - speichert bei jedem input/change/click (Leeren-Knöpfe inklusive),
-     - stellt beim Laden wieder her und per MutationObserver auch Felder,
-       die die Seite erst per JavaScript nachträglich erzeugt,
-     - Schlüssel pro Feld: id ODER name ODER data-k, sonst Positions-Index;
-       alle Zugriffe in try/catch; ausschließlich sessionStorage (TEIL 6).
+     Was er tut (nach dem load-Ereignis, vor dem Nachspielen des Neulade-Schutzes Stufe 2):
+       - findet die Stufen-Knöpfe (Text beginnt mit Grundlagen/Fortgeschritten/Profi/Experte,
+         auch mit Sternen oder Farbpunkt davor) und fasst sie nach ihrem Elternelement zu Gruppen,
+       - nimmt die Vorauswahl weg (Klassen active/aktiv/on/sel/selected/aG/aF/aP),
+       - setzt darüber „👇 Wähle die Schwierigkeitsstufe.“ (Oberstufe „Wählen Sie …“,
+         Englisch „Choose your level.“),
+       - blendet in der Karte alles aus, was nach der Stufenleiste kommt, bis eine Stufe getippt
+         wird; die Seite selbst zeigt dann wie bisher die gewählte Stufe,
+       - klappt eingeklappte Stufen-Menüs auf (Knöpfe müssen sichtbar sein).
+     Eine Leiste für die ganze Seite (nicht in einer Karte): dann warten alle Karten
+     (.card/.karte/.panel) auf die Wahl, die Reiter bleiben sichtbar.
      ============================================================ -->
+<style>.nv-zu{display:none !important}.nv-hinweis{margin:10px 0 4px;font-weight:700;flex-basis:100%}</style>
 <script>
 (function(){
   "use strict";
-  var SCHLUESSEL = 'aszym:' +
-    ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':v1';
-
-  function lies(){
-    try { var r = sessionStorage.getItem(SCHLUESSEL); return r ? JSON.parse(r) : {}; }
-    catch (e) { return {}; }
-  }
-  function schreib(d){
-    try { sessionStorage.setItem(SCHLUESSEL, JSON.stringify(d)); } catch (e) {}
-  }
-
-  // Stabiler Schlüssel je Feld. Bevorzugt id/name/data-k; sonst Tag+Position.
-  function feldKey(el, idx){
-    if (el.id) return '#' + el.id;
-    if (el.name) return 'n:' + el.name + ':' + idx;
-    if (el.getAttribute('data-k')) return 'k:' + el.getAttribute('data-k') + ':' + idx;
-    return 't:' + el.tagName + ':' + idx;
-  }
-
-  function alleFelder(){
-    // Felder der Seite – ohne die der Navigationsleiste/Feedback-Box (dino-*).
-    var out = [];
-    var liste = document.querySelectorAll('input, textarea, select');
-    for (var i = 0; i < liste.length; i++){
-      var el = liste[i];
-      if (el.closest && el.closest('.dino-nav, .dino-fb, .dino-home')) continue;
-      if (el.type === 'button' || el.type === 'submit' || el.type === 'file'
-          || el.type === 'hidden') continue;
-      out.push(el);
+  var RE = /^[\s⭐🌟★☆🟢🟡🟠🔴🟣🔵●○·\-–]*(Grundlagen?|Basis|Fortgeschritten|Profi|Experte|Basics|Advanced|Expert)(?![a-zäöüß])/;
+  var AKTIV = /^(active|aktiv|on|sel|selected|is-active|current|a[GFPgfp])$/;
+  var KARTE = /(^|\s)(card|karte|panel|level-card|aufgabe|tab-content|tabpanel)(\s|$)/i;
+  /* v1.3: nach der Leiste kommt nur noch Beiwerk (z. B. „Aktuell: Grundlagen“) – dann eine Ebene höher suchen */
+  var AUFG = 'input,textarea,select,button,[onclick],[contenteditable],.aufgabe,svg,canvas,iframe';
+  function nichtsDanach(el){
+    for (var n = el.nextElementSibling; n; n = n.nextElementSibling) {
+      if (/^(SCRIPT|STYLE)$/.test(n.tagName)) continue;
+      if (n.matches && n.matches(AUFG)) return false;
+      if (n.querySelector && n.querySelector(AUFG)) return false;
     }
-    return out;
+    return true;
   }
-
-  function sichern(){
-    var d = lies();
-    d.__f = d.__f || {};
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], key = feldKey(el, i);
-      if (el.type === 'checkbox' || el.type === 'radio') d.__f[key] = { c: !!el.checked };
-      else d.__f[key] = { v: el.value };
-    }
-    var aktiv = document.querySelector('.tab.aktiv, [data-ziel].aktiv, .karte.aktiv[id]');
-    if (aktiv) d.__karte = aktiv.id || aktiv.getAttribute('data-ziel') || null;
-    schreib(d);
+  function txt(b){ var t = ''; try { t = b.innerText || b.textContent || ''; } catch (e) {} return t.trim(); }
+  function los(){
+    var alle = [].slice.call(document.querySelectorAll('button,[role="button"],a.pill,span.pill,div.pill'))
+      .filter(function(b){ return !b.closest('[class*="dino"],[id^="dino"]') && RE.test(txt(b) || (b.textContent || '').trim()); });
+    var gruppen = [];
+    alle.forEach(function(b){ var g = b.parentElement; if (gruppen.indexOf(g) < 0) gruppen.push(g); });
+    var en = !!(window.SPRACHE && window.SPRACHE.en), SIE = false;
+    try { var m = document.querySelector('meta[name="klasse"]'); SIE = !!m && /^(EF|Q1|Q2)$/.test(m.content); } catch (e) {}
+    var text = '👇 ' + (en ? 'Choose your level.' : (SIE ? 'Wählen Sie die Schwierigkeitsstufe.' : 'Wähle die Schwierigkeitsstufe.'));
+    /* v1.2: einmal gewählte Leisten merken – Seiten mit eigenem Stand stellen die Stufe selbst wieder her */
+    var NVK = 'aszym:' + ((location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '')) + ':nv', gew = [];
+    try { gew = JSON.parse(sessionStorage.getItem(NVK) || '[]') || []; } catch (e) { gew = []; }
+    gruppen.forEach(function(g){
+      var ks = alle.filter(function(b){ return b.parentElement === g; });
+      if (ks.length < 2) return;
+      var hk = g.closest('[id]'), sch = (hk ? hk.id : '') + '|' + ks.map(function(b){ return (b.textContent || '').replace(/\s+/g, ' ').trim(); }).join('/');
+      if (!window.NEULADESCHUTZ2 && gew.indexOf(sch) >= 0) {   /* mit Stufe 2 spielt der Klick-Baustein die Wahl selbst nach */   /* schon gewählt: Hinweis nur verborgen einsetzen, nichts zurücksetzen */
+        var bl = g;
+        while (bl.parentElement && nichtsDanach(bl) && !KARTE.test(bl.parentElement.className || '')) bl = bl.parentElement;
+        var h0 = document.createElement('p'); h0.className = 'nv-hinweis'; h0.textContent = text; h0.style.display = 'none';
+        bl.parentElement.insertBefore(h0, bl);
+        return;
+      }
+      ks.forEach(function(b){
+        [].slice.call(b.classList).forEach(function(c){ if (AKTIV.test(c)) b.classList.remove(c); });
+        if (b.getAttribute('aria-pressed')) b.setAttribute('aria-pressed', 'false');
+        if (b.getAttribute('aria-selected')) b.setAttribute('aria-selected', 'false');
+      });
+      /* Block = Stufenleiste samt Titel; was danach in der Karte kommt, wartet auf die Wahl */
+      var block = g;
+      while (block.parentElement && nichtsDanach(block) && !KARTE.test(block.parentElement.className || '')) block = block.parentElement;
+      var hw = document.createElement('p'); hw.className = 'nv-hinweis'; hw.textContent = text;
+      block.parentElement.insertBefore(hw, block);
+      var karte = block.parentElement, zu = [];
+      var global = karte === document.body || /^(MAIN|BODY)$/.test(karte.tagName) || !karte.closest || !(KARTE.test(karte.className || '') || karte.closest('.card,.karte,.panel,section,article'));
+      if (!global) for (var n = block.nextElementSibling; n; n = n.nextElementSibling) {
+        if (/^(SCRIPT|STYLE)$/.test(n.tagName) || n.querySelector && n.querySelector('.nv-hinweis')) continue;
+        n.classList.add('nv-zu'); zu.push(n);
+      }
+      else [].slice.call(document.querySelectorAll('.card,.karte,.panel')).forEach(function(k){   /* eine Leiste für die Seite */
+        if (k.contains(g) || k.parentElement.closest('.card,.karte,.panel') || k.closest('[class*="dino"]')) return;
+        k.classList.add('nv-zu'); zu.push(k);
+      });
+      ks.forEach(function(b){
+        b.addEventListener('click', function(){
+          if (gew.indexOf(sch) < 0) { gew.push(sch); try { sessionStorage.setItem(NVK, JSON.stringify(gew)); } catch (e) {} }
+          hw.style.display = 'none';
+          zu.forEach(function(n){ n.classList.remove('nv-zu'); });
+        });
+      });
+    });
   }
-
-  function herstellen(){
-    var d = lies();
-    if (!d.__f) return;
-    var felder = alleFelder();
-    for (var i = 0; i < felder.length; i++){
-      var el = felder[i], s = d.__f[feldKey(el, i)];
-      if (!s) continue;
-      try {
-        if (el.type === 'checkbox' || el.type === 'radio'){
-          if (typeof s.c === 'boolean' && el.checked !== s.c){
-            el.checked = s.c;
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-        } else if (typeof s.v === 'string' && el.value !== s.v){
-          el.value = s.v;
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      } catch (e) {}
-    }
-  }
-
-  // Laufendes Sichern – auch Klicks (Leeren-Knöpfe setzen nur value, feuern kein input).
-  document.addEventListener('input',  sichern, true);
-  document.addEventListener('change', sichern, true);
-  document.addEventListener('click',  function(){ setTimeout(sichern, 0); }, true);
-
-  function start(){
-    herstellen();
-    // Felder, die die Seite erst per JS nachträglich erzeugt, nachziehen.
-    try {
-      var mo = new MutationObserver(function(){ herstellen(); });
-      mo.observe(document.body, { childList: true, subtree: true });
-      // Beobachtung nach kurzer Einschwingzeit beenden (DOM ist dann aufgebaut).
-      setTimeout(function(){ try { mo.disconnect(); } catch (e) {} }, 4000);
-    } catch (e) {}
-  }
-  if (document.readyState === 'loading')
-    document.addEventListener('DOMContentLoaded', start);
-  else start();
+  window.addEventListener('load', los);
+  window.NIVEAUWAHL = { version: 1.3 };
 })();
 </script>
-<!-- ============ ENDE BAUSTEIN Neulade-Schutz Stufe 1 ============ -->
+<!-- ============ ENDE BAUSTEIN Niveauwahl-Nachrüstung ============ -->
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v7.2, 08.12.2026)
+     BAUSTEIN: Navigationsleiste  (v8.2, 12.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
+     - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
+       sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
+       Sprach-Baustein (baustein_sprache.html, TEIL 3.9) in der Seite, zeigt die Leiste rechts neben
+       ↺ einen schwebenden Umschalter (halbe Flagge 🇩🇪/🇬🇧) – nicht, wenn die Seite schon einen
+       eigenen hat (.sprach-knopf der Story-Engine). Impressum bleibt deutsch (Hinweis „in German“).
+     - v8.1: Steht der Sprach-Baustein in der Seite, hält der Dino (#trex) zwei Fähnchen 🇩🇪/🇬🇧 –
+       wie in zweisprachigen Storys und auf der Startseite. Hat die Seite schon eigene Fähnchen
+       (.dino-fahnen der Story-Engine), passiert nichts.
+     - v8.2: Fähnchen hängen am sichtbaren Dino-Bild (.dino-ikon, sonst #trex/.dino-ecke) –
+       auch auf Seiten ohne #trex und wenn der Dino nicht unten rechts steht; Lage und Größe
+       folgen dem Dino bei Scrollen, Größenänderung und Ein-/Ausblenden.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -1162,6 +1515,14 @@
   box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
 .dino-neu[hidden]{display:none;}
 .dino-neu:active{transform:scale(.93);}
+.dino-sprache{position:fixed;left:calc(.7rem + 156px);bottom:.7rem;z-index:49;height:44px;min-width:44px;
+  display:flex;align-items:center;gap:.3rem;border-radius:22px;margin:0;padding:0 .55rem 0 .45rem;
+  background:#fff;border:2px solid #22303f;color:#22303f;cursor:pointer;
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:1rem;font-weight:800;
+  box-shadow:0 2px 6px rgba(34,48,63,.25);-webkit-tap-highlight-color:transparent;}
+.dino-sprache[hidden]{display:none;}
+.dino-sprache > svg{display:block;width:33px;height:22px;}
+.dino-sprache:active{transform:scale(.95);}
 .dino-fb-knoepfe .dino-neu-ja{background:#c1272d;border-color:#c1272d;color:#fff;}
 .dino-qrfenster{position:fixed;inset:0;margin:auto;height:fit-content;
   width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100vh - 1.5rem);overflow:auto;border:3px solid #22303f;
@@ -1173,58 +1534,185 @@
 .dino-qr-adresse{word-break:break-all;color:#6b7686;}
 .dino-qr-bild{margin:.5rem auto;width:min(70%,calc(70vh - 9rem));width:min(70%,calc(70dvh - 9rem));}
 .dino-qr-bild > svg{display:block;width:100%;height:auto;}
-@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu{display:none;}}
+.dino-fahnen{position:fixed;right:.7rem;bottom:.7rem;width:72px;height:72px;z-index:51;pointer-events:none;}
+.dino-fahnen > svg{display:block;width:72px;height:72px;overflow:visible;}
+@media print{.dino-nav,.dino-fb,.dino-home,.dino-qr,.dino-qrfenster,.dino-neu,.dino-sprache,.dino-fahnen{display:none;}}
 </style>
 <a class="dino-home" href="https://szymczak75.github.io/Schule/dino_hub.html" title="Zur Startseite" aria-label="Zur Startseite">🏠</a>
 <button type="button" class="dino-qr" id="dino-qr" title="QR-Code dieser Seite" aria-label="QR-Code dieser Seite groß anzeigen">QR</button>
 <button type="button" class="dino-neu" id="dino-neu" title="Seite neu beginnen" aria-label="Seite neu beginnen: alle Eingaben dieser Seite löschen" hidden>↺</button>
+<button type="button" class="dino-sprache" id="dino-sprache" hidden></button>
 <dialog class="dino-fb" id="dino-neufenster" aria-labelledby="dino-neu-titel">
-  <h2 id="dino-neu-titel">↺ Seite neu beginnen?</h2>
-  <p>Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
+  <h2 id="dino-neu-titel" data-dino-t="neuTitel">↺ Seite neu beginnen?</h2>
+  <p data-dino-t="neuText">Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-neu-ja" id="dino-neu-ja">↺ Ja, neu beginnen</button>
-    <button type="button" id="dino-neu-nein">Abbrechen</button>
+    <button type="button" class="dino-neu-ja" id="dino-neu-ja" data-dino-t="neuJa">↺ Ja, neu beginnen</button>
+    <button type="button" id="dino-neu-nein" data-dino-t="abbrechen">Abbrechen</button>
   </div>
 </dialog>
 <dialog class="dino-qrfenster" id="dino-qrfenster" aria-labelledby="dino-qr-titel">
   <h2 id="dino-qr-titel"></h2>
   <div class="dino-qr-bild" id="dino-qr-bild"></div>
   <p class="dino-qr-adresse" id="dino-qr-adresse"></p>
-  <p>Zum Schließen antippen.</p>
+  <p data-dino-t="qrZu">Zum Schließen antippen.</p>
 </dialog>
 <nav class="dino-nav" aria-label="Seitennavigation">
   <div class="dino-nav-innen">
-    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html">🏠 Startseite</a>
+    <a class="dino-nav-start" href="https://szymczak75.github.io/Schule/dino_hub.html" data-dino-t="start">🏠 Startseite</a>
     <a id="dino-nav-klasse" href="https://szymczak75.github.io/Schule/dino_hub.html" hidden>📚 Alles für …</a>
-    <button type="button" id="dino-nav-fb">✉️ Feedback zu dieser Seite</button>
-    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html">Impressum &amp; Datenschutz</a>
+    <button type="button" id="dino-nav-fb" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</button>
+    <a class="dino-nav-impressum" href="https://szymczak75.github.io/Schule/impressum.html" data-dino-t="impressum">Impressum &amp; Datenschutz</a>
   </div>
 </nav>
 <dialog class="dino-fb" id="dino-fb" aria-labelledby="dino-fb-titel">
-  <h2 id="dino-fb-titel">✉️ Feedback zu dieser Seite</h2>
-  <p>Seite: <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
+  <h2 id="dino-fb-titel" data-dino-t="fbTitel">✉️ Feedback zu dieser Seite</h2>
+  <p><span data-dino-t="seite">Seite:</span> <span class="dino-fb-seite" id="dino-fb-seite"></span></p>
   <fieldset class="dino-fb-arten">
-    <legend>Worum geht es?</legend>
-    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> 🐞 Fehler</label>
-    <label><input type="radio" name="dino-fb-art" value="Idee"> 💡 Idee</label>
-    <label><input type="radio" name="dino-fb-art" value="Lob"> 👍 Lob</label>
+    <legend data-dino-t="worum">Worum geht es?</legend>
+    <label><input type="radio" name="dino-fb-art" value="Fehler" checked> <span data-dino-t="fehler">🐞 Fehler</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Idee"> <span data-dino-t="idee">💡 Idee</span></label>
+    <label><input type="radio" name="dino-fb-art" value="Lob"> <span data-dino-t="lob">👍 Lob</span></label>
   </fieldset>
   <textarea id="dino-fb-text" aria-label="Nachricht"
     placeholder="Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?"></textarea>
-  <p>Bitte schreib keine persönlichen Daten hinein.</p>
+  <p data-dino-t="privat">Bitte schreib keine persönlichen Daten hinein.</p>
   <div class="dino-fb-knoepfe">
-    <button type="button" class="dino-fb-senden" id="dino-fb-senden">✉️ Mail öffnen</button>
-    <button type="button" id="dino-fb-kopieren">📋 Text kopieren</button>
-    <button type="button" id="dino-fb-zu">Schließen</button>
+    <button type="button" class="dino-fb-senden" id="dino-fb-senden" data-dino-t="mail">✉️ Mail öffnen</button>
+    <button type="button" id="dino-fb-kopieren" data-dino-t="kopieren">📋 Text kopieren</button>
+    <button type="button" id="dino-fb-zu" data-dino-t="schliessen">Schließen</button>
   </div>
   <p class="dino-fb-meldung" id="dino-fb-meldung" aria-live="polite"></p>
-  <p>Kein Mailprogramm? Text kopieren und an <b id="dino-fb-adresse"></b> schicken.</p>
+  <p><span data-dino-t="ohneMail">Kein Mailprogramm? Text kopieren und schicken an</span> <b id="dino-fb-adresse"></b></p>
 </dialog>
 <script>
 (function(){
   /* Empfänger – nur hier ändern */
   var FB_NAME = 'aszymczak', FB_DOMAIN = 'my-mcg.de';
   var START = 'https://szymczak75.github.io/Schule/dino_hub.html';
+
+  /* v8: Texte Deutsch/Englisch – folgen <html lang> */
+  var TX = {
+    start:['🏠 Startseite','🏠 Home'], heimTitel:['Zur Startseite','To the home page'],
+    qrTitel:['QR-Code dieser Seite','QR code of this page'],
+    qrAria:['QR-Code dieser Seite groß anzeigen','Show a large QR code of this page'],
+    qrZu:['Zum Schließen antippen.','Tap to close.'], qrLang:['Adresse zu lang für einen QR-Code.','Address too long for a QR code.'],
+    neuKurz:['Seite neu beginnen','Start this page again'],
+    neuAria:['Seite neu beginnen: alle Eingaben dieser Seite löschen','Start this page again: delete all entries on this page'],
+    neuTitel:['↺ Seite neu beginnen?','↺ Start this page again?'],
+    neuText:['Alle Eingaben, Lösungen und Spielstände <b>dieser Seite</b> werden auf diesem Gerät gelöscht. Andere Seiten bleiben, wie sie sind.',
+             'All entries, answers and game progress on <b>this page</b> will be deleted on this device. Other pages stay as they are.'],
+    neuJa:['↺ Ja, neu beginnen','↺ Yes, start again'], abbrechen:['Abbrechen','Cancel'],
+    fbTitel:['✉️ Feedback zu dieser Seite','✉️ Feedback on this page'],
+    impressum:['Impressum &amp; Datenschutz','Legal notice &amp; privacy (in German)'],
+    seite:['Seite:','Page:'], worum:['Worum geht es?','What is it about?'],
+    fehler:['🐞 Fehler','🐞 Mistake'], idee:['💡 Idee','💡 Idea'], lob:['👍 Lob','👍 Praise'],
+    nachricht:['Nachricht','Message'],
+    platzhalter:['Was ist aufgefallen? Bei Fehlern: Welche Karte, welche Aufgabe?','What did you notice? For mistakes: which card, which task?'],
+    privat:['Bitte schreib keine persönlichen Daten hinein.','Please do not include any personal data.'],
+    mail:['✉️ Mail öffnen','✉️ Open email'], kopieren:['📋 Text kopieren','📋 Copy text'], schliessen:['Schließen','Close'],
+    ohneMail:['Kein Mailprogramm? Text kopieren und schicken an','No email app? Copy the text and send it to'],
+    leer:['Bitte schreib zuerst etwas in das Feld.','Please write something in the box first.'],
+    offen:['Das Mailprogramm öffnet sich. Danke! 🦖','Your email app is opening. Thank you! 🦖'],
+    kopiert:['Kopiert! Jetzt in eine Mail einfügen.','Copied! Now paste it into an email.'],
+    nichtKopiert:['Kopieren ging nicht – bitte Text markieren und kopieren.','Copying did not work – please select and copy the text.'],
+    umEn:['Switch to English','Switch to English'], umDe:['Auf Deutsch umschalten','Auf Deutsch umschalten']
+  };
+  function istEn(){ return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
+  function tx(k){ return TX[k][istEn() ? 1 : 0]; }
+  var spracheZuletzt = null, nachSprache = [];
+  function texte(){
+    var en = istEn();
+    if (en === spracheZuletzt) return;
+    spracheZuletzt = en;
+    var L = document.querySelectorAll('[data-dino-t]');
+    for (var i = 0; i < L.length; i++) { var k = L[i].getAttribute('data-dino-t'); if (TX[k]) L[i].innerHTML = TX[k][en ? 1 : 0]; }
+    function attr(id, t, a){ var e = document.getElementById(id); if (!e) return;
+      if (t) e.title = tx(t); if (a) e.setAttribute('aria-label', tx(a)); }
+    var h = document.querySelectorAll('.dino-home');
+    for (i = 0; i < h.length; i++) { h[i].title = tx('heimTitel'); h[i].setAttribute('aria-label', tx('heimTitel')); }
+    attr('dino-qr', 'qrTitel', 'qrAria'); attr('dino-neu', 'neuKurz', 'neuAria');
+    var ta = document.getElementById('dino-fb-text');
+    if (ta) { ta.placeholder = tx('platzhalter'); ta.setAttribute('aria-label', tx('nachricht')); }
+    nachSprache.forEach(function(f){ try { f(); } catch (e) {} });
+  }
+  try { new MutationObserver(texte).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); } catch (e) {}
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', texte);
+
+  /* v8: Umschalter – nur mit Sprach-Baustein und ohne eigenen Umschalter der Seite */
+  (function(){
+    var b = document.getElementById('dino-sprache');
+    if (!b || !window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var flagge = '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false"><defs>'
+      + '<clipPath id="dino-spr-rund"><rect width="60" height="40" rx="7"/></clipPath>'
+      + '<clipPath id="dino-spr-uk"><polygon points="60,0 60,40 0,40"/></clipPath></defs>'
+      + '<g clip-path="url(#dino-spr-rund)"><rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/>'
+      + '<rect y="26.6" width="60" height="13.4" fill="#ffce00"/><g clip-path="url(#dino-spr-uk)"><rect width="60" height="40" fill="#012169"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/><path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/></g>'
+      + '<path d="M60,0 L0,40" stroke="#fff" stroke-width="2.5"/></g>'
+      + '<rect x=".8" y=".8" width="58.4" height="38.4" rx="6.4" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/></svg>';
+    function zeig(){
+      var en = istEn();
+      b.innerHTML = flagge + '<span>' + (en ? 'DE' : 'EN') + '</span>';
+      var t = en ? TX.umDe[0] : TX.umEn[0];
+      b.title = t; b.setAttribute('aria-label', t); b.setAttribute('lang', en ? 'de' : 'en');
+      b.hidden = !!document.querySelector('.sprach-knopf');
+    }
+    var neuBtn = document.getElementById('dino-neu');
+    function lage(){ b.style.left = neuBtn && !neuBtn.hidden ? '' : 'calc(.7rem + 104px)'; }
+    try { if (neuBtn) new MutationObserver(lage).observe(neuBtn, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {}
+    b.addEventListener('click', function(){ window.SPRACHE.setze(istEn() ? 'de' : 'en'); });
+    nachSprache.push(zeig);
+    zeig(); lage();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ zeig(); lage(); });
+  })();
+
+  /* v8.1: Dino hält zwei Fähnchen – nur mit Sprach-Baustein, nicht doppelt (Story-Engine hat eigene) */
+  (function(){
+    if (!window.SPRACHE || typeof window.SPRACHE.setze !== 'function') return;
+    var DE = '<rect width="60" height="13.4" fill="#000"/><rect y="13.3" width="60" height="13.4" fill="#dd0000"/><rect y="26.6" width="60" height="13.4" fill="#ffce00"/>';
+    var UK = '<rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/>'
+      + '<path d="M0,0 L60,40 M60,0 L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0 V40 M0,20 H60" stroke="#fff" stroke-width="12"/>'
+      + '<path d="M30,0 V40 M0,20 H60" stroke="#c8102e" stroke-width="7"/>';
+    function dino(){
+      var l = document.querySelectorAll('.dino-ikon, #trex, .dino-ecke');
+      for (var i = 0; i < l.length; i++) { var r = l[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return l[i]; }
+      return l[0] || null;
+    }
+    function fahnen(){
+      if (!dino() || document.querySelector('.dino-fahnen')) return;
+      var d = document.createElement('div');
+      d.className = 'dino-fahnen'; d.setAttribute('aria-hidden', 'true');
+      d.innerHTML = '<svg viewBox="0 0 72 72" aria-hidden="true" focusable="false"><defs>'
+        + '<clipPath id="dino-fahne-de"><path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z"/></clipPath>'
+        + '<clipPath id="dino-fahne-uk"><path d="M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z"/></clipPath></defs>'
+        + '<path d="M13,41 L6,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<path d="M32,44 L52,7" stroke="#6b4a1f" stroke-width="2" stroke-linecap="round"/>'
+        + '<g clip-path="url(#dino-fahne-de)"><svg x="-14" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + DE + '</svg></g>'
+        + '<g clip-path="url(#dino-fahne-uk)"><svg x="52" y="5" width="20" height="16" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true">' + UK + '</svg></g>'
+        + '<path d="M-14,8 Q-9,5 -4,8 T6,8 V20 Q1,17 -4,20 T-14,20 z M52,8 Q57,5 62,8 T72,8 V20 Q67,17 62,20 T52,20 z" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>'
+        + '</svg>';
+      document.body.appendChild(d);
+      var warte = false;
+      function lege(){
+        warte = false;
+        var z = dino(), r = z ? z.getBoundingClientRect() : null;
+        if (!r || r.width === 0 || r.height === 0) { d.style.display = 'none'; return; }
+        var g = Math.min(r.width, r.height);
+        d.style.display = ''; d.style.right = 'auto'; d.style.bottom = 'auto';
+        d.style.left = (r.left + (r.width - g) / 2) + 'px'; d.style.top = (r.top + r.height - g) + 'px';
+        d.style.width = d.style.height = g + 'px';
+        d.firstChild.style.width = d.firstChild.style.height = g + 'px';
+      }
+      function bald(){ if (!warte) { warte = true; requestAnimationFrame(lege); } }
+      lege();
+      window.addEventListener('resize', bald); window.addEventListener('scroll', bald, true);
+      try { new MutationObserver(bald).observe(document.body, { attributes: true, childList: true, subtree: true }); } catch (e) {}
+    }
+    /* nach dem Laden, damit Story-Engine und T-Rex zuerst dran sind */
+    if (document.readyState === 'complete') setTimeout(fahnen, 0);
+    else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
+  })();
 
   /* Fach der Seite → Startseite öffnet zuerst diesen Reiter */
   var FAECHER = ['mathe', 'bio', 'kompass'];
@@ -1248,8 +1736,12 @@
   var a = document.getElementById('dino-nav-klasse');
   if (k && a) {
     a.href = START + '?klasse=' + encodeURIComponent(k) + (fach ? '&start=' + fach : '');
-    var name = /^\d+$/.test(k) ? 'Klasse ' + parseInt(k, 10) : 'die ' + k.replace('_', '/');
-    a.textContent = '📚 Alles für ' + name;
+    var klasseText = function(){
+      a.textContent = /^\d+$/.test(k)
+        ? (istEn() ? '📚 Everything for grade ' : '📚 Alles für Klasse ') + parseInt(k, 10)
+        : (istEn() ? '📚 Everything for ' : '📚 Alles für die ') + k.replace('_', '/');
+    };
+    nachSprache.push(klasseText); klasseText();
     a.hidden = false;
   }
 
@@ -1412,7 +1904,7 @@
         var ziel = location.href.split('#')[0];
         var svg = null;
         try { svg = dinoQr(ziel); } catch (e) {}
-        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>Adresse zu lang für einen QR-Code.</p>';
+        document.getElementById('dino-qr-bild').innerHTML = svg || '<p>' + tx('qrLang') + '</p>';
         document.getElementById('dino-qr-titel').textContent =
           (document.title || '').trim() || location.pathname.split('/').pop();
         document.getElementById('dino-qr-adresse').textContent = ziel;
@@ -1463,6 +1955,8 @@
     });
   })();
 
+  texte();
+
   /* ✉️ Feedback */
   var dlg = document.getElementById('dino-fb');
   var fbBtn = document.getElementById('dino-nav-fb');
@@ -1481,13 +1975,13 @@
   }
   function betreff(){ return '[Dino-Feedback] ' + art() + ': ' + titel; }
   function inhalt(){
-    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() +
+    return 'Seite: ' + titel + '\nAdresse: ' + url + '\nArt: ' + art() + (istEn() ? '\nSprache: Englisch' : '') +
            '\n\n' + text.value.trim() + '\n';
   }
   function melde(t, ok){ meldung.textContent = t; meldung.className = 'dino-fb-meldung ' + (ok ? 'ok' : 'nok'); }
   function leer(){
     if (text.value.trim()) return false;
-    melde('Bitte schreib zuerst etwas in das Feld.', false);
+    melde(tx('leer'), false);
     text.focus();
     return true;
   }
@@ -1504,7 +1998,7 @@
     if (leer()) return;
     location.href = 'mailto:' + adresse + '?subject=' + encodeURIComponent(betreff()) +
                     '&body=' + encodeURIComponent(inhalt());
-    melde('Das Mailprogramm öffnet sich. Danke! 🦖', true);
+    melde(tx('offen'), true);
   });
   document.getElementById('dino-fb-kopieren').addEventListener('click', function(){
     if (leer()) return;
@@ -1514,11 +2008,11 @@
       t.value = ganz; document.body.appendChild(t); t.select();
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(t);
-      melde(ok ? 'Kopiert! Jetzt in eine Mail einfügen.' : 'Kopieren ging nicht – bitte Text markieren und kopieren.', ok);
+      melde(ok ? tx('kopiert') : tx('nichtKopiert'), ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(ganz).then(function(){
-        melde('Kopiert! Jetzt in eine Mail einfügen.', true);
+        melde(tx('kopiert'), true);
       }, ersatz);
     } else ersatz();
   });
