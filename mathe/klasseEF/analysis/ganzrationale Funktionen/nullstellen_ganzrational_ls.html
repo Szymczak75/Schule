@@ -175,7 +175,7 @@ html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:no
 
      SO ENTSTEHT EINE NEUE _ls-SEITE AUS DIESER VORLAGE
      1. Datei kopieren, Namen nach TEIL 9 setzen: thema_ls.html (oder ls_ueberfuehren.py --neu).
-     2. <head>: den Titel (title-Element) und alle Meta-Tags mit ANPASSEN füllen (TEIL 3.4); typ bleibt "Lernseite".
+     2. <head>: <title> und alle Meta-Tags mit ANPASSEN füllen (TEIL 3.4); typ bleibt "Lernseite".
         Mathe: Meta-Tag kernkompetenzen. Zweisprachig: titel-en (TEIL 3.9). Die Anrede ergibt sich
         aus <meta name="klasse"> (EF/Q1/Q2 → Sie) – die Datentexte selbst in dieser Anrede schreiben.
      3. Nur zwei Stellen im <body> schreiben (Marken „ANPASSEN“ dort):
@@ -3977,7 +3977,8 @@ var SEITE = {
 
 <script>
 /* ============================================================
-   BAUSTEIN: Seiten-Kern (v1, 13.12.2026) – unverändert übernehmen
+   BAUSTEIN: Seiten-Kern (v2, 14.12.2026) – unverändert übernehmen
+   v2: Form 'nullstellen' (Lösungsmenge der Größe nach, nicht benötigte Felder leer, alle leer = keine).
    Gemeinsamer Kern für Lernseite (_ls) und später Übung (_ue): Zustand (TEIL 6, Stufe 2),
    Reiter, Niveauleiste darunter (NIVEAUORT), Blöcke, alle Interaktionsformen (TEIL 4),
    Prüfen/Leeren (4.4, 5.4), gestufte Tipps mit Lösungsweg (5.2, 5.3), Zuordnungen bleiben
@@ -4395,6 +4396,58 @@ var LK = (function(){
     sperre:function(A, an){ A.fs.forEach(function(o){ o.sperre(an); }); },
     zeige:function(A, r){ A.fs.forEach(function(o){ o.markiere(r ? o.pruefe() : null); }); },
     leere:function(A){ A.fs.forEach(function(o){ o.setze(null); }); A.st.a = []; }
+  };
+  /* nullstellen – Lösungsmenge (seit v2): Werte der Größe nach in Felder x₁, x₂ …; nicht benötigte Felder bleiben
+     leer, alle leer = keine Nullstelle. { form:'nullstellen', soll:[-1, 0, [7,2]] ([] = keine), felder:3, name:'x', tol }
+     Eine doppelte Nullstelle steht nur einmal in soll. */
+  FORMEN.nullstellen = {
+    bau:function(A){
+      var c = A.cfg, n = Math.max(+c.felder || 3, (c.soll || []).length), z = el('div', 'lk-feldzeile');
+      A.fs = []; A.st.a = A.st.a || [];
+      for (var i = 0; i < n; i++) (function(i){
+        var lab = el('label', '', esc(c.name || 'x') + '<sub>' + (i + 1) + '</sub> = ');
+        var f = feld(A, { zahl:true, label:(c.name || 'x') + (i + 1), cls:'lk-kurz' });
+        f.addEventListener('input', function(){ A.st.a[i] = f.value; A.merke(); });
+        if (A.st.a[i] != null) f.value = A.st.a[i];
+        lab.appendChild(f); z.appendChild(lab); A.fs.push(f);
+      })(i);
+      A.koerper.appendChild(z);
+      A.koerper.appendChild(el('p', '', T('Trage die Nullstellen der Größe nach ein (die kleinste zuerst). Felder, die du nicht brauchst, bleiben leer. Gibt es keine Nullstelle, lass alle Felder leer.',
+        'Tragen Sie die Nullstellen der Größe nach ein (die kleinste zuerst). Felder, die Sie nicht brauchen, bleiben leer. Gibt es keine Nullstelle, lassen Sie alle Felder leer.',
+        'Enter the zeros in increasing order (smallest first). Leave any fields you do not need empty. If there is no zero, leave all fields empty.')));
+    },
+    werte:function(A){ var w = []; A.fs.forEach(function(f, i){ if (f.value.trim()) w.push({ i:i, z:liesZahl(f.value) }); }); return w; },
+    soll:function(A){ return (A.cfg.soll || []).slice().sort(function(a, b){ return sollWert(a) - sollWert(b); }); },
+    fehlt:function(A){
+      return FORMEN.nullstellen.werte(A).some(function(w){ return !w.z; })
+        ? T('In einem Feld steht keine Zahl. Schreibe eine Dezimalzahl (mit Komma) oder einen Bruch – oder lass das Feld leer.', 'In einem Feld steht keine Zahl. Schreiben Sie eine Dezimalzahl (mit Komma) oder einen Bruch – oder lassen Sie das Feld leer.', 'One field does not contain a number. Write a decimal or a fraction – or leave the field empty.')
+        : null;
+    },
+    bewerte:function(A){
+      var w = FORMEN.nullstellen.werte(A), soll = FORMEN.nullstellen.soll(A), gut = {};
+      w.forEach(function(x, k){ gut[x.i] = k < soll.length && !!x.z && gleich(x.z.v, soll[k], A.cfg.tol); });
+      return { w:w, soll:soll, gut:gut };
+    },
+    pruefe:function(A){
+      var b = FORMEN.nullstellen.bewerte(A), r = 0, h = null;
+      b.w.forEach(function(x){ if (b.gut[x.i]) r++; });
+      var ok = b.w.length === b.soll.length && r === b.soll.length;
+      if (!ok && b.w.length === b.soll.length && b.soll.length > 1) {
+        var rest = b.soll.slice(), alle = b.w.every(function(x){
+          for (var j = 0; j < rest.length; j++) if (x.z && gleich(x.z.v, rest[j], A.cfg.tol)) { rest.splice(j, 1); return true; }
+          return false;
+        });
+        if (alle) h = T('Die Werte stimmen – trage sie noch der Größe nach ein.', 'Die Werte stimmen – tragen Sie sie noch der Größe nach ein.', 'The values are right – now enter them in increasing order.');
+      }
+      return { ok:ok, r:b.soll.length ? r : (ok ? 1 : 0), g:Math.max(b.soll.length, b.w.length, 1), hinweis:h };
+    },
+    sperre:function(A, an){ sperreFelder(A.fs, an); },
+    zeige:function(A, r){
+      if (!r) { A.fs.forEach(function(f){ markiere(f, null); }); return; }
+      var b = FORMEN.nullstellen.bewerte(A), keine = !b.w.length && !b.soll.length;
+      A.fs.forEach(function(f, i){ markiere(f, f.value.trim() ? b.gut[i] : (keine ? true : (b.w.length ? null : false))); });
+    },
+    leere:function(A){ A.fs.forEach(function(f){ f.value = ''; }); A.st.a = []; }
   };
   /* tabelle – kopf:['x','y'], zeilen:[[1, { soll:3 }], [2, { soll:6 }]]; Zelle = fester Text/Zahl oder Feld */
   FORMEN.tabelle = {
