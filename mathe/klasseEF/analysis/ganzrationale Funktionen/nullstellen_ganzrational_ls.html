@@ -526,10 +526,12 @@ details.gc-uhr-d.aus .gc-uhr-anz{background:var(--red);color:#fff;border-radius:
 /* ===== ENDE ANPASSEN: seiteneigenes CSS ===== */
 </style>
 <!-- =============================================================================
-     BAUSTEIN: Formeltool  (v2.2, 13.12.2026)
+     BAUSTEIN: Formeltool  (v2.3, 14.12.2026)
      Gepflegt im Wartungs-Projekt (_wartung/allgemein/baustein_formeltool.html).
      Einfügen: UNVERÄNDERT in den <head> (vom Kommentar BAUSTEIN bis ENDE BAUSTEIN).
      Einfache Form – keine Verschachtelung: In jedem Kästchen steht normaler Text.
+     v2.3: Getippte gemischte Zahl „4 3/4“ (Ganze, Leerzeichen, Bruch) gilt als gemischte Zahl: fd.zahl() meldet
+         gem:true (wie die Taste), fd.linear() rechnet 4 + 3/4 (nicht 4 · 3/4), fd.tex() zeigt 4¾ als Bruch.
      v2.2: Taste 'periode' (Periodenstrich über einem Kästchen): 2,8 + Periode 3 = 2,83̅. Nicht in der
          Standard-Leiste – einschalten mit tasten:[…, 'periode']. fd.zahl() liest „Text + Periode“ als Zahl.
      v2.1: zweisprachig – mit dem Sprach-Baustein (TEIL 3.9) auf Englisch alle Tasten-Titel und
@@ -552,7 +554,8 @@ details.gc-uhr-d.aus .gc-uhr-anz{background:var(--red);color:#fff;border-radius:
        aendern  function(fd) – wird nach jeder Änderung aufgerufen (Zustand sichern!)
      Am Feld:  fd.zustand() → Daten (JSON-fähig, für sessionStorage, TEIL 6)
                fd.setze(daten)   fd.leeren()   fd.sperre(true|false)   fd.leer()
-               fd.zahl()   → { w:[Zähler,Nenner], gek, dez, vz } oder null (keine Zahl)
+               fd.zahl()   → { w:[Zähler,Nenner], gek, dez, vz, gem } oder null (keine Zahl);
+                             gem:true = als gemischte Zahl geschrieben (Taste oder getippt „4 3/4“, v2.3)
                fd.linear() → Rechentext für FT.rechne/FT.gleichwertig
                fd.tex()    → LaTeX zum Anzeigen der Eingabe (in \( … \) setzen)
                fd.hat('bruch') → true, wenn der Baustein vorkommt (Formvorgaben)
@@ -573,7 +576,7 @@ details.gc-uhr-d.aus .gc-uhr-anz{background:var(--red);color:#fff;border-radius:
      Tasten ≥ 44×44 px, Farben nur aus dem Schema (TEIL 2.2).
      ========================================================================== -->
 <style>
-/* ===== BAUSTEIN-CSS: Formeltool (v2.2) ===== */
+/* ===== BAUSTEIN-CSS: Formeltool (v2.3) ===== */
 .ft{display:inline-flex;flex-direction:column;align-items:flex-start;max-width:100%;vertical-align:baseline;color-scheme:light;}
 .ft-leiste{display:none;flex-wrap:wrap;gap:.3rem;margin:.35rem 0 0;}
 .ft.ft-aktiv > .ft-leiste,.ft.ft-immer > .ft-leiste{display:flex;}
@@ -622,11 +625,11 @@ details.gc-uhr-d.aus .gc-uhr-anz{background:var(--red);color:#fff;border-radius:
 </style>
 <script>
 /* ============================================================
-   BAUSTEIN: Formeltool-Engine (v2.2, 13.12.2026) – unverändert übernehmen
+   BAUSTEIN: Formeltool-Engine (v2.3, 14.12.2026) – unverändert übernehmen
    ============================================================ */
 var FT = (function(){
 "use strict";
-var VERSION = 'v2.2';
+var VERSION = 'v2.3';
 var EN = !!(window.SPRACHE && window.SPRACHE.en);          /* v2.1: Sprach-Baustein, TEIL 3.9 */
 function TX(de, en){ return EN ? en : de; }
 var SLOTS = { x:['v'], bruch:['z','n'], gem:['g','z','n'], hoch:['v'], tief:['v'], wurzel:['v'], nwurzel:['n','v'], periode:['v'] };
@@ -687,7 +690,7 @@ function ftBetrag(s){
   var r;
   if ((r = s.match(/^(\d+) (\d+) ?\/ ?(\d+)$/))) {
     if (!+r[3]) return null;
-    return { w: ftKurz(+r[1] * +r[3] + +r[2], +r[3]), gek: ftGgt(+r[2], +r[3]) === 1, dez: false };
+    return { w: ftKurz(+r[1] * +r[3] + +r[2], +r[3]), gek: ftGgt(+r[2], +r[3]) === 1, dez: false, gem: true };   /* v2.3 */
   }
   var t = s.replace(/ /g, '');
   if ((r = t.match(/^(\d+)\/(\d+)$/))) {
@@ -735,17 +738,20 @@ function ftZahl(daten){
     if (!g || !z || !n || g.vz || z.vz || n.vz) return null;
     if (g.w[1] !== 1 || z.w[1] !== 1 || n.w[1] !== 1 || !n.w[0]) return null;
     w = ftKurz(vz * (g.w[0] * n.w[0] + z.w[0]), n.w[0]);
-    return { w: w, gek: ftGgt(z.w[0], n.w[0]) === 1, dez: false, vz: mitVz };
+    return { w: w, gek: ftGgt(z.w[0], n.w[0]) === 1, dez: false, vz: mitVz, gem: true };
   }
   return null;
 }
 
 /* ---------- Rechentext und Darstellung ---------- */
+/* v2.3: getippte gemischte Zahl „4 3/4“ (Ganze, Leerzeichen, Bruch) – nie als 4 · 3/4 lesen */
+var GEMTEXT = /(^|[^A-Za-z0-9,.)^_])(\d+)\s+(\d+)\s*\/\s*(\d+)(?![A-Za-z0-9,.(^_])/g;
+function ftGemLinear(v){ return String(v == null ? '' : v).replace(GEMTEXT, '$1(($2)+($3)/($4))'); }
 function ftLinear(daten){
   if (!ftGueltig(daten)) return '';
   return daten.map(function(p){
     switch (p.t) {
-      case 'x':       return p.v;
+      case 'x':       return ftGemLinear(p.v);
       case 'bruch':   return '((' + p.z + ')/(' + p.n + '))';
       case 'gem':     return '((' + p.g + ')+(' + p.z + ')/(' + p.n + '))';
       case 'hoch':    return '^(' + p.v + ')';
@@ -760,6 +766,7 @@ function ftLinear(daten){
 function ftTexText(v){
   var s = String(v == null ? '' : v).replace(/[\\{}$%#&~]/g, '').replace(/[−–]/g, '-');
   if (!s.trim()) return '';
+  s = s.replace(GEMTEXT, '$1$2\\frac{$3}{$4}');                          /* v2.3: 4 3/4 als gemischte Zahl zeigen */
   s = s.replace(/(\d),(\d)/g, '$1{,}$2').replace(/[·*×]/g, '\\cdot ').replace(/</g, '\\lt ').replace(/>/g, '\\gt ');
   s = s.replace(/\^\s*\(([^()]*)\)/g, '^{($1)}').replace(/\^\s*(-?[A-Za-z0-9,{}]+)/g, '^{$1}');
   s = s.replace(/_\s*([A-Za-z0-9]+)/g, '_{$1}');
