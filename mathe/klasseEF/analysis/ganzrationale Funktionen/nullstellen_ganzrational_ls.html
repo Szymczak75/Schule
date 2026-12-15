@@ -3984,7 +3984,7 @@ var SEITE = {
 
 <script>
 /* ============================================================
-   BAUSTEIN: Seiten-Kern (v2, 14.12.2026) – unverändert übernehmen
+   BAUSTEIN: Seiten-Kern (v3, 15.12.2026) – unverändert übernehmen
    v2: Form 'nullstellen' (Lösungsmenge der Größe nach, nicht benötigte Felder leer, alle leer = keine).
    Gemeinsamer Kern für Lernseite (_ls) und später Übung (_ue): Zustand (TEIL 6, Stufe 2),
    Reiter, Niveauleiste darunter (NIVEAUORT), Blöcke, alle Interaktionsformen (TEIL 4),
@@ -4020,9 +4020,14 @@ var LK = (function(){
   function gleich(v, soll, tol){ var w = sollWert(soll); return Math.abs(v - w) <= (tol != null ? +tol : 1e-9 * Math.max(1, Math.abs(w))); }
 
   /* ---------- Zustand (TEIL 6): ein Status-Objekt, nur Daten, sessionStorage mit try/catch ---------- */
-  var KEY = null, S = { k:null, w:{}, t:{}, b:{}, nv:{} };
+  /* v3 (15.12.2026): Jeder Stand trägt die Kennung seiner Seite (S.id). Öffnet eine App mehrere Seiten unter
+     demselben Dateinamen (z. B. Dateivorschau auf dem Handy), gehört ein gefundener Stand evtl. einer anderen
+     Seite – dann wird er nicht übernommen (FREMD), statt die Aufgaben mit fremden Daten zu bauen. */
+  var KEY = null, KENNUNG = null, FREMD = false, S = { k:null, w:{}, t:{}, b:{}, nv:{} };
   function laden(){
-    try { var roh = sessionStorage.getItem(KEY); if (roh) { var d = JSON.parse(roh); if (d && typeof d === 'object') S = d; } } catch (e) {}
+    try { var roh = sessionStorage.getItem(KEY); if (roh) { var d = JSON.parse(roh);
+      if (d && typeof d === 'object' && !Array.isArray(d)) { if (KENNUNG && d.id !== KENNUNG) FREMD = true; else S = d; } } } catch (e) {}
+    if (KENNUNG) S.id = KENNUNG;
     S.w = S.w || {}; S.t = S.t || {}; S.b = S.b || {}; S.nv = S.nv || {};
   }
   function sichern(){ if (!KEY) return; try { sessionStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
@@ -4047,7 +4052,12 @@ var LK = (function(){
       var c = Object.create(ctx || {});
       if (b.fuer) c.fuer = b.fuer;
       if (b.nur) c.nur = b.nur;
-      var e = f(b, c);
+      var e;
+      try { e = f(b, c); } catch (err) {                 /* v3: ein kaputter Block hält nicht die ganze Seite an */
+        try { console.error(err); } catch (e2) {}
+        ziel.appendChild(el('p', 'lk-fehlt', T('Dieser Teil konnte nicht angezeigt werden. Lade die Seite neu oder tippe unten auf ↺ (Seite neu beginnen).', 'Dieser Teil konnte nicht angezeigt werden. Laden Sie die Seite neu oder tippen Sie unten auf ↺ (Seite neu beginnen).', 'This part could not be shown. Reload the page or tap ↺ (start page again) at the bottom.')));
+        return;
+      }
       if (!e) return;
       if (b.fuer) e.classList.add('gc-' + (b.fuer === 'nicht-ea' ? 'nicht-ea' : 'nur-' + b.fuer));
       if (b.nur) { e.setAttribute('data-nur', JSON.stringify(b.nur)); e.classList.add('lk-nur'); }
@@ -4164,14 +4174,20 @@ var LK = (function(){
     if (!F) { box.innerHTML = '<p class="lk-fehlt">Unbekannte Form: ' + esc(cfg.form) + '</p>'; return box; }
     var id = cfg.id || neueId('a');
     box.id = 'aufg-' + id;
-    var st = S.t[id] || (S.t[id] = {});
+    var st = S.t[id];
+    if (!st || typeof st !== 'object' || Array.isArray(st) || (st.f && st.f !== cfg.form)) st = S.t[id] = {};   /* v3: Stand einer anderen Form nie übernehmen */
+    st.f = cfg.form;
     if (cfg.titel) box.appendChild(el('h3', '', cfg.titel));
     if (cfg.tags && cfg.tags.length) { var tg = el('div', 'op-tags'); cfg.tags.forEach(function(t){ tg.appendChild(el('span', 'op-tag', t)); }); box.appendChild(tg); }
     if (cfg.frage) box.appendChild(el('div', 'lk-frage', cfg.frage));
     var A = { id:id, cfg:cfg, st:st, ctx:ctx || {}, box:box, koerper:el('div', 'lk-koerper'), gesperrt:false, F:F };
     box.appendChild(A.koerper);
     A.merke = function(){ HAKEN.aenderung(A); sichern(); };
-    F.bau(A);
+    try { F.bau(A); } catch (err) {                    /* v3: Stand passt nicht → Aufgabe leer neu bauen */
+      try { console.error(err); } catch (e2) {}
+      st = S.t[id] = { f:cfg.form }; A.st = st; A.koerper.innerHTML = '';
+      F.bau(A);
+    }
     if (F.pruefbar !== false) {
       var kz = el('div', 'lk-knoepfe');
       A.bp = knopf('btn btn-pruefen', T('Prüfen', null, 'Check'));
@@ -4184,7 +4200,7 @@ var LK = (function(){
     tippsBauen(A);
     if (ctx && ctx.abk) ctx.abk.push(A);
     AUFG.push(A);
-    if (F.pruefbar !== false && st.g) pruefe(A, false);
+    if (F.pruefbar !== false && st.g) { try { pruefe(A, false); } catch (err) { try { console.error(err); } catch (e2) {} st.g = false; st.ok = false; } }
     return box;
   }
   function tippsBauen(A){
@@ -5160,7 +5176,7 @@ var LK = (function(){
   function start(opt){
     SIE = document.body.getAttribute('data-anrede') === 'sie';
     EN = !opt.einsprachig && !!(window.SPRACHE && window.SPRACHE.en);
-    KEY = opt.schluessel; laden();
+    KEY = opt.schluessel; KENNUNG = opt.kennung || null; laden();
     if (opt.haken) for (var k in opt.haken) HAKEN[k] = opt.haken[k];
   }
   function fertigMachen(){
@@ -5172,7 +5188,7 @@ var LK = (function(){
   return {
     T:function(du, sie, en){ return T(du, sie, en); }, en:function(){ return EN; }, sie:function(){ return SIE; },
     el:el, knopf:knopf, esc:esc, tex:tex, zahlText:zahlText, liesZahl:liesZahl, mischen:mischen,
-    zustand:function(){ return S; }, sichern:sichern, bst:bst, start:start,
+    zustand:function(){ return S; }, fremd:function(){ return FREMD; }, sichern:sichern, bst:bst, start:start,
     bloecke:BLOECKE, formen:FORMEN, kartenArt:KARTEN_ART, bloeckeBauen:bloeckeBauen, aufgabe:aufgabe, aufgaben:AUFG,
     karteBauen:karteBauen, karten:KARTEN, reiter:reiter, zeigeKarte:zeigeKarte, niveau:niveau, weiter:weiter,
     fertigZeig:fertigZeig, fertigMachen:fertigMachen, erledigt:erledigt, sfEtikett:sfEtikett, haken:HAKEN, kartenTitel:kartenTitel, kos:kos
@@ -5182,7 +5198,7 @@ var LK = (function(){
 </script>
 <script>
 /* ============================================================
-   BAUSTEIN: Lernseiten-Engine (v1, 13.12.2026) – unverändert übernehmen
+   BAUSTEIN: Lernseiten-Engine (v2, 15.12.2026) – unverändert übernehmen
    Baut die ganze Lernseite aus dem Datenblock SEITE: Kopf, Sozialform-Wahl (Gruppen-Check v4),
    Weichen (Material mit/ohne …), Ablaufplan oben (TEIL 3.8, Zeiten = Phasen-Uhren), Reiter, Karten,
    EA/PA/GA-Aufträge (2.10), Wer-mit-wem (TPS), drei Wege (2.12), Gruppen-Check- und Teampunkte-Karte,
@@ -5219,7 +5235,11 @@ var LK = (function(){
     }
     return true;
   }
-  LK.start({ schluessel:'aszym:' + DATEI + ':v' + (D.version || 1), haken:{ sichtbar:sichtbar }, einsprachig:EINSPRACHIG });
+  /* v2 (15.12.2026): Kennung aus den Meta-Tags (sprachunabhängig) – ein Stand einer anderen Seite mit demselben
+     Dateinamen wird nicht übernommen, ihr Gruppen-Stand (gc|<datei>) wird verworfen, bevor die Gruppen-Check-Engine lädt. */
+  var KENNUNG = [ meta('fach'), meta('klasse'), meta('typ'), meta('thema') ].join('|');
+  LK.start({ schluessel:'aszym:' + DATEI + ':v' + (D.version || 1), kennung:KENNUNG, haken:{ sichtbar:sichtbar }, einsprachig:EINSPRACHIG });
+  if (LK.fremd()) { try { sessionStorage.removeItem('gc|' + DATEI); } catch (e) {} }
   var T = LK.T, el = LK.el, knopf = LK.knopf, S = LK.zustand();
 
   /* ---------- Phasen-Uhr aus dem Ablaufplan (data-min = Plan) ---------- */
