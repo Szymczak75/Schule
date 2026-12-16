@@ -383,10 +383,17 @@ table.ausw th{background:var(--blue-light)}
 .dino-tipp-fest{right:96px!important;bottom:34px!important;left:auto!important;top:auto!important}
 </style>
 <!-- =============================================================================
-     BAUSTEIN: Formeltool  (v2.2, 13.12.2026)
+     BAUSTEIN: Formeltool  (v2.5, 16.12.2026)
      Gepflegt im Wartungs-Projekt (_wartung/allgemein/baustein_formeltool.html).
      Einfügen: UNVERÄNDERT in den <head> (vom Kommentar BAUSTEIN bis ENDE BAUSTEIN).
      Einfache Form – keine Verschachtelung: In jedem Kästchen steht normaler Text.
+     v2.5: Gemischte Zahl ('gem'): Sind Zähler und Nenner beide leer, ist die Eingabe die ganze Zahl im
+         Ganze-Feld („2“ = 2). Ist nur eines der Bruchfelder leer, bleibt die Eingabe unvollständig
+         (Wunsch der Lehrkraft 16.12.2026).
+     v2.4: Gemischte Zahl ('gem'): leeres Ganze-Feld zählt als 0 Ganze – ein echter Bruch lässt sich
+         auch in den drei getrennten Feldern eingeben (Wunsch der Lehrkraft 16.12.2026).
+     v2.3: Getippte gemischte Zahl „4 3/4“ (Ganze, Leerzeichen, Bruch) gilt als gemischte Zahl: fd.zahl() meldet
+         gem:true (wie die Taste), fd.linear() rechnet 4 + 3/4 (nicht 4 · 3/4), fd.tex() zeigt 4¾ als Bruch.
      v2.2: Taste 'periode' (Periodenstrich über einem Kästchen): 2,8 + Periode 3 = 2,83̅. Nicht in der
          Standard-Leiste – einschalten mit tasten:[…, 'periode']. fd.zahl() liest „Text + Periode“ als Zahl.
      v2.1: zweisprachig – mit dem Sprach-Baustein (TEIL 3.9) auf Englisch alle Tasten-Titel und
@@ -409,7 +416,8 @@ table.ausw th{background:var(--blue-light)}
        aendern  function(fd) – wird nach jeder Änderung aufgerufen (Zustand sichern!)
      Am Feld:  fd.zustand() → Daten (JSON-fähig, für sessionStorage, TEIL 6)
                fd.setze(daten)   fd.leeren()   fd.sperre(true|false)   fd.leer()
-               fd.zahl()   → { w:[Zähler,Nenner], gek, dez, vz } oder null (keine Zahl)
+               fd.zahl()   → { w:[Zähler,Nenner], gek, dez, vz, gem } oder null (keine Zahl);
+                             gem:true = als gemischte Zahl geschrieben (Taste oder getippt „4 3/4“, v2.3)
                fd.linear() → Rechentext für FT.rechne/FT.gleichwertig
                fd.tex()    → LaTeX zum Anzeigen der Eingabe (in \( … \) setzen)
                fd.hat('bruch') → true, wenn der Baustein vorkommt (Formvorgaben)
@@ -430,7 +438,7 @@ table.ausw th{background:var(--blue-light)}
      Tasten ≥ 44×44 px, Farben nur aus dem Schema (TEIL 2.2).
      ========================================================================== -->
 <style>
-/* ===== BAUSTEIN-CSS: Formeltool (v2.2) ===== */
+/* ===== BAUSTEIN-CSS: Formeltool (v2.3) ===== */
 .ft{display:inline-flex;flex-direction:column;align-items:flex-start;max-width:100%;vertical-align:baseline;color-scheme:light;}
 .ft-leiste{display:none;flex-wrap:wrap;gap:.3rem;margin:.35rem 0 0;}
 .ft.ft-aktiv > .ft-leiste,.ft.ft-immer > .ft-leiste{display:flex;}
@@ -479,11 +487,11 @@ table.ausw th{background:var(--blue-light)}
 </style>
 <script>
 /* ============================================================
-   BAUSTEIN: Formeltool-Engine (v2.2, 13.12.2026) – unverändert übernehmen
+   BAUSTEIN: Formeltool-Engine (v2.5, 16.12.2026) – unverändert übernehmen
    ============================================================ */
 var FT = (function(){
 "use strict";
-var VERSION = 'v2.2';
+var VERSION = 'v2.3';
 var EN = !!(window.SPRACHE && window.SPRACHE.en);          /* v2.1: Sprach-Baustein, TEIL 3.9 */
 function TX(de, en){ return EN ? en : de; }
 var SLOTS = { x:['v'], bruch:['z','n'], gem:['g','z','n'], hoch:['v'], tief:['v'], wurzel:['v'], nwurzel:['n','v'], periode:['v'] };
@@ -544,7 +552,7 @@ function ftBetrag(s){
   var r;
   if ((r = s.match(/^(\d+) (\d+) ?\/ ?(\d+)$/))) {
     if (!+r[3]) return null;
-    return { w: ftKurz(+r[1] * +r[3] + +r[2], +r[3]), gek: ftGgt(+r[2], +r[3]) === 1, dez: false };
+    return { w: ftKurz(+r[1] * +r[3] + +r[2], +r[3]), gek: ftGgt(+r[2], +r[3]) === 1, dez: false, gem: true };   /* v2.3 */
   }
   var t = s.replace(/ /g, '');
   if ((r = t.match(/^(\d+)\/(\d+)$/))) {
@@ -588,21 +596,27 @@ function ftZahl(daten){
     return { w: w, gek: ganz && ftGgt(z.w[0], n.w[0]) === 1 && n.w[0] > 0, dez: false, vz: mitVz || z.vz || n.vz };
   }
   if (s.t === 'gem') {
-    var g = ftLeseZahl(s.g); z = ftLeseZahl(s.z); n = ftLeseZahl(s.n);
+    var leerT = function(v){ return String(v == null ? '' : v).trim() === ''; };
+    var g = leerT(s.g) ? ftLeseZahl('0') : ftLeseZahl(s.g);                         /* v2.4: leere Ganze = 0 Ganze */
+    if (!leerT(s.g) && leerT(s.z) && leerT(s.n)) { z = ftLeseZahl('0'); n = ftLeseZahl('1'); }   /* v2.5: leerer Bruchteil = ganze Zahl */
+    else { z = ftLeseZahl(s.z); n = ftLeseZahl(s.n); }
     if (!g || !z || !n || g.vz || z.vz || n.vz) return null;
     if (g.w[1] !== 1 || z.w[1] !== 1 || n.w[1] !== 1 || !n.w[0]) return null;
     w = ftKurz(vz * (g.w[0] * n.w[0] + z.w[0]), n.w[0]);
-    return { w: w, gek: ftGgt(z.w[0], n.w[0]) === 1, dez: false, vz: mitVz };
+    return { w: w, gek: ftGgt(z.w[0], n.w[0]) === 1, dez: false, vz: mitVz, gem: true };
   }
   return null;
 }
 
 /* ---------- Rechentext und Darstellung ---------- */
+/* v2.3: getippte gemischte Zahl „4 3/4“ (Ganze, Leerzeichen, Bruch) – nie als 4 · 3/4 lesen */
+var GEMTEXT = /(^|[^A-Za-z0-9,.)^_])(\d+)\s+(\d+)\s*\/\s*(\d+)(?![A-Za-z0-9,.(^_])/g;
+function ftGemLinear(v){ return String(v == null ? '' : v).replace(GEMTEXT, '$1(($2)+($3)/($4))'); }
 function ftLinear(daten){
   if (!ftGueltig(daten)) return '';
   return daten.map(function(p){
     switch (p.t) {
-      case 'x':       return p.v;
+      case 'x':       return ftGemLinear(p.v);
       case 'bruch':   return '((' + p.z + ')/(' + p.n + '))';
       case 'gem':     return '((' + p.g + ')+(' + p.z + ')/(' + p.n + '))';
       case 'hoch':    return '^(' + p.v + ')';
@@ -617,6 +631,7 @@ function ftLinear(daten){
 function ftTexText(v){
   var s = String(v == null ? '' : v).replace(/[\\{}$%#&~]/g, '').replace(/[−–]/g, '-');
   if (!s.trim()) return '';
+  s = s.replace(GEMTEXT, '$1$2\\frac{$3}{$4}');                          /* v2.3: 4 3/4 als gemischte Zahl zeigen */
   s = s.replace(/(\d),(\d)/g, '$1{,}$2').replace(/[·*×]/g, '\\cdot ').replace(/</g, '\\lt ').replace(/>/g, '\\gt ');
   s = s.replace(/\^\s*\(([^()]*)\)/g, '^{($1)}').replace(/\^\s*(-?[A-Za-z0-9,{}]+)/g, '^{$1}');
   s = s.replace(/_\s*([A-Za-z0-9]+)/g, '_{$1}');
@@ -1300,7 +1315,7 @@ return {
     <button class="nvbtn" data-stufe="f"><span data-sp="de">Fortgeschritten</span><span data-sp="en">Advanced</span></button>
     <button class="nvbtn" data-stufe="p"><span data-sp="de">Profi</span><span data-sp="en">Expert</span></button>
   </div>
-  <div class="stufe active" data-stufe="g">
+  <div class="stufe" data-stufe="g">
     <div data-sp-attr='{"data-titel": "Recognising a common multiple"}' class="task" data-id="w_g" data-type="mc" data-titel="Gemeinsames Vielfaches erkennen">
       <p class="auftrag"><span data-sp="de"><b class="nr">1</b> Welche Zahl ist ein Vielfaches von 6 und gleichzeitig ein Vielfaches von 8?</span><span data-sp="en"><b class="nr">1</b> Which number is a multiple of 6 and at the same time a multiple of 8?</span></p>
       <div class="mc">
