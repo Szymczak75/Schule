@@ -2035,9 +2035,21 @@ def _js_objekte(welt, name):
     return re.findall(r"\{[^{}]*\}", liste)
 
 
+# Lernwelt-Engine v2.3 (seit 18.12.2026, TEIL 2.14): WELT.szenario – wie die Gegenden im Szenario heißen
+# (gleich wie SZENARIEN in _wartung/story_lernwelt/baustein_lernwelt.html der Werkstatt; ohne Angabe: expedition)
+LW_GEGENDEN = {
+    "expedition": ("Gegenden", "areas"),
+    "inselstamm": ("Inseln", "islands"),
+    "burg": ("Räume", "rooms"),
+    "sonnensystem": ("Planeten", "planets"),
+    "urwaldvoegel": ("Reviere", "territories"),
+}
+
+
 def lies_lernwelt(full):
     """Liest aus dem Basislager den Datenblock WELT und aus den Gegend-Seiten die Stufen-Titel.
-    Ergebnis: {"gegenden": [(icon, name, [(stufe, inhalt, freiwillig)])], "orte": [(icon, name, text)]}"""
+    Ergebnis: {"gegenden": [(icon, name, [(stufe, inhalt, freiwillig)])], "orte": [(icon, name, text)],
+               "szenario": WELT.szenario oder "expedition"}"""
     try:
         with open(full, encoding="utf-8", errors="ignore") as f:
             t = f.read()
@@ -2095,7 +2107,9 @@ def lies_lernwelt(full):
     if ex:
         seite = _js_feld(ex[0], "seite")
         ex_stufen = [stufe(s, seite)[1] for s in namen if s.startswith("EX-")]
-    return {"gegenden": gegenden, "orte": orte, "experten": ex_stufen}
+    szenario = _js_feld(welt, "szenario")
+    return {"gegenden": gegenden, "orte": orte, "experten": ex_stufen,
+            "szenario": szenario if szenario in LW_GEGENDEN else "expedition"}
 
 
 def lernwelt_karte(rel, full, info):
@@ -2113,8 +2127,9 @@ def lernwelt_karte(rel, full, info):
     if welt and welt["gegenden"]:
         n_st = sum(len(s) for _, _, s in welt["gegenden"])
         n_g = len(welt["gegenden"])
+        wort_de, wort_en = LW_GEGENDEN[welt["szenario"]]
         h = ['  <details class="sp-box inhalt"><summary>' + zw("🗺️ Das wird erarbeitet", "🗺️ What you will learn") + ' '
-             '<span class="sp-anzahl">(' + zw(f"{n_g} Gegenden, {n_st} Stufen", f"{n_g} areas, {n_st} levels") + ')</span></summary>']
+             '<span class="sp-anzahl">(' + zw(f"{n_g} {wort_de}, {n_st} Stufen", f"{n_g} {wort_en}, {n_st} levels") + ')</span></summary>']
         for icon, name, stufen in welt["gegenden"]:
             h.append(f'<div class="lw-gegend">{esc((icon + " " + name).strip())}</div><ul>')
             for st, inhalt, frei in stufen:
