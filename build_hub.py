@@ -2035,21 +2035,59 @@ def _js_objekte(welt, name):
     return re.findall(r"\{[^{}]*\}", liste)
 
 
-# Lernwelt-Engine v2.3 (seit 18.12.2026, TEIL 2.14): WELT.szenario – wie die Gegenden im Szenario heißen
-# (gleich wie SZENARIEN in _wartung/story_lernwelt/baustein_lernwelt.html der Werkstatt; ohne Angabe: expedition)
-LW_GEGENDEN = {
+# Lernwelt-Engine v2.3.1 (seit 18.12.2026, TEIL 2.14): WELT.szenario = 'burg' oder { vorlage:'burg', woerter:{ bereiche:… }, … }
+# Gleich wie SZENARIEN in _wartung/story_lernwelt/baustein_lernwelt.html der Werkstatt; ohne Angabe: expedition.
+LW_GEGENDEN = {                       # wie die Bereiche im Szenario heißen (woerter.bereiche)
     "expedition": ("Gegenden", "areas"),
     "inselstamm": ("Inseln", "islands"),
     "burg": ("Räume", "rooms"),
     "sonnensystem": ("Planeten", "planets"),
     "urwaldvoegel": ("Reviere", "territories"),
 }
+LW_ORTE = {                           # die vier Orte der Vorlage (icon, Name) – für Orte in WELT.orte ohne icon/name
+    "expedition": {"training": ("🏋️", "Trainingslager"), "atelier": ("🎨", "Atelier"), "experten": ("💎", "Expertenhöhle"), "gipfel": ("🏔️", "Gipfel")},
+    "inselstamm": {"training": ("🏖️", "Übungsstrand"), "atelier": ("🪵", "Schnitzhütte"), "experten": ("🪸", "Korallenriff"), "gipfel": ("🌋", "Vulkan")},
+    "burg": {"training": ("🎯", "Übungshof"), "atelier": ("🎨", "Malerstube"), "experten": ("💎", "Schatzkammer"), "gipfel": ("🚩", "Turmspitze")},
+    "sonnensystem": {"training": ("🕹️", "Flugsimulator"), "atelier": ("✨", "Sternenwerkstatt"), "experten": ("🌑", "Asteroidengürtel"), "gipfel": ("🌟", "Leitstern")},
+    "urwaldvoegel": {"training": ("🪽", "Flugschule"), "atelier": ("🪺", "Nestbau-Werkstatt"), "experten": ("🦉", "Eulenhöhle"), "gipfel": ("☀️", "Wipfel des Urwaldriesen")},
+}
+
+
+def lw_szenario(welt):
+    """(Vorlage, (Bereiche de, en), {ort: (icon, name)}) aus WELT.szenario – Text oder Objekt mit Abweichungen."""
+    m = re.search(r"\bszenario\s*:\s*(['{])", welt)
+    vorlage, ab = "expedition", ""
+    if m and m.group(1) == "'":
+        vorlage = _js_feld(welt, "szenario")
+    elif m:
+        ab = _klammer_block(welt, m.start(1))
+        vorlage = _js_feld(ab, "vorlage") or "expedition"
+    if vorlage not in LW_GEGENDEN:
+        vorlage = "expedition"
+    de, en = LW_GEGENDEN[vorlage]
+    orte = {k: list(v) for k, v in LW_ORTE[vorlage].items()}
+    if ab:
+        wm = re.search(r"\bwoerter\s*:\s*\{", ab)
+        w = _klammer_block(ab, wm.end() - 1) if wm else ""
+        bm = re.search(r"\bbereiche\s*:\s*(?:\[\s*'((?:[^'\\]|\\.)*)'\s*,\s*'((?:[^'\\]|\\.)*)'\s*\]|'((?:[^'\\]|\\.)*)')", w)
+        if bm:
+            de, en = (bm.group(1), bm.group(2)) if bm.group(1) is not None else (bm.group(3), bm.group(3))
+        om = re.search(r"\borte\s*:\s*\{", ab)
+        ob = _klammer_block(ab, om.end() - 1) if om else ""
+        for k in orte:
+            km = re.search(r"\b" + k + r"\s*:\s*\{", ob)
+            if km:
+                kb = _klammer_block(ob, km.end() - 1)
+                ic = _js_feld(kb, "icon")
+                nm = re.search(r"\bname\s*:\s*(?:\[\s*)?'((?:[^'\\]|\\.)*)'", kb)
+                orte[k] = [ic or orte[k][0], nm.group(1) if nm else orte[k][1]]
+    return vorlage, (de, en), orte
 
 
 def lies_lernwelt(full):
     """Liest aus dem Basislager den Datenblock WELT und aus den Gegend-Seiten die Stufen-Titel.
     Ergebnis: {"gegenden": [(icon, name, [(stufe, inhalt, freiwillig)])], "orte": [(icon, name, text)],
-               "szenario": WELT.szenario oder "expedition"}"""
+               "szenario": Vorlage, "bereiche": (de, en)} – Orte: (icon, name, text, id)"""
     try:
         with open(full, encoding="utf-8", errors="ignore") as f:
             t = f.read()
@@ -2098,18 +2136,19 @@ def lies_lernwelt(full):
         seite = _js_feld(g, "seite")
         gegenden.append((_js_feld(g, "icon"), _js_feld(g, "name"),
                          [stufe(s, seite) for s in _js_liste(g, "stufen")]))
+    vorlage, bereiche, vorlage_orte = lw_szenario(welt)
     orte = []
     for o in _js_objekte(welt, "orte"):
-        orte.append((_js_feld(o, "icon"), _js_feld(o, "name"), _js_feld(o, "text")))
+        oid = _js_feld(o, "id")
+        ic, nm = vorlage_orte.get(oid, ("", ""))
+        orte.append((_js_feld(o, "icon") or ic, _js_feld(o, "name") or nm, _js_feld(o, "text"), oid))
     # Stufen der Expertenhöhle (z. B. EX-PARKETT) mit Titeln von der Expertenseite
     ex = [o for o in _js_objekte(welt, "orte") if _js_feld(o, "id") == "experten"]
     ex_stufen = []
     if ex:
         seite = _js_feld(ex[0], "seite")
         ex_stufen = [stufe(s, seite)[1] for s in namen if s.startswith("EX-")]
-    szenario = _js_feld(welt, "szenario")
-    return {"gegenden": gegenden, "orte": orte, "experten": ex_stufen,
-            "szenario": szenario if szenario in LW_GEGENDEN else "expedition"}
+    return {"gegenden": gegenden, "orte": orte, "experten": ex_stufen, "szenario": vorlage, "bereiche": bereiche}
 
 
 def lernwelt_karte(rel, full, info):
@@ -2127,7 +2166,7 @@ def lernwelt_karte(rel, full, info):
     if welt and welt["gegenden"]:
         n_st = sum(len(s) for _, _, s in welt["gegenden"])
         n_g = len(welt["gegenden"])
-        wort_de, wort_en = LW_GEGENDEN[welt["szenario"]]
+        wort_de, wort_en = welt["bereiche"]
         h = ['  <details class="sp-box inhalt"><summary>' + zw("🗺️ Das wird erarbeitet", "🗺️ What you will learn") + ' '
              '<span class="sp-anzahl">(' + zw(f"{n_g} {wort_de}, {n_st} Stufen", f"{n_g} {wort_en}, {n_st} levels") + ')</span></summary>']
         for icon, name, stufen in welt["gegenden"]:
@@ -2138,9 +2177,9 @@ def lernwelt_karte(rel, full, info):
             h.append('</ul>')
         if welt["orte"]:
             h.append('<div class="lw-gegend">' + zw('🧭 Weitere Orte', '🧭 More places') + '</div><ul>')
-            for icon, name, text in welt["orte"]:
+            for icon, name, text, oid in welt["orte"]:
                 zusatz = text
-                if name == "Expertenhöhle" and welt["experten"]:
+                if oid == "experten" and welt["experten"]:
                     zusatz = ", ".join(welt["experten"]) + " (freiwillig)"
                 h.append(f'<li><span class="lw-stufe">{esc((icon + " " + name).strip())}:</span> {esc(zusatz)}</li>')
             h.append('</ul>')
@@ -2173,8 +2212,8 @@ def build_lernwelten_uebersicht(root, files, metas, heute):
         abschnitte.append((spiele_klasse_html(kl), gruppen))
     with open(os.path.join(root, "lernwelten.html"), "w", encoding="utf-8") as f:
         f.write(spiele_seite(("⛺ Lernwelten", "⛺ Learning worlds"),
-                             ("Alle Lernwelten – ein Thema als Expedition über mehrere Doppelstunden, nach Jahrgang und Fach",
-                              "All learning worlds – one topic as an expedition over several double lessons, by year group and subject"),
+                             ("Alle Lernwelten – ein Thema als Abenteuer über mehrere Doppelstunden, nach Jahrgang und Fach",
+                              "All learning worlds – one topic as an adventure over several double lessons, by year group and subject"),
                              abschnitte, heute, len(welten), qr_js, "lernwelten.html"))
     return len(welten)
 
