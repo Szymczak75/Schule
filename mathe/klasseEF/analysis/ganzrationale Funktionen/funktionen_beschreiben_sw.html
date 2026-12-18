@@ -1967,7 +1967,7 @@ function mountZeichenfeld(container, optionen){ return ZF.feld(container, option
 </script>
 <!-- ============ ENDE BAUSTEIN Zeichenfeld ============ -->
 <!-- =============================================================================
-     BAUSTEIN: Langtext  (v2, 17.12.2026)
+     BAUSTEIN: Langtext  (v3, 17.12.2026)
      Gepflegt im Wartungs-Projekt (_wartung/allgemein/baustein_langtext.html). Lernseiten-Anweisung
      TEIL 4.8 (Langtext mit KI-Korrektur) und TEIL 2.17 (Schreibwerkstatt _sw).
      Einfügen: UNVERÄNDERT in den <head> (vom Kommentar BAUSTEIN bis ENDE BAUSTEIN). Steckt in
@@ -1995,6 +1995,9 @@ function mountZeichenfeld(container, optionen){ return ZF.feld(container, option
           v2 (17.12.2026): schlanke Korrektur – nur die Fehlerstelle selbst, nie ganze Sätze neu; Ergänzung (E)
           und Hinweis (H) statt Umschreiben; richtige Aussagen nie „verbessern“; Formeln ohne $ (wird sonst
           umgewandelt); Erwartungshorizont und Korrektur werden mit MathJax gesetzt.
+          v3 (17.12.2026): KI-Korrektur nur auf Wunsch – korrektur:false lässt Prompt, Antwortfeld und Korrekturblatt
+          weg (dann ist kein Erwartungshorizont nötig); check:[…] = fakultative Selbstcheck-Liste zum Abhaken nach
+          „Ich bin fertig“. Beides fragt Claude beim Erstellen ab (TEIL 0 Nr. 47).
        4. Die SuS fügen die ganze KI-Antwort in „Antwort der KI einfügen“ ein. Die Seite zeigt ihren
           eigenen Text korrigiert: Fehler mit rotem Textmarker hinterlegt, Verbesserung grün dahinter,
           fehlende Aspekte direkt nach dem Absatz; dazu die Erwartungs-Tabelle und die Rückmeldung.
@@ -2008,7 +2011,13 @@ function mountZeichenfeld(container, optionen){ return ZF.feld(container, option
          titel     Überschrift (optional; in den Baukästen setzt sie der Seiten-Kern)
          frage     Aufgabenstellung, vollständig, Operator zuerst (TEIL 3.2a) – HTML
          kontext   Material/Ausgangstext, den die KI kennen muss (HTML; optional)
-         erwartung ['…', '…'] oder [{ t:'…', punkte:2 }] – Erwartungshorizont, mindestens 2 Punkte (Pflicht)
+         korrektur true (Vorgabe): mit KI-Korrektur (Prompt, Antwort einfügen, markierte Korrektur, PDF);
+                   false: ohne – nur Wortzähler, „Ich bin fertig“, Musterlösung (und ggf. Selbstcheck). Nur auf Wunsch
+                   der Lehrkraft mit KI-Korrektur (TEIL 0 Nr. 47); in der Schreibwerkstatt immer true.
+         erwartung ['…', '…'] oder [{ t:'…', punkte:2 }] – Erwartungshorizont, mindestens 2 Punkte (Pflicht bei
+                   KI-Korrektur; ohne Korrektur optional – wird dann bei der Musterlösung gezeigt)
+         check     ['…', '…'] fakultative Selbstcheck-Liste zum Abhaken nach „Ich bin fertig“ (kurze Fragen, z. B.
+                   'Habe ich den Fachbegriff Scheitel benutzt?'); nur wenn die Lehrkraft sie wünscht
          muster    Musterlösung in Schülersprache (HTML, Pflicht)
          min       gewünschte Mindestzahl Wörter (Vorgabe 30) – darunter erst ein Hinweis, dann „Trotzdem fertig“
          sprache   true (Vorgabe): Rechtschreibung, Grammatik, Zeichensetzung mitkorrigieren; false: nur Inhalt
@@ -2079,7 +2088,12 @@ function mountZeichenfeld(container, optionen){ return ZF.feld(container, option
 mark.lt-f{background:#f7c6c9;color:var(--ink,#22303f);padding:1px 2px;border-radius:3px;}
 .lt-r{color:var(--green,#1e7d32);font-weight:700;}
 .lt-hw{border-bottom:2px dotted var(--amber-dark,#96690a);}
-.lt-hinweis{color:var(--amber-dark,#96690a);font-style:italic;}
+.lt-hwt{color:var(--amber-dark,#96690a);font-style:italic;}
+.lt-ck{display:none;border:2px solid var(--green,#1e7d32);border-radius:12px;background:#fff;margin:12px 0 0;padding:8px 14px 10px;}
+.lt-ck.frei{display:block;}
+.lt-ck h4{margin:2px 0 6px;font-size:1.05rem;color:var(--green,#1e7d32);}
+.lt-ck label{display:flex;gap:10px;align-items:flex-start;min-height:44px;padding:6px 0;cursor:pointer;font-size:1rem;}
+.lt-ck input{width:22px;height:22px;flex:0 0 auto;margin:2px 0 0;accent-color:var(--green,#1e7d32);}
 .lt-fehlt{border-left:5px solid var(--green,#1e7d32);background:#fff;padding:4px 10px;margin:-4px 0 12px;color:var(--green,#1e7d32);font-weight:600;}
 .lt-tab{border-collapse:collapse;width:100%;margin:4px 0;}
 .lt-tab th,.lt-tab td{border:1px solid var(--line,#dbe3ee);padding:6px 8px;text-align:left;vertical-align:top;font-size:1rem;}
@@ -2112,13 +2126,13 @@ mark.lt-f{background:#f7c6c9;color:var(--ink,#22303f);padding:1px 2px;border-rad
 </style>
 <script>
 /* ============================================================
-   BAUSTEIN: Langtext-Engine (v2, 17.12.2026) – unverändert übernehmen
+   BAUSTEIN: Langtext-Engine (v3, 17.12.2026) – unverändert übernehmen
    window.LT = { feld, prompt, promptAlle([{ cfg, text }]), zerlege(antwort, n), lies, anwenden, nurText, drucke(element),
    version }  (Aufbau und Daten: Kommentar oben)
    ============================================================ */
 var LT = (function(){
   "use strict";
-  var VERSION = 'v2';
+  var VERSION = 'v3';
   function $el(tag, cls, html){ var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
   function $knopf(cls, html){ var b = $el('button', cls, html); b.type = 'button'; return b; }
   function esc(t){ return String(t == null ? '' : t).replace(/[&<>"]/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]; }); }
@@ -2431,7 +2445,7 @@ var LT = (function(){
     opt = opt || {}; cfg = cfg || {};
     var T = opt.T || eigenesT();
     var en = T('d', null, 'e') === 'e', sie = T('d', 's', null) === 's';
-    var min = cfg.min != null ? +cfg.min : 30;
+    var min = cfg.min != null ? +cfg.min : 30, mitKI = cfg.korrektur !== false, CK = Array.isArray(cfg.check) ? cfg.check : [];
     /* Zustand: von außen (Baukasten) oder eigener sessionStorage-Eintrag (TEIL 6) */
     var KEY = null, st = opt.zustand;
     if (!st) {
@@ -2468,15 +2482,29 @@ var LT = (function(){
     var ml = $el('details', 'lt-ml');
     ml.appendChild($el('summary', '', '&#128214; ' + T('Mit der Musterlösung vergleichen', null, 'Compare with the model answer')));
     var mlin = $el('div', 'lt-mlin'), erw = erwartungListe(cfg);
-    mlin.appendChild($el('h4', '', T('Darauf kommt es an (Erwartungshorizont)', null, 'What counts (marking scheme)')));
-    var ol = $el('ol'); erw.forEach(function(x){ ol.appendChild($el('li', '', x.t + (x.punkte ? ' <i>(' + x.punkte + T(' P.', null, ' pts') + ')</i>' : ''))); });
-    mlin.appendChild(ol);
+    if (erw.length) {
+      mlin.appendChild($el('h4', '', T('Darauf kommt es an (Erwartungshorizont)', null, 'What counts (marking scheme)')));
+      var ol = $el('ol'); erw.forEach(function(x){ ol.appendChild($el('li', '', x.t + (x.punkte ? ' <i>(' + x.punkte + T(' P.', null, ' pts') + ')</i>' : ''))); });
+      mlin.appendChild(ol);
+    }
     mlin.appendChild($el('h4', '', T('Musterlösung', null, 'Model answer')));
     mlin.appendChild($el('div', '', cfg.muster || ''));
     mlin.appendChild($el('p', 'lt-hinweis', T('Vergleiche: Was hast du auch? Was fehlt dir noch? Eigene Worte sind erlaubt.',
       'Vergleichen Sie: Was haben Sie auch? Was fehlt Ihnen noch? Eigene Worte sind erlaubt.', 'Compare: What do you have as well? What is still missing? Your own words are fine.')));
     ml.appendChild(mlin);
     ml.addEventListener('toggle', function(){ if (ml.open) { st.ml = 1; merke(); tex(mlin); } });
+    /* 2a. Selbstcheck zum Abhaken (fakultativ, cfg.check) – vor der Musterlösung */
+    var ck = $el('div', 'lt-ck'), boxen = [];
+    if (CK.length) {
+      ck.appendChild($el('h4', '', '&#9745;&#65039; ' + T('Selbstcheck: Hake ab, was in deinem Text steht', 'Selbstcheck: Haken Sie ab, was in Ihrem Text steht', 'Self-check: tick what is in your text')));
+      CK.forEach(function(t, i){
+        var lb = $el('label'), cb = $el('input'); cb.type = 'checkbox';
+        cb.checked = Array.isArray(st.ck) && st.ck.indexOf(i) >= 0;
+        cb.addEventListener('change', function(){ st.ck = boxen.map(function(b, j){ return b.checked ? j : -1; }).filter(function(j){ return j >= 0; }); merke(); });
+        lb.appendChild(cb); lb.appendChild($el('span', '', t)); ck.appendChild(lb); boxen.push(cb);
+      });
+      box.appendChild(ck);
+    }
     box.appendChild(ml);
 
     /* 3. KI-Korrektur */
@@ -2514,7 +2542,7 @@ var LT = (function(){
     var meld2 = $el('p', 'lt-meld'); s2.appendChild(meld2);
     ki.appendChild(s2);
     var blatt = $el('div', 'lt-blatt'); blatt.hidden = true; ki.appendChild(blatt);
-    box.appendChild(ki);
+    if (mitKI) box.appendChild(ki);
     host.appendChild(box);
 
     /* ---------- Anzeige ---------- */
@@ -2532,9 +2560,11 @@ var LT = (function(){
       bFertig.innerHTML = '&#10004; ' + (kurz ? T('Trotzdem fertig', null, 'Done anyway') : T('Ich bin fertig', null, 'I am done'));
       bWeiter.hidden = !f; bLeer.hidden = !String(ta.value).trim();
       okz.hidden = !f;
-      okz.innerHTML = '&#10004; ' + T('Fertig! Vergleiche jetzt mit der Musterlösung oder hol dir eine KI-Korrektur.',
-        'Fertig! Vergleichen Sie jetzt mit der Musterlösung oder holen Sie sich eine KI-Korrektur.', 'Done! Now compare with the model answer or get an AI correction.');
-      ml.classList.toggle('frei', f); ki.classList.toggle('frei', f);
+      okz.innerHTML = '&#10004; ' + (mitKI
+        ? T('Fertig! Vergleiche jetzt mit der Musterlösung oder hol dir eine KI-Korrektur.', 'Fertig! Vergleichen Sie jetzt mit der Musterlösung oder holen Sie sich eine KI-Korrektur.', 'Done! Now compare with the model answer or get an AI correction.')
+        : CK.length ? T('Fertig! Hake den Selbstcheck ab und vergleiche dann mit der Musterlösung.', 'Fertig! Haken Sie den Selbstcheck ab und vergleichen Sie dann mit der Musterlösung.', 'Done! Tick the self-check, then compare with the model answer.')
+        : T('Fertig! Vergleiche jetzt mit der Musterlösung.', 'Fertig! Vergleichen Sie jetzt mit der Musterlösung.', 'Done! Now compare with the model answer.'));
+      ml.classList.toggle('frei', f); ki.classList.toggle('frei', f); ck.classList.toggle('frei', f);
       if (!f) ml.open = false; else if (st.ml && !ml.open) { ml.open = true; }
     }
     ta.addEventListener('input', function(){ st.a = ta.value; WARN = false; merke(); zeig(); });
@@ -2551,13 +2581,14 @@ var LT = (function(){
     });
     bLeer.addEventListener('click', function(){
       if (st.fertig || st.ki) {
-        var w = T('Wirklich alles löschen – deinen Text und die KI-Korrektur?', 'Wirklich alles löschen – Ihren Text und die KI-Korrektur?', 'Really delete everything – your text and the AI correction?');
+        var w = !mitKI ? T('Wirklich deinen Text löschen?', 'Wirklich Ihren Text löschen?', 'Really delete your text?') : T('Wirklich alles löschen – deinen Text und die KI-Korrektur?', 'Wirklich alles löschen – Ihren Text und die KI-Korrektur?', 'Really delete everything – your text and the AI correction?');
         if (!bLeer.classList.contains('lt-sicher')) { bLeer.classList.add('lt-sicher'); bLeer.innerHTML = '&#8634; ' + w; setTimeout(function(){ bLeer.classList.remove('lt-sicher'); bLeer.innerHTML = '&#8634; ' + T('Leeren und neu schreiben', null, 'Clear and start again'); }, 4000); return; }
       }
       leeren(); try { ta.focus(); } catch (e) {}
     });
     function leeren(){
-      for (var k in st) if (Object.prototype.hasOwnProperty.call(st, k) && /^(a|fertig|ml|ki|p)$/.test(k)) delete st[k];
+      for (var k in st) if (Object.prototype.hasOwnProperty.call(st, k) && /^(a|fertig|ml|ki|p|ck)$/.test(k)) delete st[k];
+      boxen.forEach(function(b){ b.checked = false; });
       ta.value = ''; ata.value = ''; blatt.hidden = true; blatt.innerHTML = ''; meld1.textContent = ''; meld2.textContent = '';
       bLeer.classList.remove('lt-sicher'); bLeer.innerHTML = '&#8634; ' + T('Leeren und neu schreiben', null, 'Clear and start again');
       merke(); zeig();
@@ -2620,7 +2651,7 @@ var LT = (function(){
       var anz = {}; r.korrektur.forEach(function(k){ anz[k.typ] = (anz[k.typ] || 0) + 1; });
       var leg = Object.keys(anz).map(function(t){ return (TYP[t] ? TYP[t][en ? 1 : 0] : t) + ' ' + anz[t]; });
       if (r.fehlt.length) leg.push(T('fehlt', null, 'missing') + ' ' + r.fehlt.length);
-      ziel.appendChild($el('p', 'lt-legende', '<mark class="lt-f">' + T('rot hinterlegt', null, 'red marker') + '</mark> = ' + T('Fehler', null, 'error') + ', <span class="lt-r">' + T('grün', null, 'green') + '</span> = ' + T('so ist es richtig bzw. ergänzt', null, 'correct version or addition') + ', <span class="lt-hinweis">&#128172;</span> = ' + T('Hinweis', null, 'note') + (leg.length ? ' · ' + leg.join(' · ') : '')));
+      ziel.appendChild($el('p', 'lt-legende', '<mark class="lt-f">' + T('rot hinterlegt', null, 'red marker') + '</mark> = ' + T('Fehler', null, 'error') + ', <span class="lt-r">' + T('grün', null, 'green') + '</span> = ' + T('so ist es richtig bzw. ergänzt', null, 'correct version or addition') + ', <span class="lt-hwt">&#128172;</span> = ' + T('Hinweis', null, 'note') + (leg.length ? ' · ' + leg.join(' · ') : '')));
       var ap = anwenden(basis, r.korrektur), txt = $el('div', 'lt-text');
       /* Absätze mit Markierungen */
       var zeilen = basis.replace(/\r/g, '').split('\n'), pos = 0, nr = 0;
@@ -2638,7 +2669,7 @@ var LT = (function(){
             var g = '<span class="lt-r" title="' + tit + '">' + esc(m.gruen) + '</span>';
             html += m.vor ? g + (m.dicht ? '' : ' ') : ((m.dicht || /^[,.;:!?)]/.test(m.gruen)) ? '' : ' ') + g;
           } else if (m.k.typ === 'H') {
-            html += '<span class="lt-hw">' + esc(basis.slice(m.a, me)) + '</span> <span class="lt-hinweis">&#128172; ' + esc(m.k.richtig) + '</span>';
+            html += '<span class="lt-hw">' + esc(basis.slice(m.a, me)) + '</span> <span class="lt-hwt">&#128172; ' + esc(m.k.richtig) + '</span>';
           } else {
             html += '<mark class="lt-f" title="' + tit + '">' + esc(basis.slice(m.a, me)) + '</mark>';
             if (m.gruen) html += ' <span class="lt-r">' + esc(m.gruen) + '</span>';
