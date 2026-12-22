@@ -34,7 +34,7 @@ Konventionen (Pfad 3 – Politur lebt in den Metatags):
 - 404.html: wird mit erzeugt (Vorschläge bei falscher Adresse), siehe build_404().
 - Kachel = letzter Ordner. Kachelname aus Ordnername (übersteuerbar per
   <meta name="kachel">). Emoji aus Lookup, Fallback 📂.
-- Ordner aus ORDNER_UNTEN (spiele, arbeiten, kernkompetenzen) stehen im Schuljahr immer ganz unten.
+- Ordner aus ORDNER_UNTEN (klassenarbeiten, spiele, arbeiten, kernkompetenzen) stehen im Schuljahr immer ganz unten.
 - Reihenfolge: Blöcke und Kacheln werden immer sortiert – jahrgangsartige
   Namen (7_Klasse, 10 Klasse, EF, Q1, Q2) numerisch/schulisch, alles
   andere alphabetisch. Siehe block_sortkey().
@@ -104,6 +104,7 @@ THEMA_EMOJI = {
     "blutzucker": "🍬", "blutzucker_hormone": "🍬", "hormone": "🍬",
     "immunsystem": "🦠", "fortpflanzung": "👶",
     "koerper": "📦", "grundlagen": "📐", "sachaufgaben": "📝",
+    "klassenarbeiten": "📝",
     "teilbarkeit_primzahlen": "🔍", "rechengesetze": "⚙️",
     "differentialrechnung": "📉", "cybergrooming": "🛡️",
     "taschenrechner": "🧮", "gtr": "🧮", "cas": "🧮", "geogebra_tool": "🧮",
@@ -129,7 +130,7 @@ TYP_EN = {"Lernseite": "Learning page", "Übung": "Practice", "Schritt für Schr
 ORDNER_EN = {"spiele": "Games", "grundlagen": "Basics", "lernwelt": "Learning world", "tests": "Quizzes",
              "lernseiten": "Learning pages", "uebungen": "Practice", "uebergreifend": "Cross-topic",
              "rechnen": "Arithmetic", "geometrie": "Geometry", "vermischtes": "Mixed",
-             "kernkompetenzen": "Core skills", "arbeiten": "Tests", "wahrscheinlichkeit": "Probability",
+             "kernkompetenzen": "Core skills", "arbeiten": "Tests", "klassenarbeiten": "Class tests", "wahrscheinlichkeit": "Probability",
              "genetik": "Genetics", "zellbiologie": "Cell biology", "neurobiologie": "Neurobiology"}
 
 def ordner_html(name):
@@ -964,7 +965,7 @@ function ovFilter(q){{
 
 
 # Ordner, die innerhalb eines Schuljahres immer ganz unten stehen (Reihenfolge = Liste)
-ORDNER_UNTEN = ["spiele", "arbeiten", "kernkompetenzen"]
+ORDNER_UNTEN = ["klassenarbeiten", "spiele", "arbeiten", "kernkompetenzen"]
 
 def ordner_unten(name):
     """0 = normal einsortieren; 1, 2 … = ans Ende (in der Reihenfolge von ORDNER_UNTEN)."""
