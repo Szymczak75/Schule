@@ -65,6 +65,7 @@ TYP_ICON = {
     "Rückblick KA":    ("📋", "rbka", "📋"),
     "Story":           ("🗝️", "story", "🗝️"),
     "Lernwelt":        ("⛺", "lw", "⛺"),
+    "Schreibwerkstatt": ("✍️", "sw", "✍️"),
     "KA-Vorbereitung": ("🎯", "kavb", "🎯"),
     "Rückblick":       ("🔁", "rb",   "🔁"),
     "Bonus":     ("⭐", "bonus", "⭐"),
@@ -82,8 +83,8 @@ SPALTE_EN = {"ls": "📖 Learning page", "ue": "✏️ Practice", "test": "🔍 
 # Vierte Spalte nur, wenn die Kachel Bonus-/Lehrer-/typlose Seiten enthält
 SPALTE_SONST = ("sonst", "📎 Sonstiges", "sonstig")
 # Schritt-für-Schritt-Seiten (_sfs) sind Übungsaufgaben → Spalte Übung, aber mit eigenem Icon
-TYP_SPALTE = {"Lernseite": "ls", "Übung": "ue", "Schritt für Schritt": "ue", "Story": "ue", "Lernwelt": "ue", "Test": "test"}
-TYP_MIT_ICON = {"Schritt für Schritt", "Story", "Lernwelt"}   # in ihrer Spalte trotzdem mit Icon kennzeichnen
+TYP_SPALTE = {"Lernseite": "ls", "Übung": "ue", "Schritt für Schritt": "ue", "Story": "ue", "Lernwelt": "ue", "Schreibwerkstatt": "ue", "Test": "test"}
+TYP_MIT_ICON = {"Schritt für Schritt", "Story", "Lernwelt", "Schreibwerkstatt"}   # in ihrer Spalte trotzdem mit Icon kennzeichnen
 
 # Emoji-Lookup für Themen (oberthema / Ordnername, lower, ohne Umlaute-Sonderfälle)
 # Hinweis: Der Lookup greift auch, wenn der Ordnername zusätzliche Wörter
@@ -123,7 +124,7 @@ FACH_LABEL_EN = {"mathe": "📐 Mathematics", "bio": "🧬 Biology",
 # Fassung bekommen auf Englisch das Kürzel „DE“ (Klasse nur-de).
 TYP_EN = {"Lernseite": "Learning page", "Übung": "Practice", "Schritt für Schritt": "Step by step",
           "Test": "Quiz", "Rückblick KA": "Test review", "Story": "Story", "Lernwelt": "Learning world",
-          "KA-Vorbereitung": "Test preparation", "Rückblick": "Review", "Bonus": "Bonus",
+          "Schreibwerkstatt": "Writing workshop", "KA-Vorbereitung": "Test preparation", "Rückblick": "Review", "Bonus": "Bonus",
           "Lehrer": "Teacher", "Datei": "File"}
 
 # Häufige Ordnernamen auf Englisch (Themen/Kacheln ohne <meta name="kachel-en">); sonst bleibt der deutsche Name.
@@ -212,9 +213,11 @@ def read_meta(fp):
             r'<meta\s+name\s*=\s*["\']' + re.escape(name) + r'["\'][^>]*?content\s*=\s*["\']([^"\']*)["\']',
             r'<meta\s+content\s*=\s*["\']([^"\']*)["\'][^>]*?name\s*=\s*["\']' + re.escape(name) + r'["\']',
         ):
-            mm = re.search(pat, h, re.I)
-            if mm:
-                return html.unescape(mm.group(1).strip())
+            # Baustein-Kommentare im <head> nennen die Tags mit content="…" als Beispiel – überspringen
+            for mm in re.finditer(pat, h, re.I):
+                wert = html.unescape(mm.group(1).strip())
+                if wert != "…":
+                    return wert
         return ""
     tm = re.search(r"<title[^>]*>(.*?)</title>", h, re.I | re.S)
     title = html.unescape(re.sub(r"\s+", " ", tm.group(1)).strip()) if tm else ""
@@ -483,7 +486,7 @@ def build_kachel_tabelle(files, metas):
     def sortkey(item):
         rel, fname = item
         typ = metas[rel].get("typ", "")
-        order = {"Lernseite": 0, "Übung": 1, "Schritt für Schritt": 2, "Story": 2, "Test": 3, "Bonus": 4}.get(typ, 5)
+        order = {"Lernseite": 0, "Übung": 1, "Schritt für Schritt": 2, "Story": 2, "Schreibwerkstatt": 2, "Test": 3, "Bonus": 4}.get(typ, 5)
         return (order, fname.lower())
 
     # Zeilen in der Reihenfolge ihres ersten Auftretens: Gruppen mit
@@ -915,6 +918,7 @@ def render_overview(dirpath, root, sub, heute):
   .kbadge.sfs{{background:#e0e7ff;color:#3730a3}}
   .kbadge.story{{background:#fce7f3;color:#9d174d}}
   .kbadge.lw{{background:#ecfccb;color:#3f6212}}
+  .kbadge.sw{{background:#e0e7ff;color:#3730a3}}
   .kbadge.test{{background:#fee2e2;color:#b91c1c}}
   .kbadge.bonus{{background:#ede9fe;color:#6d28d9}}
   .kbadge.lehrer{{background:#fef3c7;color:#92400e}}
@@ -1237,6 +1241,7 @@ TPL_HEAD = r"""<!DOCTYPE html>
   .kbadge.sfs{background:#e0e7ff;color:#3730a3}
   .kbadge.story{background:#fce7f3;color:#9d174d}
   .kbadge.lw{background:#ecfccb;color:#3f6212}
+  .kbadge.sw{background:#e0e7ff;color:#3730a3}
   .kbadge.test{background:#fee2e2;color:#b91c1c}
   .kbadge.bonus{background:#ede9fe;color:#6d28d9}
   .kbadge.rbka{background:#fef2f2;color:#9f1239}
@@ -1337,6 +1342,7 @@ TPL_HEAD = r"""<!DOCTYPE html>
   .tag-sfs{background:#e0e7ff;color:#3730a3}
   .tag-story{background:#fce7f3;color:#9d174d}
   .tag-lw{background:#ecfccb;color:#3f6212}
+  .tag-sw{background:#e0e7ff;color:#3730a3}
   .tag-test{background:#fee2e2;color:#b91c1c}
   .tag-orga{background:#fef9c3;color:#854d0e}
 
@@ -1420,6 +1426,7 @@ TPL_HEAD = r"""<!DOCTYPE html>
       <button class="filter-btn" data-val="Lernseite"><span data-sp="de">Lernseite</span><span data-sp="en">Learning page</span></button>
       <button class="filter-btn" data-val="Übung"><span data-sp="de">Übung</span><span data-sp="en">Practice</span></button>
       <button class="filter-btn" data-val="Schritt für Schritt"><span data-sp="de">🪜 Schritt für Schritt</span><span data-sp="en">🪜 Step by step</span></button>
+      <button class="filter-btn" data-val="Schreibwerkstatt"><span data-sp="de">✍️ Schreibwerkstatt</span><span data-sp="en">✍️ Writing workshop</span></button>
       <button class="filter-btn" data-val="Story">🗝️ Story</button>
       <button class="filter-btn" data-val="Test"><span data-sp="de">Test</span><span data-sp="en">Quiz</span></button>
       <button class="filter-btn" data-val="Bonus">Bonus</button>
@@ -1573,7 +1580,7 @@ function toggleKachel(k, event){
 TPL_JS_MID = r"""
 
 const TYP_EN = {'Lernseite':'Learning page','Übung':'Practice','Schritt für Schritt':'Step by step','Test':'Quiz',
-  'Rückblick KA':'Test review','Story':'Story','Lernwelt':'Learning world','KA-Vorbereitung':'Test preparation',
+  'Rückblick KA':'Test review','Story':'Story','Lernwelt':'Learning world','Schreibwerkstatt':'Writing workshop','KA-Vorbereitung':'Test preparation',
   'Rückblick':'Review','Bonus':'Bonus','Lehrer':'Teacher','Datei':'File'};
 const typText = t => SPRACHE.en ? (TYP_EN[t] || t) : t;
 function getInfo(href){
@@ -1702,7 +1709,7 @@ function doSearch(){
   });
   if(!q&&!fF&&!fK&&!fT){res.innerHTML='';return;}
   if(!hits.length){res.innerHTML='<div class="no-results">'+SP('🦖 Keine Ergebnisse gefunden','🦖 No results found')+'</div>';return;}
-  const tagMap={'Lernseite':'tag-lernen','Übung':'tag-uebung','Schritt für Schritt':'tag-sfs','Story':'tag-story','Lernwelt':'tag-lw','Test':'tag-test','Bonus':'tag-bonus'};
+  const tagMap={'Lernseite':'tag-lernen','Übung':'tag-uebung','Schritt für Schritt':'tag-sfs','Story':'tag-story','Lernwelt':'tag-lw','Schreibwerkstatt':'tag-sw','Test':'tag-test','Bonus':'tag-bonus'};
   const emoji={mathe:'📐',bio:'🧬',kompass:'🧭'};
   res.innerHTML=hits.map(([path,m])=>`<a class="sri" href="${path}" target="_blank" rel="noopener"><span class="sri-icon">${emoji[m.fach]||'📄'}</span><div class="sri-info"><div class="sri-title${SPRACHE.en&&!m.en?' nur-de':''}">${SPRACHE.en&&m.en?m.en:m.title}</div><div class="sri-desc">${SPRACHE.en&&m.desc_en?m.desc_en:m.desc}</div>${m.kern?`<div class="sri-kern">🧠 ${m.kern}</div>`:''}</div><div class="sri-tags"><span class="link-tag ${tagMap[m.typ]||''}">${typText(m.typ)}</span><span style="font-size:.6rem;padding:.13rem .42rem;border-radius:20px;font-weight:700;background:#f1f5f9;color:#475569">${SP('Kl. ','Gr. ')}${m.kl}</span></div></a>`).join('');
 }
@@ -2468,7 +2475,7 @@ const norm = s => (s || '').toLowerCase()
   .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
   .normalize('NFD').replace(/[̀-ͯ]/g, '');
 const FUELL = new Set(['html','htm','index','schule','www','http','https','seite','seiten',
-  'ls','ue','sfs','rbka','kavb','lehrer','und','der','die','das','mit','von','fuer','zum','zur','im','in']);
+  'ls','ue','sfs','sw','rbka','kavb','lehrer','und','der','die','das','mit','von','fuer','zum','zur','im','in']);
 const FAECHER = {mathe:'mathe', mathematik:'mathe', bio:'bio', biologie:'bio', kompass:'kompass'};
 
 // Klasse erkennen: „klasse7", „7_klasse", „kl7", „ef", „q1" …
