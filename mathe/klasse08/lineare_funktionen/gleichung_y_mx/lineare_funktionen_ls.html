@@ -561,6 +561,24 @@ details.umweg > .dinhalt,details.abkuerzung > .dinhalt,details.profi > .dinhalt,
 @media (max-width:600px){.lk-paare{grid-template-columns:1fr;}}
 @media (prefers-reduced-motion:reduce){.flip-inner{transition:none;}}
 /* ===== ENDE BAUSTEIN-CSS Seiten-Kern ===== */
+/* ===== BAUSTEIN-CSS: Challenge (v1, 25.12.2026) – unverändert übernehmen ===== */
+.ue-ch{border:2px solid var(--hd,var(--blue-dark));border-radius:12px;padding:12px 14px;margin:14px 0;background:#fff;}
+.ue-ch > h3{margin:0 0 6px;font-size:1.15rem;color:var(--hd,var(--blue-dark));}
+.ue-ch-kopf{display:flex;flex-wrap:wrap;align-items:center;gap:12px;}
+.ue-ch-uhr{font-size:1.6rem;font-weight:700;color:var(--hd,var(--blue-dark));font-variant-numeric:tabular-nums;}
+.ue-ch-zahl{font-weight:700;}
+.ue-ch-frage{font-size:1.4rem;font-weight:700;margin:10px 0 4px;overflow-wrap:anywhere;}
+.ue-ch-frage > svg{display:block;max-width:100%;height:auto;margin:0 auto;}
+.ue-ch-wahl,.ue-ch-zeile{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0;}
+.ue-ch-wahl > button{flex:1 1 7rem;min-height:52px;font-size:1.15rem;}
+.ue-ch-wahl > button:disabled{opacity:.55;}
+.ue-ch-zeile > input{font-size:1.2rem;min-height:48px;width:9rem;max-width:100%;padding:6px 10px;border:2px solid var(--hd,var(--blue-dark));border-radius:10px;background:#fff;color:inherit;}
+.ue-ch-fb{min-height:1.6em;font-weight:700;}
+.ue-ch-fb.r{color:var(--green);}
+.ue-ch-fb.f{color:var(--red);}
+.ue-ch-erg{margin-top:8px;font-weight:600;}
+.ue-ch [hidden]{display:none !important;}
+/* ===== ENDE BAUSTEIN-CSS Challenge ===== */
 /* ===== BAUSTEIN-CSS: Lernseite (v1, 13.12.2026) – unverändert übernehmen ===== */
 details.plan{background:#fff;border:2px solid var(--orange);border-radius:.8rem;margin:.8rem 0;}
 details.plan > summary{min-height:48px;padding:.7rem 1rem;font-size:1.05rem;font-weight:700;
@@ -5288,8 +5306,140 @@ var LK = (function(){
 /* ============ ENDE BAUSTEIN Seiten-Kern ============ */
 </script>
 <script>
+/* =============================================================================
+   BAUSTEIN: Challenge-Engine (v1, 25.12.2026) – unverändert übernehmen
+   Schnelle Runde gegen die eigene Bestleistung: Start und Abbrechen per Tap, Aufgaben nacheinander, kein Zwang, keine Note.
+   Challenge { id, titel, html, sek:60, ziel:5, gen:function(z){ return { … }; } }; gen liefert
+     { frage, soll }                          Eingabe (Zahl; auch Komma, Bruch a/b, Minus; oder Text)
+     { frage, optionen:['spitz', …], soll }   Antippen (schnell zuordnen); soll steht unter optionen
+     antwort:'…'                              Anzeige der richtigen Lösung, falls soll nicht reicht
+   Nach einer falschen Antwort ist die nächste Eingabe 1,5 Sekunden gesperrt – die Lösung ist zu lesen, Raten lohnt sich nicht.
+   Werkzeug z: zahl(a,b) · wahl(liste) · mische(liste) · k(2.5) → „2,5“ · t('deutsch', 'english', 'Sie-Form') · en · sie
+   CH.bau(c, o): o = { st (Zustand: letzt, best, lauf), T(du, sie, en), en, sie, k(zahl), tex(el), sichern(), knopf(html, neben), beiEnde(st) }
+   ============================================================================= */
+window.CH = (function(){
+  'use strict';
+  var STOPP = null;                                                   /* es läuft immer nur eine Runde */
+  function el(t, c, h){ var e = document.createElement(t); if (c) e.className = c; if (h != null) e.innerHTML = h; return e; }
+  function esc(s){ return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+  function zufall(seed){
+    var a = seed >>> 0;
+    return function(){ a = (a + 0x6D2B79F5) >>> 0; var t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  function neuSeed(){ return (Math.random() * 4294967296) >>> 0; }
+  function werkzeug(seed, o){
+    var r = zufall(seed);
+    return {
+      zufall:r,
+      zahl:function(a, b){ return a + Math.floor(r() * (b - a + 1)); },
+      wahl:function(l){ return l[Math.floor(r() * l.length)]; },
+      mische:function(l){ var a = l.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(r() * (i + 1)), x = a[i]; a[i] = a[j]; a[j] = x; } return a; },
+      k:o.k, en:!!o.en, sie:!!o.sie,
+      t:function(de, en, sie){ return o.T(de, sie, en); }
+    };
+  }
+  /* „-3“, „−2,5“, „3/4“, „1 1/2“ → Zahl oder null */
+  function lies(t){
+    t = String(t == null ? '' : t).trim().replace(/[\u2212\u2013]/g, '-').replace(/\s*\/\s*/g, '/').replace(/,/g, '.');
+    var m = /^(-?)(?:(\d+)\s+)?(\d+)\/(\d+)$/.exec(t);
+    if (m) return +m[4] ? (m[1] ? -1 : 1) * ((+m[2] || 0) + m[3] / m[4]) : null;
+    t = t.replace(/\s/g, '');
+    return /^-?(\d+\.?\d*|\.\d+)$/.test(t) ? +t : null;
+  }
+  function zahlSoll(s){ return typeof s === 'number' || (Array.isArray(s) && s.length === 2 && typeof s[0] === 'number' && typeof s[1] === 'number'); }
+  function bau(b, o){
+    var T = o.T, sek = +b.sek || 60, st = o.st, lauf = null, uhrT = null, x = null, sperr = null;
+    var titel = b.titel || T('Warm-up-Challenge', null, 'Warm-up challenge');
+    var e = el('div', 'ue-ch');
+    e.appendChild(el('h3', '', '&#9201;&#65039; ' + titel));
+    e.appendChild(el('p', '', b.html || (T('Freiwillig: Wie viele Aufgaben schaffst du in ', 'Freiwillig: Wie viele Aufgaben schaffen Sie in ', 'Optional: how many tasks can you solve in ') + sek + T(' Sekunden?', null, ' seconds?'))));
+    var start = o.knopf('&#9654;&#65039; ' + T('Challenge starten', null, 'Start the challenge'));
+    var box = el('div', 'ue-ch-lauf'), kopf = el('div', 'ue-ch-kopf'), uhr = el('span', 'ue-ch-uhr'), zahl = el('span', 'ue-ch-zahl');
+    var frage = el('div', 'ue-ch-frage'), zeile = el('div', 'ue-ch-zeile'), inp = el('input'), wahl = el('div', 'ue-ch-wahl');
+    var ok = o.knopf('OK'), stop = o.knopf(T('Abbrechen', null, 'Stop'), true), fb = el('div', 'ue-ch-fb'), erg = el('div', 'ue-ch-erg');
+    inp.type = 'text'; inp.autocomplete = 'off'; inp.spellcheck = false; inp.setAttribute('aria-label', T('Antwort', null, 'Answer'));
+    uhr.setAttribute('role', 'timer'); fb.setAttribute('role', 'status');
+    kopf.appendChild(uhr); kopf.appendChild(zahl); kopf.appendChild(stop);
+    zeile.appendChild(inp); zeile.appendChild(ok);
+    [ kopf, frage, zeile, wahl, fb ].forEach(function(n){ box.appendChild(n); });
+    [ start, box, erg ].forEach(function(n){ e.appendChild(n); });
+    function sollText(s){ return zahlSoll(s) ? (Array.isArray(s) ? s[0] + '/' + s[1] : o.k(s)) : [].concat(s)[0]; }
+    function richtig(ein, s){
+      if (zahlSoll(s)) { var z = lies(ein), w = Array.isArray(s) ? s[0] / s[1] : s; return z !== null && Math.abs(z - w) <= 1e-9 * Math.max(1, Math.abs(w)); }
+      var a = String(ein).trim().toLowerCase(); return [].concat(s).some(function(t){ return String(t).trim().toLowerCase() === a; });
+    }
+    function sperre(an){ inp.readOnly = an; ok.disabled = an; Array.prototype.forEach.call(wahl.children, function(k){ k.disabled = an; }); }
+    function neueAufgabe(){
+      /* nie zweimal dieselbe Aufgabe hintereinander (sofern gen mehr als eine kennt) */
+      var alt = x && x.frage, v = 0;
+      do {
+        try { x = b.gen(werkzeug((lauf.s + lauf.n * 7919 + v * 104729) >>> 0, o)) || {}; } catch (er) { x = { frage:'gen: ' + esc(er && er.message), soll:'' }; }
+      } while (x.frage === alt && ++v < 8);
+      frage.innerHTML = x.frage || '';
+      var tippen = Array.isArray(x.optionen) && x.optionen.length > 0;
+      zeile.hidden = tippen; wahl.hidden = !tippen; wahl.innerHTML = '';
+      if (tippen) x.optionen.forEach(function(t){
+        var kb = o.knopf(String(t), true); kb.addEventListener('click', function(){ antwort(String(t)); }); wahl.appendChild(kb);
+      });
+      /* Zifferntastatur nur, wenn die Lösung ohne Minus und Bruchstrich auskommt (iPad) */
+      inp.setAttribute('inputmode', typeof x.soll === 'number' && x.soll >= 0 ? 'decimal' : 'text');
+      o.tex(frage); if (tippen) o.tex(wahl);
+      zahl.innerHTML = '&#10004; ' + lauf.r + ' / ' + lauf.n;
+    }
+    function tick(){
+      if (!lauf) return;
+      var rest = Math.max(0, sek - Math.floor((Date.now() - lauf.t0) / 1000));
+      uhr.textContent = Math.floor(rest / 60) + ':' + ('0' + rest % 60).slice(-2);
+      if (rest <= 0) ende(false);
+    }
+    function zeig(){
+      box.hidden = !lauf; start.hidden = !!lauf;
+      var l = st.letzt;
+      erg.innerHTML = l ? T('Letzte Runde: ', null, 'Last round: ') + '<b>' + l.r + '</b>' + T(' richtig von ', null, ' correct out of ') + l.n + '. ' +
+        T('Deine Bestleistung: ', 'Ihre Bestleistung: ', 'Your best: ') + '<b>' + st.best + '</b>.' + (l.neu ? ' &#127881; ' + T('Neuer Rekord!', null, 'New record!') : '') : '';
+      if (l) start.innerHTML = '&#128257; ' + T('Noch eine Runde', null, 'One more round');
+    }
+    function ende(abbruch){
+      if (uhrT) { clearInterval(uhrT); uhrT = null; }
+      if (sperr) { clearTimeout(sperr); sperr = null; }
+      sperre(false);
+      if (lauf && !abbruch) {
+        var neu = st.best != null && lauf.r > st.best;
+        st.letzt = { r:lauf.r, n:lauf.n }; if (neu) st.letzt.neu = 1;
+        if (st.best == null || lauf.r > st.best) st.best = lauf.r;
+      }
+      lauf = st.lauf = null; if (STOPP === abbrechen) STOPP = null;
+      fb.textContent = ''; o.sichern(); zeig();
+      if (!abbruch && o.beiEnde) o.beiEnde(st);
+    }
+    function abbrechen(){ ende(true); }
+    function los(){ if (STOPP && STOPP !== abbrechen) STOPP(); STOPP = abbrechen; zeig(); neueAufgabe(); tick(); if (lauf) uhrT = setInterval(tick, 250); }
+    function antwort(getippt){
+      var tippen = typeof getippt === 'string', ein = tippen ? getippt : inp.value;
+      if (!lauf || sperr || !ein.trim()) return;
+      var r = tippen ? [].concat(x.soll).map(String).indexOf(getippt) >= 0 : richtig(ein, x.soll);
+      lauf.n++; if (r) lauf.r++;
+      inp.value = ''; o.sichern();
+      if (r) { fb.className = 'ue-ch-fb r'; fb.innerHTML = '&#10004; ' + T('Richtig!', null, 'Correct!'); weiter(); return; }
+      fb.className = 'ue-ch-fb f'; fb.innerHTML = '&#10007; ' + T('Richtig wäre: ', null, 'Correct: ') + (x.antwort || sollText(x.soll)); o.tex(fb);
+      sperre(true); sperr = setTimeout(function(){ sperr = null; sperre(false); if (lauf) weiter(); }, 1500);
+    }
+    function weiter(){ neueAufgabe(); if (!zeile.hidden) try { inp.focus(); } catch (er) {} }
+    start.addEventListener('click', function(){ lauf = st.lauf = { t0:Date.now(), s:neuSeed(), n:0, r:0 }; o.sichern(); fb.textContent = ''; los(); if (!zeile.hidden) try { inp.focus(); } catch (er) {} });
+    stop.addEventListener('click', abbrechen);
+    ok.addEventListener('click', function(){ antwort(); });
+    inp.addEventListener('keydown', function(ev){ if (ev.key === 'Enter') { ev.preventDefault(); antwort(); } });
+    if (st.lauf && Date.now() - st.lauf.t0 < sek * 1000) { lauf = st.lauf; setTimeout(los, 0); }
+    else { if (st.lauf) { lauf = st.lauf; setTimeout(function(){ if (lauf && !uhrT) ende(false); }, 0); } zeig(); }
+    return e;
+  }
+  return { bau:bau, lies:lies, werkzeug:werkzeug, zufall:zufall, neuSeed:neuSeed, version:'v1' };
+})();
+/* ============ ENDE BAUSTEIN Challenge-Engine ============ */
+</script>
+<script>
 /* ============================================================
-   BAUSTEIN: Lernseiten-Engine (v2, 15.12.2026) – unverändert übernehmen
+   BAUSTEIN: Lernseiten-Engine (v3, 25.12.2026) – unverändert übernehmen
    Baut die ganze Lernseite aus dem Datenblock SEITE: Kopf, Sozialform-Wahl (Gruppen-Check v4),
    Weichen (Material mit/ohne …), Ablaufplan oben (TEIL 3.8, Zeiten = Phasen-Uhren), Reiter, Karten,
    EA/PA/GA-Aufträge (2.10), Wer-mit-wem (TPS), drei Wege (2.12), Gruppen-Check- und Teampunkte-Karte,
@@ -5501,8 +5651,12 @@ var LK = (function(){
 
   var NAVE = el('nav', 'tabs'); NAVE.setAttribute('aria-label', T('Karten', null, 'Cards')); W.appendChild(NAVE);
   var MAIN = el('main'); MAIN.id = 'main'; W.appendChild(MAIN);
-  (D.karten || []).forEach(function(k){
+  (D.karten || []).forEach(function(k, nr){
     var s = LK.karteBauen(k, MAIN);
+    /* v3 (25.12.2026): SEITE.challenge – schnelle Runde zum Stoff davor, einmal ganz am Anfang der ersten Karte (TEIL 2.18) */
+    if (nr === 0 && D.challenge && typeof D.challenge.gen === 'function') s.insertBefore(CH.bau(D.challenge, {
+      st:LK.bst('ch-' + (D.challenge.id || 'start')), T:T, en:LK.en(), sie:LK.sie(), k:LK.zahlText, tex:LK.tex, sichern:LK.sichern,
+      knopf:function(h, neben){ return knopf(neben ? 'btn sek' : 'btn', h); } }), s.children[1] || null);
     if (!(k.art && KA[k.art]) && k.plan) { var u = uhr(k.plan); if (u) s.insertBefore(u, s.children[1] || null); }
     var nur = {}; s.querySelectorAll('.lk-nur').forEach(function(e){ try { var o = JSON.parse(e.getAttribute('data-nur')); for (var x in o) nur[x] = 1; } catch (y) {} });
     var ws = Object.keys(nur);
