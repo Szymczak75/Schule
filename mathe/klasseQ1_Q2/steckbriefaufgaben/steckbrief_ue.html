@@ -193,7 +193,7 @@ html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:no
      5. Seiteneigenes CSS nur im markierten Block „seiteneigenes CSS“ (z. B. Feinheiten für .figur > svg).
      6. pruefe.py laufen lassen (UE-Datenprüfung, probiert jeden Zahlen-Generator aus), Seite einmal
         komplett bedienen (jede Stufe, Neue Zahlen, Challenge, Auswertung), neu laden – alles wieder da? –
-        und einmal mit ?lang=en durchspielen. Checkliste durchgehen.
+        und bei zweisprachigen Seiten einmal mit ?lang=en durchspielen. Checkliste durchgehen.
      ============================================================================= -->
 <!-- ===== ANPASSEN: Kopfdaten ===== -->
 <title>Steckbriefaufgaben – Übung (Q1)</title>
@@ -3017,7 +3017,10 @@ if (UEBUNG.en) UEBUNG.en.challenge = { titel: 'From words to conditions', html: 
 
 <script>
 /* ============================================================
-   BAUSTEIN: Seiten-Kern (v18, 24.12.2026) – unverändert übernehmen
+   BAUSTEIN: Seiten-Kern (v19, 25.12.2026) – unverändert übernehmen
+   v19: Form zahl – gleichwertige Einheiten zählen (480 cm = 4,8 m, wenn cm wählbar ist; nicht, wenn die Aufgabe die
+        Einheit vorgibt oder das Umwandeln übt, TEIL 4.5) und Hinweis „richtig, aber nicht gerundet“ bei zu vielen
+        Nachkommastellen (4.6). Nach dem Prüfen rückt die Rückmeldung über die schwebenden Knöpfe. Fehler-Einträge dürfen ein eigenes tol tragen (5.7).
    v18: nur CSS – Form dreisatz passt am Handy (390 px) auf den Bildschirm.
    v17: „Leeren und neu versuchen“ gibt die Aufgabe frei, bevor sie neu gezeichnet wird. Vorher blieben bei der Form
         reihenfolge die Pfeile nach dem Leeren gesperrt (nur Neuladen half). CSS: Bilder (img) in .figur passen sich
@@ -3493,6 +3496,11 @@ var LK = (function(){
     for (var i = 0; i < l.length; i++) { var e = l[i]; try { if (e && e.text && A.F.trifft(A, e)) return e.text; } catch (x) {} }
     return null;
   }
+  /* v19: Rückmeldung nicht unter den schwebenden Knöpfen (unten, 44–72 px) lassen */
+  function freiZeigen(e){
+    var d = e.getBoundingClientRect().bottom - (window.innerHeight - 90);
+    if (d > 0) window.scrollBy({ top:Math.min(d, Math.max(0, e.getBoundingClientRect().top - 140)), behavior:'smooth' });
+  }
   function pruefe(A, neu){
     if (A.gesperrt) return;
     var F = A.F;
@@ -3511,7 +3519,7 @@ var LK = (function(){
     }
     tippZeig(A);
     if (neu && erster && A.ctx.check && window.GC) { try { GC.melde(A.id, !!r.ok); } catch (e) {} }
-    if (neu) sichern();
+    if (neu) { sichern(); freiZeigen(A.fb); }
     if (A.nachPruefen) A.nachPruefen(A);
     nachAenderung(A, neu);
   }
@@ -3576,9 +3584,9 @@ var LK = (function(){
       o.wert = function(){ return o.fd.zustand(); }; o.setze = function(v){ if (v) o.fd.setze(v); else o.fd.leeren(); };
       o.leer = function(){ return o.fd.leer(); };
       o.sperreFt = function(an){ o.fd.sperre(an); };
-      o.pruefe = function(w){                            /* v12: w = anderer Vergleichswert (fehler), ohne Kürzen-Prüfung */
+      o.pruefe = function(w, tol){                       /* v12: w = anderer Vergleichswert (fehler), ohne Kürzen-Prüfung; v19: eigenes tol */
         var p = o.fd.zahl(); if (!p) return false;
-        if (!gleich(p.w[0] / p.w[1], w === undefined ? f.soll : w, f.tol)) return false;
+        if (!gleich(p.w[0] / p.w[1], w === undefined ? f.soll : w, tol != null ? tol : f.tol)) return false;
         return f.gekuerzt && w === undefined ? !!p.gek : true;
       };
     } else {
@@ -3587,9 +3595,9 @@ var LK = (function(){
       i.addEventListener('input', beiAenderung);
       o.wert = function(){ return i.value; }; o.setze = function(v){ i.value = v == null ? '' : v; };
       o.leer = function(){ return !i.value.trim(); };
-      o.pruefe = function(w){
+      o.pruefe = function(w, tol){
         if (w === undefined) w = f.soll;
-        if (art === 'zahl') { var z = liesZahl(i.value); return !!z && gleich(z.v, w, f.tol); }
+        if (art === 'zahl') { var z = liesZahl(i.value); return !!z && gleich(z.v, w, tol != null ? tol : f.tol); }
         return textGleich(i.value, w, f.gross);
       };
     }
@@ -3606,9 +3614,47 @@ var LK = (function(){
      ================================================================ */
 
   function einheitOk(A){ return A.ein.value !== '' && A.cfg.einheit.liste[+A.ein.value] === A.cfg.einheit.soll; }
+  /* v19: Umrechnung zwischen wählbaren Einheiten: Kennung → [Größe, Faktor zur Grundeinheit] */
+  var EINHEIT = { mm:['l', 1e-3], cm:['l', 1e-2], dm:['l', 0.1], m:['l', 1], km:['l', 1000],
+    'mm²':['a', 1e-6], 'cm²':['a', 1e-4], 'dm²':['a', 1e-2], 'm²':['a', 1], a:['a', 100], ha:['a', 1e4], 'km²':['a', 1e6],
+    'mm³':['v', 1e-9], 'cm³':['v', 1e-6], 'dm³':['v', 1e-3], 'm³':['v', 1], ml:['v', 1e-6], cl:['v', 1e-5], dl:['v', 1e-4], l:['v', 1e-3], hl:['v', 0.1],
+    mg:['g', 1e-3], g:['g', 1], kg:['g', 1000], t:['g', 1e6], s:['t', 1], min:['t', 60], h:['t', 3600], ct:['e', 0.01], '€':['e', 1] };
+  /* Verlangt die Aufgabe genau diese Einheit? einheit.genau:true|false entscheidet; sonst der Aufgabentext
+     („Wandle … um“, „in cm²“ oder die Eingabe steht wörtlich in der Frage) */
+  function einheitGenau(A, wahl){
+    var c = A.cfg, e = c.einheit; if (e.genau != null) return !!e.genau;
+    var q = String(c.frage || '').replace(/<[^>]*>/g, '').replace(/&nbsp;|\s+/g, ' ');
+    function drin(vor, einh){ var i = q.indexOf(vor + einh); while (i >= 0) { if (!/[a-zäöüß²³0-9]/i.test(q.charAt(i + vor.length + einh.length))) return true; i = q.indexOf(vor + einh, i + 1); } return false; }
+    return /wandle|umrechn|rechnen? sie .*\bum\b|rechne .*\bum\b|convert/i.test(q) || drin('in ', e.soll) || drin(String(A.f.wert()).trim() + ' ', wahl);
+  }
+  /* { v, text } bei gleichwertiger Angabe in einer anderen wählbaren Einheit, sonst null */
+  function gleichwertig(A){
+    if (!A.ein || A.ein.value === '' || einheitOk(A)) return null;
+    var c = A.cfg, wahl = c.einheit.liste[+A.ein.value], x = EINHEIT[wahl], y = EINHEIT[c.einheit.soll];
+    if (!x || !y || x[0] !== y[0]) return null;
+    var fak = y[1] / x[1];
+    if (!A.f.pruefe(sollWert(c.soll) * fak, c.tol != null ? c.tol * fak : null)) return null;
+    return { genau:einheitGenau(A, wahl), text:zahlText(sollWert(c.soll) * fak) + ' ' + wahl + ' = ' + zahlText(sollWert(c.soll)) + ' ' + c.einheit.soll };
+  }
+  /* v19: verlangte Nachkommastellen – runden:2 (false = nie), sonst aus dem Aufgabentext; null = kein Rundungsauftrag */
+  function stellen(c){
+    if (c.runden === false) return null; if (c.runden != null) return +c.runden;
+    var q = String(c.frage || ''), W = { ein:1, one:1, zwei:2, two:2, drei:3, three:3, vier:4, four:4 };
+    var m = /\b(?:auf|to)\s+(eine|one|zwei|two|drei|three|vier|four|[1-4])\s+(?:Nachkommastelle|Dezimalstelle|Stellen? nach dem Komma|decimal place)/i.exec(q);
+    if (m) return W[m[1].toLowerCase().replace(/^eine$/, 'ein')] || +m[1];
+    if (!/\brund|\bround|nearest/i.test(q)) return null;
+    m = /\b(?:auf|nearest)\s+(Zehntel|tenth|Hundertstel|hundredth|Tausendstel|thousandth)\b/i.exec(q);
+    return m ? { z:1, h:2, t:3 }[m[1].toLowerCase() === 'tenth' ? 'z' : m[1].charAt(0).toLowerCase()] : null;
+  }
+  function rundeHinweis(A){
+    var n = stellen(A.cfg), m = n == null || A.f.art !== 'zahl' ? null : /[.,](\d+)\s*$/.exec(String(A.f.wert()));
+    if (!m || m[1].replace(/0+$/, '').length <= n) return null;
+    var z = liesZahl(A.f.wert()), s = z.v.toFixed(n); if (!EN) s = s.replace('.', ',');
+    return T('Der Wert stimmt, ist aber noch nicht gerundet. Gerundet: ', null, 'The value is right, but not rounded yet. Rounded: ') + s + '.';
+  }
   /* zahl – Zahl (Dezimalzahl = Bruch, 4.6), optional Einheit per Dropdown (4.5), optional Formeltool/getrennt (4.7)
      { form:'zahl', soll:17.25 | [69,4], tol:0.01, eingabe:'feld'|'getrennt'|'gemischt'|'formel', gekuerzt:true,
-       vor:'x =', nach:'cm', einheit:{ soll:'cm²', liste:['cm','cm²','m²'] } } */
+       vor:'x =', nach:'cm', einheit:{ soll:'cm²', liste:['cm','cm²','m²'], genau:true }, runden:2 } */
   FORMEN.zahl = {
     bau:function(A){
       var c = A.cfg, z = el('div', 'lk-feldzeile');
@@ -3629,15 +3675,17 @@ var LK = (function(){
     },
     pruefe:function(A){
       var zOk = A.f.pruefe(), eOk = A.ein ? einheitOk(A) : true;
-      var h = null;
-      if (A.ein && zOk && !eOk) h = T('Die Zahl stimmt, aber die Einheit passt nicht.', null, 'The number is right, but the unit is wrong.');
+      var h = null, gw = gleichwertig(A);
+      if (gw && !gw.genau) return { ok:true, r:2, g:2, gw:true, lob:gw.text + '. ' + (A.cfg.lob || '') };
+      if (gw) h = T('Der Wert stimmt, gefragt ist er aber in ', null, 'The value is right, but it is asked for in ') + A.cfg.einheit.soll + '.';
+      else if (A.ein && zOk && !eOk) h = T('Die Zahl stimmt, aber die Einheit passt nicht.', null, 'The number is right, but the unit is wrong.');
       else if (A.ein && !zOk && eOk) h = T('Die Einheit stimmt, die Zahl noch nicht.', null, 'The unit is right, the number is not yet.');
       else if (!zOk && A.cfg.gekuerzt && A.f.fd) { var p = A.f.fd.zahl(); if (p && gleich(p.w[0] / p.w[1], A.cfg.soll)) h = T('Der Wert stimmt – kürze noch vollständig.', 'Der Wert stimmt – kürzen Sie noch vollständig.', 'The value is right – now simplify it fully.'); }
-      return { ok:zOk && eOk, r:(zOk ? 1 : 0) + (eOk ? 1 : 0), g:A.ein ? 2 : 1, hinweis:h };
+      return { ok:zOk && eOk, r:(zOk ? 1 : 0) + (eOk ? 1 : 0), g:A.ein ? 2 : 1, hinweis:h, lob:zOk && eOk ? rundeHinweis(A) : null };
     },
-    trifft:function(A, e){ return A.f.pruefe(e.soll); },
+    trifft:function(A, e){ return A.f.pruefe(e.soll, e.tol); },
     sperre:function(A, an){ A.f.sperre(an); if (A.ein) sperreFelder([A.ein], an); },
-    zeige:function(A, r){ A.f.markiere(r ? A.f.pruefe() : null); if (A.ein) markiere(A.ein, r ? einheitOk(A) : null); },
+    zeige:function(A, r){ A.f.markiere(r ? !!r.gw || A.f.pruefe() : null); if (A.ein) markiere(A.ein, r ? !!r.gw || einheitOk(A) : null); },
     leere:function(A){ A.f.setze(null); if (A.ein) A.ein.value = ''; A.st.a = null; A.st.e = null; }
   };
   /* term – gleichwertiger Term (Zahlenprobe) im Formeltool, optional Formvorgabe
@@ -3679,8 +3727,8 @@ var LK = (function(){
   };
   /* v12: typischer Fehler in Lücken/Tabelle – feld:Nummer (ab 0, in Lesereihenfolge) oder irgendein falsches Feld */
   function feldTrifft(A, e){
-    if (typeof e.feld === 'number') { var o = A.fs[e.feld]; return !!o && !o.pruefe() && o.pruefe(e.soll); }
-    return A.fs.some(function(o){ return o && !o.pruefe() && o.pruefe(e.soll); });
+    if (typeof e.feld === 'number') { var o = A.fs[e.feld]; return !!o && !o.pruefe() && o.pruefe(e.soll, e.tol); }
+    return A.fs.some(function(o){ return o && !o.pruefe() && o.pruefe(e.soll, e.tol); });
   }
   /* luecken – Text mit Lücken [[0]], [[1]] …; felder:[{ soll, art:'zahl'|'text'|'auswahl', optionen, tol, eingabe }] */
   FORMEN.luecken = {
