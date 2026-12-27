@@ -474,6 +474,13 @@ table.lw-gtab th,table.lw-gtab td{border:1px solid var(--line);padding:.25rem .3
 .lw-schritte > div{margin:.35rem 0;padding:.35rem .7rem;background:#ffffff;border-left:4px solid var(--orange);border-radius:.4rem;}
 .lw-schritte > div.lw-szu{display:none;}
 .lw-gbild.mitte > svg{margin:0 auto;}
+/* v2.13: Lösungsweg gesehen – Eingaben gesperrt, Hinweis mit Knopf */
+.aufg.lw-gesperrt button[inert]{display:none !important;}
+.aufg.lw-gesperrt [inert]{opacity:.75;}
+.lw-sperre{margin:.7rem 0 .2rem;padding:.6rem .8rem;border:2px solid var(--amber);border-radius:.7rem;background:var(--amber-light);}
+.lw-sperre > p{margin:0 0 .3rem;}
+.lw-vorher{margin:.2rem 0 0;}
+.aufg > h4[tabindex="-1"]:focus{outline:none;}
 /* v2.10: Lineares Gleichungssystem – Aufbau wie lw-uf, davor die Zeilennummer, darunter die Felder für die Lösung */
 .lw-lgs{max-width:50rem;}
 .lw-lgs .lw-ufz{grid-template-columns:3.2rem minmax(0,1fr) auto minmax(0,1fr) 10.5rem;}
@@ -1247,7 +1254,11 @@ return {
 </div>
 <script>
 /* =============================================================================
-   BAUSTEIN: Lernwelt-Engine  (v2.12, 27.12.2026) – unverändert übernehmen
+   BAUSTEIN: Lernwelt-Engine  (v2.13, 27.12.2026) – unverändert übernehmen
+   v2.13: Lösungsweg gesehen. Eine noch nicht gezählte Aufgabe ist danach gesperrt: mit neueAufgabe bis „Neue Zahlen“, sonst macht sie Pause, bis in der Stufe
+         eine andere Aufgabe richtig ist (keine andere offen: 3 Minuten). Aufgaben mit neu bleiben wie in v2.11, Trainingsstufen ohne Abschluss machen keine Pause.
+         neueAufgabe:function(){ return { frage, soll, posten, start, tipps … }; } an jedem Aufgabentyp ersetzt genau diese Felder;
+         GEGEND.neuEinsetzen(aufgabe, daten) setzt sie auf Wunsch selbst ein. Stand, Code und Auswertung bleiben gleich, was schon zählte, bleibt.
    v2.12: Extra-Aufgaben. extra:true an einer Aufgabe = freiwillig: Schild „🎈 Extra (freiwillig)“, die nötige Zahl steigt nicht, gelöst zählt sie mit.
          Stand, Code und Auswertung bleiben gleich.
    v2.11: Rückmeldung zum typischen Fehler. rechnen: Übertrag vergessen, kleinere von der größeren Ziffer abgezogen, Teilergebnisse nicht eingerückt, 0 im
@@ -1330,7 +1341,8 @@ return {
    - Freischalten: WELT.voraus[id] = [[a, b], [c]] heißt (a oder b) und c.
    - Gesperrte Stufen lassen sich mit Hinweis trotzdem öffnen (Stand verloren).
    - Atelier: nach jedem neu geschafften Zweig aus WELT.atelierBei WELT.atelierMin Minuten offen (WELT.atelierPause: nur die Zeit dort zählt).
-   - Lösungsweg gezeigt: Eine Aufgabe mit „Neue Zahlen“ zählt erst wieder mit neuen Zahlen (v2.11).
+   - Lösungsweg gezeigt: Eine Aufgabe mit „Neue Zahlen“ zählt erst wieder mit neuen Zahlen (v2.11), jede andere macht Pause (v2.13).
+     Im Stand der Gegend je Aufgabe: lw (gesehen), pause:{ seit, ok:[schon gelöst], frei }, neuA (Daten der neuen Aufgabe).
    - extra:true an einer Aufgabe (v2.12): freiwillig, erhöht die nötige Zahl nicht, zählt gelöst aber mit.
    Gegend-Seiten: LW.gegend(GEGEND) baut Reiter, Stationen, Aufgaben (mc, zuordnen, zahl,
    zeichnen; v1.4: rechnen = schriftlich rechnen mit Gitter/Abspieler, kopf = Kopfrechen-Reihe; v2.1: bruch; v2.4: term, umformen; v2.5: punkte, skizze; v2.8: parabel; v2.9: saeulen, boxplot; v2.10: lgs), Abschlussfragen (Bestehen: ≥ WELT.quote der Aufgaben richtig und
@@ -3935,8 +3947,11 @@ var LW = (function(){
         if (n < tipps.length) {
           var b = knopf(n === tipps.length - 1 ? TX('💡 Lösungsweg zeigen', '💡 Show solution') : TX('💡 Tipp ', '💡 Hint ') + (n + 1), 'tippk', function(){
             var s = PS.a[a.id]; s.tipp = n + 1; if (n === tipps.length - 1) s.lw = true; speichere(); zeige(n + 1);
+            if (s.lw && sperren[a.id]) sperren[a.id].zeige();      /* v2.13 */
           });
           h.appendChild(b);
+          var vor = n === tipps.length - 1 && sperren[a.id] ? sperren[a.id].vorher() : '';
+          if (vor) h.appendChild(el('p', 'lw-hinweis lw-vorher', vor));
         }
         abspielerEinbauen(h);                                        /* v1.4 */
         graphen(h);                                                  /* v2.5 */
@@ -3960,6 +3975,67 @@ var LW = (function(){
     function zaehle(a, s){ if (!(s.lw && a.neu)) s.jeOk = true; }
     var lsAkt = null;                                              /* Lernseite der Station, die gerade aufgebaut wird */
     function lsHinweis(){ return lsAkt ? '<br><a class=\'fblink\' href=\'' + lsAkt.url + '\'>' + TX('📘 Lies auf der ' + lsAkt.t + ' nach', '📘 Read it up: ' + lsAkt.t, '📘 Lesen Sie auf der ' + lsAkt.t + ' nach') + '</a>' : ''; }
+
+    /* ---------- v2.13: Lösungsweg gesehen – neue Zahlen oder Pause ---------- */
+    var PAUSE = 3 * 60000, sperren = {};                           /* sperren[id]: { zeige, vorher } je Aufgabe */
+    function neuEinsetzen(a, d){ if (G.neuEinsetzen) G.neuEinsetzen(a, d); else Object.keys(d).forEach(function(k){ a[k] = d[k]; }); }
+    function gesperrt(a, training){ var s = PS.a[a.id]; return !!s && !!s.lw && !s.jeOk && !a.neu && !(training && !a.neueAufgabe); }
+    /* 'frei', 'aufgabe' (erst eine andere lösen) oder die Minuten, die noch zu warten sind */
+    function pausenStand(a, st, training){
+      function fertig(b){ return !!(PS.a[b.id] && PS.a[b.id].jeOk); }
+      var s = PS.a[a.id], andere = st.aufgaben.filter(function(b){ return b !== a; }), p = s.pause;
+      if (!p) { p = s.pause = { seit:Date.now(), ok:andere.filter(fertig).map(function(b){ return b.id; }) }; speichere(); }
+      if (p.frei || andere.some(function(b){ return fertig(b) && p.ok.indexOf(b.id) < 0; })) return 'frei';
+      if (andere.some(function(b){ return !fertig(b) && (b.neueAufgabe || !gesperrt(b, training)); })) return 'aufgabe';
+      var rest = p.seit + PAUSE - Date.now();
+      if (rest <= 0 || rest > PAUSE) { p.frei = true; speichere(); return 'frei'; }   /* rest > PAUSE: Uhr des Geräts verstellt */
+      return Math.ceil(rest / 60000);
+    }
+    /* alles unter der Frage außer Rückmeldung, Tipps und Hinweis; manche Typen legen ihre Teile in ein eigenes div */
+    function eingabenVon(box){
+      var r = [], i = [].indexOf.call(box.children, box.querySelector('.lw-frage'));
+      [].slice.call(box.children, i + 1).forEach(function(k){
+        (k.querySelector('.hilfe') ? [].slice.call(k.children) : [k]).forEach(function(x){ if (!/(^| )(fb|hilfe|lw-sperre)( |$)/.test(x.className)) r.push(x); });
+      });
+      return r;
+    }
+    function sperreFuer(a, st, training, box, neuBauen){
+      function frisch(){                                           /* Aufgabe leeren, mit neuen Zahlen oder denselben */
+        var alt = PS.a[a.id] || {}, d = a.neueAufgabe ? JSON.parse(JSON.stringify(a.neueAufgabe())) : null;
+        PS.a[a.id] = {};
+        if (d || alt.neuA) PS.a[a.id].neuA = d || alt.neuA;
+        if (d) neuEinsetzen(a, d);
+        speichere(); neuBauen();
+      }
+      function zeige(){
+        if (!gesperrt(a, training)) return;
+        var art = a.neueAufgabe ? 'neu' : pausenStand(a, st, training), l = box.querySelector('.lw-sperre'), min = art === 1 ? TX('1 Minute', '1 minute') : art + TX(' Minuten', ' minutes');
+        box.classList.add('lw-gesperrt');
+        eingabenVon(box).forEach(function(x){ x.setAttribute('inert', ''); });
+        if (l && l.getAttribute('data-art') === String(art)) return;
+        if (!l) { l = el('div', 'lw-sperre'); l.setAttribute('role', 'status'); box.appendChild(l); }
+        l.setAttribute('data-art', art);
+        l.innerHTML = '<p>' + (art === 'neu' ? TX('🔒 Du hast den Lösungsweg gesehen. Vergleiche ihn mit deiner Rechnung. Dann zeig mit neuen Zahlen, dass du es allein kannst: Erst damit zählt die Aufgabe.',
+            '🔒 You have seen the solution. Compare it with your working. Then show with new numbers that you can do it on your own: only then does the task count.',
+            '🔒 Sie haben den Lösungsweg gesehen. Vergleichen Sie ihn mit Ihrer Rechnung. Dann zeigen Sie mit neuen Zahlen, dass Sie es allein können: Erst damit zählt die Aufgabe.')
+          : art === 'frei' ? TX('🔓 Die Pause ist vorbei. Versuch die Aufgabe jetzt ohne Lösungsweg. Wenn sie richtig ist, zählt sie.',
+            '🔓 The break is over. Now try the task without the solution. If it is correct, it counts.',
+            '🔓 Die Pause ist vorbei. Versuchen Sie die Aufgabe jetzt ohne Lösungsweg. Wenn sie richtig ist, zählt sie.')
+          : art === 'aufgabe' ? TX('⏸️ Du hast den Lösungsweg gesehen, deshalb macht diese Aufgabe Pause. Löse zuerst eine andere Aufgabe dieser Stufe richtig. Danach kannst du es hier noch einmal ohne Lösungsweg versuchen.',
+            '⏸️ You have seen the solution, so this task is taking a break. First get another task in this level right. Then you can try this one again without the solution.',
+            '⏸️ Sie haben den Lösungsweg gesehen, deshalb macht diese Aufgabe Pause. Lösen Sie zuerst eine andere Aufgabe dieser Stufe richtig. Danach können Sie es hier noch einmal ohne Lösungsweg versuchen.')
+          : TX('⏸️ Du hast den Lösungsweg gesehen, deshalb macht diese Aufgabe Pause. In dieser Stufe ist gerade keine andere Aufgabe offen. In ' + min + ' kannst du es hier noch einmal versuchen.',
+            '⏸️ You have seen the solution, so this task is taking a break. No other task in this level is open right now. You can try this one again in ' + min + '.',
+            '⏸️ Sie haben den Lösungsweg gesehen, deshalb macht diese Aufgabe Pause. In dieser Stufe ist gerade keine andere Aufgabe offen. In ' + min + ' können Sie es hier noch einmal versuchen.')) + '</p>';
+        if (art === 'neu' || art === 'frei') l.appendChild(knopf(art === 'neu' ? TX('🎲 Neue Zahlen', '🎲 New numbers') : TX('🔄 Nochmal versuchen', '🔄 Try again'), '', frisch));
+      }
+      function vorher(){                                           /* steht am Knopf „Lösungsweg zeigen“, damit es niemanden überrascht */
+        if ((PS.a[a.id] || {}).jeOk || (training && !a.neu && !a.neueAufgabe)) return '';
+        return a.neu || a.neueAufgabe ? TX('Danach zählt die Aufgabe erst mit neuen Zahlen.', 'After that the task only counts with new numbers.')
+          : TX('Danach macht die Aufgabe Pause, bis du eine andere richtig hast.', 'After that the task takes a break until you get another one right.', 'Danach macht die Aufgabe Pause, bis Sie eine andere richtig haben.');
+      }
+      return { zeige:zeige, vorher:vorher };
+    }
 
     function aufgMC(a, box, melde){
       var s = zustand(a);
@@ -5557,14 +5633,19 @@ var LW = (function(){
           nv + TX(' (nötig: ', ' (needed: ') + ziel + TX(') · Abschlussfragen: ', ') · Final questions: ') +
           (ST.bits[st.id] ? TX('✅ bestanden', '✅ passed') : (ab.gp ? TX('noch nicht bestanden', 'not passed yet') : TX('offen', 'open')));
       }
-      function aenderung(){ standText(); abschlussStand(); }
+      function sperrenZeigen(){ st.aufgaben.forEach(function(a){ if (sperren[a.id]) sperren[a.id].zeige(); }); }   /* v2.13 */
+      function aenderung(){ standText(); abschlussStand(); sperrenZeigen(); }
       lsAkt = (st.lernseite || [])[0] || null;
-      st.aufgaben.forEach(function(a, i){
-        a.ls = lsHinweis();
+      function baueAufgabe(a, i, alt){                               /* alt: Karte, die ersetzt wird (v2.13) */
         var box = el('div', 'aufg');
         box.innerHTML = '<h4>' + TX('Aufgabe ', 'Task ') + (i + 1) + ': ' + a.titel + '</h4>' + (a.extra ? '<span class="sf">' + TX('🎈 Extra (freiwillig)', '🎈 Extra (optional)') + '</span> ' : '') + tagsHTML(a.tags) + (a.sf ? '<span class="sf">' + a.sf + '</span>' : '') +
-          (a.bild ? '<div class="fig">' + a.bild + '</div>' : '') + '<div>' + a.frage + '</div>';
-        ak.appendChild(box);
+          (a.bild ? '<div class="fig">' + a.bild + '</div>' : '') + '<div class="lw-frage">' + a.frage + '</div>';
+        if (alt) ak.replaceChild(box, alt); else ak.appendChild(box);
+        sperren[a.id] = sperreFuer(a, st, ohneAbschluss, box, function(){
+          var neu = baueAufgabe(a, i, box), h = neu.querySelector('h4');
+          abspielerEinbauen(neu); graphen(neu); satz(neu); aenderung();
+          h.tabIndex = -1; h.focus({ preventScroll:true }); neu.scrollIntoView({ block:'start' });
+        });
         if (a.typ === 'mc') aufgMC(a, box, aenderung);
         else if (a.typ === 'zuordnen') aufgZuordnen(a, box, aenderung);
         else if (a.typ === 'zahl') aufgZahl(a, box, aenderung);
@@ -5582,6 +5663,12 @@ var LW = (function(){
         else if (a.typ === 'parabel') aufgParabel(a, box, aenderung);       /* v2.8 */
         else if (a.typ === 'saeulen') aufgSaeulen(a, box, aenderung);       /* v2.9 */
         else if (a.typ === 'boxplot') aufgBoxplot(a, box, aenderung);       /* v2.9 */
+        return box;
+      }
+      st.aufgaben.forEach(function(a, i){
+        a.ls = lsHinweis();
+        var d = (PS.a[a.id] || {}).neuA; if (d) neuEinsetzen(a, d);   /* v2.13: gespeicherte neue Zahlen */
+        baueAufgabe(a, i);
       });
 
       if (st.forscher) {
@@ -5691,7 +5778,8 @@ var LW = (function(){
       abspielerEinbauen(inhalt); abspielerEinbauen(kopf);          /* v1.4: Abspieler in Lernteil, Umweg, Forscherauftrag */
       graphen(inhalt); graphen(kopf);                               /* v2.5 */
       stationen[st.id] = { sek:sek, zeigeSchloss:zeigeSchloss };
-      standText(); abschlussStand();
+      standText(); abschlussStand(); sperrenZeigen();
+      setInterval(sperrenZeigen, 10000);                            /* Minuten der Pause */
     });
 
     nickAnzeige(nickBox);
