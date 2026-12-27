@@ -1201,7 +1201,7 @@ return {
 <script>/* SPRACHE: Attribute (TEIL 3.9) */(function(){if(!window.SPRACHE||!SPRACHE.en)return;document.querySelectorAll('[data-sp-attr]').forEach(function(e){var m={};try{m=JSON.parse(e.getAttribute('data-sp-attr'));}catch(x){}Object.keys(m).forEach(function(k){if(k==='#text'){if(e.tagName==='TEXTAREA')e.value=m[k];else e.textContent=m[k];}else e.setAttribute(k,m[k]);});});})();</script>
 <script>
 /* =============================================================================
-   BAUSTEIN: Schritt-für-Schritt-Engine  (v7, 18.12.2026)
+   BAUSTEIN: Schritt-für-Schritt-Engine  (v8, 27.12.2026)
    Gepflegt im Wartungs-Projekt (_wartung/allgemein/baustein_schritt_fuer_schritt.html).
    UNVERÄNDERT übernehmen – Seiteninhalte stehen nur im HTML, nie hier.
    Erwartet im HTML:
@@ -1226,6 +1226,8 @@ return {
    v7: „Häufiger Fehler“ auch in den Heft-Schritten (TEIL 2.7/5.7): <div class="fehler">…</div> im .schritt (nach der
        .loesung, zweisprachig mit data-sp). Nach dem Aufdecken steht unter der Lösung ein aufklappbarer Kasten
        „⚠️ Häufiger Fehler – prüfe dein Heft“ (mehrere Einträge: „Häufige Fehler“); offen/zu wird gespeichert.
+   v8: Sprungziele (TEIL 3.3): seite.html#k2 öffnet diese Karte, #<data-step> bzw. #<data-id> den Schritt oder die Aufgabe
+       (samt Stufe). Beim Kartenwechsel steht der Link in der Adresszeile. Neu laden behält die zuletzt offene Karte.
    Zustand: ein Status-Objekt, gespeichert in sessionStorage unter
    aszym:<dateiname>:<version>; jeder Zugriff in try/catch (TEIL 6).
    ============================================================================= */
@@ -1639,11 +1641,45 @@ function zeigeKarte(id, scrollen){
   var k = document.getElementById(id);
   if (k && k.hasAttribute('data-auswertung')) { var ziel = k.querySelector('.ausw-inhalt'); if (ziel) { auswerten(ziel); setzeFormel(ziel); } }
   S.karte = id; sichern();
-  if (scrollen) window.scrollTo(0, 0);
+  if (scrollen) { window.scrollTo(0, 0); try { history.replaceState(history.state, '', '#' + encodeURIComponent(id)); } catch (e) {} }
 }
 reiter.forEach(function(b){ b.addEventListener('click', function(){ zeigeKarte(b.getAttribute('data-ziel'), true); }); });
 var start = (S.karte && document.getElementById(S.karte)) ? S.karte : (karten.filter(function(k){ return k.classList.contains('active'); })[0] || karten[0] || {}).id;
-if (start) zeigeKarte(start, false);
+/* v8: Sprungziele – Karte, Schritt oder Aufgabe aus der Adresse */
+function sprung(){
+  var h = ''; try { h = decodeURIComponent(location.hash.slice(1)); } catch (e) {}
+  if (!h) return false;
+  var k = karten.filter(function(x){ return x.id === h; })[0], z = null;
+  if (!k) {
+    z = liste(document.querySelectorAll('.schritt[data-step],.task[data-id]')).filter(function(x){ return (x.getAttribute('data-step') || x.getAttribute('data-id')) === h; })[0];
+    k = z && z.closest('.karte[id]');
+  }
+  if (!k) return false;
+  var stf = z && z.closest('.stufe');
+  if (stf) liste(k.querySelectorAll('.nvbtn')).forEach(function(b){ if (b.getAttribute('data-stufe') === stf.getAttribute('data-stufe')) b.click(); });
+  zeigeKarte(k.id, false);
+  for (var d = z && z.parentElement; d; d = d.parentElement) if (d.tagName === 'DETAILS') d.open = true;
+  function hin(){
+    if (!z) { window.scrollTo(0, 0); return; }
+    var n = document.querySelector('.tabs'), oben = n && getComputedStyle(n).position === 'sticky' ? n.offsetHeight : 0;
+    window.scrollTo(0, Math.max(0, Math.round(z.getBoundingClientRect().top + (window.pageYOffset || 0) - oben - 14)));
+  }
+  /* Formeln verschieben die Seite noch: Ziel kurz nachführen, bis jemand selbst scrollt oder tippt */
+  var ro = null, fertig = false, ev = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+  function spaeter(){ setTimeout(function(){ if (!fertig) hin(); }, 0); }
+  function ende(){ fertig = true; if (ro) ro.disconnect(); ev.forEach(function(e){ window.removeEventListener(e, ende, true); }); window.removeEventListener('load', spaeter); }
+  ev.forEach(function(e){ window.addEventListener(e, ende, true); });
+  window.addEventListener('load', spaeter);
+  if (window.ResizeObserver) { ro = new ResizeObserver(function(){ if (!fertig) hin(); }); ro.observe(document.body); }
+  setTimeout(ende, 5000);
+  hin();
+  return true;
+}
+/* Neu geladen oder „Zurück“: Es gilt der gespeicherte Stand */
+var wiederDa = false;
+try { var nav0 = performance.getEntriesByType('navigation')[0]; wiederDa = !!S.karte && !!nav0 && (nav0.type === 'reload' || nav0.type === 'back_forward'); } catch (e) {}
+if ((wiederDa || !sprung()) && start) zeigeKarte(start, false);
+window.addEventListener('hashchange', sprung);
 
 var trex = document.getElementById('trex');
 if (trex) trex.addEventListener('click', function(){ trex.classList.toggle('show'); });
