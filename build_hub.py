@@ -2094,8 +2094,9 @@ def lw_szenario(welt):
 
 def lies_lernwelt(full):
     """Liest aus dem Basislager den Datenblock WELT und aus den Gegend-Seiten die Stufen-Titel.
-    Ergebnis: {"gegenden": [(icon, name, [(stufe, inhalt, freiwillig)])], "orte": [(icon, name, text)],
-               "szenario": Vorlage, "bereiche": (de, en)} – Orte: (icon, name, text, id)"""
+    Ergebnis: {"gegenden": [(icon, name, [(stufe, inhalt, art)])], "orte": [(icon, name, text)],
+               "szenario": Vorlage, "bereiche": (de, en)} – Orte: (icon, name, text, id);
+    art: "" = Pflicht, "wahl" = aus der Gruppe in WELT.wahlpflicht zählt eine, "frei" = freiwillig"""
     try:
         with open(full, encoding="utf-8", errors="ignore") as f:
             t = f.read()
@@ -2108,6 +2109,8 @@ def lies_lernwelt(full):
     nb = re.search(r"\bnamen\s*:\s*\{", welt)
     namen = dict(re.findall(r"'([A-Z0-9-]+)'\s*:\s*'([^']*)'", _klammer_block(welt, nb.end() - 1))) if nb else {}
     pflicht = set(_js_liste(welt, "pflicht"))
+    wm = re.search(r"\bwahlpflicht\s*:\s*\[", welt)             # Lernwelt-Engine v2.10: [['AN-FA', 'AN-FB'], …]
+    wahl = set(re.findall(r"'([^']+)'", _klammer_block(welt, wm.end() - 1))) if wm else set()
     def ist_pflicht(sid):
         if pflicht:
             return sid in pflicht
@@ -2137,8 +2140,8 @@ def lies_lernwelt(full):
             stufe_txt, inhalt = "", tit
         if not inhalt:                                            # Ersatz: WELT.namen „Gegend · Stufe“
             inhalt = namen.get(sid, sid).split(" · ", 1)[-1]
-        frei = not ist_pflicht(sid) and "freiwillig" not in stufe_txt.lower()
-        return (stufe_txt, inhalt, frei)
+        art = "wahl" if sid in wahl else "" if ist_pflicht(sid) or "freiwillig" in stufe_txt.lower() else "frei"
+        return (stufe_txt, inhalt, art)
     gegenden = []
     for g in _js_objekte(welt, "gegenden"):
         seite = _js_feld(g, "seite")
@@ -2179,9 +2182,10 @@ def lernwelt_karte(rel, full, info):
              '<span class="sp-anzahl">(' + zw(f"{n_g} {wort_de}, {n_st} Stufen", f"{n_g} {wort_en}, {n_st} levels") + ')</span></summary>']
         for icon, name, stufen in welt["gegenden"]:
             h.append(f'<div class="lw-gegend">{esc((icon + " " + name).strip())}</div><ul>')
-            for st, inhalt, frei in stufen:
+            for st, inhalt, art in stufen:
                 h.append('<li>' + (f'<span class="lw-stufe">{esc(st)}:</span> ' if st else '') + esc(inhalt)
-                         + ('<span class="lw-frei">' + zw('freiwillig', 'optional') + '</span>' if frei else '') + '</li>')
+                         + ('<span class="lw-frei">' + (zw('eine davon ist Pflicht', 'one of these is required') if art == "wahl"
+                                                        else zw('freiwillig', 'optional')) + '</span>' if art else '') + '</li>')
             h.append('</ul>')
         if welt["orte"]:
             h.append('<div class="lw-gegend">' + zw('🧭 Weitere Orte', '🧭 More places') + '</div><ul>')
