@@ -6307,7 +6307,7 @@ LW.challenge(CHALLENGE);
 
 </script>
 <!-- ============================================================
-     BAUSTEIN: Navigationsleiste  (v8.3, 27.12.2026)
+     BAUSTEIN: Navigationsleiste  (v8.4, 27.12.2026)
      Pflicht auf jeder Lernseite (anweisung_lernseiten.txt, TEIL 3.6).
      - v8: zweisprachig. Alle Texte der Leiste und der Fenster folgen <html lang> (en… → Englisch,
        sonst Deutsch), auch wenn eine Story die Sprache erst später setzt. Steht der
@@ -6324,6 +6324,8 @@ LW.challenge(CHALLENGE);
        Solange ein Textfeld den Fokus hat, sind die schwebenden Knöpfe und der Dino ausgeblendet
        (Klasse dino-tippt an <html>); danach wird geprüft, ob sie unten sitzen, und ein Rest-Versatz
        des iPads über margin-bottom ausgeglichen.
+     - v8.4: Ausgeblendet wird nur noch, solange die Tastatur (oder ihre Leiste) wirklich da ist. Das iPad lässt
+       den Fokus oft im Feld, wenn man die Tastatur schließt – mit v8.3 blieb dann alles unsichtbar.
      Einfügen: UNVERÄNDERT direkt vor dem T-Rex bzw. vor </body> – nicht in <main>.
      - 🏠 schwebender Knopf unten links (immer sichtbar, T-Rex bleibt rechts) + Leiste am Seitenende.
      - Seit v7: schwebender QR-Knopf rechts neben 🏠. Antippen zeigt einen großen
@@ -6613,11 +6615,15 @@ LW.challenge(CHALLENGE);
     else window.addEventListener('load', function(){ setTimeout(fahnen, 0); });
   })();
 
-  /* v8.3: Beim Tippen schiebt das iPad alles, was unten schwebt, nach oben. Deshalb: ausblenden, solange
-     ein Textfeld den Fokus hat; danach prüfen, ob die Knöpfe unten sitzen, sonst den Versatz ausgleichen. */
+  /* v8.3/v8.4: Beim Tippen schiebt das iPad alles, was unten schwebt, nach oben. Deshalb: ausblenden, solange ein
+     Textfeld den Fokus hat und die Tastatur den Bildschirm verkleinert. Der Fokus allein genügt nicht: Beim Schließen
+     der Tastatur bleibt er oft im Feld. Danach prüfen, ob die Knöpfe unten sitzen, sonst den Versatz ausgleichen. */
   (function(){
-    var wurzel = document.documentElement, vv = window.visualViewport, uhr = 0, wache = 0, versatz = 0;
+    var wurzel = document.documentElement, vv = window.visualViewport;
+    if (!vv) return;
+    var IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform || '') && navigator.maxTouchPoints > 1);
     var OHNE = /^(button|submit|reset|checkbox|radio|range|color|file|image|hidden)$/i;
+    var wache = 0, seit = 0, gesehen = false, versatz = 0, ruheH = wurzel.clientHeight, ruheB = wurzel.clientWidth;
     function tippt(){
       var e = document.activeElement;
       if (!e) return false;
@@ -6625,14 +6631,18 @@ LW.challenge(CHALLENGE);
       if (e.tagName !== 'TEXTAREA' && (e.tagName !== 'INPUT' || OHNE.test(e.type))) return false;
       return !e.readOnly && !e.disabled;
     }
-    function tastaturOffen(){ return !!vv && Math.abs(vv.scale - 1) < .02 && wurzel.clientHeight - vv.height > 150; }
+    /* Tastatur oder Tastaturleiste: sichtbarer Bereich kleiner als das Fenster – oder das Fenster selbst ist geschrumpft */
+    function verdeckt(){
+      return wurzel.clientHeight - vv.height * vv.scale > 40
+        || (wurzel.clientWidth === ruheB && ruheH - wurzel.clientHeight > 120);
+    }
     function schwebende(){
       var l = [].slice.call(document.querySelectorAll('.dino-home,.dino-qr,.dino-neu,.dino-sprache,.trex,#trex,.dino-ecke,.trex-text,.dino-fahnen'));
       return l.filter(function(e){ return getComputedStyle(e).position === 'fixed'; });
     }
     function pruefe(){
       var h = document.querySelector('.dino-home');
-      if (!h || !vv || Math.abs(vv.scale - 1) > .02 || tastaturOffen()) return;
+      if (!h || Math.abs(vv.scale - 1) > .02 || verdeckt()) return;
       var r = h.getBoundingClientRect();
       if (!r.height) return;
       /* Soll: Unterkante des sichtbaren Bereichs minus eigener Abstand (bottom) */
@@ -6642,26 +6652,36 @@ LW.challenge(CHALLENGE);
       versatz = neu;
       schwebende().forEach(function(e){ e.style.marginBottom = versatz ? versatz + 'px' : ''; });
     }
-    function zeige(versuch){
-      clearTimeout(uhr);
-      if (tippt()) return;
-      if (tastaturOffen() && versuch < 8) { uhr = setTimeout(function(){ zeige(versuch + 1); }, 150); return; }
+    function weg(ja){
+      if (wurzel.classList.contains('dino-tippt') === ja) return;
+      if (!ja) { pruefe(); [300, 900].forEach(function(ms){ setTimeout(pruefe, ms); }); }
+      wurzel.classList.toggle('dino-tippt', ja);
+    }
+    function stand(){
+      var zu = verdeckt(), jetzt = Date.now();
+      if (tippt()) {
+        if (zu) { gesehen = true; weg(true); }
+        /* Tastatur wieder zu – oder es kam gar keine (externe Tastatur ohne Leiste) */
+        else if (gesehen || !IOS || jetzt - seit > 900) weg(false);
+        return;
+      }
+      if (zu && jetzt - seit < 1500) return;              // Tastatur fährt noch ein
       clearInterval(wache); wache = 0;
-      pruefe();
-      wurzel.classList.remove('dino-tippt');
-      [300, 900].forEach(function(ms){ setTimeout(function(){ if (!wache) pruefe(); }, ms); });
+      weg(false);
     }
     function anfang(){
       if (!tippt()) return;
-      clearTimeout(uhr);
-      wurzel.classList.add('dino-tippt');
-      /* verschwindet das Feld beim Neuzeichnen, kommt kein focusout */
-      if (!wache) wache = setInterval(function(){ if (!tippt()) zeige(0); }, 700);
+      if (!wache || !verdeckt()) { ruheH = wurzel.clientHeight; ruheB = wurzel.clientWidth; gesehen = false; }
+      seit = Date.now();
+      if (IOS) weg(true);                                 // sofort, bevor etwas rutscht
+      if (!wache) wache = setInterval(stand, 250);        // fängt auch Felder, die beim Neuzeichnen verschwinden
     }
     document.addEventListener('focusin', anfang);
-    document.addEventListener('focusout', function(){ clearTimeout(uhr); uhr = setTimeout(function(){ if (wache) zeige(0); }, 120); });
-    /* ein ausgeglichener Versatz verschwindet wieder, sobald das iPad sich fängt */
-    if (vv) ['resize', 'scroll'].forEach(function(n){ vv.addEventListener(n, function(){ if (versatz && !wache) pruefe(); }); });
+    document.addEventListener('focusout', function(){ seit = Date.now(); });
+    ['resize', 'scroll'].forEach(function(n){ vv.addEventListener(n, function(){
+      if (wache) stand();
+      if (versatz) pruefe();                              // das iPad hat sich gefangen
+    }); });
     anfang();
   })();
 
