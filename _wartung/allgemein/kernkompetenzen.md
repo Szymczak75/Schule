@@ -4,8 +4,8 @@
 Jahrgangsstufe sicher beherrschen. Sie werden deshalb **verstärkt wiederholt** und **in den
 normalen Aufgaben mitbenutzt**. Wie, steht in `anweisung_lernseiten.txt`, TEIL 2.9.
 
-Stand: 12.11.2026 – Quelle: Kernkompetenz-Listen der Fachschaft (Klasse 5/6, 7, 8, 10).
-Klasse 9 fehlt noch.
+Stand: 27.12.2026 – Quelle: Kernkompetenz-Listen der Fachschaft (Klasse 5/6, 7, 8, 10).
+Klasse 9: abgeleitet aus dem Jahresplan Mathematik 9 (Kernlehrplan G9), freigegeben am 27.12.2026.
 
 **Kürzel:** `K<Jahrgang>-<Nummer>`, z. B. `K6-3`. Die Kürzel stehen im Meta-Tag
 `kernkompetenzen` jeder Seite (TEIL 3.4). Nummern werden **nie umnummeriert** – kommt etwas
@@ -82,8 +82,21 @@ hinzu, bekommt es die nächste freie Nummer. Ändert sich diese Liste, muss die 
 
 ## Klasse 9
 
-*Noch keine Liste.* Bis sie da ist, wiederholen Klasse-9-Seiten die Kernkompetenzen aus
-Klasse 5–8 (und bereits behandelte Themen des laufenden Schuljahres).
+| Kürzel | Kernkompetenz |
+|---|---|
+| K9-1 | Fehlende Längen mit Streckfaktor und Strahlensätzen berechnen |
+| K9-2 | Quadratwurzeln im Kopf ziehen und schätzen, x² = a lösen |
+| K9-3 | Wurzelterme mit den Wurzelgesetzen vereinfachen |
+| K9-4 | Rationale und irrationale Zahlen unterscheiden |
+| K9-5 | Seitenlängen mit dem Satz des Pythagoras berechnen |
+| K9-6 | Umfang und Flächeninhalt von Kreis und Kreisausschnitt berechnen |
+| K9-7 | Oberfläche und Volumen von Prisma und Zylinder berechnen |
+| K9-8 | Scheitelpunkt, Öffnung und Verschiebung einer Parabel ablesen |
+| K9-9 | Scheitelpunktform und Normalform ineinander umwandeln |
+| K9-10 | Gleichung einer Parabel aus Punkten aufstellen |
+| K9-11 | Zahlen mit Zehnerpotenzen schreiben und vergleichen |
+| K9-12 | Potenzgesetze anwenden, auch bei negativen Exponenten |
+| K9-13 | Zwischen Wurzel- und Potenzschreibweise wechseln |
 
 ## Klasse 10
 
