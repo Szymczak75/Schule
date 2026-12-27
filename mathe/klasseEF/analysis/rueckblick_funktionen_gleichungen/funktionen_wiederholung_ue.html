@@ -261,7 +261,7 @@ html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:no
 /* ============ ENDE BAUSTEIN MathJax-Lader ============ */
 </script>
 <style>
-/* ===== BAUSTEIN-CSS: Seiten-Kern (v8, 25.12.2026) – unverändert übernehmen =====
+/* ===== BAUSTEIN-CSS: Seiten-Kern (v9, 27.12.2026) – unverändert übernehmen =====
    v8: Liste der Rückmeldungen je falschem Teil (.lk-einzel) und Block vermutung; Kärtchen der Reihenfolge ragen am Handy nicht mehr über den Rand.
    v6: Bilder (img) in .figur nie breiter als die Karte.
    v5: Textalternativen – Satz unter Modellen (.lk-alt), „Als Text lesen“ (.lk-textfassung), Ansage (.lk-sr).
@@ -566,6 +566,7 @@ details.umweg > .dinhalt,details.abkuerzung > .dinhalt,details.profi > .dinhalt,
 [hidden]{display:none!important;}
 @media (max-width:600px){.lk-paare{grid-template-columns:1fr;}}
 @media (prefers-reduced-motion:reduce){.flip-inner{transition:none;}}
+.aufgabe.lk-sprungziel{outline:3px solid #a5611e;outline-offset:4px;border-radius:10px;}
 /* ===== ENDE BAUSTEIN-CSS Seiten-Kern ===== */
 /* ===== BAUSTEIN-CSS: Challenge (v1.1, 25.12.2026) – unverändert übernehmen ===== */
 .ue-ch{border:2px solid var(--hd,var(--blue-dark));border-radius:12px;padding:12px 14px;margin:14px 0;background:#fff;}
@@ -3082,7 +3083,10 @@ if (UEBUNG.en) UEBUNG.en.challenge = { titel: 'Slope or intercept?', html: 'How 
 
 <script>
 /* ============================================================
-   BAUSTEIN: Seiten-Kern (v20, 25.12.2026) – unverändert übernehmen
+   BAUSTEIN: Seiten-Kern (v21, 27.12.2026) – unverändert übernehmen
+   v21: Sprungziele (TEIL 3.3): seite.html#karten-id öffnet diese Karte, #aufg-<id> die Karte samt Stufe und rollt zur
+        Aufgabe, #karten-id:g|f|p öffnet in der Übung gleich die Stufe. Beim Kartenwechsel steht der passende Link in
+        der Adresszeile (nur kopieren). Neu laden und „Zurück“ behalten die zuletzt offene Karte.
    v20: Rückmeldung je falsch gelöstem Teil (5.7): kategorien und zuordnen, wf, mehrfach und hotspot mit text am Element,
         paare mit drittem Eintrag. Nach dem Prüfen stehen bis zu drei davon unter dem Ergebnis. Form punkte erkennt
         vertauschte Koordinaten und einen falschen y- oder x-Wert selbst und kennt fehler:[{ soll:[x, y], text }].
@@ -5064,22 +5068,64 @@ var LK = (function(){
   }
   /* v15: Kartenwechsel beginnt oben an der Karte. Die Leiste ist sticky – ihr getBoundingClientRect() liefert im
      angehefteten Zustand 0 (bzw. mit lk-weg einen negativen Wert); deshalb die Lage im Fluss messen (static, ohne transform). */
-  function nachOben(){
+  function nachOben(auchRunter){
     var n = document.querySelector('nav.tabs'); if (!n) return;
     n.classList.remove('lk-weg');
-    var p = n.style.position, t = n.style.transform; n.style.position = 'static'; n.style.transform = 'none';
+    var p = n.style.position, t = n.style.transform, tr = n.style.transition; n.style.transition = 'none'; n.style.position = 'static'; n.style.transform = 'none';   /* v21: ohne Übergang messen */
     var y = n.getBoundingClientRect().top + (window.pageYOffset || 0);
-    n.style.position = p; n.style.transform = t;
-    if ((window.pageYOffset || 0) > y + 2) window.scrollTo(0, Math.max(0, Math.round(y)));
+    n.style.position = p; n.style.transform = t; n.style.transition = tr;
+    if (auchRunter || (window.pageYOffset || 0) > y + 2) window.scrollTo(0, Math.max(0, Math.round(y)));
   }
   function zeigeKarte(id, nutzer){
     var gef = false;
     KARTEN.forEach(function(k){ var an = k.id === id; if (an) gef = true; k.el.classList.toggle('aktiv', an); k.reiter.classList.toggle('aktiv', an); k.reiter.setAttribute('aria-selected', an ? 'true' : 'false'); });
     if (!gef) return zeigeKarte(KARTEN[0].id, false);
     S.k = id;
-    if (nutzer) { sichern(); nachOben(); }
+    if (nutzer) { sichern(); nachOben(); adresse(); }
     KARTEN.forEach(function(k){ if (k.id === S.k && NAV && NAV.scrollWidth > NAV.clientWidth) NAV.scrollLeft = Math.max(0, k.reiter.offsetLeft - (NAV.clientWidth - k.reiter.offsetWidth) / 2); });
     HAKEN.karte && HAKEN.karte(id);
+  }
+  /* ---------- v21: Sprungziele ---------- */
+  function adresse(){                                  /* Link zur offenen Karte in die Adresszeile (ohne neuen Verlaufseintrag) */
+    var st = HAKEN.stufe ? HAKEN.stufe(S.k) : null;
+    try { history.replaceState(history.state, '', '#' + encodeURIComponent(S.k) + (st ? ':' + st : '')); } catch (e) {}
+  }
+  function ausAdresse(){
+    var h = ''; try { h = decodeURIComponent(location.hash.slice(1)); } catch (e) {}
+    if (!h) return null;
+    var A = AUFG.filter(function(a){ return 'aufg-' + a.id === h; })[0];
+    if (A) return { k:A.karte, st:A.ctx.stufe || null, A:A };
+    var i = h.lastIndexOf(':'), da = function(id){ return KARTEN.some(function(k){ return k.id === id; }); };
+    if (da(h)) return { k:h, st:null, A:null };
+    return i > 0 && da(h.slice(0, i)) ? { k:h.slice(0, i), st:h.slice(i + 1), A:null } : null;
+  }
+  function sprung(){
+    var z = ausAdresse(); if (!z) return false;
+    if (z.st && HAKEN.stufeSetzen) HAKEN.stufeSetzen(z.k, z.st);
+    zeigeKarte(z.k, false); sichern();
+    if (z.A) {
+      for (var d = z.A.box.parentElement; d; d = d.parentElement) if (d.tagName === 'DETAILS') d.open = true;
+      z.A.box.classList.add('lk-sprungziel'); setTimeout(function(){ z.A.box.classList.remove('lk-sprungziel'); }, 4000);
+    }
+    function hin(){
+      if (!z.A || !z.A.box.getClientRects().length) { nachOben(true); return; }   /* Aufgabe (noch) nicht sichtbar, z. B. Sozialform nicht gewählt */
+      var n = document.querySelector('nav.tabs'), oben = n && getComputedStyle(n).position === 'sticky' ? n.offsetHeight : 0;
+      window.scrollTo(0, Math.max(0, Math.round(z.A.box.getBoundingClientRect().top + (window.pageYOffset || 0) - oben - 14)));
+    }
+    /* Formeln und Bilder verschieben die Seite noch: Ziel kurz nachführen, bis jemand selbst scrollt oder tippt */
+    var ro = null, fertig = false, ev = [ 'wheel', 'touchstart', 'pointerdown', 'keydown' ];
+    function ende(){ fertig = true; if (ro) ro.disconnect(); ev.forEach(function(e){ window.removeEventListener(e, ende, true); }); window.removeEventListener('load', spaeter); }
+    function spaeter(){ setTimeout(function(){ if (!fertig) hin(); }, 0); }
+    ev.forEach(function(e){ window.addEventListener(e, ende, true); });
+    window.addEventListener('load', spaeter);
+    if (window.ResizeObserver) { ro = new ResizeObserver(function(){ if (!fertig) hin(); }); ro.observe(document.body); }
+    setTimeout(ende, 5000);
+    hin();
+    return true;
+  }
+  /* Neu geladen oder „Zurück“: Es gilt der gespeicherte Stand, nicht der Link, über den man gekommen ist */
+  function wiederDa(){
+    try { var n = performance.getEntriesByType('navigation')[0]; return !!S.k && !!n && (n.type === 'reload' || n.type === 'back_forward'); } catch (e) { return false; }
   }
   /* Niveauleiste für die Übung (später): LK.niveau([{ id:'g', t:'Grundlagen' }, …], karteId) – zeigt Knöpfe unter den Reitern */
   function niveau(stufen, beiWahl){
@@ -5135,7 +5181,8 @@ var LK = (function(){
   }
   function fertigMachen(){
     document.querySelectorAll('.lk-kt').forEach(function(e){ e.innerHTML = kartenTitel(e.getAttribute('data-k')); });
-    zeigeKarte(S.k || (KARTEN[0] && KARTEN[0].id), false);
+    if (wiederDa() || !sprung()) zeigeKarte(S.k || (KARTEN[0] && KARTEN[0].id), false);
+    window.addEventListener('hashchange', sprung);
     fertigZeig();
   }
 
@@ -5144,7 +5191,7 @@ var LK = (function(){
     el:el, knopf:knopf, esc:esc, tex:tex, zahlText:zahlText, liesZahl:liesZahl, mischen:mischen,
     zustand:function(){ return S; }, fremd:function(){ return FREMD; }, sichern:sichern, bst:bst, start:start,
     bloecke:BLOECKE, formen:FORMEN, kartenArt:KARTEN_ART, bloeckeBauen:bloeckeBauen, aufgabe:aufgabe, aufgaben:AUFG,
-    karteBauen:karteBauen, karten:KARTEN, reiter:reiter, zeigeKarte:zeigeKarte, niveau:niveau, weiter:weiter,
+    karteBauen:karteBauen, karten:KARTEN, reiter:reiter, zeigeKarte:zeigeKarte, adresse:adresse, niveau:niveau, weiter:weiter,
     fertigZeig:fertigZeig, fertigMachen:fertigMachen, erledigt:erledigt, sfEtikett:sfEtikett, haken:HAKEN, kartenTitel:kartenTitel, kos:kos
   };
 })();
@@ -5284,7 +5331,8 @@ window.CH = (function(){
 </script>
 <script>
 /* ============================================================
-   BAUSTEIN: Übungs-Engine (v2, 25.12.2026) – unverändert übernehmen
+   BAUSTEIN: Übungs-Engine (v3, 27.12.2026) – unverändert übernehmen
+   v3: Sprungziele (TEIL 3.3): seite.html#karten-id:g|f|p öffnet die Karte mit dieser Stufe, #aufg-<id> die Stufe der Aufgabe.
    Baut die ganze Übung (_ue, TEIL 0 Nr. 39, TEIL 2.16) aus dem Datenblock UEBUNG: Kopf, Überblick-Karte,
    Reiter, Niveauleiste unter den Reitern (je Karte eigene Stufe, erst wählen, TEIL 2.3), Karten,
    Wiederholungskarte als vorletzte (2.4), Auswertung mit Musterlösungen zu den falschen Aufgaben (2.5),
@@ -5304,7 +5352,7 @@ window.CH = (function(){
   if (!B.hasAttribute('data-anrede')) B.setAttribute('data-anrede', /^(EF|Q1|Q2)$/.test(meta('klasse')) ? 'sie' : 'du');
   var DATEI = (location.pathname.split('/').pop() || 'seite').replace(/\.html?$/i, '') || 'seite';
   LK.start({ schluessel:'aszym:' + DATEI + ':v' + (D.version || 1), einsprachig:EINSPRACHIG,
-             haken:{ sichtbar:function(){ return false; }, nachPruefen:function(){ aktualisieren(); }, karte:beiKarte } });
+             haken:{ sichtbar:function(){ return false; }, nachPruefen:function(){ aktualisieren(); }, karte:beiKarte, stufe:stufeVon, stufeSetzen:stufeSetzen } });
   var T = LK.T, el = LK.el, knopf = LK.knopf, S = LK.zustand();
   S.nv = S.nv || {};
 
@@ -5464,7 +5512,7 @@ window.CH = (function(){
     if (!k || !k.boxen) { LK.niveau([], function(){}); return; }
     var w = S.nv[k.id] && k.boxen[S.nv[k.id]] ? S.nv[k.id] : null;
     var ctl = LK.niveau(stufenVon(k._d).map(function(s){ return { id:s, t:NAME(s) + (stufeFertig(k, s) ? ' &#10004;' : '') }; }), function(s){
-      S.nv[k.id] = s; LK.sichern(); stufeZeig(k); niveauZeig(k);
+      S.nv[k.id] = s; LK.sichern(); stufeZeig(k); niveauZeig(k); LK.adresse();
     });
     if (w) ctl.markiere(w);
     var niv = document.querySelector('nav.tabs .lk-niveau');
@@ -5473,6 +5521,9 @@ window.CH = (function(){
       p.hidden = !!w; niv.insertBefore(p, niv.firstChild);
     }
   }
+  /* v3: gewählte Stufe einer Karte für den Link in der Adresszeile lesen bzw. aus dem Link setzen */
+  function stufeVon(id){ var k = KD[id]; return k && k.boxen && k.boxen[S.nv[id]] ? S.nv[id] : null; }
+  function stufeSetzen(id, s){ var k = KD[id]; if (k && k.boxen && k.boxen[s]) S.nv[id] = s; }
   function beiKarte(id){
     AKTIV = id;
     var k = KD[id];
