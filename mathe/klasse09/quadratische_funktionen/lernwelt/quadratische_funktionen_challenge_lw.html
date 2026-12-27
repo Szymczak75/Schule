@@ -1188,7 +1188,10 @@ return {
 </div>
 <script>
 /* =============================================================================
-   BAUSTEIN: Lernwelt-Engine  (v2.8, 26.12.2026) – unverändert übernehmen
+   BAUSTEIN: Lernwelt-Engine  (v2.9, 27.12.2026) – unverändert übernehmen
+   v2.9: Daten (Lernwelt „Vogelstation im Kronendach“, Mathe 6). Typ saeulen: Säulen auf die richtige Höhe ziehen (klassen, achseWaehlen). Typ boxplot:
+         fünf Marken verschieben; mit daten eigene Rückmeldung, wenn der Median in den Hälften mitgezählt wurde. Feste Bilder LW.saeulenHTML,
+         LW.boxplotHTML, dazu LW.kennwerte. Stand, Code und Auswertung bleiben gleich.
    v2.8: Parabeln (Lernwelt „Backstage im Sprungwerk“, Mathe 10). lw-graph: modus 'parabel' (Regler für a, d, e | a, m, n | a, b, c, Normalparabel
          zum Vergleich) und 'ergaenzung' (quadratische Ergänzung als Flächenbild in vier Schritten). Typ parabel: Scheitelpunkt und zweiten Punkt
          ziehen, bis die Parabel passt (soll:{ a, d, e }). Typ term: form:'scheitel' (a(x − d)² + e) und 'nullstellen' (a(x − m)(x − n)).
@@ -1258,7 +1261,7 @@ return {
    - Gesperrte Stufen lassen sich mit Hinweis trotzdem öffnen (Stand verloren).
    - Atelier: nach jedem neu geschafften Zweig aus WELT.atelierBei WELT.atelierMin Minuten offen.
    Gegend-Seiten: LW.gegend(GEGEND) baut Reiter, Stationen, Aufgaben (mc, zuordnen, zahl,
-   zeichnen; v1.4: rechnen = schriftlich rechnen mit Gitter/Abspieler, kopf = Kopfrechen-Reihe; v2.1: bruch; v2.4: term, umformen; v2.5: punkte, skizze), Abschlussfragen (Bestehen: ≥ WELT.quote der Aufgaben richtig und
+   zeichnen; v1.4: rechnen = schriftlich rechnen mit Gitter/Abspieler, kopf = Kopfrechen-Reihe; v2.1: bruch; v2.4: term, umformen; v2.5: punkte, skizze; v2.8: parabel; v2.9: saeulen, boxplot), Abschlussfragen (Bestehen: ≥ WELT.quote der Aufgaben richtig und
    abschluss.noetig Fragen richtig) und meldet geschaffte Stufen.
    ============================================================================= */
 var LW = (function(){
@@ -3038,6 +3041,117 @@ var LW = (function(){
     return vor(p.a) + X + q + plus(p.b, X) + plus(p.c);
   }
 
+  /* =====================================================================
+     v2.9: Daten – Säulendiagramm und Boxplot (eigenes SVG). Feste Bilder LW.saeulenHTML und LW.boxplotHTML,
+     Grundlage für die Typen saeulen und boxplot. LW.kennwerte([…]) = [Minimum, unteres Quartil, Median, oberes Quartil, Maximum].
+     ===================================================================== */
+  function dZahlen(l){ return istListe(l) && l.length > 0 && l.every(gZahlOk); }
+  function dGleich(a, b){ return a.length === b.length && a.every(function(v, i){ return b[i] == null || Math.abs(v - b[i]) < 1e-6; }); }   /* null in b: egal */
+  function dAufRaster(v, r){ return Math.abs(v - gAuf(v, r)) < 1e-6; }
+  function dGeordnet(l){ return l.every(function(v, i){ return !i || v >= l[i - 1] - 1e-9; }); }
+  /* Quartile (TEIL 2.13): Bei ungerader Anzahl zählt der Median in den beiden Hälften nicht mit. mit:true = typischer Fehler (Median mitgezählt) */
+  function kennwerte(daten, mit){
+    var l = daten.slice().sort(function(a, b){ return a - b; }), n = l.length, h = Math.floor(n / 2) + (mit && n % 2 ? 1 : 0);
+    function mitte(t){ var k = t.length, m = Math.floor(k / 2); return k % 2 ? t[m] : (t[m - 1] + t[m]) / 2; }
+    if (n === 1) return [l[0], l[0], l[0], l[0], l[0]];
+    return [l[0], mitte(l.slice(0, h)), mitte(l), mitte(l.slice(n - h)), l[n - 1]].map(function(v){ return gRund(v, 6); });
+  }
+  function dSvg(W, H, label, rolle){
+    var s = sv('svg', { xmlns:SVGNS, viewBox:'0 0 ' + W + ' ' + H, width:W, height:H, 'font-family':'system-ui,-apple-system,\'Segoe UI\',Roboto,sans-serif', 'font-size':16, 'font-weight':400 });
+    s.setAttribute('role', rolle || 'img'); s.setAttribute('aria-label', label);
+    s.appendChild(sv('rect', { x:0, y:0, width:W, height:H, rx:8, fill:'#ffffff' })); return s;
+  }
+  /* Text mittig bei x, aber nie über den Rand des Bildes */
+  function dMitte(ziel, x, y, t, W, farbe, fett){
+    var b = gBreite(t) / 2 + 2, e = gHalo(sv('text', { x:gGrenze(x, b, Math.max(b, W - b)).toFixed(1), y:y.toFixed(1), 'text-anchor':'middle', fill:farbe || GF.ink, 'font-weight':fett ? 700 : 400, 'pointer-events':'none' }, t));
+    ziel.appendChild(e); return e;
+  }
+  /* Achsen, Gitter und Namen für Säulen; o: { namen, y:[a, b], schritt, raster, W, H, oben, klassen, achseY, label, rolle } */
+  function gSaeulen(o){
+    var n = o.namen.length, y0 = o.y[0], y1 = o.y[1], W = o.W, st = o.schritt, T = o.oben || 36, R = 14, i, k;
+    var br = 0; for (k = Math.ceil(y0 / st - 1e-9); k * st <= y1 + 1e-9; k++) br = Math.max(br, gBreite(gText(k * st)));
+    var L = br + 16, B = W - L - R, slot = B / n, H = o.H, lang = 0, tief = o.rolle ? 10 : 0;          /* tief: Platz für die Griffe bei 0 */
+    o.namen.forEach(function(t){ var w = gBreite(t); lang = Math.max(lang, w + Math.max(0, (w - slot) / 2 - R)); });
+    var zeilen = 1; while (zeilen < 3 && lang > zeilen * slot - 4) zeilen++;              /* lange Namen versetzt untereinander */
+    var schraeg = lang > zeilen * slot - 4, HH = Math.ceil(T + H + (schraeg ? Math.min(150, lang * 0.75 + 24) : 12 + zeilen * 20) + tief);
+    var s = dSvg(W, HH, o.label, o.rolle), g = sv('g', { stroke:GF.gitter, 'stroke-width':1 }), t = sv('g', { fill:GF.ink }), a = sv('g', { stroke:GF.ink, 'stroke-width':2, fill:GF.ink });
+    function px(j){ return L + (j + 0.5) * slot; }
+    function py(v){ return T + (y1 - v) / (y1 - y0) * H; }
+    var fein = [o.raster, st / 5, st / 2].filter(function(f){ return f && f < st - 1e-9 && dAufRaster(st, f) && (!o.raster || dAufRaster(f, o.raster)) && f * H / (y1 - y0) >= 9; })[0];
+    if (fein) for (k = Math.ceil(y0 / fein - 1e-9); k * fein <= y1 + 1e-9; k++) g.appendChild(sv('line', { x1:L, y1:py(k * fein).toFixed(1), x2:W - R, y2:py(k * fein).toFixed(1), 'stroke-opacity':0.6 }));
+    var jede = 1; while (jede * st * H / (y1 - y0) < 18) jede++;                            /* zu enge Beschriftung ausdünnen */
+    for (k = Math.ceil(y0 / st - 1e-9); k * st <= y1 + 1e-9; k++) {
+      i = py(k * st).toFixed(1);
+      g.appendChild(sv('line', { x1:L, y1:i, x2:W - R, y2:i, 'stroke-width':1.5 })); a.appendChild(sv('line', { x1:L - 5, y1:i, x2:L, y2:i }));
+      if (k % jede === 0) t.appendChild(sv('text', { x:L - 9, y:+i + 5.5, 'text-anchor':'end' }, gText(k * st)));
+    }
+    a.appendChild(sv('line', { x1:L, y1:py(y0), x2:W - R + 4, y2:py(y0) })); a.appendChild(sv('line', { x1:L, y1:py(y0), x2:L, y2:T - 10 }));
+    a.appendChild(sv('polygon', { points:L + ',' + (T - 18) + ' ' + (L - 5) + ',' + (T - 8) + ' ' + (L + 5) + ',' + (T - 8), stroke:'none' }));
+    if (o.achseY) t.appendChild(sv('text', { x:L + 10, y:17, 'font-style':'italic' }, o.achseY));
+    o.namen.forEach(function(name, j){
+      var x = px(j), y = T + H;
+      if (schraeg) { t.appendChild(sv('text', { x:0, y:0, 'text-anchor':'end', transform:'translate(' + (x + 5).toFixed(1) + ' ' + (y + 18 + tief).toFixed(1) + ') rotate(-50)' }, name)); return; }
+      var z = j % zeilen; if (z) a.appendChild(sv('line', { x1:x.toFixed(1), y1:y, x2:x.toFixed(1), y2:y + z * 20 + 4 + tief, 'stroke-width':1, stroke:GF.grau }));
+      dMitte(t, x, y + 20 + tief + z * 20, name, W);
+    });
+    var bild = sv('g', {}), oben = sv('g', {}); [g, bild, a, t, oben].forEach(function(e){ s.appendChild(e); });
+    return { svg:s, bild:bild, oben:oben, px:px, py:py, slot:slot, W:W, T:T, H:H, vonX:function(p){ return p; }, vonY:function(p){ return y1 - (p - T) / H * (y1 - y0); },
+      saeule:function(j, v, farbe){
+        var h = gGrenze(v, y0, y1), w = o.klassen ? slot : slot * 0.6; if (h <= y0) return;
+        bild.appendChild(sv('rect', { x:(px(j) - w / 2).toFixed(1), y:py(h).toFixed(1), width:w.toFixed(1), height:(py(y0) - py(h)).toFixed(1), fill:farbe, stroke:o.klassen ? '#ffffff' : 'none', 'stroke-width':1.5 }));
+      } };
+  }
+  function dBild(svg, W){ return '<span class="lw-graphbild" style="max-width:' + W + 'px">' + new XMLSerializer().serializeToString(svg) + '</span>'; }
+  function dOhneAlt(o, name){ if (!o.alt) { try { console.warn('Lernwelt: LW.' + name + ' ohne alt (Textbeschreibung)'); } catch (e) {} } }
+  /* Festes Säulendiagramm; nur hier darf die Achse über 0 beginnen (y:[45, 52]) */
+  function saeulenHTML(o){
+    var w = o.werte, W = o.breite || 250;
+    if (!dZahlen(w) || !istListe(o.namen) || o.namen.length !== w.length) return '<span class="lw-graphbild">' + TX('Säulen: namen und werte passen nicht zusammen (Datenfehler).', 'Bar chart: namen and werte do not match (data error).') + '</span>';
+    dOhneAlt(o, 'saeulenHTML');
+    var max = Math.max.apply(null, w), st = o.schritt || gNett((o.y ? o.y[1] - o.y[0] : max || 1) / 6), y = o.y || [0, gRund(Math.max(1, Math.ceil(max / st - 1e-9)) * st, 6)];
+    if (y[1] <= y[0] || max > y[1] + 1e-9 || Math.min.apply(null, w) < 0) return '<span class="lw-graphbild">' + TX('Säulen: Ein Wert passt nicht auf die Achse (Datenfehler).', 'Bar chart: a value does not fit on the axis (data error).') + '</span>';
+    var K = gSaeulen({ namen:o.namen.map(String), y:y, schritt:st, W:W, H:o.hoehe || Math.round(W * 0.6), klassen:o.klassen, achseY:o.achseY, label:o.alt || TX('Säulendiagramm', 'Bar chart') });
+    w.forEach(function(v, i){ K.saeule(i, v, o.farbe === 'blau' ? GF.abl : GF.f); });
+    return dBild(K.svg, W);
+  }
+  /* Zahlenstrahl in Höhe yA; px rechnet Werte um, py bleibt in Bildschirmpunkten (für gGriff und gZiehen) */
+  function gStrahl(o){
+    var W = o.W, a = o.von, b = o.bis, L = 22, R = 30, B = W - L - R, st = o.schritt || gNett((b - a) / 8), HH = o.yA + (o.achse ? 50 : 30), yA = o.yA, k, x;
+    var s = dSvg(W, HH, o.label, o.rolle), g = sv('g', { stroke:GF.gitter, 'stroke-width':1 }), ax = sv('g', { stroke:GF.ink, 'stroke-width':2, fill:GF.ink }), t = sv('g', { fill:GF.ink });
+    function px(v){ return L + (v - a) / (b - a) * B; }
+    var breit = Math.max(gBreite(gText(a)), gBreite(gText(b)), gBreite(gText(a + st))) + 6, jede = 1; while (jede * st * B / (b - a) < breit) jede++;
+    var fein = [1, o.raster, st / 5, st / 2].filter(function(f){ return f && f < st - 1e-9 && dAufRaster(st, f) && (!o.raster || dAufRaster(f, o.raster)) && f * B / (b - a) >= 5; })[0];
+    if (fein) for (k = Math.ceil(a / fein - 1e-9); k * fein <= b + 1e-9; k++) { x = px(k * fein).toFixed(1); ax.appendChild(sv('line', { x1:x, y1:yA - 3, x2:x, y2:yA + 3, 'stroke-width':1 })); }
+    for (k = Math.ceil(a / st - 1e-9); k * st <= b + 1e-9; k++) {
+      x = px(k * st).toFixed(1); g.appendChild(sv('line', { x1:x, y1:o.oben || 8, x2:x, y2:yA })); ax.appendChild(sv('line', { x1:x, y1:yA - 6, x2:x, y2:yA + 6 }));
+      if (k % jede === 0) t.appendChild(sv('text', { x:x, y:yA + 23, 'text-anchor':'middle' }, gText(k * st)));
+    }
+    ax.appendChild(sv('line', { x1:L - 8, y1:yA, x2:W - R + 14, y2:yA })); ax.appendChild(sv('polygon', { points:(W - R + 22) + ',' + yA + ' ' + (W - R + 12) + ',' + (yA - 5) + ' ' + (W - R + 12) + ',' + (yA + 5), stroke:'none' }));
+    if (o.achse) t.appendChild(sv('text', { x:W - 8, y:HH - 7, 'text-anchor':'end', 'font-style':'italic' }, o.achse));
+    var bild = sv('g', {}), oben = sv('g', {}); [g, ax, t, bild, oben].forEach(function(e){ s.appendChild(e); });
+    return { svg:s, bild:bild, oben:oben, px:px, py:function(y){ return y; }, W:W, yA:yA, vonX:function(p){ return a + (p - L) / B * (b - a); }, vonY:function(p){ return p; } };
+  }
+  function dBox(K, ziel, w, y, h, farbe, hell){                       /* Box und Antennen, y = Oberkante, h = Höhe der Box */
+    var m = y + h / 2, p = w.map(K.px);
+    [[0, 1], [4, 3]].forEach(function(z){ gLinie(ziel, p[z[0]], m, p[z[1]], m, farbe, 2.5); gLinie(ziel, p[z[0]], m - h / 4, p[z[0]], m + h / 4, farbe, 2.5); });
+    ziel.appendChild(sv('rect', { x:p[1].toFixed(1), y:y, width:Math.max(0.1, p[3] - p[1]).toFixed(1), height:h, fill:hell, stroke:farbe, 'stroke-width':2.5 }));
+    gLinie(ziel, p[2], y, p[2], y + h, farbe, 4);
+  }
+  /* Feste Boxplots untereinander an derselben Skala */
+  function boxplotHTML(o){
+    var r = o.reihen || (o.werte ? [{ name:o.name, werte:o.werte }] : []), W = o.breite || 250, a = o.von, b = o.bis;
+    if (!r.length || !gZahlOk(a) || !gZahlOk(b) || b <= a || r.some(function(z){ return !dZahlen(z.werte) || z.werte.length !== 5 || !dGeordnet(z.werte) || z.werte[0] < a || z.werte[4] > b; }))
+      return '<span class="lw-graphbild">' + TX('Boxplot: je Reihe fünf geordnete Werte zwischen von und bis (Datenfehler).', 'Box plot: five values in order between von and bis for each row (data error).') + '</span>';
+    dOhneAlt(o, 'boxplotHTML');
+    var y = 8, lagen = r.map(function(z){ var q = y + (z.name ? 24 : 4); y = q + 46; return q; });
+    var K = gStrahl({ von:a, bis:b, schritt:o.schritt, W:W, yA:y + 4, achse:o.achse, label:o.alt || TX('Boxplot', 'Box plot') });
+    r.forEach(function(z, i){
+      if (z.name) K.oben.appendChild(gHalo(sv('text', { x:10, y:lagen[i] - 7, fill:i % 2 ? GF.abl : GF.f, 'font-weight':700 }, z.name)));
+      dBox(K, K.bild, z.werte, lagen[i], 34, i % 2 ? GF.abl : GF.f, i % 2 ? '#e6eefb' : '#fbeee0');
+    });
+    return dBild(K.svg, W);
+  }
+
   /* ---------- v2.8: Rechenweg Zeile für Zeile: <div class="lw-schritte"><div>Zeile 1</div><div>Zeile 2</div></div> ---------- */
   function schritteEinbauen(wurzel){
     Array.prototype.forEach.call(wurzel.querySelectorAll('.lw-schritte'), function(b){
@@ -4565,6 +4679,163 @@ var LW = (function(){
       male();
     }
 
+    /* ---------- v2.9: Säulen auf die richtige Höhe ziehen ----------
+       { typ:'saeulen', namen:['Tukane', …], soll:[12, …], y:[0, 30], schritt:5, raster:1, achseY:'Anzahl', klassen:true, achseWaehlen:[1, 5, 20], alt }
+       Die Achse beginnt immer bei 0. achseWaehlen: Die Zahl der Teilstriche ergibt sich aus y und schritt, die SuS wählen den Abstand. */
+    function aufgSaeulen(a, box, melde){
+      var s = zustand(a), namen = istListe(a.namen) ? a.namen.map(String) : [], soll = a.soll, y = a.y || [], r = a.raster || 1, wahl = istListe(a.achseWaehlen) ? a.achseWaehlen : null;
+      var ok0 = dZahlen(soll) && namen.length === soll.length && y[0] === 0 && gZahlOk(y[1]) && y[1] > 0, max = ok0 ? Math.max.apply(null, soll) : 0;
+      var st0 = a.schritt || (ok0 ? gNett(y[1] / 6) : 1), striche = Math.round(y[1] / st0);
+      function oben(st){ return wahl ? gRund(striche * st, 6) : y[1]; }
+      function urteil(st){ return max > oben(st) + 1e-9 ? 'klein' : max < oben(st) / 3 - 1e-9 ? 'flach' : ''; }
+      if (!ok0 || max <= 0 || soll.some(function(v){ return v < 0 || !dAufRaster(v, r); }) || (wahl ? !wahl.some(function(e){ return !urteil(e); }) : max > y[1] + 1e-9)) {
+        box.appendChild(el('p', 'lw-hinweis', TX('Diese Aufgabe ist so nicht lösbar (Datenfehler: namen, soll, y, raster oder achseWaehlen).', 'This task cannot be solved as given (data error).'))); return;
+      }
+      if (!istListe(s.v) || s.v.length !== soll.length || !s.v.every(gZahlOk)) { s.v = soll.map(function(){ return 0; }); s.gp = s.ok = false; }
+      if (wahl && wahl.indexOf(s.e) < 0) { s.e = null; s.gp = s.ok = false; }
+      function schritt(){ return wahl ? s.e : st0; }
+      function bereit(){ return !wahl || (s.e != null && !urteil(s.e)); }
+      var K, g = [], ws = [], schrift, breite = 0;
+      if (wahl) {
+        box.appendChild(el('p', '', TX('Wähle zuerst die Einteilung der Achse. Von Strich zu Strich sind es …', 'First choose the scale of the axis. From one mark to the next it goes up by …', 'Wählen Sie zuerst die Einteilung der Achse. Von Strich zu Strich sind es …')));
+        var wb = el('div', 'wahl'); box.appendChild(wb);
+        ws = wahl.map(function(e){
+          var b = el('button', '', gText(e)); b.type = 'button'; wb.appendChild(b);
+          b.addEventListener('click', function(){ if (s.gp || s.e === e) return; s.e = e; s.v = s.v.map(function(v){ return Math.min(v, oben(e)); }); speichere(); bau(); male(); });
+          return b;
+        });
+      }
+      var wfb = el('div', 'fb'); if (wahl) { wfb.setAttribute('aria-live', 'polite'); box.appendChild(wfb); }
+      var hin = el('p', 'lw-hinweis', TX('Ziehe den Punkt oben an jeder Säule nach oben oder unten. Tastatur: Pfeiltasten.', 'Drag the dot at the top of each bar up or down. Keyboard: arrow keys.', 'Ziehen Sie den Punkt oben an jeder Säule nach oben oder unten. Tastatur: Pfeiltasten.'));
+      var bild = el('div', 'lw-gbild'), lese = el('p', 'lw-gtext'); lese.setAttribute('aria-live', 'polite');
+      box.appendChild(hin); box.appendChild(bild); box.appendChild(lese);
+      var pr = knopf(TX('Prüfen', 'Check'), 'blau'), le = knopf(TX('Falsche leeren', 'Clear wrong ones'), 'leeren'), fb = el('div', 'fb');
+      box.appendChild(pr); box.appendChild(le); box.appendChild(fb);
+      var hi = hilfen(a, box);
+      function gut(i){ return Math.abs(s.v[i] - soll[i]) < 1e-6; }
+      function setze(i, v){ if (s.gp) return; s.v[i] = gGrenze(gAuf(v, r), 0, gRund(Math.floor(oben(schritt()) / r + 1e-9) * r, 6)); zeichne(); }
+      function zeichne(){
+        lese.innerHTML = namen.map(function(n, i){ return n + ': <b>' + gZahl(s.v[i]) + '</b>' + (s.gp ? (gut(i) ? '&nbsp;✔' : '&nbsp;✘') : ''); }).join(' · ');
+        if (!K || !bereit()) return;
+        gLeer(K.bild); gLeer(schrift);
+        s.v.forEach(function(v, i){
+          var c = !s.gp ? GF.abl : gut(i) ? GF.ok : GF.neg;
+          K.saeule(i, v, c); dMitte(schrift, K.px(i), K.py(v) - 17, (s.gp ? (gut(i) ? '✔ ' : '✘ ') : '') + gZahl(v), K.W, c, true);
+          g[i].setze(i, v, v, gZahl(v) + (s.gp ? (gut(i) ? TX(', richtig', ', correct') : TX(', falsch', ', wrong')) : ''), 0, oben(schritt())); g[i].farbe(c);
+          if (s.gp) g[i].g.removeAttribute('tabindex'); else g[i].g.setAttribute('tabindex', '0');
+        });
+      }
+      function bau(){
+        bild.innerHTML = ''; K = null; g = []; if (!breite || !bereit()) return;
+        K = gSaeulen({ namen:namen, y:[0, oben(schritt())], schritt:schritt(), raster:r, W:breite, H:gGrenze(Math.round(breite * 0.6), 220, 320), oben:58, klassen:a.klassen, achseY:a.achseY, label:a.alt || TX('Säulendiagramm', 'Bar chart'), rolle:'group' });
+        bild.appendChild(K.svg); schrift = sv('g', {}); K.svg.insertBefore(schrift, K.oben);
+        g = namen.map(function(n, i){ return gGriff(K, n, GF.abl, function(dx, dy){ if (s.gp) return; setze(i, s.v[i] + (dy || dx) * r); speichere(); }, true); });
+        gZiehen(K, { zu:function(){ return !!s.gp; }, griffe:function(){ return g; }, zieh:function(i, x, v){ setze(i, v); }, ende:function(){ speichere(); } });
+        zeichne();
+      }
+      function male(){
+        var b = bereit(), u = wahl && s.e != null ? urteil(s.e) : '';
+        ws.forEach(function(k, i){ var an = wahl[i] === s.e; k.className = an ? 'an' : ''; k.setAttribute('aria-pressed', an ? 'true' : 'false'); k.disabled = !!s.gp; });
+        wfb.className = u ? 'fb hin' : 'fb';
+        if (u) wfb.innerHTML = u === 'klein' ? TX('Der größte Wert passt nicht mehr auf diese Achse. Wähle eine andere Einteilung.', 'The largest value does not fit on this axis. Choose a different scale.', 'Der größte Wert passt nicht mehr auf diese Achse. Wählen Sie eine andere Einteilung.')
+          : TX('So wird das Diagramm sehr flach und man kann die Werte schlecht ablesen. Wähle eine andere Einteilung.', 'The chart becomes very flat and the values are hard to read. Choose a different scale.', 'So wird das Diagramm sehr flach und man kann die Werte schlecht ablesen. Wählen Sie eine andere Einteilung.');
+        hin.style.display = b && !s.gp ? '' : 'none'; bild.style.display = lese.style.display = b ? '' : 'none';
+        zeichne();
+        pr.style.display = s.gp || !b ? 'none' : ''; le.style.display = s.gp && !s.ok ? '' : 'none';
+        if (s.gp) {
+          var f = namen.filter(function(_, i){ return !gut(i); });
+          fb.className = 'fb ' + (s.ok ? 'ok' : 'nok');
+          fb.innerHTML = s.ok ? '✔ ' + (a.lob || TX('Alle Säulen sind richtig hoch!', 'All the bars have the right height!'))
+            : '✘ ' + (f.length === 1 ? TX('Diese Säule stimmt noch nicht: ', 'This bar is not right yet: ') : TX('Diese Säulen stimmen noch nicht: ', 'These bars are not right yet: ')) + f.join(', ') + '.' + (a.hinweis ? ' ' + a.hinweis : '') + a.ls;
+          satz(fb);
+        } else fb.className = 'fb';
+        if (s.gp && !s.ok) hi.an(); else hi.aus();
+      }
+      pr.addEventListener('click', function(){
+        if (s.v.every(function(v){ return !v; })) { fb.className = 'fb nok'; fb.innerHTML = TX('Ziehe zuerst die Säulen auf die richtige Höhe.', 'First drag the bars to the right height.', 'Ziehen Sie zuerst die Säulen auf die richtige Höhe.'); return; }
+        s.ok = soll.every(function(_, i){ return gut(i); }); s.gp = true; if (s.ok) s.jeOk = true; speichere(); male(); melde();
+      });
+      le.addEventListener('click', function(){ s.v = s.v.map(function(v, i){ return gut(i) ? v : 0; }); s.gp = false; s.ok = false; speichere(); male(); melde(); });
+      gBuehne(bild, function(W){ breite = W; bau(); });
+      male();
+    }
+
+    /* ---------- v2.9: Boxplot zeichnen ----------
+       { typ:'boxplot', soll:[9, 11, 14, 17, 20], von:0, bis:25, schritt:5, raster:0.5, daten:[…], achse:'Vögel', fehler:[{ soll:[…], text }], alt }
+       Fünf Marken, die sich nicht überholen, aber aufeinanderliegen dürfen. daten: für die Rückmeldung „Median mitgezählt“ und zur Kontrolle von soll. */
+    function aufgBoxplot(a, box, melde){
+      var s = zustand(a), soll = a.soll, von = a.von, bis = a.bis, r = a.raster || 0.5, daten = dZahlen(a.daten) ? a.daten : null;
+      var N = [TX('Minimum', 'Minimum'), TX('unteres Quartil', 'lower quartile'), TX('Median', 'Median'), TX('oberes Quartil', 'upper quartile'), TX('Maximum', 'Maximum')];
+      var ok0 = gZahlOk(von) && gZahlOk(bis) && bis > von && dZahlen(soll) && soll.length === 5 && dGeordnet(soll) && soll[0] >= von && soll[4] <= bis && soll.every(function(v){ return dAufRaster(v, r); }) && (!daten || dGleich(kennwerte(daten), soll));
+      if (!ok0) { box.appendChild(el('p', 'lw-hinweis', TX('Diese Aufgabe ist so nicht lösbar (Datenfehler: soll, daten, von, bis oder raster).', 'This task cannot be solved as given (data error).'))); return; }
+      var lo = gRund(Math.ceil(von / r - 1e-9) * r, 6), hi0 = gRund(Math.floor(bis / r + 1e-9) * r, 6);
+      function anfang(t){ return [1, 2, 3, 4, 5].map(function(k){ return gGrenze(gAuf(von + (bis - von) * k / t, r), lo, hi0); }); }
+      var start = anfang(6); if (dGleich(start, soll)) start = anfang(8);
+      if (!istListe(s.v) || s.v.length !== 5 || !s.v.every(gZahlOk) || !dGeordnet(s.v) || s.v[0] < lo || s.v[4] > hi0) { s.v = start.slice(); s.gp = s.ok = false; }
+      var hin = el('p', 'lw-hinweis', TX('Verschiebe die fünf Punkte. Box und Antennen zeichnen sich mit. Tastatur: Pfeiltasten.', 'Move the five dots. The box and the whiskers follow. Keyboard: arrow keys.', 'Verschieben Sie die fünf Punkte. Box und Antennen zeichnen sich mit. Tastatur: Pfeiltasten.'));
+      var bild = el('div', 'lw-gbild'), lese = el('p', 'lw-gtext'), K, g = [], schrift, zug = -1;
+      lese.setAttribute('aria-live', 'polite'); box.appendChild(hin); box.appendChild(bild); box.appendChild(lese);
+      var pr = knopf(TX('Prüfen', 'Check'), 'blau'), le = knopf(TX('Nochmal einstellen', 'Try again'), 'leeren'), vn = knopf(TX('↺ Von vorn', '↺ Start again'), 'hell', function(){ s.v = start.slice(); speichere(); male(); }), fb = el('div', 'fb');
+      box.appendChild(pr); box.appendChild(le); box.appendChild(vn); box.appendChild(fb);
+      var hi = hilfen(a, box), OB = 42, HB = 64, LAGE = [OB + HB / 2, OB + HB, OB, OB + HB, OB + HB / 2];   /* Griffe auf drei Höhen, damit man enge Marken trifft */
+      function gut(i){ return Math.abs(s.v[i] - soll[i]) < 1e-6; }
+      function setze(i, x){ if (s.gp) return; s.v[i] = gGrenze(gAuf(x, r), i ? s.v[i - 1] : lo, i < 4 ? s.v[i + 1] : hi0); zeichne(); }
+      /* Liegen Marken aufeinander, bewegt sich die, die in Zugrichtung frei ist */
+      function zieh(i, x){
+        if (zug < 0) {
+          var d = gAuf(x, r) - s.v[i]; if (Math.abs(d) < 1e-9) return;
+          zug = i; while (d > 0 && zug < 4 && s.v[zug + 1] - s.v[zug] < 1e-9) zug++; while (d < 0 && zug > 0 && s.v[zug] - s.v[zug - 1] < 1e-9) zug--;
+        }
+        setze(zug, x);
+      }
+      function zeichne(){
+        lese.innerHTML = N.map(function(n, i){ return n + ': <b>' + gZahl(s.v[i]) + '</b>' + (s.gp ? (gut(i) ? '&nbsp;✔' : '&nbsp;✘') : ''); }).join(' · ');
+        if (!K) return;
+        gLeer(K.bild); gLeer(schrift);
+        var c = s.v.map(function(_, i){ return !s.gp ? GF.abl : gut(i) ? GF.ok : GF.neg; }), p = s.v.map(K.px), z = s.v.map(function(_, i){ return s.gp ? (gut(i) ? '✔ ' : '✘ ') : ''; });
+        s.v.forEach(function(v, i){ gLinie(K.bild, p[i], i % 4 ? OB + HB + 36 : LAGE[i], p[i], K.yA, GF.grau, 1.5, '4 5'); });
+        dBox(K, K.bild, s.v, OB, HB, GF.f, '#fbeee0');
+        gSchrift(schrift, Math.max(p[0] + 8, gBreite(z[0] + 'Min')), LAGE[0] - 21, z[0] + 'Min', c[0], 'end'); gSchrift(schrift, Math.min(p[4] - 8, K.W - gBreite(z[4] + 'Max')), LAGE[4] - 21, z[4] + 'Max', c[4]);
+        dMitte(schrift, p[2], OB - 17, z[2] + N[2], K.W, c[2], true);
+        /* Namen der Quartile: nebeneinander, am sehr schmalen Bild untereinander; wird es eng, stehen ✔ und ✘ nur im Text darunter */
+        if (gBreite(z[1] + N[1] + z[3] + N[3]) + 8 > K.W) z[1] = z[3] = '';
+        var b1 = gBreite(z[1] + N[1]) / 2 + 2, b3 = gBreite(z[3] + N[3]) / 2 + 2, x1 = gGrenze(p[1], b1, K.W - b1), x3 = gGrenze(p[3], b3, K.W - b3), eng = b1 + b3 - (x3 - x1);
+        if (eng > 0 && !K.schmal) { x1 -= eng / 2; x3 += eng / 2; if (x1 < b1) { x3 += b1 - x1; x1 = b1; } if (x3 > K.W - b3) { x1 -= x3 - K.W + b3; x3 = K.W - b3; } }
+        dMitte(schrift, x1, OB + HB + 30, z[1] + N[1], K.W, c[1], true); dMitte(schrift, x3, OB + HB + (K.schmal ? 50 : 30), z[3] + N[3], K.W, c[3], true);
+        s.v.forEach(function(v, i){
+          g[i].setze(v, LAGE[i], v, gZahl(v) + (s.gp ? (gut(i) ? TX(', richtig', ', correct') : TX(', falsch', ', wrong')) : ''), i ? s.v[i - 1] : lo, i < 4 ? s.v[i + 1] : hi0); g[i].farbe(c[i]);
+          if (s.gp) g[i].g.removeAttribute('tabindex'); else g[i].g.setAttribute('tabindex', '0');
+        });
+      }
+      function grund(){
+        var f = (a.fehler || []).filter(function(x){ return istListe(x.soll) && dGleich(s.v, x.soll); })[0]; if (f) return f.text;
+        var m = daten && daten.length % 2 ? kennwerte(daten, true) : null;
+        if (m && gut(2) && [1, 3].some(function(i){ return !gut(i) && Math.abs(s.v[i] - m[i]) < 1e-6; }))
+          return TX('Schau dir die Quartile noch einmal an. Hast du den Median in den beiden Hälften mitgezählt? Er gehört zu keiner Hälfte.', 'Look at the quartiles again. Did you count the median in the two halves? It belongs to neither half.', 'Schauen Sie sich die Quartile noch einmal an. Haben Sie den Median in den beiden Hälften mitgezählt? Er gehört zu keiner Hälfte.');
+        return TX('Noch nicht richtig: ', 'Not right yet: ') + N.filter(function(_, i){ return !gut(i); }).join(', ') + '.' + (a.hinweis ? ' ' + a.hinweis : '');
+      }
+      function male(){
+        zeichne(); hin.style.display = pr.style.display = vn.style.display = s.gp ? 'none' : ''; le.style.display = s.gp && !s.ok ? '' : 'none';
+        if (s.gp) { fb.className = 'fb ' + (s.ok ? 'ok' : 'nok'); fb.innerHTML = s.ok ? '✔ ' + (a.lob || TX('Der Boxplot stimmt!', 'The box plot is correct!')) : '✘ ' + grund() + a.ls; satz(fb); } else fb.className = 'fb';
+        if (s.gp && !s.ok) hi.an(); else hi.aus();
+      }
+      pr.addEventListener('click', function(){
+        if (dGleich(s.v, start)) { fb.className = 'fb nok'; fb.innerHTML = TX('Verschiebe zuerst die Punkte.', 'Move the dots first.', 'Verschieben Sie zuerst die Punkte.'); return; }
+        s.ok = dGleich(s.v, soll); s.gp = true; if (s.ok) s.jeOk = true; speichere(); male(); melde();
+      });
+      le.addEventListener('click', function(){ s.gp = false; s.ok = false; speichere(); male(); melde(); });      /* die Marken bleiben stehen */
+      gBuehne(bild, function(W){
+        bild.innerHTML = '';
+        var schmal = gBreite(N[1] + N[3]) + 8 > W;
+        K = gStrahl({ von:von, bis:bis, schritt:a.schritt, raster:r, W:W, yA:OB + HB + (schmal ? 72 : 52), oben:OB - 8, achse:a.achse, label:a.alt || TX('Boxplot', 'Box plot'), rolle:'group' }); K.schmal = schmal;
+        bild.appendChild(K.svg); schrift = sv('g', {}); K.svg.insertBefore(schrift, K.oben);
+        g = N.map(function(n, i){ return gGriff(K, n, GF.abl, function(dx, dy){ if (s.gp) return; setze(i, s.v[i] + (dx || dy) * r); speichere(); }); });
+        gZiehen(K, { zu:function(){ return !!s.gp; }, griffe:function(){ return g; }, zieh:zieh, ende:function(){ zug = -1; speichere(); } });
+        zeichne();
+      });
+      male();
+    }
+
     /* ---------- v2.5: Ableitungsgraphen skizzieren ----------
        { typ:'skizze', f, df, von, bis, stellen:[0, 1, 2, 4, 6, 7, 8], y:[…], yAbl:[…], raster, richtung:'rueckwaerts', alt }
        Oben der gegebene Graph (f bzw. f′), darunter Punkte zum Hoch- und Runterschieben. Nullstellen und Extremstellen des
@@ -4772,6 +5043,8 @@ var LW = (function(){
         else if (a.typ === 'punkte') aufgPunkte(a, box, aenderung);         /* v2.5 */
         else if (a.typ === 'skizze') aufgSkizze(a, box, aenderung);         /* v2.5 */
         else if (a.typ === 'parabel') aufgParabel(a, box, aenderung);       /* v2.8 */
+        else if (a.typ === 'saeulen') aufgSaeulen(a, box, aenderung);       /* v2.9 */
+        else if (a.typ === 'boxplot') aufgBoxplot(a, box, aenderung);       /* v2.9 */
       });
 
       if (st.forscher) {
@@ -4955,7 +5228,7 @@ var LW = (function(){
   return { init:init, gegend:gegend, challenge:challenge, frei:frei, melde:melde, code:code, nickZeile:nickZeile, liesCode:liesCode,
            uebernimm:uebernimm, normNick:normNick, atelierRest:atelierRest, nickKarte:nickKarte, nickAnzeige:nickAnzeige, codeKarte:codeKarte,
            kopiere:kopiere, stand:function(){ return ST; }, welt:function(){ return W; }, satz:satz, el:el, knopf:knopf,
-           beiAenderung:function(f){ hoerer.push(f); }, version:'v2.8', figurKarte:figurKarte, figur:function(){ return AV && figur() ? figStand() : null; }, figSVG:function(f, c, an, o){ return figSVG(f, c, an, o); }, medGrenzen:medGrenzen, faerbHTML:faerbHTML, faerbTeile:faerbTeile, termHTML:termHTML, graphHTML:graphHTML, graphEinbauen:graphEinbauen, skizzeTest:function(a, s){ var S = skizzeBau(a); return S.fehler ? S : skizzePruefe(S, s); }, wertLesen:wertLesen, en:EN, TX:TX, inSprache:inSprache,
+           beiAenderung:function(f){ hoerer.push(f); }, version:'v2.9', figurKarte:figurKarte, figur:function(){ return AV && figur() ? figStand() : null; }, figSVG:function(f, c, an, o){ return figSVG(f, c, an, o); }, medGrenzen:medGrenzen, faerbHTML:faerbHTML, faerbTeile:faerbTeile, termHTML:termHTML, graphHTML:graphHTML, saeulenHTML:saeulenHTML, boxplotHTML:boxplotHTML, kennwerte:function(l){ return kennwerte(l); }, graphEinbauen:graphEinbauen, skizzeTest:function(a, s){ var S = skizzeBau(a); return S.fehler ? S : skizzePruefe(S, s); }, wertLesen:wertLesen, en:EN, TX:TX, inSprache:inSprache,
            begriff:B, icon:I, ort:ORT, szenario:function(){ return SZID; }, farbe:function(){ return FARBE; },
            akzent:function(){ var f = FARBEN[FARBE]; return { akz:f[0], dunkel:f[1], hell:f[2] }; }, FARBEN:Object.keys(FARBEN),
            SZENARIEN:Object.keys(SZENARIEN), parabelTerm:parTerm, schritteEinbauen:schritteEinbauen, formOk:function(form, text, voll){ return formBaum(form, tBaum(text), /[()]/.test(text), voll); }, abspieler:abspieler, abspielerEinbauen:abspielerEinbauen, abspielerHTML:abspielerHTML, zahlText:zahlText, ergebnis:ergebnis,
