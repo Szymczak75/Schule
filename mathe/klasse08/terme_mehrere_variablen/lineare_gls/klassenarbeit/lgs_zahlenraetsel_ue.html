@@ -262,7 +262,7 @@ html:not([lang^="en"]) [data-sp="en"],html[lang^="en"] [data-sp="de"]{display:no
 /* ============ ENDE BAUSTEIN MathJax-Lader ============ */
 </script>
 <style>
-/* ===== BAUSTEIN-CSS: Seiten-Kern (v9, 27.12.2026) – unverändert übernehmen =====
+/* ===== BAUSTEIN-CSS: Seiten-Kern (v10, 30.12.2026) – unverändert übernehmen =====
    v8: Liste der Rückmeldungen je falschem Teil (.lk-einzel) und Block vermutung; Kärtchen der Reihenfolge ragen am Handy nicht mehr über den Rand.
    v6: Bilder (img) in .figur nie breiter als die Karte.
    v5: Textalternativen – Satz unter Modellen (.lk-alt), „Als Text lesen“ (.lk-textfassung), Ansage (.lk-sr).
@@ -375,6 +375,11 @@ input.lk-in.zu,select.lk-sel.zu,textarea.lk-text.zu{background:#fff;color:var(--
 .frac > span:last-child{padding-top:.1em;}
 .gem{white-space:nowrap;}
 mjx-container{max-width:100%;overflow-x:auto;}
+/* v10: Sperre nach dem Lösungsweg, Pflicht-Umweg */
+.lk-sperre{margin-top:10px;padding:10px 14px;border:2px solid var(--h);border-radius:10px;background:#fff;}
+.lk-sperre[hidden]{display:none;}
+.lk-sperre p{margin:0 0 8px;}
+.lk-sperre .btn{margin:2px 6px 2px 0;}
 /* Wahlknöpfe (MC, Mehrfach, Wahr/Falsch, Antippen) */
 .lk-wahl{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin:6px 0;}
 .lk-opt{min-height:48px;padding:8px 12px;border:2px solid var(--line);border-radius:10px;background:#fff;text-align:left;font-size:1.05rem;}
@@ -3167,7 +3172,12 @@ if (UEBUNG.en) UEBUNG.en.challenge = { titel: 'From words to expressions', html:
 
 <script>
 /* ============================================================
-   BAUSTEIN: Seiten-Kern (v23, 27.12.2026) – unverändert übernehmen
+   BAUSTEIN: Seiten-Kern (v24, 30.12.2026) – unverändert übernehmen
+   v24: Durchklicken geht nicht mehr (5.3). Wer den Lösungsweg geöffnet hat, bekommt die Aufgabe mit neuen Zahlen:
+        neueAufgabe:function(z){ return { frage, soll, … }; } ersetzt genau die genannten Felder. Ohne neueAufgabe macht die
+        Aufgabe Pause, bis auf der Karte eine andere richtig ist (keine andere offen: 3 Minuten). Danach wieder falsch: Der
+        Umweg der Karte ist Pflicht, erst dann geht es weiter. Das ✔ im Reiter und der Weiter-Knopf brauchen richtige
+        Lösungen, Prüfen allein genügt nicht. Ausgenommen: Gruppen-Check (dort zählt der erste Versuch).
    v23: nach:'a7' darf auch auf einen längeren Text zeigen (form 'langtext'): Der Kasten bzw. die Auflösung der Vermutung
         erscheint nach „Ich bin fertig“. Bisher blieb beides für immer verborgen (2.12).
    v22: Zuordnen verrät die Lösung nicht mehr sofort (5.7): paare, kategorien und reihenfolge zeigen beim ersten falschen
@@ -3400,7 +3410,15 @@ var LK = (function(){
       return d;
     };
   }
-  BLOECKE.umweg = wegBox('umweg', '&#129692;', T('Umweg', null, 'Detour'));
+  /* v24: Aufgaben im Umweg kennen ihn (ctx.umweg) – er kann Pflicht werden, siehe sperrArt() */
+  var UMWEGE = [];
+  BLOECKE.umweg = function(b, c){
+    var id = b.id || neueId('d'), c2 = Object.create(c); c2.umweg = id;
+    var d = wegBox('umweg', '&#129692;', T('Umweg', null, 'Detour'))(Object.assign({}, b, { id:id }), c2);
+    var z = el('div', 'lk-sperre'); z.hidden = true; z.setAttribute('role', 'status'); d.querySelector('.dinhalt').appendChild(z);
+    UMWEGE.push({ id:id, d:d, ctx:c2, zurueck:z });
+    return d;
+  };
   BLOECKE.profi = wegBox('profi', '&#128640;', T('Profi-Material', null, 'Expert material'));
   BLOECKE.abkuerzung = function(b, c){
     var d = wegBox('abkuerzung', '&#9193;', T('Abkürzung', null, 'Shortcut'))(Object.assign({}, b, { bloecke:null }), c);
@@ -3652,15 +3670,26 @@ var LK = (function(){
     var st = S.t[id];
     if (!st || typeof st !== 'object' || Array.isArray(st) || (st.f && st.f !== cfg.form)) st = S.t[id] = {};   /* v6: Stand einer anderen Form nie übernehmen */
     st.f = cfg.form;
+    var A = { id:id, basis:cfg, cfg:cfg, st:st, ctx:ctx || {}, box:box, gesperrt:false, F:F };
+    A.merke = function(){ HAKEN.aenderung(A); sichern(); };
+    aufbau(A);
+    if (ctx && ctx.abk) ctx.abk.push(A);
+    AUFG.push(A);
+    if (F.pruefbar !== false && A.st.g) { try { pruefe(A, false); } catch (err) { try { console.error(err); } catch (e2) {} A.st.g = false; A.st.ok = false; } }
+    return box;
+  }
+  /* v24: Inhalt der Aufgabe – auch noch einmal, wenn sie neue Zahlen bekommt */
+  function aufbau(A){
+    var F = A.F, box = A.box, cfg = A.cfg = mitZahlen(A, A.st.ns);
+    box.innerHTML = ''; box.classList.remove('lk-gesperrt'); A.gesperrt = false; A.tbox = A.tstufen = A.sp = null;
     if (cfg.titel) box.appendChild(el('h3', '', cfg.titel));
     if (cfg.tags && cfg.tags.length) { var tg = el('div', 'op-tags'); cfg.tags.forEach(function(t){ tg.appendChild(el('span', 'op-tag', t)); }); box.appendChild(tg); }
     if (cfg.frage) box.appendChild(el('div', 'lk-frage', cfg.frage));
-    var A = { id:id, cfg:cfg, st:st, ctx:ctx || {}, box:box, koerper:el('div', 'lk-koerper'), gesperrt:false, F:F };
-    box.appendChild(A.koerper);
-    A.merke = function(){ HAKEN.aenderung(A); sichern(); };
+    A.koerper = el('div', 'lk-koerper'); box.appendChild(A.koerper);
     try { F.bau(A); } catch (err) {                    /* v6: Stand passt nicht → Aufgabe leer neu bauen */
       try { console.error(err); } catch (e2) {}
-      st = S.t[id] = { f:cfg.form }; A.st = st; A.koerper.innerHTML = '';
+      var neu = { f:cfg.form }; if (A.st.ns != null) neu.ns = A.st.ns;
+      A.st = S.t[A.id] = neu; A.koerper.innerHTML = '';
       F.bau(A);
     }
     if (F.pruefbar !== false) {
@@ -3673,14 +3702,152 @@ var LK = (function(){
     }
     A.fb = el('div', 'fb'); A.fb.setAttribute('aria-live', 'polite'); box.appendChild(A.fb);
     tippsBauen(A);
-    if (ctx && ctx.abk) ctx.abk.push(A);
-    AUFG.push(A);
-    if (F.pruefbar !== false && st.g) { try { pruefe(A, false); } catch (err) { try { console.error(err); } catch (e2) {} st.g = false; st.ok = false; } }
-    return box;
+  }
+
+  /* ---------- v24: neue Zahlen ----------
+     neueAufgabe:function(z){ return { frage, soll, fehler, … }; } an jedem Aufgabentyp. Die Rückgabe ersetzt genau die
+     genannten Felder (nicht id und form). Zufall nur aus z, nie Math.random: gespeichert wird der Startwert, damit nach dem
+     Neuladen dieselben Zahlen dastehen (TEIL 6). z wie bei gen in der Übung:
+       z.zahl(a, b) ganze Zahl · z.wahl(liste) · z.mische(liste) · z.k(x) Zahl mit Komma (de) ·
+       z.t('deutsch', 'english', 'Sie-Form') · z.en · z.sie · z.zufall() */
+  function zufall(seed){
+    var a = seed >>> 0;
+    return function(){ a = (a + 0x6D2B79F5) >>> 0; var t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  function neuSeed(){ return (Math.random() * 4294967296) >>> 0; }
+  function werkzeug(seed){
+    var r = zufall(seed);
+    return {
+      zufall:r,
+      zahl:function(a, b){ return a + Math.floor(r() * (b - a + 1)); },
+      wahl:function(l){ return l[Math.floor(r() * l.length)]; },
+      mische:function(l){ var a = l.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(r() * (i + 1)), x = a[i]; a[i] = a[j]; a[j] = x; } return a; },
+      k:zahlText, en:EN, sie:SIE,
+      t:function(de, en, sie){ return T(de, sie, en); }
+    };
+  }
+  function hatNeu(A){ return typeof A.basis.neueZahlen === 'function' || (typeof A.basis.neueAufgabe === 'function' && !A.neuKaputt); }
+  function mitZahlen(A, seed){
+    var b = A.basis; if (seed == null || typeof b.neueAufgabe !== 'function') return b;
+    try {
+      var x = b.neueAufgabe(werkzeug(seed)), o = {}, k;
+      if (!x || typeof x !== 'object') throw new Error('neueAufgabe ' + A.id + ': kein Objekt');
+      for (k in b) o[k] = b[k];
+      for (k in x) if (k !== 'id' && k !== 'form') o[k] = x[k];
+      return o;
+    } catch (e) { A.neuKaputt = true; try { console.error(e); } catch (e2) {} return b; }
+  }
+  function inhaltVon(c){ try { return JSON.stringify([ c.frage, c.soll, c.text, c.felder, c.zeilen, c.optionen, c.aussagen, c.elemente, c.paare, c.satz1, c.satz3, c.baum ]); } catch (e) { return ''; } }
+  /* Aufgabe leer neu anfangen, mit neuen Zahlen, wenn es welche gibt; ph:2 = Versuch nach dem Lösungsweg */
+  function frisch(A, ph){
+    if (typeof A.basis.neueZahlen === 'function') { A.basis.neueZahlen(); return; }      /* Übung: gen zieht selbst neu */
+    var alt = A.st, n = { f:alt.f }, i = 0, vor = inhaltVon(A.cfg);
+    if (ph) n.ph = ph;
+    if (alt.uz) n.uz = alt.uz;
+    if (hatNeu(A)) { do { n.ns = neuSeed(); } while (++i < 30 && inhaltVon(mitZahlen(A, n.ns)) === vor); }
+    A.st = S.t[A.id] = n;
+    aufbau(A); tex(A.box); sichern();
+    if (A.nachPruefen) A.nachPruefen(A);
+    nachAenderung(A, true);
+  }
+
+  /* ---------- v24: Sperre nach dem Lösungsweg ----------
+     Stand: st.lw Lösungsweg (oder Lösung einer Zuordnung) gesehen · st.ph 2 = Versuch danach · st.um Pflicht-Umweg (id),
+     st.umf geschafft, st.uz wie oft · st.pa Pause { seit, ok:[ids], frei } */
+  var PAUSE = 3 * 60000, BEREIT = false;
+  function wegOffen(A){ return !!A.cfg.weg && !!A.tstufen && (A.st.tip || 0) >= A.tstufen.length; }
+  function wegGesehen(A){
+    if (!A || A.F.pruefbar === false || A.ctx.check || !A.st.g || A.st.ok || A.st.lw) return;
+    A.st.lw = 1; sichern(); sperrZeig(A);
+    if (A.nachPruefen) A.nachPruefen(A);
+  }
+  function pausenStand(A){                               /* 'frei', 'aufgabe' oder die Minuten, die noch zu warten sind */
+    if (A.ctx.umweg) return 'frei';                      /* im Umweg keine Pause: nur der Lösungsweg geht wieder zu */
+    var andere = AUFG.filter(function(B){ return B !== A && B.ctx.karte === A.ctx.karte && B.ctx.stufe === A.ctx.stufe && B.F.pruefbar !== false &&
+      !B.ctx.check && !B.ctx.umweg && (A.ctx.stufe || !B.ctx.fuer && !B.ctx.nur || HAKEN.sichtbar(B.ctx)); });
+    function gut(B){ return !!(B.st.g && B.st.ok); }
+    var p = A.st.pa;
+    if (!p) { p = A.st.pa = { seit:Date.now(), ok:andere.filter(gut).map(function(B){ return B.id; }) }; sichern(); }
+    if (p.frei) return 'frei';
+    if (andere.some(function(B){ return gut(B) && p.ok.indexOf(B.id) < 0; })) { p.frei = 1; sichern(); return 'frei'; }
+    if (andere.some(function(B){ return !gut(B) && !B.st.um && (!B.st.lw || hatNeu(B)); })) return 'aufgabe';
+    var rest = p.seit + PAUSE - Date.now();
+    if (rest <= 0 || rest > PAUSE) { p.frei = 1; sichern(); return 'frei'; }   /* rest > PAUSE: Uhr des Geräts verstellt */
+    return Math.ceil(rest / 60000);
+  }
+  function umwegMit(id){ return UMWEGE.filter(function(u){ return u.id === id; })[0] || null; }
+  function umwegDa(u){ return !!u && (!u.ctx.fuer && !u.ctx.nur || HAKEN.sichtbar(u.ctx)); }
+  /* Umweg einer Aufgabe: umweg:'id' an der Aufgabe, sonst der erste sichtbare der Karte; freiwillige Aufgaben haben keinen */
+  function umwegVon(A){
+    if (A.ctx.optional || A.ctx.check || A.basis.umweg === false) return null;
+    if (A.basis.umweg) { var u = umwegMit(A.basis.umweg); return umwegDa(u) ? u : null; }
+    return UMWEGE.filter(function(x){ return x.ctx.karte === A.ctx.karte && umwegDa(x); })[0] || null;
+  }
+  function umwegAufg(id){ return AUFG.filter(function(B){ return B.ctx.umweg === id && B.F.pruefbar !== false && (!B.ctx.fuer && !B.ctx.nur || HAKEN.sichtbar(B.ctx)); }); }
+  function umwegPflicht(A, u){
+    var wartet = AUFG.some(function(B){ return B !== A && B.st.um === u.id && !B.st.umf; });
+    A.st.um = u.id;
+    if (!wartet) umwegAufg(u.id).forEach(function(B){ if (B.st.g) frisch(B); });   /* schon gelöst: noch einmal von vorn */
+    u.d.open = true;
+  }
+  function rolleZu(e){
+    var n = document.querySelector('nav.tabs'), oben = n && getComputedStyle(n).position === 'sticky' ? n.offsetHeight : 0;
+    window.scrollTo({ top:Math.max(0, Math.round(e.getBoundingClientRect().top + (window.pageYOffset || 0) - oben - 14)), behavior:'smooth' });
+  }
+  function sperrArt(A){
+    var st = A.st;
+    if (!st.g || st.ok || A.ctx.check || A.F.pruefbar === false) return null;
+    if (st.um) {
+      var u = umwegMit(st.um), l = umwegAufg(st.um);
+      if (!st.umf && (!umwegDa(u) || (l.length && l.every(function(B){ return B.st.g && B.st.ok; })))) { st.umf = 1; sichern(); }
+      return st.umf ? 'umwegfertig' : l.length ? 'umweg' : 'umweglesen';
+    }
+    if (!st.lw) return null;
+    return hatNeu(A) ? 'neu' : pausenStand(A);
+  }
+  function sperrZeig(A){
+    if (!BEREIT || !A.bl) return;
+    var art = sperrArt(A);
+    A.bl.classList.toggle('zeig', !!A.st.g && !A.st.ok && !art);
+    if (A.tbox) A.tbox.hidden = !!A.st.um;
+    if (!art) { if (A.sp) A.sp.hidden = true; return; }
+    if (!A.sp) { A.sp = el('div', 'lk-sperre'); A.sp.setAttribute('role', 'status'); A.box.appendChild(A.sp); }
+    A.sp.hidden = false;
+    if (typeof art === 'number') { clearTimeout(A.uhr); A.uhr = setTimeout(function(){ sperrZeig(A); }, 10000); }
+    if (A.sp.getAttribute('data-art') === String(art)) return;
+    A.sp.setAttribute('data-art', art); A.sp.innerHTML = '';
+    var neu = hatNeu(A), min = art === 1 ? T('1 Minute', null, '1 minute') : art + T(' Minuten', null, ' minutes');
+    var ges = wegOffen(A) ? T('Du hast den Lösungsweg gesehen.', 'Sie haben den Lösungsweg gesehen.', 'You have seen the worked solution.') : T('Du hast die Lösung gesehen.', 'Sie haben die Lösung gesehen.', 'You have seen the solution.');
+    var text = {
+      neu:'&#128274; ' + ges + ' ' + T('Vergleiche mit deiner Rechnung. Zeig dann mit neuen Zahlen, dass du es allein kannst.', 'Vergleichen Sie mit Ihrer Rechnung. Zeigen Sie dann mit neuen Zahlen, dass Sie es allein können.', 'Compare it with your working. Then show with new numbers that you can do it on your own.'),
+      frei:'&#128275; ' + ges + ' ' + T('Versuche die Aufgabe jetzt noch einmal ohne Hilfe.', 'Versuchen Sie die Aufgabe jetzt noch einmal ohne Hilfe.', 'Now try the task again without help.'),
+      aufgabe:'&#9208;&#65039; ' + ges + ' ' + T('Deshalb macht diese Aufgabe Pause. Löse zuerst eine andere Aufgabe auf dieser Karte richtig. Danach versuchst du es hier noch einmal ohne Hilfe.', 'Deshalb macht diese Aufgabe Pause. Lösen Sie zuerst eine andere Aufgabe auf dieser Karte richtig. Danach versuchen Sie es hier noch einmal ohne Hilfe.', 'So this task is taking a break. First get another task on this card right. Then try this one again without help.'),
+      umweg:'&#129692; ' + T('Das hat noch nicht geklappt. Geh jetzt erst den Umweg und löse die Aufgaben dort. Danach geht es hier weiter.', 'Das hat noch nicht geklappt. Gehen Sie jetzt erst den Umweg und lösen Sie die Aufgaben dort. Danach geht es hier weiter.', 'That did not work yet. Take the detour first and solve the tasks there. Then carry on here.'),
+      umweglesen:'&#129692; ' + T('Das hat noch nicht geklappt. Geh jetzt erst den Umweg und arbeite ihn in Ruhe durch. Danach geht es hier weiter.', 'Das hat noch nicht geklappt. Gehen Sie jetzt erst den Umweg und arbeiten Sie ihn in Ruhe durch. Danach geht es hier weiter.', 'That did not work yet. Take the detour first and work through it calmly. Then carry on here.'),
+      umwegfertig:'&#128275; ' + T('Umweg geschafft! Jetzt versuchst du die Aufgabe noch einmal.', 'Umweg geschafft! Jetzt versuchen Sie die Aufgabe noch einmal.', 'Detour done! Now try the task again.')
+    }[art] || '&#9208;&#65039; ' + ges + ' ' + T('Deshalb macht diese Aufgabe Pause. In ' + min + ' kannst du es hier noch einmal versuchen.', 'Deshalb macht diese Aufgabe Pause. In ' + min + ' können Sie es hier noch einmal versuchen.', 'So this task is taking a break. You can try it again in ' + min + '.');
+    if (/^umweg(lesen)?$/.test(art) && A.st.uz) text += ' ' + T('Hol dir auch Hilfe: Frag jemanden, der die Aufgabe schon geschafft hat, oder deine Lehrkraft.', 'Holen Sie sich auch Hilfe: Fragen Sie jemanden, der die Aufgabe schon geschafft hat, oder Ihre Lehrkraft.', 'Get some help too: ask someone who has already solved it, or your teacher.');
+    A.sp.appendChild(el('p', '', text));
+    function k(cls, h, f){ var b = knopf(cls, h); b.addEventListener('click', f); A.sp.appendChild(b); }
+    if (art === 'umweg' || art === 'umweglesen') k('btn', '&#129692; ' + T('Zum Umweg', null, 'Go to the detour'), function(){ var u = umwegMit(A.st.um); if (!u) return; u.d.open = true; rolleZu(u.d); });
+    if (art === 'umweglesen') k('btn sek', T('Ich habe den Umweg durchgearbeitet', null, 'I have worked through the detour'), function(){ A.st.umf = 1; sichern(); sperrZeig(A); });
+    if (art === 'neu' || art === 'frei' || art === 'umwegfertig') k('btn', neu ? '&#127922; ' + T('Neue Zahlen', null, 'New numbers') : '&#128260; ' + T('Nochmal versuchen', null, 'Try again'), function(){
+      if (art === 'umwegfertig') { A.st.uz = (A.st.uz || 0) + 1; frisch(A); } else frisch(A, 2);
+    });
+  }
+  function sperrenZeigen(){
+    if (!BEREIT) return;
+    AUFG.forEach(sperrZeig);
+    UMWEGE.forEach(function(u){                          /* nach dem Umweg zurück zur Aufgabe */
+      var A = AUFG.filter(function(B){ return B.st.um === u.id && B.st.umf && B.st.g && !B.st.ok; })[0];
+      u.zurueck.hidden = !A; u.zurueck.innerHTML = ''; if (!A) return;
+      var b = knopf('btn', '&#11014;&#65039; ' + T('Umweg geschafft: zurück zur Aufgabe', null, 'Detour done: back to the task'));
+      b.addEventListener('click', function(){ rolleZu(A.box); }); u.zurueck.appendChild(b);
+    });
   }
   function tippsBauen(A){
     var liste = (A.cfg.tipps || []).map(function(t, i){ return { k:'&#128161; ' + T('Tipp ', null, 'Hint ') + (i + 1), h:t }; });
-    if (A.cfg.weg) liste.push({ k:'&#128214; ' + T('Lösungsweg', null, 'Worked solution'), h:A.cfg.weg });
+    if (A.cfg.weg) liste.push({ k:'&#128214; ' + (typeof A.basis.neueAufgabe === 'function' ? T('Lösungsweg an einem Beispiel', null, 'Worked example') : T('Lösungsweg', null, 'Worked solution')), h:A.cfg.weg });
     if (!liste.length || A.F.pruefbar === false) return;
     A.tbox = el('div', 'tipp-box'); A.box.appendChild(A.tbox);
     A.tstufen = liste.map(function(it){
@@ -3690,8 +3857,12 @@ var LK = (function(){
     });
     A.tstufen.forEach(function(s, i){
       s.b.addEventListener('click', function(){ A.st.tip = Math.max(A.st.tip || 0, i + 1); sichern(); tippZeig(A); tex(s.inh);
-        if (A.gesperrt && !A.st.ok && A.F.zeige && i === A.tstufen.length - 1) A.F.zeige(A, A.F.pruefe(A)); });
+        if (A.gesperrt && !A.st.ok && A.F.zeige && i === A.tstufen.length - 1) A.F.zeige(A, A.F.pruefe(A));
+        if (wegOffen(A)) wegGesehen(A); });
     });
+    /* v24: steht beim Knopf „Lösungsweg“, damit die Sperre niemanden überrascht */
+    if (A.cfg.weg && !A.ctx.check && !A.ctx.umweg) { A.vorher = el('p', 'lk-klein', hatNeu(A) ? T('Danach bekommst du die Aufgabe mit neuen Zahlen.', 'Danach bekommen Sie die Aufgabe mit neuen Zahlen.', 'After that you get the task with new numbers.')
+      : T('Danach macht diese Aufgabe eine Pause.', null, 'After that this task takes a break.')); A.tbox.appendChild(A.vorher); } else A.vorher = null;
     tippZeig(A);
   }
   function tippZeig(A){
@@ -3702,10 +3873,11 @@ var LK = (function(){
       s.inh.classList.toggle('offen', i < n);
       s.b.hidden = i !== n;          /* immer nur die nächste Stufe anbieten (gestuft, 5.2) */
     });
+    if (A.vorher) A.vorher.hidden = n !== A.tstufen.length - 1;
   }
   /* v22: richtige Zuordnung an falschen Kärtchen erst ab dem zweiten falschen Versuch oder mit dem Lösungsweg */
   function solFrei(A){ return (A.st.v || 0) >= 2 || (!!A.cfg.weg && !!A.tstufen && (A.st.tip || 0) >= A.tstufen.length); }
-  function nachAenderung(A, neu){ (NOTIZ_HOERER[A.id] || []).forEach(function(f){ f(); }); try { HAKEN.nachPruefen(A, neu); } catch (e) {} fertigZeig(); }
+  function nachAenderung(A, neu){ (NOTIZ_HOERER[A.id] || []).forEach(function(f){ f(); }); try { HAKEN.nachPruefen(A, neu); } catch (e) {} sperrenZeigen(); fertigZeig(); }
   function fbSetze(A, klasse, html){ A.fb.className = 'fb ' + klasse; A.fb.innerHTML = html; tex(A.fb); }
   /* v12: typischer Fehler – erster Eintrag aus cfg.fehler, den die Eingabe trifft (Form braucht trifft(A, e)) */
   function fehlerText(A){
@@ -3760,12 +3932,17 @@ var LK = (function(){
     A.st.g = true; A.st.ok = !!r.ok;
     if (r.ok) { fbSetze(A, 'ok', '&#10004; ' + (r.g > 1 ? T('Alles richtig!', null, 'All correct!') : T('Richtig!', null, 'Correct!')) + (r.lob || A.cfg.lob ? ' ' + (r.lob || A.cfg.lob) : '')); A.bl.classList.remove('zeig'); }
     else {
+      var uw = neu && A.st.ph === 2 ? umwegVon(A) : null;     /* v24: jetzt ist der Umweg Pflicht */
       var fl = fehlerListe(A), ft = fl ? null : fehlerText(A);
       var t = '&#10007; ' + (r.vor ? r.vor + ' ' : r.vor === '' ? '' : r.g > 1 ? r.r + T(' von ', null, ' of ') + r.g + T(' richtig. ', null, ' correct. ') : (ft ? '' : T('Das stimmt noch nicht. ', null, 'Not quite right yet. ')));
-      t += fl || ft || einzelText(A) || r.hinweis || A.cfg.hinweis || T('Schau dir die Tipps an und versuche es noch einmal.', 'Sehen Sie sich die Tipps an und versuchen Sie es noch einmal.', 'Look at the hints and try again.');
+      t += fl || ft || einzelText(A) || r.hinweis || A.cfg.hinweis || (uw || A.st.um ? '' : T('Schau dir die Tipps an und versuche es noch einmal.', 'Sehen Sie sich die Tipps an und versuchen Sie es noch einmal.', 'Look at the hints and try again.'));
       fbSetze(A, ft || fl ? 'bad fb-fehler' : 'bad', t); A.bl.classList.add('zeig');
     }
     tippZeig(A);
+    if (!r.ok) {                                         /* v24 */
+      if (wegOffen(A) || (F.verraet && solFrei(A))) wegGesehen(A);
+      if (uw) umwegPflicht(A, uw);
+    }
     if (neu && erster && A.ctx.check && window.GC) { try { GC.melde(A.id, !!r.ok); } catch (e) {} }
     if (neu) { sichern(); freiZeigen(A.fb); }
     if (A.nachPruefen) A.nachPruefen(A);
@@ -3786,7 +3963,7 @@ var LK = (function(){
     var F = A.F;
     if (F.erledigt) return F.erledigt(A);
     if (F.pruefbar === false) return true;
-    return !!A.st.g;
+    return !!A.st.g && (!!A.st.ok || !!A.ctx.check);       /* v24: richtig, nicht nur geprüft; im Gruppen-Check zählt der erste Versuch */
   }
 
   /* ---------- Bausteine für Formen ---------- */
@@ -4287,6 +4464,7 @@ var LK = (function(){
   };
   /* paare – paare:[[links, rechts], …]: links antippen, dann rechts (4.2); Nummern zeigen die Zugehörigkeit */
   FORMEN.paare = {
+    verraet:true,                                       /* v24: zeigt ab dem zweiten falschen Versuch die Lösung */
     bau:function(A){
       var c = A.cfg, n = c.paare.length;
       if (!A.st.mix || A.st.mix.length !== n) A.st.mix = mischenNichtGleich(n);
@@ -4333,6 +4511,7 @@ var LK = (function(){
   };
   /* kategorien – kategorien:['proportional','antiproportional'], elemente:[{ t:'…', k:0 }, …] */
   FORMEN.kategorien = {
+    verraet:true,                                       /* v24: zeigt ab dem zweiten falschen Versuch die Lösung */
     bau:function(A){
       var c = A.cfg, n = c.elemente.length;
       if (!A.st.mix || A.st.mix.length !== n) A.st.mix = mischen(n);
@@ -4389,6 +4568,7 @@ var LK = (function(){
   FORMEN.zuordnen = FORMEN.kategorien;
   /* reihenfolge – elemente:['erst', 'dann', …] in der RICHTIGEN Reihenfolge; Start gemischt, nie schon richtig */
   FORMEN.reihenfolge = {
+    verraet:true,                                       /* v24: zeigt ab dem zweiten falschen Versuch die Lösung */
     bau:function(A){
       var c = A.cfg, n = c.elemente.length;
       if (!A.st.a || A.st.a.length !== n) A.st.a = mischenNichtGleich(n);
@@ -5326,14 +5506,14 @@ var LK = (function(){
     document.querySelectorAll('.lk-kt').forEach(function(e){ e.innerHTML = kartenTitel(e.getAttribute('data-k')); });
     if (wiederDa() || !sprung()) zeigeKarte(S.k || (KARTEN[0] && KARTEN[0].id), false);
     window.addEventListener('hashchange', sprung);
-    fertigZeig();
+    BEREIT = true; sperrenZeigen(); fertigZeig();
   }
 
   return {
     T:function(du, sie, en){ return T(du, sie, en); }, en:function(){ return EN; }, sie:function(){ return SIE; },
     el:el, knopf:knopf, esc:esc, tex:tex, zahlText:zahlText, liesZahl:liesZahl, mischen:mischen,
     zustand:function(){ return S; }, fremd:function(){ return FREMD; }, sichern:sichern, bst:bst, start:start,
-    bloecke:BLOECKE, formen:FORMEN, kartenArt:KARTEN_ART, bloeckeBauen:bloeckeBauen, aufgabe:aufgabe, aufgaben:AUFG,
+    bloecke:BLOECKE, formen:FORMEN, kartenArt:KARTEN_ART, bloeckeBauen:bloeckeBauen, aufgabe:aufgabe, aufgaben:AUFG, werkzeug:werkzeug, neuSeed:neuSeed, wegGesehen:wegGesehen, sperrenZeigen:sperrenZeigen,
     karteBauen:karteBauen, karten:KARTEN, reiter:reiter, zeigeKarte:zeigeKarte, adresse:adresse, niveau:niveau, weiter:weiter,
     fertigZeig:fertigZeig, fertigMachen:fertigMachen, erledigt:erledigt, sfEtikett:sfEtikett, haken:HAKEN, kartenTitel:kartenTitel, kos:kos
   };
@@ -5480,7 +5660,9 @@ window.CH = (function(){
 </script>
 <script>
 /* ============================================================
-   BAUSTEIN: Übungs-Engine (v3, 27.12.2026) – unverändert übernehmen
+   BAUSTEIN: Übungs-Engine (v4, 30.12.2026) – unverändert übernehmen
+   v4: Nach dem Lösungsweg (auch der Musterlösung in der Auswertung) gibt es die Aufgabe erst mit neuen Zahlen wieder (gen oder
+       neueAufgabe), sonst nach einer Pause (Seiten-Kern v24, TEIL 5.3).
    v3: Sprungziele (TEIL 3.3): seite.html#karten-id:g|f|p öffnet die Karte mit dieser Stufe, #aufg-<id> die Stufe der Aufgabe.
    Baut die ganze Übung (_ue, TEIL 0 Nr. 39, TEIL 2.16) aus dem Datenblock UEBUNG: Kopf, Überblick-Karte,
    Reiter, Niveauleiste unter den Reitern (je Karte eigene Stufe, erst wählen, TEIL 2.3), Karten,
@@ -5511,25 +5693,8 @@ window.CH = (function(){
   var UB_ID = 'ue-ueberblick', AW_ID = 'ue-auswertung';
   var KD = {}, LISTE = [], AKTIV = null, CHS = [];
 
-  /* ---------- Zufall mit Startwert: gleiche Zahlen nach dem Neuladen (TEIL 6) ---------- */
-  function zufall(seed){
-    var a = seed >>> 0;
-    return function(){ a = (a + 0x6D2B79F5) >>> 0; var t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  }
-  function neuSeed(){ return (Math.random() * 4294967296) >>> 0; }
-  /* Werkzeug für gen(z): z.zahl(a,b) ganze Zahl, z.wahl(liste), z.mische(liste), z.k(x) Zahl mit Komma (de),
-     z.t('deutsch', 'english', 'Sie-Form') Text in der Sprache der Seite, z.en / z.sie */
-  function werkzeug(seed){
-    var r = zufall(seed);
-    return {
-      zufall:r,
-      zahl:function(a, b){ return a + Math.floor(r() * (b - a + 1)); },
-      wahl:function(l){ return l[Math.floor(r() * l.length)]; },
-      mische:function(l){ var a = l.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(r() * (i + 1)), x = a[i]; a[i] = a[j]; a[j] = x; } return a; },
-      k:LK.zahlText, en:LK.en(), sie:LK.sie(),
-      t:function(de, en, sie){ return T(de, sie, en); }
-    };
-  }
+  /* ---------- Zufall mit Startwert: gleiche Zahlen nach dem Neuladen (TEIL 6); z für gen(z) kommt seit v4 aus dem Seiten-Kern ---------- */
+  var werkzeug = LK.werkzeug, neuSeed = LK.neuSeed;
   function genCfg(b, seed){
     var o = {}, k, x = b.gen(werkzeug(seed)) || {};
     for (k in b) if (k !== 'gen') o[k] = b[k];
@@ -5570,21 +5735,22 @@ window.CH = (function(){
     if (st.s == null) { st.s = neuSeed(); LK.sichern(); }
     var nk = knopf('btn sek ue-neu', '&#127922; ' + T('Neue Zahlen – noch einmal üben', 'Neue Zahlen – noch einmal üben', 'New numbers – practise again'));
     h.appendChild(nk);
-    function zeigNeu(A){ nk.hidden = !A.st.g && !(A.F === LK.formen.selbst && A.st.bew != null); }
+    function zeigNeu(A){ nk.hidden = A.st.lw && !A.st.ok ? true : !A.st.g && !(A.F === LK.formen.selbst && A.st.bew != null); }
     function bau(){
       var cfg;
       try { cfg = genCfg(b, st.s); } catch (e) { h.insertBefore(el('p', 'lk-fehlt', 'gen ' + LK.esc(id) + ': ' + LK.esc(e && e.message)), nk); nk.hidden = true; return; }
-      cfg.id = id;
+      cfg.id = id; delete cfg.neueAufgabe; cfg.neueZahlen = neuZiehen;      /* v4: Knopf der Sperre nach dem Lösungsweg */
       h.insertBefore(kernAufgabe(cfg, c), nk);
       var i = findeA(id), A = i >= 0 ? LK.aufgaben[i] : null;
       if (A) { A.karte = c.karte; A.nachPruefen = zeigNeu; zeigNeu(A); }
     }
-    nk.addEventListener('click', function(){
+    function neuZiehen(){
       var i = findeA(id); if (i >= 0) LK.aufgaben.splice(i, 1);
       delete S.t[id]; st.s = neuSeed(); LK.sichern();
       Array.prototype.slice.call(h.children).forEach(function(x){ if (x !== nk) h.removeChild(x); });
-      bau(); LK.tex(h); aktualisieren();
-    });
+      bau(); LK.tex(h); LK.sperrenZeigen(); aktualisieren();
+    }
+    nk.addEventListener('click', neuZiehen);
     bau();
     return h;
   };
@@ -5737,6 +5903,7 @@ window.CH = (function(){
         inn.appendChild(el('div', 'ue-ml-l', '<b>' + T('Musterlösung:', null, 'Model solution:') + '</b> ' + (lsg || T('Schau dir die Tipps bei der Aufgabe an.', 'Sehen Sie sich die Tipps bei der Aufgabe an.', 'Look at the hints with the task.'))));
         var zb = knopf('btn sek', '&#10140; ' + T('Zur Aufgabe', null, 'Go to the task'));
         zb.addEventListener('click', function(){ zurAufgabe(A); });
+        if (A.cfg.weg) d.addEventListener('toggle', function(){ if (d.open) LK.wegGesehen(A); });   /* v4 */
         inn.appendChild(zb); d.appendChild(inn); box.appendChild(d);
       });
     } else if (mit.length && n === mit.length) {
